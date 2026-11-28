@@ -1811,10 +1811,18 @@ html[data-tema="minimal-oled"] .sg-dot{fill:#000000}
 .soc-handle{font-size:.78rem;color:var(--social);font-weight:600}
 .soc-bio{margin:0;font-size:.84rem;color:var(--ink-2);line-height:1.4;overflow-wrap:anywhere}
 .soc-stats-line{font-size:.76rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
-.soc-code-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid var(--edge)}
-.soc-code-lbl{font-size:.76rem;color:var(--ink-3)}
-.soc-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9rem;font-weight:700;letter-spacing:.12em;color:var(--ink)}
-.soc-code-row .btn{min-height:32px;padding:4px 12px;font-size:.78rem}
+.soc-me-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.soc-code-pill{
+  display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;
+  background:rgba(255,255,255,.05);border:1px solid var(--edge);color:var(--ink-2);
+  font:inherit;font-size:.73rem;cursor:pointer;line-height:1.3;
+  transition:background-color var(--dur-fast) ease,border-color var(--dur-fast) ease,color var(--dur-fast) ease;
+}
+.soc-code-pill b{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:700;letter-spacing:.08em;color:var(--ink)}
+.soc-code-pill svg{width:12px;height:12px;opacity:.7;flex:none}
+@media (hover:hover){
+  .soc-code-pill:hover{background:rgba(255,255,255,.1);border-color:var(--edge-2);color:var(--ink)}
+}
 .soc-add-row{display:flex;gap:8px;align-items:center}
 .soc-add-row .field{flex:1;min-width:0}
 .soc-msg{margin:0;font-size:.8rem;color:var(--ink-2)}
@@ -1887,12 +1895,12 @@ html[data-tema="minimal-oled"] .sg-dot{fill:#000000}
 }
 html[data-tema="simples"] .soc-friend-card{background:linear-gradient(165deg,#171b26,#12151e);border-color:rgba(255,255,255,.1)}
 html[data-tema="oled"] .soc-friend-card{background:#06070a;border-color:rgba(255,255,255,.11);box-shadow:none}
-html[data-tema="oled"] .soc-code-row,
+html[data-tema="oled"] .soc-code-pill,
 html[data-tema="oled"] .soc-req,
 html[data-tema="oled"] .soc-now-item,
 html[data-tema="oled"] .soc-dlg-item{background:#08090d}
 html[data-tema="claro"] .soc-friend-card{background:#ffffff;border-color:var(--edge);box-shadow:0 8px 22px -16px rgba(15,23,42,.22),0 2px 6px -2px rgba(15,23,42,.06)}
-html[data-tema="claro"] .soc-code-row,
+html[data-tema="claro"] .soc-code-pill,
 html[data-tema="claro"] .soc-req,
 html[data-tema="claro"] .soc-now-item,
 html[data-tema="claro"] .soc-dlg-item{background:rgba(15,23,42,.035);border-color:var(--edge)}
@@ -1900,12 +1908,12 @@ html[data-tema="claro"] .soc-rule-pre{background:rgba(15,23,42,.05);color:var(--
 html[data-tema="claro"] .soc-msg.err{color:#b91c1c}
 html[data-tema="claro"] .soc-banner{background:rgba(217,119,6,.08);border-color:rgba(217,119,6,.36)}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-friend-card{background:var(--surface);border-color:var(--edge);box-shadow:none}
-html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-code-row,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-code-pill,
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-req,
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-now-item,
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-dlg-item{background:rgba(255,255,255,.03);border-color:var(--edge)}
 html[data-tema="minimal-oled"] .soc-friend-card{background:#060608}
-html[data-tema="minimal-oled"] .soc-code-row,
+html[data-tema="minimal-oled"] .soc-code-pill,
 html[data-tema="minimal-oled"] .soc-req,
 html[data-tema="minimal-oled"] .soc-now-item,
 html[data-tema="minimal-oled"] .soc-dlg-item{background:#000000}
@@ -8115,13 +8123,12 @@ function renderSocial(){
           ${avatarHTML(nome, perfil.foto || fbUser.photoURL)}
           <div class="soc-me-info">
             <div class="soc-me-name"><b>${esc(nome)}</b>${handle ? `<span class="soc-handle">@${esc(handle)}</span>` : ''}</div>
+            <div class="soc-me-meta">
+              <button class="soc-code-pill" type="button" data-soc-copiar="${esc(cod)}" title="Clique para copiar seu código de amigo"><span>Código</span><b>${esc(cod)}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+              <span class="soc-stats-line">${meuAnd.length} em andamento${perfil.socialVisivel === false ? ' · perfil privado' : ''}</span>
+            </div>
             ${perfil.bio ? `<p class="soc-bio">${esc(perfil.bio)}</p>` : '<p class="soc-bio">Adicione uma capa, Top 5 e bio no seu perfil.</p>'}
-            <span class="soc-stats-line">${meuAnd.length} em andamento${perfil.socialVisivel === false ? ' · perfil privado' : ''}</span>
           </div>
-        </div>
-        <div class="soc-code-row">
-          <div><div class="soc-code-lbl">Seu código de amigo</div><div class="soc-code">${esc(cod)}</div></div>
-          <button class="btn" type="button" data-soc-copiar="${esc(cod)}">Copiar código</button>
         </div>
         <div class="soc-sub-h"><span>Top 5 Favoritos</span><button class="link" type="button" data-soc-editar-top5>Editar</button></div>
         <div class="soc-top5">${top5SlotsHTML}</div>
