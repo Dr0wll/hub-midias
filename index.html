@@ -37,6 +37,7 @@
   --av:#e8b25a;
   --livro:#a196ea;
   --col:#5cc8f2;
+  --social:#e879a9;
   --danger:#d96b6b;
   --r:16px;
   --r-sm:10px;
@@ -279,6 +280,7 @@ h1{
 .pill[data-cat="audiovisual"]{--pill-dot-c:var(--av)}
 .pill[data-cat="livro"]{--pill-dot-c:var(--livro)}
 .pill[data-cat="colecoes"]{--pill-dot-c:var(--col)}
+.pill[data-cat="social"]{--pill-dot-c:var(--social)}
 .pill[aria-pressed="true"]{color:var(--ink);font-weight:600}
 .pill[aria-pressed="true"] .pill-dot{opacity:1;transform:translateX(-50%) scale(1)}
 .pill:active:not(:disabled){transform:scale(.97)}
@@ -1237,7 +1239,9 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
   transition:opacity var(--dur-med) var(--ease-out),transform var(--dur-med) var(--ease-spring),background var(--dur-fast),border-color var(--dur-fast);
 }
 .to-top.on{opacity:1;pointer-events:auto;transform:translateY(0) scale(1)}
-#massa:not([hidden]) ~ #voltarTopo{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+.fab-add{left:22px;right:auto}
+#massa:not([hidden]) ~ #voltarTopo,
+#massa:not([hidden]) ~ #fabNovo{bottom:calc(86px + env(safe-area-inset-bottom,0px))}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 :focus-visible{outline:2px solid var(--jogo);outline-offset:2px}
 
@@ -1414,7 +1418,9 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
   .duelo-card-info{padding:7px 2px 2px}
   .duelo-card-info h3{font-size:.82rem}
   .to-top{right:14px;bottom:calc(16px + env(safe-area-inset-bottom,0px));width:42px;height:42px}
-  #massa:not([hidden]) ~ #voltarTopo{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+  .fab-add{left:14px;right:auto}
+  #massa:not([hidden]) ~ #voltarTopo,
+  #massa:not([hidden]) ~ #fabNovo{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 }
 @media (max-width:380px){
   .wrap{padding:10px 10px calc(60px + env(safe-area-inset-bottom,0px))}
@@ -1517,6 +1523,7 @@ html[data-tema="claro"]{
   --av:#c97d10;
   --livro:#6b5bd6;
   --col:#0284c7;
+  --social:#db2777;
   --danger:#dc2626;
 }
 html[data-tema="claro"] .glass,
@@ -1671,6 +1678,7 @@ html:is([data-tema="minimal"],[data-tema="minimal-oled"]){
   --av:#c9a66b;
   --livro:#9e96c9;
   --col:#74afc9;
+  --social:#c985a4;
   --danger:#c46b6b;
 }
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .facet::before{display:none}
@@ -1780,6 +1788,127 @@ html[data-tema="minimal-oled"] .sg-dot{fill:#000000}
 @media (hover:hover){
   html[data-tema="minimal-oled"] .btn:hover:not(:disabled){background:#1a1c22}
 }
+
+/* aba social */
+.social-view{grid-column:1/-1;display:grid;gap:16px}
+.soc-top{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start}
+.soc-card{padding:18px 20px;display:grid;gap:14px}
+.soc-card-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.soc-card-h h2,.soc-card-h h3{margin:0;font-family:"Unbounded",sans-serif;font-size:.98rem;font-weight:500}
+.soc-me-head{display:flex;align-items:center;gap:14px;min-width:0}
+.soc-av{
+  width:54px;height:54px;border-radius:50%;flex:none;overflow:hidden;
+  display:grid;place-items:center;font-family:"Unbounded",sans-serif;font-weight:700;font-size:1.15rem;
+  background:radial-gradient(circle at 30% 25%,color-mix(in srgb,var(--social) 35%,transparent),rgba(16,20,32,.9));
+  border:1px solid color-mix(in srgb,var(--social) 45%,var(--edge-2));color:var(--ink);
+}
+.soc-av img{width:100%;height:100%;object-fit:cover;display:block}
+.soc-av.sm{width:42px;height:42px;font-size:.95rem}
+.soc-av.lg{width:64px;height:64px;font-size:1.35rem}
+.soc-me-info{display:grid;gap:3px;min-width:0;flex:1}
+.soc-me-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.soc-me-name b{font-size:1rem;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.soc-handle{font-size:.78rem;color:var(--social);font-weight:600}
+.soc-bio{margin:0;font-size:.84rem;color:var(--ink-2);line-height:1.4;overflow-wrap:anywhere}
+.soc-stats-line{font-size:.76rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.soc-code-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.045);border:1px solid var(--edge)}
+.soc-code-lbl{font-size:.76rem;color:var(--ink-3)}
+.soc-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9rem;font-weight:700;letter-spacing:.12em;color:var(--ink)}
+.soc-code-row .btn{min-height:32px;padding:4px 12px;font-size:.78rem}
+.soc-add-row{display:flex;gap:8px;align-items:center}
+.soc-add-row .field{flex:1;min-width:0}
+.soc-msg{margin:0;font-size:.8rem;color:var(--ink-2)}
+.soc-msg.err{color:#ff9c9c}
+.soc-reqs{display:grid;gap:8px}
+.soc-req-title{margin:4px 0 0;font-size:.76rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3)}
+.soc-req{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:13px;background:rgba(255,255,255,.04);border:1px solid var(--edge)}
+.soc-req-main{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.soc-req-txt{display:grid;gap:1px;min-width:0}
+.soc-req-txt b{font-size:.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.soc-req-txt small{font-size:.74rem;color:var(--ink-3)}
+.soc-req-actions{display:flex;gap:6px;flex:none}
+.soc-req-actions .btn,.soc-req-actions .link{min-height:32px;padding:4px 10px;font-size:.78rem}
+.soc-filters{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.soc-friends{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px}
+.soc-friend-card{
+  padding:16px;border-radius:18px;display:grid;gap:12px;align-content:start;
+  background:linear-gradient(160deg,rgba(255,255,255,.085) 0%,rgba(14,18,28,.65) 42%,rgba(10,13,22,.84) 100%);
+  border:1px solid rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 16px 32px -18px rgba(0,0,0,.86);
+  transition:transform var(--dur-med) var(--ease-out),border-color var(--dur-fast) var(--ease-out);
+}
+.soc-f-head{display:flex;align-items:center;gap:11px;width:100%;padding:0;background:none;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.soc-f-meta{display:grid;gap:2px;min-width:0;flex:1}
+.soc-f-meta b{font-size:.94rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.soc-f-meta small{font-size:.76rem;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.soc-now{display:grid;gap:7px}
+.soc-now-item{
+  display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:11px;width:100%;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);color:var(--ink);font:inherit;text-align:left;cursor:pointer;
+  transition:background-color var(--dur-fast) ease,border-color var(--dur-fast) ease;
+}
+.soc-now-thumb,.soc-now-ph{width:32px;height:42px;border-radius:6px;object-fit:cover;flex:none;background:rgba(255,255,255,.06);border:1px solid var(--edge)}
+.soc-now-ph{display:grid;place-items:center;font-weight:700;font-size:.82rem;color:var(--ink-3)}
+.soc-now-info{display:grid;gap:2px;min-width:0;flex:1}
+.soc-now-info b{font-size:.83rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.soc-now-st{display:inline-flex;align-items:center;gap:6px;font-size:.73rem;color:var(--ink-3)}
+.soc-now-st .dot-chip{margin-right:0}
+.soc-now-empty{margin:0;padding:8px 2px;font-size:.82rem;color:var(--ink-3)}
+.soc-empty{padding:40px 22px;text-align:center;display:grid;gap:10px;justify-items:center}
+.soc-empty b{font-size:1.05rem;color:var(--ink)}
+.soc-empty p{margin:0;max-width:44ch;color:var(--ink-2);font-size:.88rem}
+.soc-banner{padding:16px 18px;border-radius:var(--r);border:1px solid rgba(232,178,90,.42);background:rgba(232,178,90,.09);display:grid;gap:10px}
+.soc-banner b{color:var(--av);font-size:.94rem}
+.soc-banner p{margin:0;font-size:.84rem;color:var(--ink-2)}
+.soc-rule-pre{
+  margin:0;padding:10px 12px;border-radius:10px;background:rgba(8,10,16,.72);border:1px solid var(--edge);
+  font:500 .73rem/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink-2);overflow:auto;max-height:170px;white-space:pre;
+}
+.soc-dlg-head{display:flex;align-items:center;gap:14px;margin-top:8px}
+.soc-dlg-stats{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.soc-dlg-sec{margin:18px 0 8px;font-size:.8rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3)}
+.soc-dlg-list{display:grid;gap:7px}
+.soc-dlg-item{
+  display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:12px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);
+}
+.soc-dlg-item .btn{min-height:32px;padding:4px 10px;font-size:.76rem;flex:none}
+.soc-dlg-foot{margin-top:18px;padding-top:14px;border-top:1px solid var(--edge);display:flex;justify-content:flex-end}
+@media (hover:hover){
+  .soc-friend-card:hover{border-color:var(--edge-2)}
+  .soc-now-item:hover{background:rgba(255,255,255,.08);border-color:var(--edge-2)}
+}
+@media (max-width:740px){
+  .soc-top{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .soc-card{padding:14px;gap:11px}
+  .soc-friends{grid-template-columns:1fr;gap:10px}
+  .soc-add-row{flex-direction:column;align-items:stretch}
+}
+html[data-tema="simples"] .soc-friend-card{background:linear-gradient(165deg,#171b26,#12151e);border-color:rgba(255,255,255,.1)}
+html[data-tema="oled"] .soc-friend-card{background:#06070a;border-color:rgba(255,255,255,.11);box-shadow:none}
+html[data-tema="oled"] .soc-code-row,
+html[data-tema="oled"] .soc-req,
+html[data-tema="oled"] .soc-now-item,
+html[data-tema="oled"] .soc-dlg-item{background:#08090d}
+html[data-tema="claro"] .soc-friend-card{background:#ffffff;border-color:var(--edge);box-shadow:0 8px 22px -16px rgba(15,23,42,.22),0 2px 6px -2px rgba(15,23,42,.06)}
+html[data-tema="claro"] .soc-code-row,
+html[data-tema="claro"] .soc-req,
+html[data-tema="claro"] .soc-now-item,
+html[data-tema="claro"] .soc-dlg-item{background:rgba(15,23,42,.035);border-color:var(--edge)}
+html[data-tema="claro"] .soc-rule-pre{background:rgba(15,23,42,.05);color:var(--ink)}
+html[data-tema="claro"] .soc-msg.err{color:#b91c1c}
+html[data-tema="claro"] .soc-banner{background:rgba(217,119,6,.08);border-color:rgba(217,119,6,.36)}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-friend-card{background:var(--surface);border-color:var(--edge);box-shadow:none}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-code-row,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-req,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-now-item,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-dlg-item{background:rgba(255,255,255,.03);border-color:var(--edge)}
+html[data-tema="minimal-oled"] .soc-friend-card{background:#060608}
+html[data-tema="minimal-oled"] .soc-code-row,
+html[data-tema="minimal-oled"] .soc-req,
+html[data-tema="minimal-oled"] .soc-now-item,
+html[data-tema="minimal-oled"] .soc-dlg-item{background:#000000}
 </style>
 </head>
 <body>
@@ -2041,6 +2170,7 @@ html[data-tema="minimal-oled"] .sg-dot{fill:#000000}
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <button id="voltarTopo" class="btn redondo to-top" type="button" aria-label="Voltar ao topo" title="Voltar ao topo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></button>
+<button id="fabNovo" class="btn redondo to-top fab-add" type="button" aria-label="Adicionar mídia" title="Adicionar mídia"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 
 <dialog id="notif" aria-labelledby="notif-title">
   <div class="sheet">
@@ -2053,6 +2183,40 @@ html[data-tema="minimal-oled"] .sg-dot{fill:#000000}
       <button class="btn" id="notif-lidas" type="button">Marcar todas como lidas</button>
       <button class="link" id="notif-limpar" type="button">Limpar</button>
     </div></div>
+  </div>
+</dialog>
+
+<dialog id="perfilDlg" aria-labelledby="perfil-title">
+  <form id="perfilForm" class="sheet" method="dialog">
+    <div class="head">
+      <h2 id="perfil-title">Seu perfil</h2>
+      <button class="x" type="button" data-fechar-perfil aria-label="Fechar">✕</button>
+    </div>
+    <div class="novo-grid">
+      <label class="full">Nome exibido<input id="pf-nome" class="field" maxlength="40" required placeholder="Seu nome"></label>
+      <label class="full">@apelido único (opcional, sem espaços)<input id="pf-handle" class="field" maxlength="24" placeholder="ex.: pedro"></label>
+      <label class="full">Bio curta<textarea id="pf-bio" class="field" rows="2" maxlength="160" placeholder="O que você curte jogar, assistir ou ler…"></textarea></label>
+      <label class="full">URL da foto de perfil (opcional)<input id="pf-foto" class="field" type="url" placeholder="https://…"></label>
+      <label class="switch full" style="margin-top:4px"><input type="checkbox" role="switch" id="pf-visivel"> Compartilhar o que estou jogando/assistindo/lendo com amigos</label>
+    </div>
+    <p class="erro" id="pf-erro" role="alert"></p>
+    <div class="keys-actions" style="margin-top:14px">
+      <span></span>
+      <div class="group">
+        <button class="btn" type="button" data-fechar-perfil>Cancelar</button>
+        <button class="btn" id="pf-salvar" type="submit" style="border-color:color-mix(in srgb,var(--social) 55%,transparent)">Salvar perfil</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="amigoDlg" aria-labelledby="amigo-title">
+  <div class="sheet">
+    <div class="head">
+      <h2 id="amigo-title">Perfil do amigo</h2>
+      <button class="x" type="button" data-fechar-amigo aria-label="Fechar">✕</button>
+    </div>
+    <div id="amigo-body"></div>
   </div>
 </dialog>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -2227,7 +2391,7 @@ function aplicarOrdemStatus(cat, grp){
   sincronizarCamposToolbar();
 }
 function aplicarVistaCat(cat){
-  const catsValidas = ['jogo','audiovisual','livro','colecoes','concluidas','saude'];
+  const catsValidas = ['jogo','audiovisual','livro','colecoes','social','concluidas','saude'];
   const alvo = catsValidas.includes(cat) ? cat : 'jogo';
   st.cat = alvo;
   const v = (vistas.porCat && vistas.porCat[alvo]) || FILTRO_PADRAO;
@@ -2989,7 +3153,7 @@ function definirStatus(key, valor){
 
 /* ---------- construção dos controles ---------- */
 function montarCategorias(){
-  const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Filmes & Séries','Filmes'],['livro','Livros & Mangás','Livros'],['colecoes','Coleções','Coleções']];
+  const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Filmes & Séries','Filmes'],['livro','Livros & Mangás','Livros'],['colecoes','Coleções','Coleções'],['social','Social','Social']];
   document.getElementById('cats').innerHTML = '<span class="seg-ind" aria-hidden="true"></span>' + ordem.map(([k, l, s]) =>
     `<button class="pill" type="button" data-cat="${k}" aria-pressed="false"><span class="pill-roll"><span class="pill-lbl"><span class="cat-full">${esc(l)}</span><span class="cat-short">${esc(s)}</span><span class="n"></span></span><span class="pill-lbl-h" aria-hidden="true"><span class="cat-full">${esc(l)}</span><span class="cat-short">${esc(s)}</span><span class="n-h"></span></span></span><span class="pill-dot" aria-hidden="true"></span></button>`
   ).join('');
@@ -3301,6 +3465,14 @@ function renderStats(){
       pct = totalCol ? Math.round(conclCol / totalCol * 100) : 0;
       media = notasCol.length ? (notasCol.reduce((a, b) => a + b, 0) / notasCol.length).toFixed(1).replace('.', ',') : '—';
     }
+  } else if (st.cat === 'social') {
+    const total = ITEMS.length;
+    const concl = ITEMS.filter(i => grupo(i) === 'concluido').length;
+    const notas = ITEMS.map(i => i.n).filter(n => n != null);
+    titulo = 'Social';
+    corCat = 'var(--social)';
+    pct = total ? Math.round(concl / total * 100) : 0;
+    media = notas.length ? (notas.reduce((a, b) => a + b, 0) / notas.length).toFixed(1).replace('.', ',') : '—';
   } else {
     const base = ITEMS.filter(i => doCat(i) && !ocultarNaGrade(i) && casaBusca(i));
     const total = base.length;
@@ -3327,13 +3499,15 @@ function renderControles(){
   document.querySelectorAll('[data-cat]').forEach(b => {
     const k = b.dataset.cat;
     b.setAttribute('aria-pressed', String(k === st.cat));
-    const cnt = (k === 'saude' || k === 'colecoes' || k === 'concluidas') ? '' : ITEMS.filter(i => i.c === k && !(k === 'jogo' && ocultarDlcNoFiltro('todos') && ehDlc(i))).length;
+    const cnt = k === 'social'
+      ? (typeof socialState !== 'undefined' && socialState.pedidosRecebidos.length ? socialState.pedidosRecebidos.length : '')
+      : ((k === 'saude' || k === 'colecoes' || k === 'concluidas') ? '' : ITEMS.filter(i => i.c === k && !(k === 'jogo' && ocultarDlcNoFiltro('todos') && ehDlc(i))).length);
     b.querySelector('.n').textContent = cnt;
     const nh = b.querySelector('.n-h');
     if (nh) nh.textContent = cnt;
   });
   const catItens = ITEMS.filter(doCat);
-  const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas';
+  const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'social';
   const stSel = document.getElementById('statusSel');
   const stWrap = stSel.closest('.csel') || stSel;
   stWrap.style.display = ocultaStatus ? 'none' : '';
@@ -3369,6 +3543,7 @@ function render(){
   salvarVista();
   const colecoesOn = st.cat === 'colecoes';
   const conclOn = st.cat === 'concluidas';
+  const socialOn = st.cat === 'social';
   if (!conclOn) ultimoGraficoId = '';
   const colAbertaObj = colecoesOn ? colecoes.find(c => c.id === colUI.aberta) : null;
   const colOverviewOn = colecoesOn && !colAbertaObj;
@@ -3385,9 +3560,24 @@ function render(){
   const ad = document.getElementById('atualizarDatas');
   const dlBtn = document.getElementById('dueloBtn');
   const colNovaBtn = document.getElementById('colNovaBtn');
-  catTools.hidden = colecoesOn || conclOn;
+  catTools.hidden = colecoesOn || conclOn || socialOn;
   colTools.hidden = !colOverviewOn;
-  if (sep) sep.style.display = (conclOn || (colecoesOn && !colOverviewOn)) ? 'none' : '';
+  if (sep) sep.style.display = (conclOn || socialOn || (colecoesOn && !colOverviewOn)) ? 'none' : '';
+  if (socialOn) {
+    stWrap.style.display = 'none';
+    colGrpWrap.style.display = 'none';
+    ad.hidden = true;
+    if (dlBtn) dlBtn.hidden = true;
+    if (colNovaBtn) colNovaBtn.hidden = true;
+    document.getElementById('massa').hidden = true;
+    document.getElementById('count').style.display = 'none';
+    renderControles();
+    renderStats();
+    renderSocial();
+    requestAnimationFrame(atualizarIndicadores);
+    animarVista(vistaId);
+    return;
+  }
   if (colecoesOn) {
     stWrap.style.display = 'none';
     ad.hidden = true;
@@ -4165,6 +4355,7 @@ gridEl.addEventListener('click', e => {
   if (cb) { limparCardPeek(); e.stopPropagation(); abrirMidiaColDlg(cb.dataset.cardCol); return; }
   if (Date.now() < cardPeekSuppressClick) { e.preventDefault(); e.stopPropagation(); return; }
   limparCardPeek();
+  if (st.cat === 'social' && socialClique(e)) return;
   if (st.cat === 'colecoes' && colecoesClique(e)) return;
   if (st.cat === 'concluidas' && conclClique(e)) return;
   if (st.sel) { const o2 = e.target.closest('[data-key]'); if (o2) alternarSel(o2.dataset.key); return; }
@@ -5100,6 +5291,7 @@ function enviarAgora(){
       const hora = new Date().toLocaleTimeString('pt-BR', {timeStyle:'short'});
       setStatusFb('Sincronizado às ' + hora);
       setSyncEstado('ok', 'Sincronizado às ' + hora);
+      agendarPublicacaoSocial();
     })
     .catch(err => {
       fbEmVoo = Math.max(0, fbEmVoo - 1);
@@ -5132,6 +5324,7 @@ function aplicarRemoto(d){
   recarregarItens();
   montarFontes();
   render();
+  agendarPublicacaoSocial();
   if (document.getElementById('colItensDlg')?.open) renderColItens();
   if (document.getElementById('midiaColDlg')?.open) renderMidiaCol();
 }
@@ -5193,10 +5386,13 @@ function iniciarFirebase(){
       setSyncEstado('syncing', 'Sincronizando…');
       setStatusFb('Conectado como ' + (user.email || 'conta Google') + '. Sincronizando…');
       ligarSync(user.uid);
+      ligarSocial(user.uid);
     } else {
       desligarSync();
+      desligarSocial();
       setSyncEstado('off', 'Não conectado (local)');
       setStatusFb('Não conectado. O site continua funcionando só neste aparelho.');
+      if (st.cat === 'social') renderSocial();
     }
   });
 }
@@ -6200,18 +6396,631 @@ function iniciarColecoes(){
   });
 }
 
+/* ---------- social ---------- */
+const SOCIAL_REGRA_FIRESTORE = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /usuarios/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /perfis/{uid} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /pedidos/{id} {
+      allow get: if request.auth != null
+        && (resource == null || resource.data.de == request.auth.uid || resource.data.para == request.auth.uid);
+      allow list: if request.auth != null
+        && (resource.data.de == request.auth.uid || resource.data.para == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.de == request.auth.uid
+        && request.resource.data.para is string
+        && request.resource.data.para != request.auth.uid
+        && request.resource.data.status == 'pendente';
+      allow update: if request.auth != null
+        && resource.data.para == request.auth.uid
+        && request.resource.data.de == resource.data.de
+        && request.resource.data.para == resource.data.para
+        && request.resource.data.status == 'aceito';
+      allow delete: if request.auth != null
+        && (resource.data.de == request.auth.uid || resource.data.para == request.auth.uid);
+    }
+  }
+}`;
+
+const socialState = {
+  filtro: 'todos',
+  erroRegra: false,
+  amigosUids: [],
+  pedidosRecebidos: [],
+  pedidosEnviados: [],
+  perfis: new Map(),
+  rawPara: new Map(),
+  rawDe: new Map(),
+  unsubsPedidos: [],
+  unsubsPerfis: new Map(),
+  pubTimer: null,
+  msgAdd: '',
+  msgAddErr: false,
+  addInput: '',
+  amigoAberto: null,
+  amigoItens: [],
+  confirmarRemocao: null
+};
+
+function normalizarHandle(s){
+  return String(s || '').trim().replace(/^@+/, '').toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9._-]/g, '').slice(0, 24);
+}
+function garantirCodigoPerfil(uid){
+  if (perfil.codigo && /^[A-Z0-9]{6}$/.test(perfil.codigo)) return perfil.codigo;
+  const alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let h1 = 2166136261, h2 = 0x9e3779b9;
+  const src = String(uid || 'hub');
+  for (let i = 0; i < src.length; i++) {
+    h1 ^= src.charCodeAt(i);
+    h1 = Math.imul(h1, 16777619) >>> 0;
+    h2 = (Math.imul(h2 ^ src.charCodeAt(i), 2246822519) + i) >>> 0;
+  }
+  let cod = '';
+  for (let i = 0; i < 6; i++) {
+    const v = (i % 2 === 0 ? h1 : h2) >>> (i * 4);
+    cod += alfabeto[v % alfabeto.length];
+  }
+  perfil.codigo = cod;
+  try { localStorage.setItem(PERFIL_KEY, JSON.stringify(perfil)); } catch(e){}
+  return cod;
+}
+function nomeSocialAtual(){
+  return (perfil.nome || fbUser?.displayName || 'Usuário').trim();
+}
+function avatarHTML(nome, foto, cls = ''){
+  const ini = esc((String(nome || '?').trim().charAt(0) || '?').toUpperCase());
+  const url = foto && /^https?:\/\//i.test(foto) ? foto : '';
+  return `<span class="soc-av${cls ? ' ' + cls : ''}">${url ? `<img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span aria-hidden="true">${ini}</span></span>`;
+}
+function montarPayloadPerfilPublico(uid){
+  const nome = nomeSocialAtual();
+  const handle = normalizarHandle(perfil.handle || '');
+  const codigo = garantirCodigoPerfil(uid);
+  const visivel = perfil.socialVisivel !== false;
+  const emAndamento = visivel ? ITEMS.filter(i => grupo(i) === 'andamento').slice(0, 12).map(i => ({
+    key: i.key, t: i.t, c: i.c, s: atual(i), tipo: tipoOf(i), capa: capaDe(i) || ''
+  })) : [];
+  const recentes = visivel ? ITEMS.filter(i => grupo(i) === 'concluido')
+    .sort((a, b) => String(b.k || '').localeCompare(String(a.k || '')) || (b.adicionadoEm || 0) - (a.adicionadoEm || 0))
+    .slice(0, 8)
+    .map(i => ({
+      key: i.key, t: i.t, c: i.c, s: atual(i), tipo: tipoOf(i), n: i.n ?? null, k: i.k || null, capa: capaDe(i) || ''
+    })) : [];
+  const est = estatisticas();
+  const media = est.notaN ? (est.notaSoma / est.notaN).toFixed(1).replace('.', ',') : '—';
+  return {
+    uid,
+    nome,
+    foto: (perfil.foto || fbUser?.photoURL || '').trim(),
+    handle,
+    codigo,
+    bio: String(perfil.bio || '').trim().slice(0, 160),
+    visivel,
+    emAndamento,
+    recentes,
+    stats: {total: est.total, concl: est.concl, and: est.and, media},
+    atualizadoEm: Date.now()
+  };
+}
+function publicarPerfilSocial(){
+  if (!fbDb || !fbUser) return Promise.resolve();
+  const payload = montarPayloadPerfilPublico(fbUser.uid);
+  return fbDb.collection('perfis').doc(fbUser.uid).set(payload, {merge: true})
+    .then(() => {
+      if (socialState.erroRegra) {
+        socialState.erroRegra = false;
+        if (st.cat === 'social') renderSocial();
+      }
+    })
+    .catch(err => {
+      if (err && /permission/i.test(String(err.code || err.message))) {
+        socialState.erroRegra = true;
+        if (st.cat === 'social') renderSocial();
+      }
+    });
+}
+function agendarPublicacaoSocial(){
+  if (!fbDb || !fbUser) return;
+  clearTimeout(socialState.pubTimer);
+  socialState.pubTimer = setTimeout(publicarPerfilSocial, 1200);
+}
+function sincronizarListenersPerfis(){
+  if (!fbDb || !fbUser) return;
+  const necessarios = new Set(socialState.amigosUids);
+  socialState.pedidosRecebidos.forEach(p => { if (p.de) necessarios.add(p.de); });
+  socialState.pedidosEnviados.forEach(p => { if (p.para) necessarios.add(p.para); });
+  for (const [uid, unsub] of socialState.unsubsPerfis.entries()) {
+    if (!necessarios.has(uid)) {
+      unsub();
+      socialState.unsubsPerfis.delete(uid);
+      socialState.perfis.delete(uid);
+    }
+  }
+  necessarios.forEach(uid => {
+    if (socialState.unsubsPerfis.has(uid)) return;
+    const u = fbDb.collection('perfis').doc(uid).onSnapshot(snap => {
+      if (snap.exists) socialState.perfis.set(uid, {uid, ...snap.data()});
+      else socialState.perfis.delete(uid);
+      if (st.cat === 'social') renderSocial();
+      if (socialState.amigoAberto === uid && document.getElementById('amigoDlg')?.open) abrirAmigoDlg(uid);
+    }, () => {});
+    socialState.unsubsPerfis.set(uid, u);
+  });
+}
+function recalcularPedidosSociais(){
+  const meu = fbUser?.uid;
+  if (!meu) return;
+  const todos = new Map();
+  socialState.rawPara.forEach((v, k) => todos.set(k, v));
+  socialState.rawDe.forEach((v, k) => todos.set(k, v));
+  const amigos = new Set();
+  const rec = [];
+  const env = [];
+  todos.forEach((d, id) => {
+    const item = {id, ...d};
+    if (d.status === 'aceito') {
+      const outro = d.de === meu ? d.para : d.de;
+      if (outro && outro !== meu) amigos.add(outro);
+    } else if (d.status === 'pendente') {
+      if (d.para === meu) rec.push(item);
+      else if (d.de === meu) env.push(item);
+    }
+  });
+  socialState.amigosUids = [...amigos];
+  socialState.pedidosRecebidos = rec.sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
+  socialState.pedidosEnviados = env.sort((a, b) => (b.criadoEm || 0) - (a.criadoEm || 0));
+  sincronizarListenersPerfis();
+  renderControles();
+  if (st.cat === 'social') renderSocial();
+}
+function desligarSocial(){
+  clearTimeout(socialState.pubTimer);
+  socialState.pubTimer = null;
+  socialState.unsubsPedidos.forEach(u => { try { u(); } catch(e){} });
+  socialState.unsubsPedidos = [];
+  socialState.unsubsPerfis.forEach(u => { try { u(); } catch(e){} });
+  socialState.unsubsPerfis.clear();
+  socialState.rawPara.clear();
+  socialState.rawDe.clear();
+  socialState.perfis.clear();
+  socialState.amigosUids = [];
+  socialState.pedidosRecebidos = [];
+  socialState.pedidosEnviados = [];
+  socialState.erroRegra = false;
+  renderControles();
+}
+function ligarSocial(uid){
+  desligarSocial();
+  if (!fbDb || !uid) return;
+  garantirCodigoPerfil(uid);
+  const onErr = err => {
+    if (err && /permission/i.test(String(err.code || err.message))) {
+      socialState.erroRegra = true;
+      if (st.cat === 'social') renderSocial();
+    }
+  };
+  const u1 = fbDb.collection('pedidos').where('para', '==', uid).onSnapshot(snap => {
+    socialState.rawPara.clear();
+    snap.forEach(doc => socialState.rawPara.set(doc.id, doc.data()));
+    socialState.erroRegra = false;
+    recalcularPedidosSociais();
+  }, onErr);
+  const u2 = fbDb.collection('pedidos').where('de', '==', uid).onSnapshot(snap => {
+    socialState.rawDe.clear();
+    snap.forEach(doc => socialState.rawDe.set(doc.id, doc.data()));
+    socialState.erroRegra = false;
+    recalcularPedidosSociais();
+  }, onErr);
+  socialState.unsubsPedidos.push(u1, u2);
+  publicarPerfilSocial();
+}
+async function enviarPedidoAmigo(bruto){
+  if (!fbDb || !fbUser) return;
+  const txt = String(bruto || '').trim();
+  if (!txt) { socialState.msgAdd = 'Digite o código ou @apelido do amigo.'; socialState.msgAddErr = true; return renderSocial(); }
+  socialState.msgAdd = 'Procurando…'; socialState.msgAddErr = false; renderSocial();
+  try {
+    const semArroba = txt.replace(/^@+/, '');
+    const cod = semArroba.toUpperCase();
+    const hdl = normalizarHandle(semArroba);
+    let snap = /^[A-Z0-9]{6}$/.test(cod)
+      ? await fbDb.collection('perfis').where('codigo', '==', cod).limit(2).get()
+      : null;
+    if (!snap || snap.empty) {
+      if (hdl) snap = await fbDb.collection('perfis').where('handle', '==', hdl).limit(2).get();
+    }
+    if (!snap || snap.empty) {
+      socialState.msgAdd = 'Nenhum usuário encontrado com esse código ou apelido.';
+      socialState.msgAddErr = true;
+      return renderSocial();
+    }
+    const alvoDoc = snap.docs[0];
+    const alvo = {uid: alvoDoc.id, ...alvoDoc.data()};
+    if (alvo.uid === fbUser.uid) {
+      socialState.msgAdd = 'Esse é o seu próprio código ou apelido.';
+      socialState.msgAddErr = true;
+      return renderSocial();
+    }
+    if (socialState.amigosUids.includes(alvo.uid)) {
+      socialState.msgAdd = `Você e ${alvo.nome || 'essa pessoa'} já são amigos.`;
+      socialState.msgAddErr = false;
+      return renderSocial();
+    }
+    if (socialState.pedidosEnviados.some(p => p.para === alvo.uid)) {
+      socialState.msgAdd = `Já existe um pedido pendente para ${alvo.nome || 'essa pessoa'}.`;
+      socialState.msgAddErr = false;
+      return renderSocial();
+    }
+    const inverso = socialState.pedidosRecebidos.find(p => p.de === alvo.uid);
+    if (inverso) {
+      await fbDb.collection('pedidos').doc(inverso.id).update({status: 'aceito', atualizadoEm: Date.now()});
+      socialState.addInput = '';
+      socialState.msgAdd = `${alvo.nome || 'Amigo'} já tinha te chamado — amizade aceita!`;
+      socialState.msgAddErr = false;
+      toast('Amizade aceita!');
+      return renderSocial();
+    }
+    await fbDb.collection('pedidos').doc(`${fbUser.uid}_${alvo.uid}`).set({
+      de: fbUser.uid, para: alvo.uid, status: 'pendente', criadoEm: Date.now(), atualizadoEm: Date.now()
+    });
+    socialState.addInput = '';
+    socialState.msgAdd = `Pedido enviado para ${alvo.nome || 'seu amigo'}!`;
+    socialState.msgAddErr = false;
+    toast('Pedido enviado.');
+    renderSocial();
+  } catch (err) {
+    socialState.msgAdd = 'Não foi possível enviar: ' + (err.message || 'erro');
+    socialState.msgAddErr = true;
+    renderSocial();
+  }
+}
+async function aceitarPedidoAmigo(id){
+  if (!fbDb || !fbUser || !id) return;
+  try {
+    await fbDb.collection('pedidos').doc(id).update({status: 'aceito', atualizadoEm: Date.now()});
+    toast('Amigo adicionado!');
+  } catch (err) { toast('Erro ao aceitar pedido.'); }
+}
+async function removerPedidoAmigo(id, msg){
+  if (!fbDb || !fbUser || !id) return;
+  try {
+    await fbDb.collection('pedidos').doc(id).delete();
+    if (msg) toast(msg);
+  } catch (err) { toast('Não foi possível atualizar o pedido.'); }
+}
+async function removerAmigo(outroUid){
+  if (!fbDb || !fbUser || !outroUid) return;
+  const ids = [...socialState.rawPara.entries(), ...socialState.rawDe.entries()]
+    .filter(([, d]) => d.status === 'aceito' && (d.de === outroUid || d.para === outroUid))
+    .map(([id]) => id);
+  try {
+    await Promise.all(ids.map(id => fbDb.collection('pedidos').doc(id).delete()));
+    socialState.confirmarRemocao = null;
+    fecharDialogo(document.getElementById('amigoDlg'));
+    toast('Amizade removida.');
+  } catch (err) { toast('Erro ao remover amigo.'); }
+}
+function abrirPerfilDlg(){
+  const dlg = document.getElementById('perfilDlg');
+  document.getElementById('pf-erro').textContent = '';
+  document.getElementById('pf-nome').value = perfil.nome || fbUser?.displayName || '';
+  document.getElementById('pf-handle').value = perfil.handle || '';
+  document.getElementById('pf-bio').value = perfil.bio || '';
+  document.getElementById('pf-foto').value = perfil.foto || fbUser?.photoURL || '';
+  document.getElementById('pf-visivel').checked = perfil.socialVisivel !== false;
+  if (!dlg.open) dlg.showModal();
+}
+function jaTemMidiaLocal(it){
+  const t = String(it.t || '').trim().toLowerCase();
+  return ITEMS.some(x => x.c === it.c && x.t.trim().toLowerCase() === t);
+}
+function adicionarMidiaDeAmigo(it){
+  if (!it || !it.t || !CATS[it.c]) return;
+  if (jaTemMidiaLocal(it)) return toast('Você já tem essa mídia na lista.');
+  const nk = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  novos.push({key: nk, t: it.t, c: it.c, tipo: it.tipo || null, s: 'Na fila', n: null, l: null, k: null, g: null, adicionadoEm: Date.now()});
+  gravarJSON(NOVOS_KEY, novos);
+  if (it.capa && /^https?:\/\//i.test(it.capa)) {
+    capas[nk] = it.capa;
+    gravarJSON(CAPAS_KEY, capas);
+  }
+  recarregarItens();
+  renderControles();
+  if (socialState.amigoAberto) abrirAmigoDlg(socialState.amigoAberto);
+  toast(`“${it.t}” adicionado à sua fila.`);
+}
+function itemSocialHTML(it, idx = -1, comBotao = false){
+  const url = it.capa && /^https?:\/\//i.test(it.capa) ? it.capa : '';
+  const thumb = url
+    ? `<img class="soc-now-thumb" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+    : `<span class="soc-now-ph" aria-hidden="true">${esc(String(it.t || '?').charAt(0).toUpperCase())}</span>`;
+  const cor = STATUS_COR[it.s] || '#7b8190';
+  const catLbl = CATS[it.c]?.label || '';
+  const notaTxt = it.n != null ? ` · ★ ${fmtNota(it.n)}` : '';
+  const body = `${thumb}<span class="soc-now-info"><b>${esc(it.t)}</b><span class="soc-now-st"><span class="dot-chip" style="--c:${esc(cor)}"></span>${esc(it.s)}${it.tipo ? ' · ' + esc(it.tipo) : (catLbl ? ' · ' + esc(catLbl) : '')}${notaTxt}</span></span>`;
+  if (!comBotao) return `<div class="soc-now-item">${body}</div>`;
+  const tem = jaTemMidiaLocal(it);
+  return `<div class="soc-dlg-item">${body}<button class="btn" type="button" data-soc-add-idx="${idx}"${tem ? ' disabled' : ''}>${tem ? 'Na lista ✓' : '+ Fila'}</button></div>`;
+}
+function abrirAmigoDlg(uid){
+  const dlg = document.getElementById('amigoDlg');
+  const body = document.getElementById('amigo-body');
+  const p = socialState.perfis.get(uid) || {uid, nome: 'Amigo', emAndamento: [], recentes: [], stats: {total: 0, concl: 0, and: 0, media: '—'}};
+  socialState.amigoAberto = uid;
+  socialState.confirmarRemocao = socialState.confirmarRemocao === uid ? uid : null;
+  const emAnd = Array.isArray(p.emAndamento) ? p.emAndamento : [];
+  const rec = Array.isArray(p.recentes) ? p.recentes : [];
+  socialState.amigoItens = [...emAnd, ...rec];
+  document.getElementById('amigo-title').textContent = p.nome || 'Amigo';
+  const est = p.stats || {total: 0, concl: 0, and: 0, media: '—'};
+  const privMsg = p.visivel === false ? '<p class="soc-now-empty">Este amigo preferiu manter as atividades privadas.</p>' : '';
+  body.innerHTML = `
+    <div class="soc-dlg-head">
+      ${avatarHTML(p.nome, p.foto, 'lg')}
+      <div class="soc-me-info">
+        <div class="soc-me-name"><b>${esc(p.nome || 'Amigo')}</b>${p.handle ? `<span class="soc-handle">@${esc(p.handle)}</span>` : ''}</div>
+        ${p.bio ? `<p class="soc-bio">${esc(p.bio)}</p>` : ''}
+        ${p.codigo ? `<span class="soc-stats-line">Código: ${esc(p.codigo)}</span>` : ''}
+      </div>
+    </div>
+    <div class="soc-dlg-stats">
+      <span class="col-stat-pill"><b>${est.total || 0}</b> na lista</span>
+      <span class="col-stat-pill"><b>${est.concl || 0}</b> concluídos</span>
+      <span class="col-stat-pill"><b>${est.and || 0}</b> em andamento</span>
+      ${est.media && est.media !== '—' ? `<span class="col-stat-pill">Média <b>★ ${esc(est.media)}</b></span>` : ''}
+    </div>
+    ${privMsg || `
+      <h3 class="soc-dlg-sec">Em andamento (${emAnd.length})</h3>
+      <div class="soc-dlg-list">${emAnd.length ? emAnd.map((it, idx) => itemSocialHTML(it, idx, true)).join('') : '<p class="soc-now-empty">Nada em andamento agora.</p>'}</div>
+      <h3 class="soc-dlg-sec">Concluídos recentes (${rec.length})</h3>
+      <div class="soc-dlg-list">${rec.length ? rec.map((it, idx) => itemSocialHTML(it, emAnd.length + idx, true)).join('') : '<p class="soc-now-empty">Nenhum concluído recente.</p>'}</div>
+    `}
+    <div class="soc-dlg-foot">
+      <button class="link link-danger" type="button" data-soc-remover="${esc(uid)}">${socialState.confirmarRemocao === uid ? 'Confirmar remoção?' : 'Remover amigo'}</button>
+    </div>`;
+  if (!dlg.open) dlg.showModal();
+}
+function renderSocial(){
+  const el = document.getElementById('grid');
+  if (!el) return;
+  const focadoAdd = document.activeElement?.id === 'soc-add-in';
+  if (!fbUser) {
+    el.innerHTML = `<div class="social-view"><div class="glass facet soc-card soc-empty">
+      <b>Conecte sua conta para ver seus amigos</b>
+      <p>Entre com Google para criar seu perfil, ganhar um código de amigo e acompanhar o que seus amigos estão jogando, assistindo ou lendo em tempo real.</p>
+      <div class="keys-actions" style="justify-content:center;margin-top:6px"><div class="group">
+        <button class="btn" type="button" data-soc-entrar style="border-color:color-mix(in srgb,var(--social) 55%,transparent)">Entrar com Google</button>
+      </div></div>
+    </div></div>`;
+    return;
+  }
+  const cod = garantirCodigoPerfil(fbUser.uid);
+  const nome = nomeSocialAtual();
+  const handle = normalizarHandle(perfil.handle || '');
+  const meuAnd = ITEMS.filter(i => grupo(i) === 'andamento');
+  const bannerRegra = socialState.erroRegra ? `<div class="soc-banner">
+    <b>Ative as permissões do Social no Firestore</b>
+    <p>Para ler os perfis dos amigos e enviar pedidos com segurança, cole estas regras em <b>Firestore → Regras → Publicar</b> no Console do Firebase:</p>
+    <pre class="soc-rule-pre">${esc(SOCIAL_REGRA_FIRESTORE)}</pre>
+    <div class="keys-actions"><div class="group">
+      <button class="btn" type="button" data-soc-copiar-regra>Copiar regra do Firestore</button>
+      <button class="btn" type="button" data-soc-tentar>Tentar novamente</button>
+    </div></div>
+  </div>` : '';
+  const reqRecHTML = socialState.pedidosRecebidos.map(r => {
+    const p = socialState.perfis.get(r.de);
+    const n = p?.nome || 'Novo pedido';
+    const sub = p?.handle ? '@' + p.handle : (p?.codigo || 'Quer te adicionar');
+    return `<div class="soc-req">
+      <div class="soc-req-main">${avatarHTML(n, p?.foto, 'sm')}<div class="soc-req-txt"><b>${esc(n)}</b><small>${esc(sub)}</small></div></div>
+      <div class="soc-req-actions">
+        <button class="btn" type="button" data-soc-aceitar="${esc(r.id)}" style="border-color:color-mix(in srgb,var(--jogo) 55%,transparent)">Aceitar</button>
+        <button class="link" type="button" data-soc-recusar="${esc(r.id)}">Recusar</button>
+      </div>
+    </div>`;
+  }).join('');
+  const reqEnvHTML = socialState.pedidosEnviados.map(r => {
+    const p = socialState.perfis.get(r.para);
+    const n = p?.nome || 'Aguardando resposta';
+    const sub = p?.handle ? '@' + p.handle : (p?.codigo || 'Pedido enviado');
+    return `<div class="soc-req">
+      <div class="soc-req-main">${avatarHTML(n, p?.foto, 'sm')}<div class="soc-req-txt"><b>${esc(n)}</b><small>${esc(sub)}</small></div></div>
+      <div class="soc-req-actions"><button class="link" type="button" data-soc-cancelar="${esc(r.id)}">Cancelar</button></div>
+    </div>`;
+  }).join('');
+  const amigosCards = socialState.amigosUids.map(uid => {
+    const p = socialState.perfis.get(uid) || {uid, nome: 'Carregando…', emAndamento: [], stats: {}};
+    let itens = p.visivel === false ? [] : (Array.isArray(p.emAndamento) ? p.emAndamento : []);
+    if (socialState.filtro !== 'todos') itens = itens.filter(it => it.c === socialState.filtro);
+    const est = p.stats || {};
+    const subInfo = [p.handle ? '@' + p.handle : '', est.concl != null ? `${est.concl} concl.` : '', est.media && est.media !== '—' ? `★ ${est.media}` : ''].filter(Boolean).join(' · ');
+    const corpo = p.visivel === false
+      ? '<p class="soc-now-empty">Atividades privadas.</p>'
+      : (itens.length
+          ? `<div class="soc-now">${itens.slice(0, 4).map(it => itemSocialHTML(it)).join('')}${itens.length > 4 ? `<small class="soc-stats-line">+${itens.length - 4} em andamento · toque para ver</small>` : ''}</div>`
+          : `<p class="soc-now-empty">${socialState.filtro === 'todos' ? 'Nada em andamento no momento.' : 'Nada dessa categoria em andamento.'}</p>`);
+    return `<article class="soc-friend-card">
+      <button class="soc-f-head" type="button" data-soc-amigo="${esc(uid)}" aria-label="Ver perfil de ${esc(p.nome || 'amigo')}">
+        ${avatarHTML(p.nome, p.foto, 'sm')}
+        <span class="soc-f-meta"><b>${esc(p.nome || 'Amigo')}</b><small>${esc(subInfo || 'Ver perfil completo')}</small></span>
+      </button>
+      ${corpo}
+    </article>`;
+  }).join('');
+  el.innerHTML = `<div class="social-view">
+    ${bannerRegra}
+    <div class="soc-top">
+      <section class="glass facet soc-card">
+        <div class="soc-card-h">
+          <h2>Seu perfil</h2>
+          <button class="btn" type="button" data-soc-editar-perfil>Editar perfil</button>
+        </div>
+        <div class="soc-me-head">
+          ${avatarHTML(nome, perfil.foto || fbUser.photoURL)}
+          <div class="soc-me-info">
+            <div class="soc-me-name"><b>${esc(nome)}</b>${handle ? `<span class="soc-handle">@${esc(handle)}</span>` : ''}</div>
+            ${perfil.bio ? `<p class="soc-bio">${esc(perfil.bio)}</p>` : '<p class="soc-bio">Adicione um @apelido ou bio curta para seus amigos te acharem fácil.</p>'}
+            <span class="soc-stats-line">${meuAnd.length} em andamento${perfil.socialVisivel === false ? ' · perfil privado' : ''}</span>
+          </div>
+        </div>
+        <div class="soc-code-row">
+          <div><div class="soc-code-lbl">Seu código de amigo</div><div class="soc-code">${esc(cod)}</div></div>
+          <button class="btn" type="button" data-soc-copiar="${esc(cod)}">Copiar código</button>
+        </div>
+      </section>
+
+      <section class="glass facet soc-card">
+        <div class="soc-card-h"><h3>Adicionar amigo</h3></div>
+        <form id="soc-add-form" class="soc-add-row">
+          <label class="sr" for="soc-add-in">Código ou @apelido do amigo</label>
+          <input id="soc-add-in" class="field" type="text" placeholder="Código (ex.: K9P4X2) ou @apelido…" value="${esc(socialState.addInput)}">
+          <button class="btn" type="submit" style="border-color:color-mix(in srgb,var(--social) 55%,transparent)">Adicionar</button>
+        </form>
+        ${socialState.msgAdd ? `<p class="soc-msg${socialState.msgAddErr ? ' err' : ''}">${esc(socialState.msgAdd)}</p>` : ''}
+        ${reqRecHTML ? `<p class="soc-req-title">Pedidos recebidos (${socialState.pedidosRecebidos.length})</p><div class="soc-reqs">${reqRecHTML}</div>` : ''}
+        ${reqEnvHTML ? `<p class="soc-req-title">Pedidos enviados (${socialState.pedidosEnviados.length})</p><div class="soc-reqs">${reqEnvHTML}</div>` : ''}
+      </section>
+    </div>
+
+    <div class="soc-filters">
+      <div class="col-fpills" role="group" aria-label="Filtrar atividades dos amigos">
+        ${[['todos','Tudo'],['jogo','Jogando'],['audiovisual','Assistindo'],['livro','Lendo']].map(([k, l]) =>
+          `<button class="col-fpill" type="button" data-soc-filtro="${k}" aria-pressed="${socialState.filtro === k}">${l}</button>`
+        ).join('')}
+      </div>
+      <span class="soc-stats-line">${socialState.amigosUids.length} ${socialState.amigosUids.length === 1 ? 'amigo' : 'amigos'}</span>
+    </div>
+
+    ${socialState.amigosUids.length
+      ? `<div class="soc-friends">${amigosCards}</div>`
+      : `<div class="glass facet soc-card soc-empty"><b>Nenhum amigo adicionado ainda</b><p>Compartilhe seu código <b>${esc(cod)}</b> com seus amigos ou digite o código / @apelido deles acima.</p></div>`}
+  </div>`;
+  const addIn = document.getElementById('soc-add-in');
+  if (addIn) {
+    addIn.addEventListener('input', () => { socialState.addInput = addIn.value; });
+    if (focadoAdd) { addIn.focus(); addIn.setSelectionRange(addIn.value.length, addIn.value.length); }
+  }
+  const addForm = document.getElementById('soc-add-form');
+  if (addForm) addForm.addEventListener('submit', e => { e.preventDefault(); enviarPedidoAmigo(addIn?.value); });
+}
+function socialClique(e){
+  if (e.target.closest('[data-soc-entrar]')) {
+    if (fbAuth) document.getElementById('fb-entrar')?.click();
+    else toast('Firebase não configurado.');
+    return true;
+  }
+  if (e.target.closest('[data-soc-editar-perfil]')) { abrirPerfilDlg(); return true; }
+  const cp = e.target.closest('[data-soc-copiar]');
+  if (cp) {
+    const val = cp.dataset.socCopiar;
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(val).then(() => toast('Código copiado!'), () => toast('Código: ' + val));
+    else toast('Código: ' + val);
+    return true;
+  }
+  if (e.target.closest('[data-soc-copiar-regra]')) {
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(SOCIAL_REGRA_FIRESTORE).then(() => toast('Regras copiadas!'), () => toast('Copie o bloco acima.'));
+    return true;
+  }
+  if (e.target.closest('[data-soc-tentar]')) {
+    if (fbUser) ligarSocial(fbUser.uid);
+    return true;
+  }
+  const ac = e.target.closest('[data-soc-aceitar]');
+  if (ac) { aceitarPedidoAmigo(ac.dataset.socAceitar); return true; }
+  const rc = e.target.closest('[data-soc-recusar]');
+  if (rc) { removerPedidoAmigo(rc.dataset.socRecusar, 'Pedido recusado.'); return true; }
+  const cn = e.target.closest('[data-soc-cancelar]');
+  if (cn) { removerPedidoAmigo(cn.dataset.socCancelar, 'Pedido cancelado.'); return true; }
+  const fl = e.target.closest('[data-soc-filtro]');
+  if (fl) { socialState.filtro = fl.dataset.socFiltro; renderSocial(); return true; }
+  const am = e.target.closest('[data-soc-amigo]');
+  if (am) { abrirAmigoDlg(am.dataset.socAmigo); return true; }
+  return false;
+}
+function iniciarSocial(){
+  const pfDlg = document.getElementById('perfilDlg');
+  pfDlg?.querySelectorAll('[data-fechar-perfil]').forEach(b => b.addEventListener('click', () => fecharDialogo(pfDlg)));
+  document.getElementById('perfilForm')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const errEl = document.getElementById('pf-erro');
+    errEl.textContent = '';
+    const nome = document.getElementById('pf-nome').value.trim();
+    const handleRaw = document.getElementById('pf-handle').value.trim();
+    const handle = normalizarHandle(handleRaw);
+    const bio = document.getElementById('pf-bio').value.trim().slice(0, 160);
+    const foto = document.getElementById('pf-foto').value.trim();
+    const visivel = document.getElementById('pf-visivel').checked;
+    if (!nome) return errEl.textContent = 'Informe um nome exibido.';
+    if (handleRaw && handle.length < 3) return errEl.textContent = 'Use pelo menos 3 letras ou números no @apelido.';
+    if (foto && !/^https?:\/\//i.test(foto)) return errEl.textContent = 'A URL da foto deve começar com https://';
+    if (handle && fbDb && fbUser && !socialState.erroRegra) {
+      try {
+        const dup = await fbDb.collection('perfis').where('handle', '==', handle).limit(2).get();
+        if (dup.docs.some(d => d.id !== fbUser.uid)) {
+          return errEl.textContent = `O @${handle} já está em uso.`;
+        }
+      } catch(e){}
+    }
+    perfil.nome = nome;
+    perfil.handle = handle;
+    perfil.bio = bio;
+    perfil.foto = foto;
+    perfil.socialVisivel = visivel;
+    gravarJSON(PERFIL_KEY, perfil);
+    fecharDialogo(pfDlg);
+    await publicarPerfilSocial();
+    if (st.cat === 'social') renderSocial();
+    toast('Perfil atualizado.');
+  });
+  const amDlg = document.getElementById('amigoDlg');
+  amDlg?.querySelector('[data-fechar-amigo]')?.addEventListener('click', () => {
+    socialState.confirmarRemocao = null;
+    fecharDialogo(amDlg);
+  });
+  document.getElementById('amigo-body')?.addEventListener('click', e => {
+    const addBtn = e.target.closest('[data-soc-add-idx]');
+    if (addBtn) {
+      const idx = Number(addBtn.dataset.socAddIdx);
+      adicionarMidiaDeAmigo(socialState.amigoItens[idx]);
+      return;
+    }
+    const remBtn = e.target.closest('[data-soc-remover]');
+    if (remBtn) {
+      const uid = remBtn.dataset.socRemover;
+      if (socialState.confirmarRemocao !== uid) {
+        socialState.confirmarRemocao = uid;
+        remBtn.textContent = 'Confirmar remoção?';
+        return;
+      }
+      removerAmigo(uid);
+    }
+  });
+}
+
 function iniciarVoltarTopo(){
   const btn = document.getElementById('voltarTopo');
-  if (!btn) return;
+  const fab = document.getElementById('fabNovo');
+  if (!btn && !fab) return;
   let raf = 0;
   const atualizar = () => {
     raf = 0;
-    btn.classList.toggle('on', window.scrollY > 420);
+    const on = window.scrollY > 420;
+    if (btn) btn.classList.toggle('on', on);
+    if (fab) fab.classList.toggle('on', on);
   };
   window.addEventListener('scroll', () => {
     if (!raf) raf = requestAnimationFrame(atualizar);
   }, {passive: true});
-  btn.addEventListener('click', () => window.scrollTo({top: 0, behavior: 'smooth'}));
+  if (btn) btn.addEventListener('click', () => window.scrollTo({top: 0, behavior: 'smooth'}));
+  if (fab) fab.addEventListener('click', abrirNovo);
   atualizar();
 }
 
@@ -6222,6 +7031,7 @@ iniciarSelects();
 iniciarGradientBlinds();
 iniciarChaves();
 iniciarNotif();
+iniciarSocial();
 iniciarSync();
 iniciarColecoes();
 verificarLancamentos();
