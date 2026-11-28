@@ -6,6 +6,7 @@
 <title>Hub</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%230b0c0f'/%3E%3Crect x='16' y='17' width='32' height='6' fill='%23e6e8ee'/%3E%3Crect x='16' y='29' width='32' height='6' fill='%23e6e8ee'/%3E%3Crect x='16' y='41' width='20' height='6' fill='%23e6e8ee'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#07090d">
+<script>(function(){try{var p=JSON.parse(localStorage.getItem('hub-midias-prefs-v1')||'{}');var c={colorido:'#07090d',simples:'#0c0e13',oled:'#000000',claro:'#f1f4f9'};var t=c[p&&p.tema]?p.tema:'colorido';document.documentElement.dataset.tema=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=c[t];}catch(e){document.documentElement.dataset.tema='colorido';}})();</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.json">
@@ -1081,6 +1082,37 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
   border-color:color-mix(in srgb,var(--jogo) 55%,transparent);
   color:var(--ink);
 }
+.tema-sec{margin:2px 0 14px;padding-bottom:14px;border-bottom:1px solid var(--edge)}
+.tema-lbl{margin:0 0 8px;font-size:.83rem;font-weight:600;color:var(--ink)}
+.tema-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tema-opt{
+  display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;text-align:left;
+  border-radius:13px;border:1px solid var(--edge);background:rgba(255,255,255,.045);
+  color:var(--ink-2);font:inherit;cursor:pointer;
+  transition:border-color var(--dur-fast) ease,background-color var(--dur-fast) ease,transform var(--dur-fast) ease;
+}
+.tema-opt:active{transform:scale(.98)}
+.tema-opt[aria-pressed="true"]{
+  border-color:var(--jogo);color:var(--ink);
+  background:color-mix(in srgb,var(--jogo) 15%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--jogo) 35%,transparent);
+}
+.tema-prev{
+  width:34px;height:26px;flex:none;border-radius:7px;position:relative;overflow:hidden;
+  border:1px solid rgba(255,255,255,.22);display:grid;place-items:center;
+}
+.tema-prev::after{content:"";width:18px;height:8px;border-radius:3px;border:1px solid rgba(255,255,255,.28)}
+.tema-prev--colorido{background:radial-gradient(circle at 22% 28%,#10b981,transparent 65%),radial-gradient(circle at 80% 75%,#7c3aed,transparent 65%),#090c14}
+.tema-prev--colorido::after{background:rgba(255,255,255,.16)}
+.tema-prev--simples{background:#12151e}
+.tema-prev--simples::after{background:#1e2331}
+.tema-prev--oled{background:#000000;border-color:rgba(255,255,255,.28)}
+.tema-prev--oled::after{background:#0a0c10;border-color:rgba(255,255,255,.2)}
+.tema-prev--claro{background:#eef2f7;border-color:rgba(15,23,42,.2)}
+.tema-prev--claro::after{background:#ffffff;border-color:rgba(15,23,42,.22)}
+.tema-txt{display:grid;gap:1px;min-width:0}
+.tema-txt b{font-size:.82rem;font-weight:600;color:var(--ink);line-height:1.2}
+.tema-txt small{font-size:.7rem;color:var(--ink-3);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* formulário adicionar/editar + listas em modais */
 .novo-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin-top:18px}
@@ -1388,6 +1420,225 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important;animation:none!important}
 }
+
+/* temas sem fundo colorido */
+html[data-tema="simples"] #bgBlinds,
+html[data-tema="simples"] .bg-scrim,
+html[data-tema="oled"] #bgBlinds,
+html[data-tema="oled"] .bg-scrim,
+html[data-tema="claro"] #bgBlinds,
+html[data-tema="claro"] .bg-scrim{display:none}
+
+/* tema escuro simples */
+html[data-tema="simples"]{
+  --bg:#0c0e13;
+  --surface:#13161f;
+  --surface-2:#1a1e2a;
+  --glass:linear-gradient(160deg,rgba(24,28,38,.94),rgba(17,20,28,.96));
+  --glass-2:linear-gradient(160deg,rgba(24,28,38,.985),rgba(15,18,26,.995));
+  --glass-btn:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.04));
+  --edge:rgba(255,255,255,.11);
+  --edge-2:rgba(255,255,255,.19);
+  --edge-3:rgba(255,255,255,.3);
+}
+html[data-tema="simples"] .hero{
+  background:radial-gradient(50% 120% at 96% 42%,color-mix(in srgb,var(--cat-tint) 7%,transparent),transparent 70%),var(--glass);
+}
+html[data-tema="simples"] .card,
+html[data-tema="simples"] .col-card{
+  background:linear-gradient(165deg,#171b26,#12151e);
+  border-color:rgba(255,255,255,.1);
+}
+html[data-tema="simples"] .acc,
+html[data-tema="simples"] .duelo-card{background:#13161f}
+
+/* tema oled black */
+html[data-tema="oled"]{
+  --bg:#000000;
+  --surface:#06070a;
+  --surface-2:#0d0f14;
+  --glass:linear-gradient(165deg,rgba(12,14,18,.97),rgba(5,6,8,.99));
+  --glass-2:linear-gradient(165deg,rgba(12,14,18,.99),rgba(3,4,6,1));
+  --glass-btn:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.025));
+  --edge:rgba(255,255,255,.12);
+  --edge-2:rgba(255,255,255,.2);
+  --edge-3:rgba(255,255,255,.34);
+  --chamfer:inset 0 1px 0 rgba(255,255,255,.14);
+}
+html[data-tema="oled"] .facet::before{opacity:.4}
+html[data-tema="oled"] .hero{
+  background:radial-gradient(48% 120% at 96% 42%,color-mix(in srgb,var(--cat-tint) 8%,transparent),transparent 72%),#050608;
+  border-color:var(--edge);
+}
+html[data-tema="oled"] .seg,
+html[data-tema="oled"] .field,
+html[data-tema="oled"] .capa-picker{background:#050608}
+html[data-tema="oled"] .card,
+html[data-tema="oled"] .col-card,
+html[data-tema="oled"] .acc,
+html[data-tema="oled"] .duelo-card,
+html[data-tema="oled"] .tile{
+  background:#06070a;border-color:rgba(255,255,255,.11);box-shadow:none;
+}
+html[data-tema="oled"] .sug,
+html[data-tema="oled"] .csel-list,
+html[data-tema="oled"] .sg-tip{background:#08090d}
+html[data-tema="oled"] .sg-dot{fill:#000000}
+
+/* tema claro */
+html[data-tema="claro"]{
+  color-scheme:light;
+  --bg:#f1f4f9;
+  --surface:#ffffff;
+  --surface-2:#e7ecf4;
+  --ink:#111622;
+  --ink-2:#3b4458;
+  --ink-3:#647087;
+  --glass:linear-gradient(160deg,rgba(255,255,255,.95),rgba(248,250,253,.92));
+  --glass-2:linear-gradient(165deg,rgba(255,255,255,.99),rgba(245,248,252,.99));
+  --glass-btn:linear-gradient(180deg,#ffffff,#f2f5fa);
+  --edge:rgba(15,23,42,.11);
+  --edge-2:rgba(15,23,42,.18);
+  --edge-3:rgba(15,23,42,.32);
+  --chamfer:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(15,23,42,.04);
+  --drop:0 14px 32px -18px rgba(15,23,42,.2),0 3px 10px -4px rgba(15,23,42,.07);
+  --jogo:#0e9f76;
+  --av:#c97d10;
+  --livro:#6b5bd6;
+  --col:#0284c7;
+  --danger:#dc2626;
+}
+html[data-tema="claro"] .glass,
+html[data-tema="claro"] .sheet{backdrop-filter:blur(22px) saturate(145%);-webkit-backdrop-filter:blur(22px) saturate(145%)}
+html[data-tema="claro"] .facet::before{background:linear-gradient(175deg,rgba(255,255,255,.72) 0%,rgba(255,255,255,.18) 24%,transparent 48%)}
+html[data-tema="claro"] .hero{
+  background:radial-gradient(62% 145% at 96% 42%,color-mix(in srgb,var(--cat-tint) 11%,transparent),transparent 72%),var(--glass);
+  border-color:color-mix(in srgb,var(--cat-tint) 24%,var(--edge));
+}
+html[data-tema="claro"] .ring{background:rgba(255,255,255,.78);border-color:var(--edge);box-shadow:inset 0 1px 0 #ffffff,0 8px 20px -12px rgba(15,23,42,.2)}
+html[data-tema="claro"] .ring .trk{stroke:rgba(15,23,42,.1)}
+html[data-tema="claro"] .tile,
+html[data-tema="claro"] .card,
+html[data-tema="claro"] .col-card,
+html[data-tema="claro"] .acc,
+html[data-tema="claro"] .duelo-card,
+html[data-tema="claro"] .duelo-vs{
+  background:#ffffff;border-color:var(--edge);
+  box-shadow:0 8px 22px -16px rgba(15,23,42,.22),0 2px 6px -2px rgba(15,23,42,.06);
+}
+html[data-tema="claro"] .col-card.is-done{border-color:rgba(14,159,118,.48)}
+html[data-tema="claro"] .seg{background:rgba(15,23,42,.06);border-color:var(--edge);box-shadow:inset 0 1px 2px rgba(15,23,42,.07)}
+html[data-tema="claro"] .seg-ind{background:#ffffff;border-color:rgba(15,23,42,.12);box-shadow:0 2px 8px -2px rgba(15,23,42,.16)}
+html[data-tema="claro"] .pill::before{background:radial-gradient(circle,rgba(15,23,42,.08),rgba(15,23,42,.02))}
+html[data-tema="claro"] .bar-sep{background:rgba(15,23,42,.09)}
+html[data-tema="claro"] .tools{border-top-color:rgba(15,23,42,.09)}
+html[data-tema="claro"] .sheet dt,
+html[data-tema="claro"] .sheet dd{border-bottom-color:rgba(15,23,42,.09)}
+html[data-tema="claro"] .field{background:#ffffff;border-color:var(--edge-2);box-shadow:inset 0 1px 2px rgba(15,23,42,.05)}
+html[data-tema="claro"] .field::placeholder{color:rgba(59,68,88,.55)}
+html[data-tema="claro"] .field option{background:#ffffff;color:var(--ink)}
+html[data-tema="claro"] .btn{box-shadow:inset 0 1px 0 #ffffff,0 4px 12px -6px rgba(15,23,42,.18)}
+html[data-tema="claro"] .btn[aria-pressed="true"]{background:rgba(15,23,42,.09);border-color:var(--edge-3)}
+html[data-tema="claro"] .link{background:rgba(15,23,42,.045);box-shadow:none}
+html[data-tema="claro"] .link.link-danger,
+html[data-tema="claro"] #apagarChaves,
+html[data-tema="claro"] #fb-sair,
+html[data-tema="claro"] #notif-limpar,
+html[data-tema="claro"] [data-remover-capa],
+html[data-tema="claro"] [data-col-excluir]{
+  color:#b91c1c;background:rgba(220,38,38,.08);border-color:rgba(220,38,38,.28);
+}
+html[data-tema="claro"] .sug,
+html[data-tema="claro"] .csel-list,
+html[data-tema="claro"] .sg-tip{
+  background:rgba(255,255,255,.98);border-color:var(--edge-2);
+  box-shadow:0 18px 38px -12px rgba(15,23,42,.22),0 2px 8px rgba(15,23,42,.08);
+}
+html[data-tema="claro"] .csel.csel-inline .csel-list{background:rgba(15,23,42,.035);border-color:var(--edge)}
+html[data-tema="claro"] .csel-opt.is-selected{background:rgba(15,23,42,.08)}
+html[data-tema="claro"] .count,
+html[data-tema="claro"] .saude-titulo,
+html[data-tema="claro"] .saude-vazio{text-shadow:none}
+html[data-tema="claro"] .saude-titulo span,
+html[data-tema="claro"] .acc-count,
+html[data-tema="claro"] .dlc-rel-head span,
+html[data-tema="claro"] .concl-mes-head h4 span{background:rgba(15,23,42,.07);border-color:var(--edge)}
+html[data-tema="claro"] .cover{background:linear-gradient(160deg,color-mix(in srgb,var(--tint) 18%,#ffffff),#e8edf5)}
+html[data-tema="claro"] .dot-status{box-shadow:0 0 0 2px rgba(15,23,42,.42),0 0 6px 1px color-mix(in srgb,var(--c) 45%,transparent)}
+html[data-tema="claro"] .dot-chip{box-shadow:inset 0 0 0 1px rgba(15,23,42,.22)}
+html[data-tema="claro"] .nota-capa,
+html[data-tema="claro"] .col-chip,
+html[data-tema="claro"] .flip-hint,
+html[data-tema="claro"] .card-col-btn{color:#f7f9fc}
+html[data-tema="claro"] .card-col-btn.is-in{background:rgba(12,18,30,.86);border-color:#38bdf8;color:#7dd3fc}
+html[data-tema="claro"] .col-chip-ok{color:#6fd0b0}
+html[data-tema="claro"] .badge{background:rgba(15,23,42,.06);border-color:rgba(15,23,42,.1)}
+html[data-tema="claro"] .badge-dlc{background:rgba(107,91,214,.12);border-color:rgba(107,91,214,.35);color:#5342c2}
+html[data-tema="claro"] .dlc-rel-box,
+html[data-tema="claro"] .dlc-st-wrap,
+html[data-tema="claro"] .capa-picker{background:rgba(15,23,42,.035)}
+html[data-tema="claro"] .dlc-rel-item,
+html[data-tema="claro"] .fav-lista button,
+html[data-tema="claro"] .notif-corpo,
+html[data-tema="claro"] .fonte,
+html[data-tema="claro"] .sug-item,
+html[data-tema="claro"] .capa-opt,
+html[data-tema="claro"] .col-stat-pill,
+html[data-tema="claro"] .col-fpill,
+html[data-tema="claro"] .dlc-st-chip,
+html[data-tema="claro"] .tema-opt{background:rgba(15,23,42,.035);border-color:var(--edge)}
+html[data-tema="claro"] .dlc-st-chip[aria-pressed="true"],
+html[data-tema="claro"] .tema-opt[aria-pressed="true"]{background:rgba(14,159,118,.12);border-color:rgba(14,159,118,.52)}
+html[data-tema="claro"] .fav-lista button.is-on{background:rgba(14,159,118,.12);border-color:rgba(14,159,118,.45)}
+html[data-tema="claro"] .col-pick-chk{background:#ffffff}
+html[data-tema="claro"] .fav-lista button.is-on .col-pick-chk{color:#ffffff}
+html[data-tema="claro"] .col-pick-tag{background:rgba(14,159,118,.15);border-color:rgba(14,159,118,.38);color:#0a7a5a}
+html[data-tema="claro"] .notif.nova .notif-corpo{background:rgba(14,159,118,.1);border-color:rgba(14,159,118,.35)}
+html[data-tema="claro"] .col-prog,
+html[data-tema="claro"] .duelo-prog{background:rgba(15,23,42,.1)}
+html[data-tema="claro"] .col-mosaic,
+html[data-tema="claro"] .col-ord-thumb,
+html[data-tema="claro"] .base-opt-thumb,
+html[data-tema="claro"] .dlc-rel-item img,
+html[data-tema="claro"] .dlc-rel-ph{background:rgba(15,23,42,.06)}
+html[data-tema="claro"] .switch input{background:rgba(15,23,42,.16)}
+html[data-tema="claro"] .switch input::after{background:#ffffff;box-shadow:0 1px 3px rgba(15,23,42,.28)}
+html[data-tema="claro"] .switch input:checked::after{background:#ffffff}
+html[data-tema="claro"] .chk-box{background:#ffffff;border-color:rgba(15,23,42,.26)}
+html[data-tema="claro"] .chk-box path{stroke:#ffffff}
+html[data-tema="claro"] .pr-star{color:rgba(15,23,42,.2)}
+html[data-tema="claro"] .sg-grid{stroke:rgba(15,23,42,.09)}
+html[data-tema="claro"] .sg-guide{stroke:rgba(15,23,42,.2)}
+html[data-tema="claro"] .sg-dot{fill:#ffffff}
+html[data-tema="claro"] .hold-button{--hb-bg:rgba(220,38,38,.1);--hb-text:#b91c1c;border-color:rgba(220,38,38,.35)}
+html[data-tema="claro"] .hold-button--warn{--hb-bg:rgba(217,119,6,.12);--hb-text:#b45309;border-color:rgba(217,119,6,.4)}
+html[data-tema="claro"] dialog::backdrop{background:rgba(15,23,42,.36)}
+html[data-tema="claro"] .to-top{background:rgba(255,255,255,.94);border-color:var(--edge-2)}
+html[data-tema="claro"] .sino-n{color:#ffffff}
+html[data-tema="claro"] .sync-dot[data-state="off"]{background:rgba(15,23,42,.28)}
+html[data-tema="claro"] .base-clear{background:rgba(15,23,42,.08)}
+html[data-tema="claro"] [data-editar]{background:linear-gradient(180deg,rgba(14,159,118,.18),rgba(14,159,118,.08));border-color:rgba(14,159,118,.4)}
+html[data-tema="claro"] .dlc-link-btn{background:rgba(14,159,118,.1);border-color:rgba(14,159,118,.38)}
+html[data-tema="claro"] .col-fpill[aria-pressed="true"]{background:rgba(15,23,42,.09);border-color:var(--edge-3)}
+@media (hover:hover){
+  html[data-tema="claro"] .btn:hover:not(:disabled){background:#ffffff;border-color:var(--edge-3)}
+  html[data-tema="claro"] .link:hover:not(:disabled){background:rgba(15,23,42,.09);border-color:var(--edge-2)}
+  html[data-tema="claro"] .card:hover{border-color:var(--edge-2);box-shadow:0 16px 32px -18px rgba(15,23,42,.28),0 4px 10px -4px rgba(15,23,42,.1)}
+  html[data-tema="claro"] .col-card:hover,
+  html[data-tema="claro"] .col-card:focus-visible{border-color:var(--edge-2);box-shadow:0 18px 34px -18px rgba(15,23,42,.28),0 4px 10px -4px rgba(15,23,42,.1)}
+  html[data-tema="claro"] .acc-head:hover{background:rgba(15,23,42,.035)}
+  html[data-tema="claro"] .sheet .x:hover{background:rgba(15,23,42,.08)}
+  html[data-tema="claro"] .sug button:hover,
+  html[data-tema="claro"] .sug button:focus-visible,
+  html[data-tema="claro"] .csel-opt:hover{background:rgba(15,23,42,.07)}
+  html[data-tema="claro"] .csel-opt.is-selected:hover{background:rgba(15,23,42,.12)}
+  html[data-tema="claro"] .fav-lista button:hover,
+  html[data-tema="claro"] .fav-lista button:focus-visible,
+  html[data-tema="claro"] .notif-corpo:not([disabled]):hover,
+  html[data-tema="claro"] .dlc-rel-item:hover,
+  html[data-tema="claro"] .sug-item:hover,
+  html[data-tema="claro"] .tema-opt:hover{background:rgba(15,23,42,.07);border-color:var(--edge-2)}
+}
 </style>
 </head>
 <body>
@@ -1594,6 +1845,10 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
           <svg class="acc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
+          <div class="tema-sec">
+            <p class="tema-lbl">Tema</p>
+            <div id="pref-tema" class="tema-grid" role="group" aria-label="Tema do site"></div>
+          </div>
           <label class="switch" style="margin-top:4px"><input type="checkbox" role="switch" id="pref-meta"> Mostrar tipo e ano nos cards</label>
           <p class="hint">Fora da aba Todos, os cards mostram só o nome, a nota e a bolinha de status.</p>
           <label class="switch" style="margin-top:12px"><input type="checkbox" role="switch" id="pref-ocultar-dlcs"> Ocultar DLCs na aba Jogos</label>
@@ -1759,7 +2014,20 @@ const PREFS_KEY = 'hub-midias-prefs-v1';
 const FILTRO_PADRAO = {grp:'todos', ord:'titulo', dir:'asc', q:'', tag:'', onde:'', ondeExact:false, notaFiltro:''};
 const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','adicao'];
 const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, ...lerJSON(PREFS_KEY, {})};
+const TEMAS = [
+  {id:'colorido', nome:'Colorido', meta:'Fundo animado', cor:'#07090d'},
+  {id:'simples', nome:'Escuro simples', meta:'Sem degradê colorido', cor:'#0c0e13'},
+  {id:'oled', nome:'OLED Black', meta:'Preto puro', cor:'#000000'},
+  {id:'claro', nome:'Claro', meta:'Fundo claro neutro', cor:'#f1f4f9'}
+];
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'colorido', ...lerJSON(PREFS_KEY, {})};
+function aplicarTema(id){
+  const tObj = TEMAS.find(x => x.id === id) || TEMAS[0];
+  document.documentElement.dataset.tema = tObj.id;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.content = tObj.cor;
+  window.__bgBlindsSetAtivo?.(tObj.id === 'colorido');
+}
 const ocultarDlcsLista = () => Array.isArray(prefs.ocultarDlcsEm) ? prefs.ocultarDlcsEm : OCULTAR_DLCS_PADRAO;
 const ocultarDlcNoFiltro = grp => !!(prefs.ocultarDlcs && ocultarDlcsLista().includes(grp));
 let vistas = lerJSON(VISTAS_KEY, {});
@@ -2417,7 +2685,8 @@ void main() {
       light.y += light.vy * h;
     }
   };
-  const wake = () => { if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); } };
+  let blindsAtivo = (document.documentElement.dataset.tema || 'colorido') === 'colorido';
+  const wake = () => { if (blindsAtivo && !raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); } };
   const resize = () => {
     view.width = Math.max(1, cv.clientWidth || window.innerWidth);
     view.height = Math.max(1, cv.clientHeight || window.innerHeight);
@@ -2430,7 +2699,7 @@ void main() {
   };
   const frame = now => {
     raf = 0;
-    if (document.hidden) return;
+    if (!blindsAtivo || document.hidden) return;
     const dt = last ? Math.min(1 / 20, Math.max(0.001, (now - last) / 1000)) : 1 / 60;
     last = now;
     time += dt;
@@ -2446,8 +2715,13 @@ void main() {
     draw();
     if (!reduce || introClock < 1) raf = requestAnimationFrame(frame);
   };
-  resize();
-  window.addEventListener('resize', resize);
+  window.__bgBlindsSetAtivo = ativo => {
+    blindsAtivo = !!ativo;
+    if (!blindsAtivo) { cancelAnimationFrame(raf); raf = 0; }
+    else { resize(); wake(); }
+  };
+  if (blindsAtivo) resize();
+  window.addEventListener('resize', () => { if (blindsAtivo) resize(); });
   window.addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
     ptr.x = e.clientX; ptr.y = e.clientY; ptr.inside = true;
@@ -4790,6 +5064,26 @@ function lerConfigFirebase(txt){
   return obj;
 }
 function iniciarPrefs(){
+  aplicarTema(prefs.tema);
+  const temaEl = document.getElementById('pref-tema');
+  const renderPrefsTema = () => {
+    if (!temaEl) return;
+    const atualTema = document.documentElement.dataset.tema || 'colorido';
+    temaEl.innerHTML = TEMAS.map(t =>
+      `<button class="tema-opt" type="button" data-tema-id="${esc(t.id)}" aria-pressed="${atualTema === t.id}"><span class="tema-prev tema-prev--${esc(t.id)}" aria-hidden="true"></span><span class="tema-txt"><b>${esc(t.nome)}</b><small>${esc(t.meta)}</small></span></button>`
+    ).join('');
+  };
+  if (temaEl) {
+    renderPrefsTema();
+    temaEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-tema-id]');
+      if (!btn) return;
+      prefs.tema = btn.dataset.temaId;
+      aplicarTema(prefs.tema);
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsTema();
+    });
+  }
   const pm = document.getElementById('pref-meta');
   pm.checked = !!prefs.mostrarMeta;
   const pod = document.getElementById('pref-ocultar-dlcs');
