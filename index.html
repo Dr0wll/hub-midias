@@ -6,7 +6,7 @@
 <title>Hub</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%230b0c0f'/%3E%3Crect x='16' y='17' width='32' height='6' fill='%23e6e8ee'/%3E%3Crect x='16' y='29' width='32' height='6' fill='%23e6e8ee'/%3E%3Crect x='16' y='41' width='20' height='6' fill='%23e6e8ee'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#07090d">
-<script>(function(){try{var p=JSON.parse(localStorage.getItem('hub-midias-prefs-v1')||'{}');var c={colorido:'#07090d',simples:'#0c0e13',oled:'#000000',claro:'#f1f4f9'};var t=c[p&&p.tema]?p.tema:'colorido';document.documentElement.dataset.tema=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=c[t];}catch(e){document.documentElement.dataset.tema='colorido';}})();</script>
+<script>(function(){try{var p=JSON.parse(localStorage.getItem('hub-midias-prefs-v1')||'{}');var c={colorido:'#07090d',simples:'#0c0e13',minimal:'#111214',oled:'#000000',claro:'#f1f4f9'};var t=c[p&&p.tema]?p.tema:'colorido';document.documentElement.dataset.tema=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=c[t];}catch(e){document.documentElement.dataset.tema='colorido';}})();</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.json">
@@ -1110,6 +1110,9 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .tema-prev--oled::after{background:#0a0c10;border-color:rgba(255,255,255,.2)}
 .tema-prev--claro{background:#eef2f7;border-color:rgba(15,23,42,.2)}
 .tema-prev--claro::after{background:#ffffff;border-color:rgba(15,23,42,.22)}
+.tema-prev--minimal{background:#111214;border-color:rgba(255,255,255,.12)}
+.tema-prev--minimal::after{background:#1a1c21;border-color:rgba(255,255,255,.08)}
+.tema-opt:last-child:nth-child(odd){grid-column:1/-1}
 .tema-txt{display:grid;gap:1px;min-width:0}
 .tema-txt b{font-size:.82rem;font-weight:600;color:var(--ink);line-height:1.2}
 .tema-txt small{font-size:.7rem;color:var(--ink-3);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1424,6 +1427,8 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 /* temas sem fundo colorido */
 html[data-tema="simples"] #bgBlinds,
 html[data-tema="simples"] .bg-scrim,
+html[data-tema="minimal"] #bgBlinds,
+html[data-tema="minimal"] .bg-scrim,
 html[data-tema="oled"] #bgBlinds,
 html[data-tema="oled"] .bg-scrim,
 html[data-tema="claro"] #bgBlinds,
@@ -1638,6 +1643,100 @@ html[data-tema="claro"] .col-fpill[aria-pressed="true"]{background:rgba(15,23,42
   html[data-tema="claro"] .dlc-rel-item:hover,
   html[data-tema="claro"] .sug-item:hover,
   html[data-tema="claro"] .tema-opt:hover{background:rgba(15,23,42,.07);border-color:var(--edge-2)}
+}
+
+/* tema minimalista */
+html[data-tema="minimal"]{
+  --bg:#111214;
+  --surface:#17181c;
+  --surface-2:#1f2127;
+  --ink:#eceef2;
+  --ink-2:rgba(236,238,242,.72);
+  --ink-3:rgba(236,238,242,.46);
+  --glass:#17181c;
+  --glass-2:#17181c;
+  --glass-btn:#1f2127;
+  --edge:rgba(255,255,255,.06);
+  --edge-2:rgba(255,255,255,.1);
+  --edge-3:rgba(255,255,255,.18);
+  --chamfer:none;
+  --drop:none;
+  --jogo:#7ab8a3;
+  --av:#c9a66b;
+  --livro:#9e96c9;
+  --col:#74afc9;
+  --danger:#c46b6b;
+}
+html[data-tema="minimal"] .facet::before{display:none}
+html[data-tema="minimal"] .glass,
+html[data-tema="minimal"] .sheet,
+html[data-tema="minimal"] .btn,
+html[data-tema="minimal"] .topbar .btn,
+html[data-tema="minimal"] .ring,
+html[data-tema="minimal"] .sug,
+html[data-tema="minimal"] .csel-list,
+html[data-tema="minimal"] .to-top,
+html[data-tema="minimal"] #toast,
+html[data-tema="minimal"] .nota-capa,
+html[data-tema="minimal"] .col-chip,
+html[data-tema="minimal"] .card-col-btn,
+html[data-tema="minimal"] .flip-hint{backdrop-filter:none;-webkit-backdrop-filter:none}
+html[data-tema="minimal"] .hero{background:var(--surface);border-color:var(--edge);box-shadow:none}
+html[data-tema="minimal"] .ring{background:transparent;border-color:var(--edge);box-shadow:none}
+html[data-tema="minimal"] .ring .prog,
+html[data-tema="minimal"] .sg-line,
+html[data-tema="minimal"] .pr-star.is-on,
+html[data-tema="minimal"] .dlc-cards{filter:none}
+html[data-tema="minimal"] .tt-cursor,
+html[data-tema="minimal"] .pill-dot,
+html[data-tema="minimal"] .sync-dot,
+html[data-tema="minimal"] .flip-hint .has-notes,
+html[data-tema="minimal"] .chk input:checked + .chk-box{box-shadow:none}
+html[data-tema="minimal"] .dot-status,
+html[data-tema="minimal"] .dot-status.brilho{box-shadow:0 0 0 2px rgba(17,18,20,.92)}
+html[data-tema="minimal"] .card{background:#16171b;border-color:transparent;box-shadow:none}
+html[data-tema="minimal"] .col-card,
+html[data-tema="minimal"] .acc,
+html[data-tema="minimal"] .tile,
+html[data-tema="minimal"] .duelo-card,
+html[data-tema="minimal"] .duelo-vs{background:var(--surface);border-color:var(--edge);box-shadow:none}
+html[data-tema="minimal"] .seg{background:#111214;border-color:var(--edge);box-shadow:none}
+html[data-tema="minimal"] .seg-ind{background:#23252c;border-color:transparent;box-shadow:none}
+html[data-tema="minimal"] .field,
+html[data-tema="minimal"] .capa-picker{background:#111214;border-color:var(--edge-2);box-shadow:none}
+html[data-tema="minimal"] .field:focus{border-color:var(--edge-3);box-shadow:none}
+html[data-tema="minimal"] .btn{background:var(--surface-2);border-color:var(--edge);box-shadow:none}
+html[data-tema="minimal"] .btn[aria-pressed="true"]{background:#282b33;border-color:var(--edge-2)}
+html[data-tema="minimal"] .link{background:transparent;border-color:var(--edge);box-shadow:none}
+html[data-tema="minimal"] .nota-capa,
+html[data-tema="minimal"] .col-chip,
+html[data-tema="minimal"] .card-col-btn,
+html[data-tema="minimal"] .flip-hint{background:rgba(17,18,20,.86);border-color:rgba(255,255,255,.08);box-shadow:none}
+html[data-tema="minimal"] .card-col-btn.is-in{background:rgba(24,36,46,.92);border-color:rgba(116,175,201,.42)}
+html[data-tema="minimal"] .sug,
+html[data-tema="minimal"] .csel-list,
+html[data-tema="minimal"] .sheet,
+html[data-tema="minimal"] #toast,
+html[data-tema="minimal"] .sg-tip,
+html[data-tema="minimal"] .to-top{background:#1a1b20;border-color:var(--edge-2);box-shadow:0 12px 28px -14px rgba(0,0,0,.6)}
+html[data-tema="minimal"] .csel.csel-inline .csel-list{background:#111214;border-color:var(--edge);box-shadow:none}
+html[data-tema="minimal"] .count,
+html[data-tema="minimal"] .saude-titulo,
+html[data-tema="minimal"] .saude-vazio{text-shadow:none}
+html[data-tema="minimal"] [data-editar]{background:rgba(122,184,163,.12);border-color:rgba(122,184,163,.26)}
+html[data-tema="minimal"] .sg-dot{fill:#17181c}
+html[data-tema="minimal"] .badge{background:rgba(255,255,255,.045);border-color:transparent}
+html[data-tema="minimal"] .tema-opt[aria-pressed="true"]{box-shadow:none;border-color:color-mix(in srgb,var(--jogo) 62%,transparent)}
+@media (hover:hover){
+  html[data-tema="minimal"] .card:hover{border-color:var(--edge-2);box-shadow:none;transform:translateY(-1px)}
+  html[data-tema="minimal"] .col-card:hover,
+  html[data-tema="minimal"] .col-card:focus-visible{border-color:var(--edge-2);box-shadow:none;transform:translateY(-2px)}
+  html[data-tema="minimal"] .btn:hover:not(:disabled){background:#272a32;border-color:var(--edge-2)}
+  html[data-tema="minimal"] .link:hover:not(:disabled){background:rgba(255,255,255,.05);border-color:var(--edge-2)}
+  html[data-tema="minimal"] .tema-opt:hover,
+  html[data-tema="minimal"] .acc-head:hover,
+  html[data-tema="minimal"] .csel-opt:hover,
+  html[data-tema="minimal"] .sug button:hover{background:rgba(255,255,255,.05);border-color:var(--edge-2)}
 }
 </style>
 </head>
@@ -2017,6 +2116,7 @@ const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
 const TEMAS = [
   {id:'colorido', nome:'Colorido', meta:'Fundo animado', cor:'#07090d'},
   {id:'simples', nome:'Escuro simples', meta:'Sem degradê colorido', cor:'#0c0e13'},
+  {id:'minimal', nome:'Minimalista', meta:'Fosco, sem brilhos', cor:'#111214'},
   {id:'oled', nome:'OLED Black', meta:'Preto puro', cor:'#000000'},
   {id:'claro', nome:'Claro', meta:'Fundo claro neutro', cor:'#f1f4f9'}
 ];
