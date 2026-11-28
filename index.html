@@ -2044,9 +2044,9 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
 .msg-alert-acts .btn{min-height:32px;padding:4px 11px;font-size:.76rem;border-color:color-mix(in srgb,var(--social) 55%,transparent)}
 .msg-alert-close{width:28px;height:28px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:var(--ink-2);cursor:pointer;display:grid;place-items:center;font:inherit;font-size:.82rem}
 
-.soc-me-card{padding:0;overflow:hidden}
+.soc-me-card{padding:0;overflow:hidden;width:100%;max-width:780px;margin:0 auto}
 .soc-cover-banner{
-  position:relative;height:112px;overflow:hidden;
+  position:relative;height:148px;overflow:hidden;
   background:radial-gradient(65% 120% at 85% 20%,color-mix(in srgb,var(--elo-c,var(--social)) 34%,transparent),rgba(14,18,28,.95));
 }
 .soc-cover-banner img{width:100%;height:100%;object-fit:cover;display:block}
@@ -2142,7 +2142,11 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
 @media (hover:hover){
   .soc-top5-slot:hover{border-color:var(--edge-2);transform:translateY(-2px)}
 }
+.soc-filters-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.soc-toggle-add{min-height:32px;padding:4px 12px;font-size:.76rem;border-color:color-mix(in srgb,var(--social) 45%,transparent)}
+.soc-add-panel{padding:16px 18px;display:grid;gap:12px}
 @media (max-width:640px){
+  .soc-cover-banner{height:112px}
   .soc-me-body{padding:0 14px 14px}
   .soc-top5{gap:5px}
   .soc-revs{grid-template-columns:1fr}
@@ -6919,6 +6923,7 @@ const socialState = {
   pubTimer: null,
   msgAdd: '',
   msgAddErr: false,
+  addAberto: false,
   addInput: '',
   amigoAberto: null,
   amigoItens: [],
@@ -7916,53 +7921,41 @@ function renderSocial(){
       </div>
     </article>`;
   }).join('');
+  const addForcado = !socialState.amigosUids.length || socialState.pedidosRecebidos.length > 0 || socialState.pedidosEnviados.length > 0 || !!socialState.msgAdd;
+  const mostrarAdd = socialState.addAberto || addForcado;
   el.innerHTML = `<div class="social-view">
     ${bannerRegra}
-    <div class="soc-top">
-      <section class="glass facet soc-card soc-me-card" style="--elo-c:${esc(gam.elo.cor)}">
-        <div class="soc-cover-banner">
-          ${meuBanner ? `<img src="${esc(meuBanner)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-          <div class="soc-cover-acts">
-            ${podeAtivarPush ? '<button class="btn" type="button" data-soc-ativar-notif>Ativar alertas</button>' : ''}
-            <button class="btn" type="button" data-soc-editar-perfil>Editar perfil</button>
+    <section class="glass facet soc-card soc-me-card" style="--elo-c:${esc(gam.elo.cor)}">
+      <div class="soc-cover-banner">
+        ${meuBanner ? `<img src="${esc(meuBanner)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+        <div class="soc-cover-acts">
+          ${podeAtivarPush ? '<button class="btn" type="button" data-soc-ativar-notif>Ativar alertas</button>' : ''}
+          <button class="btn" type="button" data-soc-editar-perfil>Editar perfil</button>
+        </div>
+      </div>
+      <div class="soc-me-body">
+        <div class="soc-me-head">
+          ${avatarHTML(nome, perfil.foto || fbUser.photoURL)}
+          <div class="soc-me-info">
+            <div class="soc-me-name"><b>${esc(nome)}</b>${handle ? `<span class="soc-handle">@${esc(handle)}</span>` : ''}${eloHTML(gam.elo)}</div>
+            ${perfil.bio ? `<p class="soc-bio">${esc(perfil.bio)}</p>` : '<p class="soc-bio">Adicione uma capa, Top 5 e bio no seu perfil.</p>'}
+            <span class="soc-stats-line">${meuAnd.length} em andamento${perfil.socialVisivel === false ? ' · perfil privado' : ''}</span>
           </div>
         </div>
-        <div class="soc-me-body">
-          <div class="soc-me-head">
-            ${avatarHTML(nome, perfil.foto || fbUser.photoURL)}
-            <div class="soc-me-info">
-              <div class="soc-me-name"><b>${esc(nome)}</b>${handle ? `<span class="soc-handle">@${esc(handle)}</span>` : ''}${eloHTML(gam.elo)}</div>
-              ${perfil.bio ? `<p class="soc-bio">${esc(perfil.bio)}</p>` : '<p class="soc-bio">Adicione uma capa, Top 5 e bio no seu perfil.</p>'}
-              <span class="soc-stats-line">${meuAnd.length} em andamento${perfil.socialVisivel === false ? ' · perfil privado' : ''}</span>
-            </div>
-          </div>
-          <div class="elo-box">
-            <div class="elo-row"><b>${esc(gam.elo.icone)} Ranking ${esc(gam.elo.nome)} · ${gam.elo.xp} XP</b><span>${gam.elo.proxNome ? `${gam.elo.proxNome} (${gam.elo.proxXp} XP)` : 'Elo máximo!'}</span></div>
-            <div class="elo-bar"><span style="width:${gam.elo.pct}%"></span></div>
-          </div>
-          <div class="soc-code-row">
-            <div><div class="soc-code-lbl">Seu código de amigo</div><div class="soc-code">${esc(cod)}</div></div>
-            <button class="btn" type="button" data-soc-copiar="${esc(cod)}">Copiar código</button>
-          </div>
-          <div class="soc-sub-h"><span>Top 5 Favoritos</span><button class="link" type="button" data-soc-editar-top5>Editar</button></div>
-          <div class="soc-top5">${top5SlotsHTML}</div>
-          <div class="soc-sub-h"><span>Conquistas (${badgesDesbloq.length}/${gam.badges.length})</span><button class="link" type="button" data-soc-badges-toggle>${socialState.mostrarTodasBadges ? 'Só desbloqueadas' : 'Ver todas'}</button></div>
-          <div class="soc-badges">${badgesHTML(badgesVisiveis)}</div>
+        <div class="elo-box">
+          <div class="elo-row"><b>${esc(gam.elo.icone)} Ranking ${esc(gam.elo.nome)} · ${gam.elo.xp} XP</b><span>${gam.elo.proxNome ? `${gam.elo.proxNome} (${gam.elo.proxXp} XP)` : 'Elo máximo!'}</span></div>
+          <div class="elo-bar"><span style="width:${gam.elo.pct}%"></span></div>
         </div>
-      </section>
-
-      <section class="glass facet soc-card">
-        <div class="soc-card-h"><h3>Adicionar amigo</h3></div>
-        <form id="soc-add-form" class="soc-add-row">
-          <label class="sr" for="soc-add-in">Código ou @apelido do amigo</label>
-          <input id="soc-add-in" class="field" type="text" placeholder="Código (ex.: K9P4X2) ou @apelido…" value="${esc(socialState.addInput)}">
-          <button class="btn" type="submit" style="border-color:color-mix(in srgb,var(--social) 55%,transparent)">Adicionar</button>
-        </form>
-        ${socialState.msgAdd ? `<p class="soc-msg${socialState.msgAddErr ? ' err' : ''}">${esc(socialState.msgAdd)}</p>` : ''}
-        ${reqRecHTML ? `<p class="soc-req-title">Pedidos recebidos (${socialState.pedidosRecebidos.length})</p><div class="soc-reqs">${reqRecHTML}</div>` : ''}
-        ${reqEnvHTML ? `<p class="soc-req-title">Pedidos enviados (${socialState.pedidosEnviados.length})</p><div class="soc-reqs">${reqEnvHTML}</div>` : ''}
-      </section>
-    </div>
+        <div class="soc-code-row">
+          <div><div class="soc-code-lbl">Seu código de amigo</div><div class="soc-code">${esc(cod)}</div></div>
+          <button class="btn" type="button" data-soc-copiar="${esc(cod)}">Copiar código</button>
+        </div>
+        <div class="soc-sub-h"><span>Top 5 Favoritos</span><button class="link" type="button" data-soc-editar-top5>Editar</button></div>
+        <div class="soc-top5">${top5SlotsHTML}</div>
+        <div class="soc-sub-h"><span>Conquistas (${badgesDesbloq.length}/${gam.badges.length})</span><button class="link" type="button" data-soc-badges-toggle>${socialState.mostrarTodasBadges ? 'Só desbloqueadas' : 'Ver todas'}</button></div>
+        <div class="soc-badges">${badgesHTML(badgesVisiveis)}</div>
+      </div>
+    </section>
 
     <div class="soc-filters">
       <div class="col-fpills" role="group" aria-label="Filtrar atividades dos amigos">
@@ -7970,8 +7963,23 @@ function renderSocial(){
           `<button class="col-fpill" type="button" data-soc-filtro="${k}" aria-pressed="${socialState.filtro === k}">${l}</button>`
         ).join('')}
       </div>
-      <span class="soc-stats-line">${socialState.amigosUids.length} ${socialState.amigosUids.length === 1 ? 'amigo' : 'amigos'}</span>
+      <div class="soc-filters-right">
+        <span class="soc-stats-line">${socialState.amigosUids.length} ${socialState.amigosUids.length === 1 ? 'amigo' : 'amigos'}</span>
+        ${!addForcado ? `<button class="btn soc-toggle-add" type="button" data-soc-toggle-add aria-expanded="${mostrarAdd}">${mostrarAdd ? 'Fechar' : '+ Adicionar amigo'}</button>` : ''}
+      </div>
     </div>
+
+    ${mostrarAdd ? `<section class="glass facet soc-add-panel">
+      <div class="soc-card-h"><h3>Adicionar amigo</h3></div>
+      <form id="soc-add-form" class="soc-add-row">
+        <label class="sr" for="soc-add-in">Código ou @apelido do amigo</label>
+        <input id="soc-add-in" class="field" type="text" placeholder="Código (ex.: K9P4X2) ou @apelido…" value="${esc(socialState.addInput)}">
+        <button class="btn" type="submit" style="border-color:color-mix(in srgb,var(--social) 55%,transparent)">Adicionar</button>
+      </form>
+      ${socialState.msgAdd ? `<p class="soc-msg${socialState.msgAddErr ? ' err' : ''}">${esc(socialState.msgAdd)}</p>` : ''}
+      ${reqRecHTML ? `<p class="soc-req-title">Pedidos recebidos (${socialState.pedidosRecebidos.length})</p><div class="soc-reqs">${reqRecHTML}</div>` : ''}
+      ${reqEnvHTML ? `<p class="soc-req-title">Pedidos enviados (${socialState.pedidosEnviados.length})</p><div class="soc-reqs">${reqEnvHTML}</div>` : ''}
+    </section>` : ''}
 
     ${socialState.amigosUids.length
       ? `<div class="soc-friends">${amigosCards}</div>`
@@ -8003,6 +8011,12 @@ function socialClique(e){
   if (e.target.closest('[data-soc-editar-perfil]')) { abrirPerfilDlg(false); return true; }
   if (e.target.closest('[data-soc-editar-top5]')) { abrirPerfilDlg(true); return true; }
   if (e.target.closest('[data-soc-badges-toggle]')) { socialState.mostrarTodasBadges = !socialState.mostrarTodasBadges; renderSocial(); return true; }
+  if (e.target.closest('[data-soc-toggle-add]')) {
+    socialState.addAberto = !socialState.addAberto;
+    renderSocial();
+    if (socialState.addAberto) document.getElementById('soc-add-in')?.focus();
+    return true;
+  }
   const t5Open = e.target.closest('[data-soc-top5-open]');
   if (t5Open) { abrir(t5Open.dataset.socTop5Open); return true; }
   const spBtn = e.target.closest('[data-soc-rev-spoiler]');
