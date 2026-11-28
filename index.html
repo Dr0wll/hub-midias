@@ -189,9 +189,9 @@ h1{
   vertical-align:-.06em;flex:none;
   background:var(--cat-tint,var(--jogo));
   box-shadow:0 0 12px color-mix(in srgb,var(--cat-tint,var(--jogo)) 65%,transparent);
-  animation:ttBlink 1s steps(1,end) infinite;
+  opacity:0;transition:opacity 220ms ease;
 }
-.tt-wrap.is-typing .tt-cursor{animation:none;opacity:1}
+.tt-wrap.is-typing .tt-cursor{opacity:1}
 .lede{color:var(--ink-2);margin:0;max-width:46ch}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:24px}
 .tile{
