@@ -1065,6 +1065,22 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 }
 .switch input:checked{background:var(--jogo);border-color:var(--jogo)}
 .switch input:checked::after{transform:translateX(20px);background:#07080e}
+.dlc-st-wrap{margin-top:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--edge)}
+.dlc-st-wrap[hidden]{display:none}
+.dlc-st-lbl{font-size:.78rem;color:var(--ink-2);margin:0 0 8px}
+.dlc-st-chips{display:flex;flex-wrap:wrap;gap:6px}
+.dlc-st-chip{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;
+  border:1px solid var(--edge);background:rgba(255,255,255,.05);color:var(--ink-2);
+  font:500 .78rem/1.1 inherit;cursor:pointer;
+  transition:background-color var(--dur-fast) ease,border-color var(--dur-fast) ease,color var(--dur-fast) ease;
+}
+.dlc-st-chip .dot{width:7px;height:7px;border-radius:50%;background:var(--c,var(--ink-3));flex:0 0 auto}
+.dlc-st-chip[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--jogo) 18%,transparent);
+  border-color:color-mix(in srgb,var(--jogo) 55%,transparent);
+  color:var(--ink);
+}
 
 /* formulário adicionar/editar + listas em modais */
 .novo-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin-top:18px}
@@ -1580,8 +1596,12 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
           <label class="switch" style="margin-top:4px"><input type="checkbox" role="switch" id="pref-meta"> Mostrar tipo e ano nos cards</label>
           <p class="hint">Fora da aba Todos, os cards mostram só o nome, a nota e a bolinha de status.</p>
-          <label class="switch" style="margin-top:12px"><input type="checkbox" role="switch" id="pref-ocultar-dlcs"> Ocultar DLCs da grade principal de Jogos</label>
-          <p class="hint">DLCs vinculadas continuam acessíveis pelo card do jogo base, nas buscas e nas coleções.</p>
+          <label class="switch" style="margin-top:12px"><input type="checkbox" role="switch" id="pref-ocultar-dlcs"> Ocultar DLCs na aba Jogos</label>
+          <div id="pref-dlcs-status-wrap" class="dlc-st-wrap" hidden>
+            <p class="dlc-st-lbl">Ocultar DLCs nestes filtros (desmarcados continuam mostrando):</p>
+            <div id="pref-dlcs-status" class="dlc-st-chips"></div>
+          </div>
+          <p class="hint">Por padrão, Na fila, Jogando e No aguardo continuam mostrando DLCs. Buscas, coleções e o modal do jogo base sempre exibem todas.</p>
           <div class="keys-actions" style="margin-top:12px"><div class="group">
             <button class="btn" id="abrirSaude" type="button">Ver saúde da biblioteca</button>
             <button class="btn" id="abrirConcluidas" type="button">Concluídas por mês</button>
@@ -1738,7 +1758,10 @@ const VISTAS_KEY = 'hub-midias-vistas-v1';
 const PREFS_KEY = 'hub-midias-prefs-v1';
 const FILTRO_PADRAO = {grp:'todos', ord:'titulo', dir:'asc', q:'', tag:'', onde:'', ondeExact:false, notaFiltro:''};
 const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','adicao'];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ...lerJSON(PREFS_KEY, {})};
+const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, ...lerJSON(PREFS_KEY, {})};
+const ocultarDlcsLista = () => Array.isArray(prefs.ocultarDlcsEm) ? prefs.ocultarDlcsEm : OCULTAR_DLCS_PADRAO;
+const ocultarDlcNoFiltro = grp => !!(prefs.ocultarDlcs && ocultarDlcsLista().includes(grp));
 let vistas = lerJSON(VISTAS_KEY, {});
 if (!vistas || typeof vistas !== 'object') vistas = {};
 function sincronizarCamposToolbar(){
@@ -2682,7 +2705,7 @@ function montarBusca(){
 }
 
 /* ---------- lista ---------- */
-const ocultarNaGrade = i => st.cat === 'jogo' && prefs.ocultarDlcs && ehDlc(i) && !st.q && !st.tag && !st.onde && !st.notaFiltro;
+const ocultarNaGrade = i => st.cat === 'jogo' && ehDlc(i) && ocultarDlcNoFiltro(st.grp) && !st.q && !st.tag && !st.onde && !st.notaFiltro;
 function lista(){
   let L = ITEMS.filter(i => doCat(i) && !ocultarNaGrade(i));
   if (st.grp !== 'todos') {
@@ -2887,19 +2910,20 @@ function renderControles(){
   document.querySelectorAll('[data-cat]').forEach(b => {
     const k = b.dataset.cat;
     b.setAttribute('aria-pressed', String(k === st.cat));
-    const cnt = (k === 'saude' || k === 'colecoes' || k === 'concluidas') ? '' : ITEMS.filter(i => i.c === k && !(k === 'jogo' && prefs.ocultarDlcs && ehDlc(i))).length;
+    const cnt = (k === 'saude' || k === 'colecoes' || k === 'concluidas') ? '' : ITEMS.filter(i => i.c === k && !(k === 'jogo' && ocultarDlcNoFiltro('todos') && ehDlc(i))).length;
     b.querySelector('.n').textContent = cnt;
     const nh = b.querySelector('.n-h');
     if (nh) nh.textContent = cnt;
   });
-  const base = ITEMS.filter(i => doCat(i) && !(st.cat === 'jogo' && prefs.ocultarDlcs && ehDlc(i)));
+  const catItens = ITEMS.filter(doCat);
   const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas';
   const stSel = document.getElementById('statusSel');
   const stWrap = stSel.closest('.csel') || stSel;
   stWrap.style.display = ocultaStatus ? 'none' : '';
   const filtros = [['todos', 'Todos', null, null], ...(FILTROS_POR_CAT[st.cat] || []).map(([k, s]) => [k, k, STATUS_COR[s.length === 1 ? s[0] : 'Zerado'], s])];
   stSel.innerHTML = filtros.map(([k, l, cor, s]) => {
-    const n = s ? base.filter(i => s.includes(atual(i))).length : base.length;
+    const oc = st.cat === 'jogo' && ocultarDlcNoFiltro(k);
+    const n = catItens.filter(i => !(oc && ehDlc(i)) && (!s || s.includes(atual(i)))).length;
     return `<option value="${esc(k)}" data-cnt="${n}"${cor ? ` data-cor="${esc(cor)}"` : ''}${k === st.grp ? ' selected' : ''}>${esc(l)}</option>`;
   }).join('');
   stSel.value = st.grp;
@@ -4769,11 +4793,39 @@ function iniciarPrefs(){
   const pm = document.getElementById('pref-meta');
   pm.checked = !!prefs.mostrarMeta;
   const pod = document.getElementById('pref-ocultar-dlcs');
+  const dlcStWrap = document.getElementById('pref-dlcs-status-wrap');
+  const dlcStEl = document.getElementById('pref-dlcs-status');
+  const renderPrefsDlcStatus = () => {
+    if (!dlcStWrap || !dlcStEl) return;
+    dlcStWrap.hidden = !prefs.ocultarDlcs;
+    const ativos = ocultarDlcsLista();
+    const opcoes = [['todos', 'Todos', null], ...(FILTROS_POR_CAT.jogo || []).map(([k, s]) => [k, k, STATUS_COR[s.length === 1 ? s[0] : 'Zerado']])];
+    dlcStEl.innerHTML = opcoes.map(([k, l, cor]) =>
+      `<button class="dlc-st-chip" type="button" data-dlc-grp="${esc(k)}" aria-pressed="${ativos.includes(k)}">${cor ? `<span class="dot" style="--c:${esc(cor)}"></span>` : ''}${esc(l)}</button>`
+    ).join('');
+  };
+  if (dlcStEl) {
+    dlcStEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-dlc-grp]');
+      if (!btn) return;
+      const grp = btn.dataset.dlcGrp;
+      const atualLista = [...ocultarDlcsLista()];
+      const idx = atualLista.indexOf(grp);
+      if (idx >= 0) atualLista.splice(idx, 1);
+      else atualLista.push(grp);
+      prefs.ocultarDlcsEm = atualLista;
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsDlcStatus();
+      render();
+    });
+  }
   if (pod) {
     pod.checked = !!prefs.ocultarDlcs;
+    renderPrefsDlcStatus();
     pod.addEventListener('change', e => {
       prefs.ocultarDlcs = e.target.checked;
       gravarJSON(PREFS_KEY, prefs);
+      renderPrefsDlcStatus();
       render();
     });
   }
