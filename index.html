@@ -2209,9 +2209,61 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
 .soc-chats-foot{padding:10px 12px;border-top:1px solid var(--edge);display:grid;gap:8px;background:rgba(8,10,16,.24)}
 .soc-chats-empty{display:grid;place-items:center;text-align:center;padding:32px 18px;color:var(--ink-3);font-size:.86rem}
 .soc-rev-pick-list{display:grid;gap:5px;max-height:230px;overflow-y:auto}
+.soc-comum-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 9px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--edge)}
+.soc-comum-open{display:flex;align-items:center;gap:9px;min-width:0;flex:1;background:none;border:0;padding:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.soc-comum-notas{display:flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.soc-nota-cmp{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:.71rem;background:rgba(255,255,255,.06);border:1px solid var(--edge);color:var(--ink-2);white-space:nowrap}
+.soc-nota-cmp.is-me{border-color:color-mix(in srgb,var(--jogo) 45%,transparent);color:var(--ink)}
+.soc-nota-cmp b{color:var(--ink);font-variant-numeric:tabular-nums}
+.soc-rev-media-btn{display:flex;align-items:center;gap:10px;min-width:0;flex:1;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.soc-rev-media-btn.is-static{cursor:default}
+.soc-rev-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--edge)}
+.soc-like-btn{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;
+  background:rgba(255,255,255,.04);border:1px solid var(--edge);color:var(--ink-2);font:inherit;font-size:.75rem;cursor:pointer;
+  transition:background-color var(--dur-fast) ease,border-color var(--dur-fast) ease,color var(--dur-fast) ease,transform var(--dur-fast) ease;
+}
+.soc-like-btn.is-on{background:color-mix(in srgb,var(--social) 18%,transparent);border-color:color-mix(in srgb,var(--social) 48%,transparent);color:var(--social)}
+.soc-like-btn:active{transform:scale(.94)}
+.soc-like-btn b{font-variant-numeric:tabular-nums}
+.soc-like-btn small{font-size:.72rem;opacity:.85}
+.soc-reply-quote{
+  padding:5px 8px;margin-bottom:5px;border-radius:8px;border-left:2px solid var(--social);
+  background:rgba(255,255,255,.06);font-size:.74rem;color:var(--ink-2);display:grid;gap:1px;max-width:100%;
+}
+.soc-reply-quote b{font-size:.7rem;color:var(--social)}
+.soc-reply-quote span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.soc-msg-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.soc-msg-row.is-me .soc-msg-meta{justify-content:flex-end}
+.soc-msg-reacs{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.soc-reac-pill{
+  display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:999px;
+  background:rgba(255,255,255,.07);border:1px solid var(--edge);color:var(--ink);font:inherit;font-size:.72rem;cursor:pointer;
+}
+.soc-reac-pill.is-me{background:color-mix(in srgb,var(--social) 20%,transparent);border-color:color-mix(in srgb,var(--social) 48%,transparent)}
+.soc-msg-tools{display:inline-flex;align-items:center;gap:2px;opacity:.55;transition:opacity var(--dur-fast) ease}
+.soc-msg-row:hover .soc-msg-tools,.soc-msg-row:focus-within .soc-msg-tools{opacity:1}
+.soc-msg-tool{
+  width:24px;height:24px;border-radius:999px;border:0;background:transparent;color:var(--ink-2);cursor:pointer;
+  display:inline-grid;place-items:center;font-size:.78rem;padding:0;transition:background-color var(--dur-fast) ease,transform var(--dur-fast) ease;
+}
+.soc-reply-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:11px;
+  background:rgba(255,255,255,.05);border:1px solid var(--edge);border-left:3px solid var(--social);font-size:.76rem;color:var(--ink-2);
+}
+.soc-reply-bar[hidden]{display:none}
+.soc-reply-bar-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.soc-rec-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.soc-col-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:2px}
+.soc-col-strip img,.soc-col-strip span{
+  width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;display:grid;place-items:center;
+  background:rgba(255,255,255,.06);font-size:.66rem;color:var(--ink-3);font-weight:700;
+}
 @media (hover:hover){
   .soc-subtab:hover:not([aria-selected="true"]){color:var(--ink)}
   .soc-chat-item:hover:not([aria-current="true"]){background:rgba(255,255,255,.05)}
+  .soc-msg-tool:hover{background:rgba(255,255,255,.1);transform:scale(1.12)}
+  .soc-like-btn:hover{border-color:color-mix(in srgb,var(--social) 45%,transparent);color:var(--ink)}
 }
 @media (max-width:760px){
   .soc-chats-shell{grid-template-columns:1fr;max-height:76vh;min-height:420px}
@@ -2227,6 +2279,8 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
   .soc-top5,.soc-me-card .soc-top5{gap:6px}
   .soc-revs{grid-template-columns:1fr}
   .pf-banner-row{flex-direction:column;align-items:stretch}
+  .soc-msg-tools{opacity:.85}
+  .soc-comum-row{flex-direction:column;align-items:stretch}
 }
 html[data-tema="claro"] .soc-cover-banner,
 html[data-tema="claro"] .soc-dlg-banner{background:radial-gradient(65% 120% at 85% 20%,color-mix(in srgb,var(--social) 24%,#ffffff),#e5eaf2)}
@@ -2237,7 +2291,13 @@ html[data-tema="claro"] .soc-cover-code{background:rgba(255,255,255,.88);color:v
 html[data-tema="claro"] .soc-me-card .soc-av,
 html[data-tema="claro"] .soc-dlg-head.has-banner .soc-av{box-shadow:0 0 0 3px #ffffff,0 6px 16px rgba(15,23,42,.18)}
 html[data-tema="claro"] .pf-pick-box,
-html[data-tema="claro"] .an-spoiler-box{background:rgba(15,23,42,.04);border-color:var(--edge)}
+html[data-tema="claro"] .an-spoiler-box,
+html[data-tema="claro"] .soc-comum-row,
+html[data-tema="claro"] .soc-reply-bar{background:rgba(15,23,42,.04);border-color:var(--edge)}
+html[data-tema="claro"] .soc-nota-cmp,
+html[data-tema="claro"] .soc-like-btn,
+html[data-tema="claro"] .soc-reac-pill{background:#ffffff;border-color:var(--edge)}
+html[data-tema="claro"] .soc-reply-quote{background:rgba(15,23,42,.05)}
 html[data-tema="claro"] .soc-top5-slot{background:rgba(15,23,42,.035);border-color:var(--edge)}
 html[data-tema="claro"] .pf-chip{background:rgba(15,23,42,.07)}
 html[data-tema="claro"] .soc-rev-card{background:#ffffff;border-color:var(--edge)}
@@ -2248,18 +2308,22 @@ html[data-tema="claro"] .soc-chat-item[aria-current="true"]{background:rgba(219,
 html[data-tema="claro"] .soc-chats-foot{background:rgba(15,23,42,.025)}
 html[data-tema="oled"] .soc-rev-card,
 html[data-tema="oled"] .pf-pick-box,
-html[data-tema="oled"] .an-spoiler-box{background:#08090d}
+html[data-tema="oled"] .an-spoiler-box,
+html[data-tema="oled"] .soc-comum-row{background:#08090d}
 html[data-tema="oled"] .soc-subtabs-bar{background:#07080c}
-html[data-tema="oled"] .soc-chats-foot{background:#050608}
+html[data-tema="oled"] .soc-chats-foot,
+html[data-tema="oled"] .soc-reply-bar{background:#050608}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .msg-alert,
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-cover-code{backdrop-filter:none;-webkit-backdrop-filter:none}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-rev-card{background:rgba(255,255,255,.03);border-color:var(--edge)}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-subtab[aria-selected="true"]{background:rgba(255,255,255,.1)}
 html[data-tema="minimal-oled"] .soc-rev-card,
 html[data-tema="minimal-oled"] .pf-pick-box,
-html[data-tema="minimal-oled"] .an-spoiler-box{background:#09090c}
+html[data-tema="minimal-oled"] .an-spoiler-box,
+html[data-tema="minimal-oled"] .soc-comum-row{background:#09090c}
 html[data-tema="minimal-oled"] .soc-subtabs-bar{background:#07080c}
-html[data-tema="minimal-oled"] .soc-chats-foot{background:#050608}
+html[data-tema="minimal-oled"] .soc-chats-foot,
+html[data-tema="minimal-oled"] .soc-reply-bar{background:#050608}
 </style>
 </head>
 <body>
@@ -6997,11 +7061,14 @@ const socialState = {
   chatAmigoUid: null,
   chatAtivoUid: null,
   chatMobileAberto: false,
+  chatReply: null,
   chatInput: '',
   amigoAba: 'perfil',
   recPickAberto: false,
+  recPickModo: 'midia',
   recPickQ: '',
   recPickKey: null,
+  recPickColId: null,
   recMidiaKey: null,
   pfBannerBoxAberto: false,
   pfTop5Edit: [],
@@ -7014,6 +7081,7 @@ const socialState = {
   revNovoAberto: false,
   revNovoQ: '',
   amigoTop5: [],
+  amigoAlta: [],
   amigoAnals: [],
   unsubsPedidos: [],
   unsubsPerfis: new Map(),
@@ -7026,6 +7094,9 @@ const socialState = {
   amigoItens: [],
   confirmarRemocao: null
 };
+
+const CHAT_REACOES = ['👍', '❤️', '🔥', '😂'];
+const revLikeId = (autorUid, key) => `${autorUid || ''}|${key || ''}`;
 
 const chatIdDe = (a, b) => [String(a || ''), String(b || '')].sort().join('_');
 function chatTemNaoLida(uid){
@@ -7150,6 +7221,12 @@ function montarPayloadPerfilPublico(uid){
     visivel,
     top5: visivel ? montarTop5Publico() : [],
     analises: visivel ? montarAnalisesPublicas() : [],
+    revLikes: Array.isArray(perfil.revLikes) ? perfil.revLikes.slice(0, 200) : [],
+    catalogoResumo: visivel ? ITEMS.slice(0, 600).map(i => ({t: i.t, c: i.c, s: atual(i), n: i.n ?? null})) : [],
+    destaques: visivel ? ITEMS.filter(i => i.n != null && i.n >= 9)
+      .sort((a, b) => (b.n - a.n) || String(b.k || '').localeCompare(String(a.k || '')))
+      .slice(0, 24)
+      .map(i => ({t: i.t, c: i.c, tipo: tipoOf(i), s: atual(i), n: i.n, capa: capaDe(i) || ''})) : [],
     emAndamento,
     recentes,
     stats: {total: est.total, concl: est.concl, and: est.and, media},
@@ -7249,10 +7326,13 @@ function amigosOrdenadosChat(){
 }
 function abrirChatInline(uid){
   if (!uid) return;
+  if (socialState.chatAtivoUid !== uid) socialState.chatReply = null;
   socialState.aba = 'chats';
   socialState.chatAtivoUid = uid;
   socialState.chatMobileAberto = true;
   socialState.recPickAberto = false;
+  socialState.recPickColId = null;
+  socialState.recPickKey = null;
   if (st.cat !== 'social') {
     salvarVista();
     aplicarVistaCat('social');
@@ -7344,15 +7424,17 @@ function ligarSocial(uid){
   const u3 = fbDb.collection('chats').where('participantes', 'array-contains', uid).onSnapshot(snap => {
     socialState.chats.clear();
     const alertas = [];
+    let atualizarMsgsAberto = false;
     snap.forEach(doc => {
       const c = doc.data();
       socialState.chats.set(doc.id, c);
+      const outro = (Array.isArray(c.participantes) ? c.participantes.find(x => x !== uid) : '') || c.ultimoDe;
+      if (outro && chatEstaVisivel(outro)) atualizarMsgsAberto = true;
       const ult = c.ultimoEm || 0;
       const prev = socialState.chatsUltNotif.get(doc.id) || 0;
       if (ult > prev) {
         socialState.chatsUltNotif.set(doc.id, ult);
         if (socialState.chatsInit && c.ultimoDe && c.ultimoDe !== uid) {
-          const outro = (Array.isArray(c.participantes) ? c.participantes.find(x => x !== uid) : '') || c.ultimoDe;
           if (!chatEstaVisivel(outro)) alertas.push({uid: outro, texto: c.ultimoTxt || 'Nova mensagem'});
         }
       }
@@ -7360,6 +7442,7 @@ function ligarSocial(uid){
     socialState.chatsInit = true;
     socialState.chatErroRegra = false;
     atualizarBotaoSocial();
+    if (atualizarMsgsAberto) renderChatMsgs(true);
     if (st.cat === 'social') {
       if (socialState.aba === 'chats' && document.getElementById('soc-chat-list')) {
         renderChatListaInline();
@@ -7398,15 +7481,15 @@ function marcarChatLido(outroUid){
   upd['lidoPor.' + fbUser.uid] = Date.now();
   fbDb.collection('chats').doc(cid).update(upd).catch(() => {});
 }
-async function enviarMensagemChat(outroUid, {tipo = 'txt', texto = '', midia = null} = {}){
+async function enviarMensagemChat(outroUid, {tipo = 'txt', texto = '', midia = null, col = null, replyTo = null} = {}){
   if (!fbDb || !fbUser || !outroUid) return false;
   const txt = String(texto || '').trim().slice(0, 500);
   if (tipo === 'txt' && !txt) return false;
   const agora = Date.now();
   const cid = chatIdDe(fbUser.uid, outroUid);
-  const resumo = tipo === 'rec' && midia
-    ? `★ Recomendou: ${midia.t}${txt ? ' — ' + txt : ''}`
-    : txt;
+  let resumo = txt;
+  if (tipo === 'rec' && midia) resumo = `★ Recomendou: ${midia.t}${txt ? ' — ' + txt : ''}`;
+  else if (tipo === 'col' && col) resumo = `🗂️ Coleção: ${col.nome}${txt ? ' — ' + txt : ''}`;
   const chatRef = fbDb.collection('chats').doc(cid);
   const payloadMsg = {
     de: fbUser.uid,
@@ -7420,6 +7503,22 @@ async function enviarMensagemChat(outroUid, {tipo = 'txt', texto = '', midia = n
       n: midia.n ?? null,
       capa: midia.capa || ''
     } : null,
+    col: col ? {
+      nome: String(col.nome || 'Coleção').slice(0, 60),
+      icone: String(col.icone || '').slice(0, 4),
+      grupo: col.grupo || 'misto',
+      itens: (Array.isArray(col.itens) ? col.itens : []).slice(0, 20).map(x => ({
+        t: x.t,
+        c: x.c,
+        tipo: x.tipo || null,
+        capa: x.capa || ''
+      }))
+    } : null,
+    replyTo: replyTo && replyTo.texto ? {
+      id: replyTo.id || '',
+      de: replyTo.de || '',
+      texto: String(replyTo.texto || '').slice(0, 120)
+    } : null,
     criadoEm: agora
   };
   await chatRef.set({
@@ -7431,6 +7530,24 @@ async function enviarMensagemChat(outroUid, {tipo = 'txt', texto = '', midia = n
   }, {merge: true});
   await chatRef.collection('mensagens').add(payloadMsg);
   return true;
+}
+async function reagirMensagemChat(outroUid, msgId, emoji){
+  if (!fbDb || !fbUser || !outroUid || !msgId || !CHAT_REACOES.includes(emoji)) return;
+  const cid = chatIdDe(fbUser.uid, outroUid);
+  let chatDoc = socialState.chats.get(cid);
+  if (!chatDoc) { chatDoc = {}; socialState.chats.set(cid, chatDoc); }
+  if (!chatDoc.reacoes || typeof chatDoc.reacoes !== 'object') chatDoc.reacoes = {};
+  if (!chatDoc.reacoes[msgId] || typeof chatDoc.reacoes[msgId] !== 'object') chatDoc.reacoes[msgId] = {};
+  const atualReac = chatDoc.reacoes[msgId][fbUser.uid] || '';
+  const remover = atualReac === emoji;
+  if (remover) delete chatDoc.reacoes[msgId][fbUser.uid];
+  else chatDoc.reacoes[msgId][fbUser.uid] = emoji;
+  renderChatMsgs(true);
+  try {
+    const upd = {};
+    upd['reacoes.' + msgId + '.' + fbUser.uid] = remover ? firebase.firestore.FieldValue.delete() : emoji;
+    await fbDb.collection('chats').doc(cid).update(upd);
+  } catch (err) { toast('Não foi possível salvar a reação.'); }
 }
 function ligarChatAmigo(outroUid){
   if (socialState.chatAmigoUid === outroUid && socialState.unsubChatMsgs) {
@@ -7626,9 +7743,147 @@ function abrirAnaliseDlg(key){
   if (!dlg.open) dlg.showModal();
   setTimeout(() => ta.focus(), 60);
 }
-function jaTemMidiaLocal(it){
+function acharMidiaLocal(it){
+  if (!it || !it.t) return null;
   const t = String(it.t || '').trim().toLowerCase();
-  return ITEMS.some(x => x.c === it.c && x.t.trim().toLowerCase() === t);
+  return ITEMS.find(x => (!it.c || x.c === it.c) && x.t.trim().toLowerCase() === t) || null;
+}
+function jaTemMidiaLocal(it){
+  return !!acharMidiaLocal(it);
+}
+function jaTemColecaoLocal(col){
+  const nm = String(col?.nome || '').trim().toLowerCase();
+  if (!nm) return false;
+  return (colecoes || []).some(c => String(c.nome || '').trim().toLowerCase() === nm);
+}
+function importarColecaoDeAmigo(col){
+  if (!col || !col.nome) return;
+  if (jaTemColecaoLocal(col)) return toast(`Você já tem a coleção “${col.nome}”.`);
+  const itensCol = Array.isArray(col.itens) ? col.itens : [];
+  const chaves = [];
+  let adicionados = 0;
+  let capasMudaram = false;
+  itensCol.forEach(it => {
+    if (!it || !it.t || !CATS[it.c]) return;
+    const existente = acharMidiaLocal(it);
+    if (existente) {
+      chaves.push(existente.key);
+      return;
+    }
+    const nk = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    novos.push({key: nk, t: it.t, c: it.c, tipo: it.tipo || null, s: 'Na fila', n: null, l: null, k: null, g: null, adicionadoEm: Date.now()});
+    if (it.capa && /^https?:\/\//i.test(it.capa)) {
+      capas[nk] = it.capa;
+      capasMudaram = true;
+    }
+    chaves.push(nk);
+    adicionados++;
+  });
+  if (adicionados > 0) gravarJSON(NOVOS_KEY, novos);
+  if (capasMudaram) gravarJSON(CAPAS_KEY, capas);
+  const novaCol = {
+    id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    nome: String(col.nome || 'Coleção').slice(0, 60),
+    grupo: ['jogo', 'audiovisual', 'livro', 'misto'].includes(col.grupo) ? col.grupo : 'misto',
+    icone: String(col.icone || '').slice(0, 4),
+    imagem: '',
+    itens: [...new Set(chaves)]
+  };
+  colecoes.push(novaCol);
+  gravarJSON(COLECOES_KEY, colecoes);
+  recarregarItens();
+  renderControles();
+  if (socialState.amigoAberto && socialState.amigoAba === 'chat') renderChatMsgs(true);
+  if (st.cat === 'social' && socialState.aba === 'chats') renderChatMsgs(true);
+  toast(`Coleção “${novaCol.nome}” salva (${adicionados ? adicionados + ' novas na fila' : 'itens já na lista'}).`);
+}
+function statsCurtidasReview(autorUid, key){
+  const alvo = revLikeId(autorUid, key);
+  const minhas = Array.isArray(perfil.revLikes) ? perfil.revLikes : [];
+  const curti = minhas.includes(alvo);
+  let total = curti ? 1 : 0;
+  socialState.amigosUids.forEach(uid => {
+    const p = socialState.perfis.get(uid);
+    if (p && Array.isArray(p.revLikes) && p.revLikes.includes(alvo)) total++;
+  });
+  return {curti, total};
+}
+function alternarCurtidaReview(autorUid, key){
+  if (!fbUser) return toast('Entre com Google para curtir reviews.');
+  if (!autorUid || !key) return;
+  const alvo = revLikeId(autorUid, key);
+  const lista = Array.isArray(perfil.revLikes) ? [...perfil.revLikes] : [];
+  const idx = lista.indexOf(alvo);
+  if (idx >= 0) lista.splice(idx, 1);
+  else lista.unshift(alvo);
+  perfil.revLikes = lista.slice(0, 200);
+  gravarJSON(PERFIL_KEY, perfil);
+  if (document.getElementById('amigoDlg')?.open && socialState.amigoAberto && socialState.amigoAba === 'analises') {
+    abrirAmigoDlg(socialState.amigoAberto, 'analises');
+  }
+  if (st.cat === 'social') renderSocial();
+  agendarPublicacaoSocial();
+}
+function calcularEmComum(p){
+  const amigoMapa = new Map();
+  const registrar = (it, notaFallback = null) => {
+    if (!it || !it.t || !it.c) return;
+    const ch = it.c + '|' + String(it.t).trim().toLowerCase();
+    const prev = amigoMapa.get(ch) || {};
+    amigoMapa.set(ch, {
+      t: it.t, c: it.c,
+      s: it.s || prev.s || '',
+      n: it.n != null ? it.n : (notaFallback != null ? notaFallback : (prev.n ?? null)),
+      capa: it.capa || prev.capa || '',
+      tipo: it.tipo || prev.tipo || null
+    });
+  };
+  (Array.isArray(p.catalogoResumo) ? p.catalogoResumo : []).forEach(x => registrar(x));
+  (Array.isArray(p.emAndamento) ? p.emAndamento : []).forEach(x => registrar(x));
+  (Array.isArray(p.recentes) ? p.recentes : []).forEach(x => registrar(x));
+  (Array.isArray(p.top5) ? p.top5 : []).forEach(x => registrar(x));
+  (Array.isArray(p.destaques) ? p.destaques : []).forEach(x => registrar(x));
+  (Array.isArray(p.analises) ? p.analises : []).forEach(x => registrar(x));
+  const emComum = [];
+  ITEMS.forEach(meu => {
+    const ch = meu.c + '|' + meu.t.trim().toLowerCase();
+    const am = amigoMapa.get(ch);
+    if (!am) return;
+    emComum.push({
+      key: meu.key, t: meu.t, c: meu.c,
+      capa: capaDe(meu) || am.capa || '',
+      meuS: atual(meu), meuN: meu.n ?? null,
+      amS: am.s || '', amN: am.n ?? null
+    });
+  });
+  emComum.sort((a, b) => ((b.meuN ?? -1) + (b.amN ?? -1)) - ((a.meuN ?? -1) + (a.amN ?? -1)) || a.t.localeCompare(b.t, 'pt-BR'));
+  const comNota = emComum.filter(x => x.meuN != null && x.amN != null);
+  let afinidade = null;
+  if (comNota.length) {
+    const somaDiff = comNota.reduce((acc, x) => acc + Math.abs(x.meuN - x.amN), 0);
+    afinidade = Math.max(0, Math.round(100 - (somaDiff / comNota.length) * 10));
+  }
+  const fonteAlta = (Array.isArray(p.destaques) && p.destaques.length)
+    ? p.destaques
+    : [...amigoMapa.values()].filter(x => x.n != null && x.n >= 9);
+  const recomendadosAlta = fonteAlta
+    .filter(x => !jaTemMidiaLocal(x))
+    .sort((a, b) => (b.n ?? 0) - (a.n ?? 0))
+    .slice(0, 12);
+  return {emComum, comNota, afinidade, recomendadosAlta};
+}
+function renderChatReplyBar(){
+  const pfx = (document.getElementById('amigoDlg')?.open && socialState.amigoAba === 'chat') ? 'soc-' : 'soc-in-';
+  const bar = document.getElementById(pfx + 'reply-bar');
+  if (!bar) return;
+  const r = socialState.chatReply;
+  if (!r || !r.texto) {
+    bar.hidden = true;
+    bar.innerHTML = '';
+    return;
+  }
+  bar.hidden = false;
+  bar.innerHTML = `<span class="soc-reply-bar-txt">Respondendo a <b>${esc(r.nome || 'mensagem')}</b>: ${esc(r.texto)}</span><button class="link" type="button" data-soc-reply-clear style="min-height:24px;padding:2px 8px;font-size:.72rem">✕</button>`;
 }
 function adicionarMidiaDeAmigo(it){
   if (!it || !it.t || !CATS[it.c]) return;
@@ -7669,7 +7924,7 @@ function fmtHoraChat(ts){
   if (!ts) return '';
   return new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
 }
-function renderChatMsgs(){
+function renderChatMsgs(manterScroll = false){
   const alvos = [];
   const dlgBox = document.getElementById('soc-chat-msgs');
   if (dlgBox && document.getElementById('amigoDlg')?.open && socialState.amigoAba === 'chat') alvos.push(dlgBox);
@@ -7682,9 +7937,46 @@ function renderChatMsgs(){
   } else if (!socialState.chatMsgs.length) {
     html = '<p class="soc-now-empty" style="margin:auto;text-align:center">Nenhuma mensagem ainda. Mande um oi ou recomende algo!</p>';
   } else {
+    const cid = fbUser && socialState.chatAmigoUid ? chatIdDe(fbUser.uid, socialState.chatAmigoUid) : '';
+    const chatDoc = cid ? socialState.chats.get(cid) : null;
+    const reacoesMap = chatDoc?.reacoes && typeof chatDoc.reacoes === 'object' ? chatDoc.reacoes : {};
+    const amigoNome = socialState.perfis.get(socialState.chatAmigoUid)?.nome || 'Amigo';
     html = socialState.chatMsgs.map((m, idx) => {
       const eu = m.de === fbUser?.uid;
       const hora = fmtHoraChat(m.criadoEm);
+      const replyDe = m.replyTo?.de === fbUser?.uid ? 'Você' : amigoNome;
+      const replyHTML = m.replyTo?.texto ? `<div class="soc-reply-quote"><b>${esc(replyDe)}</b><span>${esc(m.replyTo.texto)}</span></div>` : '';
+      const msgReacs = m.id && reacoesMap[m.id] && typeof reacoesMap[m.id] === 'object' ? reacoesMap[m.id] : {};
+      const meuEmoji = fbUser ? (msgReacs[fbUser.uid] || '') : '';
+      const contReacs = {};
+      Object.values(msgReacs).forEach(em => { if (em) contReacs[em] = (contReacs[em] || 0) + 1; });
+      const reacsList = CHAT_REACOES.filter(em => contReacs[em] > 0)
+        .map(em => `<button class="soc-reac-pill${meuEmoji === em ? ' is-me' : ''}" type="button" data-soc-chat-react="${esc(m.id)}" data-emoji="${em}">${em} ${contReacs[em]}</button>`).join('');
+      const reacsHTML = reacsList ? `<span class="soc-msg-reacs">${reacsList}</span>` : '';
+      const toolsHTML = m.id ? `<span class="soc-msg-tools">${CHAT_REACOES.map(em => `<button class="soc-msg-tool" type="button" data-soc-chat-react="${esc(m.id)}" data-emoji="${em}" title="Reagir ${em}">${em}</button>`).join('')}<button class="soc-msg-tool" type="button" data-soc-chat-reply="${idx}" title="Responder">↩</button></span>` : '';
+      const metaHTML = `<div class="soc-msg-meta">${eu ? `${toolsHTML}${reacsHTML}<span class="soc-msg-time">${esc(hora)}</span>` : `<span class="soc-msg-time">${esc(hora)}</span>${reacsHTML}${toolsHTML}`}</div>`;
+      if (m.tipo === 'col' && m.col && m.col.nome) {
+        const col = m.col;
+        const itens = Array.isArray(col.itens) ? col.itens : [];
+        const jaTemCol = jaTemColecaoLocal(col);
+        const strip = itens.slice(0, 4).map(it => {
+          const u = it.capa && /^https?:\/\//i.test(it.capa) ? it.capa : '';
+          return u ? `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span>${esc(String(it.t || '?').charAt(0).toUpperCase())}</span>`;
+        }).join('');
+        return `<div class="soc-msg-row${eu ? ' is-me' : ''}">
+          <div class="soc-rec-card">
+            ${replyHTML}
+            <span class="soc-rec-tag">🗂️ Coleção recomendada</span>
+            ${m.texto ? `<p class="soc-rec-note">${esc(m.texto)}</p>` : ''}
+            ${strip ? `<div class="soc-col-strip">${strip}</div>` : ''}
+            <div class="soc-dlg-item" style="padding:6px 8px">
+              <span class="soc-now-info"><b>${col.icone ? esc(col.icone) + ' ' : ''}${esc(col.nome)}</b><span class="soc-now-st">${itens.length} ${itens.length === 1 ? 'mídia' : 'mídias'}</span></span>
+              ${eu ? '' : `<button class="btn" type="button" data-soc-chat-add-col="${idx}"${jaTemCol ? ' disabled' : ''}>${jaTemCol ? 'Salva ✓' : '+ Salvar coleção'}</button>`}
+            </div>
+          </div>
+          ${metaHTML}
+        </div>`;
+      }
       if (m.tipo === 'rec' && m.midia && m.midia.t) {
         const it = m.midia;
         const url = it.capa && /^https?:\/\//i.test(it.capa) ? it.capa : '';
@@ -7696,6 +7988,7 @@ function renderChatMsgs(){
         const tem = jaTemMidiaLocal(it);
         return `<div class="soc-msg-row${eu ? ' is-me' : ''}">
           <div class="soc-rec-card">
+            ${replyHTML}
             <span class="soc-rec-tag">★ Recomendação</span>
             ${m.texto ? `<p class="soc-rec-note">${esc(m.texto)}</p>` : ''}
             <div class="soc-dlg-item" style="padding:5px 7px">
@@ -7704,18 +7997,19 @@ function renderChatMsgs(){
               ${eu ? '' : `<button class="btn" type="button" data-soc-chat-add="${idx}"${tem ? ' disabled' : ''}>${tem ? 'Na lista ✓' : '+ Fila'}</button>`}
             </div>
           </div>
-          <span class="soc-msg-time">${esc(hora)}</span>
+          ${metaHTML}
         </div>`;
       }
       return `<div class="soc-msg-row${eu ? ' is-me' : ''}">
-        <div class="soc-bubble">${esc(m.texto || '')}</div>
-        <span class="soc-msg-time">${esc(hora)}</span>
+        <div class="soc-bubble">${replyHTML}${esc(m.texto || '')}</div>
+        ${metaHTML}
       </div>`;
     }).join('');
   }
   alvos.forEach(box => {
+    const noFim = (box.scrollHeight - box.scrollTop - box.clientHeight) < 90;
     box.innerHTML = html;
-    box.scrollTop = box.scrollHeight;
+    if (!manterScroll || noFim) box.scrollTop = box.scrollHeight;
   });
 }
 function renderRecPick(){
@@ -7724,9 +8018,13 @@ function renderRecPick(){
   const selEl = document.getElementById(pfx + 'rec-sel');
   if (selEl) {
     const picked = socialState.recPickKey ? ITEMS.find(x => x.key === socialState.recPickKey) : null;
+    const pickedCol = socialState.recPickColId ? (colecoes || []).find(x => x.id === socialState.recPickColId) : null;
     if (picked) {
       selEl.hidden = false;
       selEl.innerHTML = `<span>★ Recomendando: <b>${esc(picked.t)}</b></span><button class="link" type="button" data-soc-rec-clear style="min-height:26px;padding:2px 9px;font-size:.74rem">Remover</button>`;
+    } else if (pickedCol) {
+      selEl.hidden = false;
+      selEl.innerHTML = `<span>🗂️ Coleção: <b>${pickedCol.icone ? esc(pickedCol.icone) + ' ' : ''}${esc(pickedCol.nome)}</b></span><button class="link" type="button" data-soc-rec-clear style="min-height:26px;padding:2px 9px;font-size:.74rem">Remover</button>`;
     } else {
       selEl.hidden = true;
       selEl.innerHTML = '';
@@ -7735,9 +8033,25 @@ function renderRecPick(){
   if (!wrap) return;
   wrap.hidden = !socialState.recPickAberto;
   if (!socialState.recPickAberto) return;
+  wrap.querySelectorAll('[data-soc-rec-modo]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.socRecModo === socialState.recPickModo));
+  });
+  const qIn = document.getElementById(pfx + 'rec-q');
+  if (qIn) qIn.placeholder = socialState.recPickModo === 'colecao' ? 'Buscar coleção para recomendar…' : 'Buscar mídia do seu catálogo para recomendar…';
   const listEl = document.getElementById(pfx + 'rec-pick-list');
   if (!listEl) return;
   const q = socialState.recPickQ.trim();
+  if (socialState.recPickModo === 'colecao') {
+    const cols = (colecoes || []).filter(c => !q || casaTexto(c.nome || '', q)).slice(0, 18);
+    listEl.innerHTML = cols.length ? cols.map(c => {
+      const cnt = Array.isArray(c.itens) ? c.itens.length : 0;
+      return `<button class="soc-rec-pick-opt" type="button" data-soc-rec-pick-col="${esc(c.id)}">
+        <span class="soc-now-ph" style="width:24px;height:32px;font-size:.82rem">${esc(c.icone || '🗂️')}</span>
+        <span class="soc-now-info"><b>${esc(c.nome)}</b><span class="soc-now-st">${cnt} ${cnt === 1 ? 'mídia' : 'mídias'}</span></span>
+      </button>`;
+    }).join('') : '<p class="soc-now-empty">Nenhuma coleção criada ainda.</p>';
+    return;
+  }
   const res = (q ? ITEMS.filter(x => casaTexto(x.t, q)) : ITEMS).slice(0, 18);
   listEl.innerHTML = res.length ? res.map(it => {
     const u = capaDe(it);
@@ -7755,22 +8069,31 @@ function reviewCardHTML(r, idx, origem, mostrarAutor = true){
   const catLbl = CATS[r.c]?.label || '';
   const notaTxt = r.n != null ? `★ ${fmtNota(r.n)}` : '';
   const dt = r.atualizadoEm ? new Date(r.atualizadoEm).toLocaleDateString('pt-BR', {day:'2-digit', month:'short'}) : '';
-  const tem = jaTemMidiaLocal(r);
+  const meuIt = acharMidiaLocal(r);
+  const tem = !!meuIt;
   const act = r.souEu
     ? `<button class="btn" type="button" data-soc-rev-edit="${esc(r.key)}">Editar</button>`
     : `<button class="btn" type="button" data-soc-${origem}-rev="${idx}"${tem ? ' disabled' : ''}>${tem ? 'Na lista ✓' : '+ Fila'}</button>`;
+  const mediaBody = `${thumb}<span class="soc-now-info"><b>${esc(r.t)}</b><span class="soc-now-st">${esc(r.tipo || catLbl)}${notaTxt ? ' · ' + notaTxt : ''}</span></span>`;
+  const mediaTrigger = meuIt
+    ? `<button class="soc-rev-media-btn" type="button" data-soc-abrir-midia="${esc(meuIt.key)}" title="Abrir detalhes de ${esc(r.t)}">${mediaBody}</button>`
+    : `<div class="soc-rev-media-btn is-static">${mediaBody}</div>`;
+  const lk = statsCurtidasReview(r.autorUid, r.key);
+  const likeId = revLikeId(r.autorUid, r.key);
   return `<article class="soc-rev-card">
     ${mostrarAutor ? `<div class="soc-rev-head">
       <div class="soc-rev-author">${avatarHTML(r.autorNome, r.autorFoto, 'sm')}<b>${esc(r.autorNome)}</b></div>
       <span class="soc-rev-time">${esc(dt)}</span>
     </div>` : (dt ? `<div class="soc-rev-head"><span class="soc-rev-time">${esc(dt)}</span></div>` : '')}
     <div class="soc-dlg-item">
-      ${thumb}
-      <span class="soc-now-info"><b>${esc(r.t)}</b><span class="soc-now-st">${esc(r.tipo || catLbl)}${notaTxt ? ' · ' + notaTxt : ''}</span></span>
+      ${mediaTrigger}
       ${act}
     </div>
     ${r.spoiler ? `<div class="soc-rev-spbar"><span>⚠️ Contém spoilers</span><label class="switch soc-sp-switch"><span>Oculto</span><input type="checkbox" role="switch" data-soc-rev-spoiler aria-label="Mostrar spoiler"></label></div>` : ''}
     <p class="soc-rev-txt${r.spoiler ? ' is-spoiler' : ''}">${esc(r.texto)}</p>
+    <div class="soc-rev-foot">
+      <button class="soc-like-btn${lk.curti ? ' is-on' : ''}" type="button" data-soc-rev-like="${esc(likeId)}" aria-pressed="${lk.curti}">${lk.curti ? '♥' : '♡'}${lk.total ? ` <b>${lk.total}</b>` : ''} <small>${lk.curti ? 'Curtido' : 'Curtir'}</small></button>
+    </div>
   </article>`;
 }
 function vincularFormChat(formId, inId, recQId, uid){
@@ -7783,17 +8106,29 @@ function vincularFormChat(formId, inId, recQId, uid){
     e.preventDefault();
     const txt = chatIn?.value.trim() || '';
     const picked = socialState.recPickKey ? ITEMS.find(x => x.key === socialState.recPickKey) : null;
-    if (!txt && !picked) return;
+    const pickedCol = socialState.recPickColId ? (colecoes || []).find(x => x.id === socialState.recPickColId) : null;
+    if (!txt && !picked && !pickedCol) return;
     try {
-      await enviarMensagemChat(uid, picked
-        ? {tipo: 'rec', texto: txt, midia: {t: picked.t, c: picked.c, tipo: tipoOf(picked), s: atual(picked), n: picked.n ?? null, capa: capaDe(picked) || ''}}
-        : {tipo: 'txt', texto: txt});
+      const replyTo = socialState.chatReply ? {id: socialState.chatReply.id, de: socialState.chatReply.de, texto: socialState.chatReply.texto} : null;
+      let payload;
+      if (pickedCol) {
+        const itensCol = (Array.isArray(pickedCol.itens) ? pickedCol.itens : []).map(k => ITEMS.find(x => x.key === k)).filter(Boolean).slice(0, 20);
+        payload = {tipo: 'col', texto: txt, replyTo, col: {nome: pickedCol.nome, icone: pickedCol.icone || '', grupo: pickedCol.grupo || 'misto', itens: itensCol.map(it => ({t: it.t, c: it.c, tipo: tipoOf(it), capa: capaDe(it) || ''}))}};
+      } else if (picked) {
+        payload = {tipo: 'rec', texto: txt, replyTo, midia: {t: picked.t, c: picked.c, tipo: tipoOf(picked), s: atual(picked), n: picked.n ?? null, capa: capaDe(picked) || ''}};
+      } else {
+        payload = {tipo: 'txt', texto: txt, replyTo};
+      }
+      await enviarMensagemChat(uid, payload);
       socialState.chatInput = '';
+      socialState.chatReply = null;
       socialState.recPickKey = null;
+      socialState.recPickColId = null;
       socialState.recPickAberto = false;
       socialState.recPickQ = '';
       if (chatIn) chatIn.value = '';
       renderRecPick();
+      renderChatReplyBar();
     } catch (err) { toast('Não foi possível enviar a mensagem.'); }
   });
 }
@@ -7844,7 +8179,7 @@ function abrirAmigoDlg(uid, aba = socialState.amigoAba || 'perfil'){
   const body = document.getElementById('amigo-body');
   const p = socialState.perfis.get(uid) || {uid, nome: 'Amigo', emAndamento: [], recentes: [], stats: {total: 0, concl: 0, and: 0, media: '—'}};
   socialState.amigoAberto = uid;
-  socialState.amigoAba = ['perfil', 'chat', 'analises'].includes(aba) ? aba : 'perfil';
+  socialState.amigoAba = ['perfil', 'comum', 'chat', 'analises'].includes(aba) ? aba : 'perfil';
   socialState.confirmarRemocao = socialState.confirmarRemocao === uid ? uid : null;
   const emAnd = Array.isArray(p.emAndamento) ? p.emAndamento : [];
   const rec = Array.isArray(p.recentes) ? p.recentes : [];
@@ -7852,7 +8187,9 @@ function abrirAmigoDlg(uid, aba = socialState.amigoAba || 'perfil'){
   const anals = p.visivel === false || !Array.isArray(p.analises) ? [] : p.analises;
   socialState.amigoItens = [...emAnd, ...rec];
   socialState.amigoTop5 = top5;
-  socialState.amigoAnals = anals.map(a => ({...a, autorNome: p.nome || 'Amigo', autorFoto: p.foto || '', souEu: false}));
+  socialState.amigoAnals = anals.map(a => ({...a, autorUid: uid, autorNome: p.nome || 'Amigo', autorFoto: p.foto || '', souEu: false}));
+  const com = p.visivel === false ? {emComum: [], comNota: [], afinidade: null, recomendadosAlta: []} : calcularEmComum(p);
+  socialState.amigoAlta = com.recomendadosAlta;
   document.getElementById('amigo-title').textContent = p.nome || 'Amigo';
   const est = p.stats || {total: 0, concl: 0, and: 0, media: '—'};
   const privMsg = p.visivel === false ? '<p class="soc-now-empty">Este amigo preferiu manter as atividades privadas.</p>' : '';
@@ -7861,6 +8198,7 @@ function abrirAmigoDlg(uid, aba = socialState.amigoAba || 'perfil'){
   const bannerHtml = bannerUrl ? `<div class="soc-dlg-banner"><img src="${esc(bannerUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>` : '';
   const tabsHTML = `<div class="soc-dlg-tabs" role="tablist">
     <button class="soc-dlg-tab" type="button" role="tab" data-soc-dlg-tab="perfil" aria-selected="${socialState.amigoAba === 'perfil'}">Perfil</button>
+    <button class="soc-dlg-tab" type="button" role="tab" data-soc-dlg-tab="comum" aria-selected="${socialState.amigoAba === 'comum'}">Em comum${com.emComum.length ? ` (${com.emComum.length})` : ''}</button>
     <button class="soc-dlg-tab" type="button" role="tab" data-soc-dlg-tab="chat" aria-selected="${socialState.amigoAba === 'chat'}">Chat${naoLida ? '<span class="soc-unread-dot" aria-label="Nova mensagem"></span>' : ''}</button>
     <button class="soc-dlg-tab" type="button" role="tab" data-soc-dlg-tab="analises" aria-selected="${socialState.amigoAba === 'analises'}">Reviews${anals.length ? ` (${anals.length})` : ''}</button>
   </div>`;
@@ -7868,21 +8206,68 @@ function abrirAmigoDlg(uid, aba = socialState.amigoAba || 'perfil'){
     body.innerHTML = `${tabsHTML}
       <div class="soc-chat-box">
         <div id="soc-chat-msgs" class="soc-chat-msgs"></div>
+        <div id="soc-reply-bar" class="soc-reply-bar" hidden></div>
         <div id="soc-rec-sel" class="soc-rec-sel" hidden></div>
         <div id="soc-rec-pick" class="soc-rec-pick" hidden>
+          <div class="soc-rec-tabs" role="group" aria-label="Tipo de recomendação">
+            <button class="col-fpill" type="button" data-soc-rec-modo="midia" aria-pressed="${socialState.recPickModo !== 'colecao'}">Mídias</button>
+            <button class="col-fpill" type="button" data-soc-rec-modo="colecao" aria-pressed="${socialState.recPickModo === 'colecao'}">Coleções</button>
+          </div>
           <input id="soc-rec-q" class="field" type="search" placeholder="Buscar mídia do seu catálogo para recomendar…" value="${esc(socialState.recPickQ)}">
           <div id="soc-rec-pick-list" class="soc-rec-pick-list"></div>
         </div>
         <form id="soc-chat-form" class="soc-chat-bar">
-          <button class="btn" type="button" data-soc-rec-toggle title="Recomendar mídia">★ Recomendar</button>
+          <button class="btn" type="button" data-soc-rec-toggle title="Recomendar mídia ou coleção">★ Recomendar</button>
           <input id="soc-chat-in" class="field" type="text" maxlength="500" placeholder="Escrever mensagem…" value="${esc(socialState.chatInput)}" autocomplete="off">
           <button class="btn" type="submit" style="border-color:color-mix(in srgb,var(--social) 55%,transparent)">Enviar</button>
         </form>
       </div>`;
     ligarChatAmigo(uid);
     renderChatMsgs();
+    renderChatReplyBar();
     renderRecPick();
     vincularFormChat('soc-chat-form', 'soc-chat-in', 'soc-rec-q', uid);
+  } else if (socialState.amigoAba === 'comum') {
+    desligarChatAmigo();
+    const primeiroNome = String(p.nome || 'Amigo').trim().split(/\s+/)[0];
+    const comumHTML = com.emComum.length ? com.emComum.slice(0, 30).map(it => {
+      const u = it.capa && /^https?:\/\//i.test(it.capa) ? it.capa : '';
+      const thumb = u
+        ? `<img class="soc-now-thumb" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+        : `<span class="soc-now-ph" aria-hidden="true">${esc(it.t.charAt(0).toUpperCase())}</span>`;
+      const meuTxt = it.meuN != null ? `Você ★ ${fmtNota(it.meuN)}` : `Você: ${it.meuS}`;
+      const amTxt = it.amN != null ? `${primeiroNome} ★ ${fmtNota(it.amN)}` : (it.amS ? `${primeiroNome}: ${it.amS}` : `${primeiroNome}: na lista`);
+      return `<div class="soc-comum-row">
+        <button class="soc-comum-open" type="button" data-soc-abrir-midia="${esc(it.key)}">${thumb}<span class="soc-now-info"><b>${esc(it.t)}</b><span class="soc-now-st">${esc(CATS[it.c]?.label || '')}</span></span></button>
+        <div class="soc-comum-notas">
+          <span class="soc-nota-cmp is-me">${esc(meuTxt)}</span>
+          <span class="soc-nota-cmp">${esc(amTxt)}</span>
+        </div>
+      </div>`;
+    }).join('') : `<p class="soc-now-empty">${(!Array.isArray(p.catalogoResumo) || !p.catalogoResumo.length) ? 'Nenhuma mídia em comum encontrada ainda (seu amigo também sincroniza a lista completa assim que abrir esta atualização).' : 'Vocês ainda não têm mídias em comum.'}</p>`;
+    const altaHTML = com.recomendadosAlta.length ? com.recomendadosAlta.map((it, idx) => {
+      const u = it.capa && /^https?:\/\//i.test(it.capa) ? it.capa : '';
+      const thumb = u
+        ? `<img class="soc-now-thumb" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+        : `<span class="soc-now-ph" aria-hidden="true">${esc(it.t.charAt(0).toUpperCase())}</span>`;
+      return `<div class="soc-dlg-item">
+        ${thumb}
+        <span class="soc-now-info"><b>${esc(it.t)}</b><span class="soc-now-st">${esc(it.tipo || CATS[it.c]?.label || '')} · ★ ${fmtNota(it.n)}</span></span>
+        <button class="btn" type="button" data-soc-alta-add="${idx}">+ Fila</button>
+      </div>`;
+    }).join('') : '<p class="soc-now-empty">Nada com ★ 9+ novo para indicar por enquanto.</p>';
+    body.innerHTML = `${tabsHTML}
+      ${privMsg || `
+        <div class="soc-dlg-stats">
+          <span class="col-stat-pill"><b>${com.emComum.length}</b> em comum</span>
+          <span class="col-stat-pill"><b>${com.comNota.length}</b> com nota dos dois</span>
+          ${com.afinidade != null ? `<span class="col-stat-pill">Afinidade <b>${com.afinidade}%</b></span>` : ''}
+        </div>
+        <h3 class="soc-dlg-sec">Comparação de notas e status</h3>
+        <div class="soc-dlg-list">${comumHTML}</div>
+        <h3 class="soc-dlg-sec">${esc(primeiroNome)} deu ★ 9+ e você ainda não viu (${com.recomendadosAlta.length})</h3>
+        <div class="soc-dlg-list">${altaHTML}</div>
+      `}`;
   } else if (socialState.amigoAba === 'analises') {
     desligarChatAmigo();
     body.innerHTML = `${tabsHTML}
@@ -7961,12 +8346,12 @@ function renderSocial(){
       ${u ? `<img src="${esc(u)}" alt="${esc(it.t)}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="soc-top5-ph">${esc(it.t)}</span>`}
     </button>`;
   }).join('');
-  const minhasRevs = montarAnalisesPublicas().map(r => ({...r, autorNome: nome, autorFoto: perfil.foto || fbUser.photoURL || '', souEu: true}));
+  const minhasRevs = montarAnalisesPublicas().map(r => ({...r, autorUid: fbUser.uid, autorNome: nome, autorFoto: perfil.foto || fbUser.photoURL || '', souEu: true}));
   const todasRevs = [...minhasRevs];
   socialState.amigosUids.forEach(uid => {
     const p = socialState.perfis.get(uid);
     if (!p || p.visivel === false || !Array.isArray(p.analises)) return;
-    p.analises.forEach(r => todasRevs.push({...r, autorNome: p.nome || 'Amigo', autorFoto: p.foto || '', souEu: false}));
+    p.analises.forEach(r => todasRevs.push({...r, autorUid: uid, autorNome: p.nome || 'Amigo', autorFoto: p.foto || '', souEu: false}));
   });
   todasRevs.sort((a, b) => (b.atualizadoEm || 0) - (a.atualizadoEm || 0));
   const totalRevs = todasRevs.length;
@@ -8063,13 +8448,18 @@ function renderSocial(){
           </div>
           <div id="soc-in-chat-msgs" class="soc-chat-msgs soc-chat-msgs-inline"></div>
           <div class="soc-chats-foot">
+            <div id="soc-in-reply-bar" class="soc-reply-bar" hidden></div>
             <div id="soc-in-rec-sel" class="soc-rec-sel" hidden></div>
             <div id="soc-in-rec-pick" class="soc-rec-pick" hidden>
+              <div class="soc-rec-tabs" role="group" aria-label="Tipo de recomendação">
+                <button class="col-fpill" type="button" data-soc-rec-modo="midia" aria-pressed="${socialState.recPickModo !== 'colecao'}">Mídias</button>
+                <button class="col-fpill" type="button" data-soc-rec-modo="colecao" aria-pressed="${socialState.recPickModo === 'colecao'}">Coleções</button>
+              </div>
               <input id="soc-in-rec-q" class="field" type="search" placeholder="Buscar mídia do seu catálogo para recomendar…" value="${esc(socialState.recPickQ)}">
               <div id="soc-in-rec-pick-list" class="soc-rec-pick-list"></div>
             </div>
             <form id="soc-in-chat-form" class="soc-chat-bar">
-              <button class="btn" type="button" data-soc-rec-toggle title="Recomendar mídia">★ Recomendar</button>
+              <button class="btn" type="button" data-soc-rec-toggle title="Recomendar mídia ou coleção">★ Recomendar</button>
               <input id="soc-in-chat-in" class="field" type="text" maxlength="500" placeholder="Escrever mensagem…" value="${esc(socialState.chatInput)}" autocomplete="off">
               <button class="btn" type="submit" style="border-color:color-mix(in srgb,var(--social) 55%,transparent)">Enviar</button>
             </form>
@@ -8216,6 +8606,7 @@ function renderSocial(){
     } else if (!document.getElementById('amigoDlg')?.open) {
       desligarChatAmigo();
     }
+    renderChatReplyBar();
     renderRecPick();
   }
   if ((aba === 'reviews' || aba === 'perfil') && socialState.revNovoAberto) {
@@ -8223,6 +8614,102 @@ function renderSocial(){
     const rq = document.getElementById('soc-rev-q');
     if (rq) rq.addEventListener('input', () => { socialState.revNovoQ = rq.value; renderRevPickList(); });
   }
+}
+function tratarAcaoComumSocial(e){
+  const abrirEl = e.target.closest('[data-soc-abrir-midia]');
+  if (abrirEl) {
+    const amDlg = document.getElementById('amigoDlg');
+    if (amDlg?.open) fecharDialogo(amDlg);
+    abrir(abrirEl.dataset.socAbrirMidia);
+    return true;
+  }
+  const likeEl = e.target.closest('[data-soc-rev-like]');
+  if (likeEl) {
+    const raw = likeEl.dataset.socRevLike || '';
+    const sep = raw.indexOf('|');
+    if (sep > 0) alternarCurtidaReview(raw.slice(0, sep), raw.slice(sep + 1));
+    return true;
+  }
+  return false;
+}
+function tratarAcaoChatSocial(e, outroUid, focusId, qId){
+  if (e.target.closest('[data-soc-rec-toggle]')) {
+    socialState.recPickAberto = !socialState.recPickAberto;
+    renderRecPick();
+    if (socialState.recPickAberto) document.getElementById(qId)?.focus();
+    return true;
+  }
+  const modoBtn = e.target.closest('[data-soc-rec-modo]');
+  if (modoBtn) {
+    socialState.recPickModo = modoBtn.dataset.socRecModo === 'colecao' ? 'colecao' : 'midia';
+    socialState.recPickQ = '';
+    const qIn = document.getElementById(qId);
+    if (qIn) qIn.value = '';
+    renderRecPick();
+    document.getElementById(qId)?.focus();
+    return true;
+  }
+  if (e.target.closest('[data-soc-rec-clear]')) {
+    socialState.recPickKey = null;
+    socialState.recPickColId = null;
+    renderRecPick();
+    return true;
+  }
+  const pickOpt = e.target.closest('[data-soc-rec-pick-key]');
+  if (pickOpt) {
+    socialState.recPickKey = pickOpt.dataset.socRecPickKey;
+    socialState.recPickColId = null;
+    socialState.recPickAberto = false;
+    renderRecPick();
+    document.getElementById(focusId)?.focus();
+    return true;
+  }
+  const pickCol = e.target.closest('[data-soc-rec-pick-col]');
+  if (pickCol) {
+    socialState.recPickColId = pickCol.dataset.socRecPickCol;
+    socialState.recPickKey = null;
+    socialState.recPickAberto = false;
+    renderRecPick();
+    document.getElementById(focusId)?.focus();
+    return true;
+  }
+  const chatAdd = e.target.closest('[data-soc-chat-add]');
+  if (chatAdd) {
+    const m = socialState.chatMsgs[Number(chatAdd.dataset.socChatAdd)];
+    if (m && m.midia) adicionarMidiaDeAmigo(m.midia);
+    return true;
+  }
+  const colAdd = e.target.closest('[data-soc-chat-add-col]');
+  if (colAdd) {
+    const m = socialState.chatMsgs[Number(colAdd.dataset.socChatAddCol)];
+    if (m && m.col) importarColecaoDeAmigo(m.col);
+    return true;
+  }
+  const reactBtn = e.target.closest('[data-soc-chat-react]');
+  if (reactBtn && outroUid) {
+    reagirMensagemChat(outroUid, reactBtn.dataset.socChatReact, reactBtn.dataset.emoji);
+    return true;
+  }
+  const replyBtn = e.target.closest('[data-soc-chat-reply]');
+  if (replyBtn) {
+    const m = socialState.chatMsgs[Number(replyBtn.dataset.socChatReply)];
+    if (m) {
+      const resumo = m.tipo === 'col' && m.col
+        ? `🗂️ ${m.col.nome}${m.texto ? ' — ' + m.texto : ''}`
+        : (m.tipo === 'rec' && m.midia ? `★ ${m.midia.t}${m.texto ? ' — ' + m.texto : ''}` : m.texto);
+      const nomeAutor = m.de === fbUser?.uid ? 'Você' : (socialState.perfis.get(outroUid)?.nome || 'Amigo');
+      socialState.chatReply = {id: m.id || '', de: m.de || '', nome: nomeAutor, texto: String(resumo || '').slice(0, 120)};
+      renderChatReplyBar();
+      document.getElementById(focusId)?.focus();
+    }
+    return true;
+  }
+  if (e.target.closest('[data-soc-reply-clear]')) {
+    socialState.chatReply = null;
+    renderChatReplyBar();
+    return true;
+  }
+  return false;
 }
 function socialClique(e){
   if (e.target.closest('[data-soc-entrar]')) {
@@ -8233,53 +8720,37 @@ function socialClique(e){
   if (e.target.closest('[data-soc-ativar-notif]')) { solicitarPermissaoNotif(); return true; }
   if (e.target.closest('[data-soc-editar-perfil]')) { abrirPerfilDlg(false); return true; }
   if (e.target.closest('[data-soc-editar-top5]')) { abrirPerfilDlg(true); return true; }
+  if (tratarAcaoComumSocial(e)) return true;
+  if (socialState.aba === 'chats' && tratarAcaoChatSocial(e, socialState.chatAtivoUid, 'soc-in-chat-in', 'soc-in-rec-q')) return true;
   const tabEl = e.target.closest('[data-soc-tab]');
   if (tabEl) {
     socialState.aba = tabEl.dataset.socTab;
     socialState.chatMobileAberto = false;
+    socialState.chatReply = null;
     socialState.recPickAberto = false;
+    socialState.recPickColId = null;
+    socialState.recPickKey = null;
     socialState.revNovoAberto = false;
     renderSocial();
     return true;
   }
   const chatSel = e.target.closest('[data-soc-chat-sel]');
   if (chatSel) {
+    if (socialState.chatAtivoUid !== chatSel.dataset.socChatSel) socialState.chatReply = null;
     socialState.chatAtivoUid = chatSel.dataset.socChatSel;
     socialState.chatMobileAberto = true;
     socialState.recPickAberto = false;
+    socialState.recPickColId = null;
+    socialState.recPickKey = null;
     renderSocial();
     document.getElementById('soc-in-chat-in')?.focus();
     return true;
   }
   if (e.target.closest('[data-soc-chat-back]')) {
     socialState.chatMobileAberto = false;
+    socialState.chatReply = null;
     desligarChatAmigo();
     renderSocial();
-    return true;
-  }
-  if (e.target.closest('[data-soc-rec-toggle]')) {
-    socialState.recPickAberto = !socialState.recPickAberto;
-    renderRecPick();
-    if (socialState.recPickAberto) document.getElementById('soc-in-rec-q')?.focus();
-    return true;
-  }
-  if (e.target.closest('[data-soc-rec-clear]')) {
-    socialState.recPickKey = null;
-    renderRecPick();
-    return true;
-  }
-  const pickOpt = e.target.closest('[data-soc-rec-pick-key]');
-  if (pickOpt) {
-    socialState.recPickKey = pickOpt.dataset.socRecPickKey;
-    socialState.recPickAberto = false;
-    renderRecPick();
-    document.getElementById('soc-in-chat-in')?.focus();
-    return true;
-  }
-  const chatAdd = e.target.closest('[data-soc-chat-add]');
-  if (chatAdd) {
-    const m = socialState.chatMsgs[Number(chatAdd.dataset.socChatAdd)];
-    if (m && m.midia) adicionarMidiaDeAmigo(m.midia);
     return true;
   }
   const revFiltro = e.target.closest('[data-soc-rev-filtro]');
@@ -8498,6 +8969,9 @@ function iniciarSocial(){
     desligarChatAmigo();
     socialState.amigoAberto = null;
     socialState.recPickAberto = false;
+    socialState.recPickColId = null;
+    socialState.recPickKey = null;
+    socialState.chatReply = null;
     socialState.confirmarRemocao = null;
     if (st.cat === 'social' && socialState.aba === 'chats' && socialState.chatAtivoUid
         && (!window.matchMedia('(max-width:760px)').matches || socialState.chatMobileAberto)) {
@@ -8510,25 +8984,8 @@ function iniciarSocial(){
       abrirAmigoDlg(socialState.amigoAberto, tabBtn.dataset.socDlgTab);
       return;
     }
-    if (e.target.closest('[data-soc-rec-toggle]')) {
-      socialState.recPickAberto = !socialState.recPickAberto;
-      renderRecPick();
-      if (socialState.recPickAberto) document.getElementById('soc-rec-q')?.focus();
-      return;
-    }
-    if (e.target.closest('[data-soc-rec-clear]')) {
-      socialState.recPickKey = null;
-      renderRecPick();
-      return;
-    }
-    const pickOpt = e.target.closest('[data-soc-rec-pick-key]');
-    if (pickOpt) {
-      socialState.recPickKey = pickOpt.dataset.socRecPickKey;
-      socialState.recPickAberto = false;
-      renderRecPick();
-      document.getElementById('soc-chat-in')?.focus();
-      return;
-    }
+    if (tratarAcaoComumSocial(e)) return;
+    if (tratarAcaoChatSocial(e, socialState.amigoAberto, 'soc-chat-in', 'soc-rec-q')) return;
     if (e.target.closest('[data-soc-copiar-regra]')) {
       if (navigator.clipboard?.writeText) navigator.clipboard.writeText(SOCIAL_REGRA_FIRESTORE).then(() => toast('Regras copiadas!'), () => toast('Copie as regras na aba Social.'));
       return;
@@ -8538,15 +8995,14 @@ function iniciarSocial(){
       adicionarMidiaDeAmigo(socialState.amigoAnals[Number(revAdd.dataset.socAmigoAddRev)]);
       return;
     }
+    const altaAdd = e.target.closest('[data-soc-alta-add]');
+    if (altaAdd) {
+      adicionarMidiaDeAmigo(socialState.amigoAlta[Number(altaAdd.dataset.socAltaAdd)]);
+      return;
+    }
     const top5Add = e.target.closest('[data-soc-top5-add]');
     if (top5Add) {
       adicionarMidiaDeAmigo(socialState.amigoTop5[Number(top5Add.dataset.socTop5Add)]);
-      return;
-    }
-    const chatAdd = e.target.closest('[data-soc-chat-add]');
-    if (chatAdd) {
-      const m = socialState.chatMsgs[Number(chatAdd.dataset.socChatAdd)];
-      if (m && m.midia) adicionarMidiaDeAmigo(m.midia);
       return;
     }
     const addBtn = e.target.closest('[data-soc-add-idx]');
