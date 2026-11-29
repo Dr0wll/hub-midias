@@ -2241,8 +2241,13 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
   background:rgba(255,255,255,.07);border:1px solid var(--edge);color:var(--ink);font:inherit;font-size:.72rem;cursor:pointer;
 }
 .soc-reac-pill.is-me{background:color-mix(in srgb,var(--social) 20%,transparent);border-color:color-mix(in srgb,var(--social) 48%,transparent)}
-.soc-msg-tools{display:inline-flex;align-items:center;gap:2px;opacity:.55;transition:opacity var(--dur-fast) ease}
-.soc-msg-row:hover .soc-msg-tools,.soc-msg-row:focus-within .soc-msg-tools{opacity:1}
+.soc-msg-tools{
+  display:inline-flex;align-items:center;gap:2px;padding:2px 4px;border-radius:999px;
+  background:var(--glass-2);border:1px solid var(--edge);
+  opacity:0;pointer-events:none;transform:translateY(3px) scale(.96);
+  transition:opacity var(--dur-fast) ease,transform var(--dur-fast) var(--ease-out);
+}
+.soc-msg-row.is-tools-open .soc-msg-tools{display:inline-flex;opacity:1;pointer-events:auto;transform:none}
 .soc-msg-tool{
   width:24px;height:24px;border-radius:999px;border:0;background:transparent;color:var(--ink-2);cursor:pointer;
   display:inline-grid;place-items:center;font-size:.78rem;padding:0;transition:background-color var(--dur-fast) ease,transform var(--dur-fast) ease;
@@ -2262,8 +2267,14 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
 @media (hover:hover){
   .soc-subtab:hover:not([aria-selected="true"]){color:var(--ink)}
   .soc-chat-item:hover:not([aria-current="true"]){background:rgba(255,255,255,.05)}
+  .soc-msg-row:hover .soc-msg-tools,.soc-msg-row:focus-within .soc-msg-tools{opacity:1;pointer-events:auto;transform:none}
   .soc-msg-tool:hover{background:rgba(255,255,255,.1);transform:scale(1.12)}
   .soc-like-btn:hover{border-color:color-mix(in srgb,var(--social) 45%,transparent);color:var(--ink)}
+}
+@media (hover:none){
+  .soc-msg-tools{display:none}
+  .soc-msg-row.is-tools-open .soc-msg-tools{display:inline-flex;animation:popIn 150ms var(--ease-out)}
+  .soc-msg-row .soc-bubble,.soc-msg-row .soc-rec-card{-webkit-touch-callout:none;user-select:none}
 }
 @media (max-width:760px){
   .soc-chats-shell{grid-template-columns:1fr;max-height:76vh;min-height:420px}
@@ -2279,7 +2290,6 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
   .soc-top5,.soc-me-card .soc-top5{gap:6px}
   .soc-revs{grid-template-columns:1fr}
   .pf-banner-row{flex-direction:column;align-items:stretch}
-  .soc-msg-tools{opacity:.85}
   .soc-comum-row{flex-direction:column;align-items:stretch}
 }
 html[data-tema="claro"] .soc-cover-banner,
@@ -2296,7 +2306,8 @@ html[data-tema="claro"] .soc-comum-row,
 html[data-tema="claro"] .soc-reply-bar{background:rgba(15,23,42,.04);border-color:var(--edge)}
 html[data-tema="claro"] .soc-nota-cmp,
 html[data-tema="claro"] .soc-like-btn,
-html[data-tema="claro"] .soc-reac-pill{background:#ffffff;border-color:var(--edge)}
+html[data-tema="claro"] .soc-reac-pill,
+html[data-tema="claro"] .soc-msg-tools{background:#ffffff;border-color:var(--edge)}
 html[data-tema="claro"] .soc-reply-quote{background:rgba(15,23,42,.05)}
 html[data-tema="claro"] .soc-top5-slot{background:rgba(15,23,42,.035);border-color:var(--edge)}
 html[data-tema="claro"] .pf-chip{background:rgba(15,23,42,.07)}
@@ -2310,7 +2321,8 @@ html[data-tema="oled"] .soc-rev-card,
 html[data-tema="oled"] .pf-pick-box,
 html[data-tema="oled"] .an-spoiler-box,
 html[data-tema="oled"] .soc-comum-row{background:#08090d}
-html[data-tema="oled"] .soc-subtabs-bar{background:#07080c}
+html[data-tema="oled"] .soc-subtabs-bar,
+html[data-tema="oled"] .soc-msg-tools{background:#07080c}
 html[data-tema="oled"] .soc-chats-foot,
 html[data-tema="oled"] .soc-reply-bar{background:#050608}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .msg-alert,
@@ -2321,7 +2333,8 @@ html[data-tema="minimal-oled"] .soc-rev-card,
 html[data-tema="minimal-oled"] .pf-pick-box,
 html[data-tema="minimal-oled"] .an-spoiler-box,
 html[data-tema="minimal-oled"] .soc-comum-row{background:#09090c}
-html[data-tema="minimal-oled"] .soc-subtabs-bar{background:#07080c}
+html[data-tema="minimal-oled"] .soc-subtabs-bar,
+html[data-tema="minimal-oled"] .soc-msg-tools{background:#07080c}
 html[data-tema="minimal-oled"] .soc-chats-foot,
 html[data-tema="minimal-oled"] .soc-reply-bar{background:#050608}
 </style>
@@ -8687,11 +8700,13 @@ function tratarAcaoChatSocial(e, outroUid, focusId, qId){
   }
   const reactBtn = e.target.closest('[data-soc-chat-react]');
   if (reactBtn && outroUid) {
+    document.querySelectorAll('.soc-msg-row.is-tools-open').forEach(r => r.classList.remove('is-tools-open'));
     reagirMensagemChat(outroUid, reactBtn.dataset.socChatReact, reactBtn.dataset.emoji);
     return true;
   }
   const replyBtn = e.target.closest('[data-soc-chat-reply]');
   if (replyBtn) {
+    document.querySelectorAll('.soc-msg-row.is-tools-open').forEach(r => r.classList.remove('is-tools-open'));
     const m = socialState.chatMsgs[Number(replyBtn.dataset.socChatReply)];
     if (m) {
       const resumo = m.tipo === 'col' && m.col
@@ -9032,6 +9047,41 @@ function iniciarSocial(){
   };
   document.getElementById('grid')?.addEventListener('change', onSpoilerChange);
   document.getElementById('amigo-body')?.addEventListener('change', onSpoilerChange);
+  const fecharToolsMsgs = () => document.querySelectorAll('.soc-msg-row.is-tools-open').forEach(r => r.classList.remove('is-tools-open'));
+  const vincularSegurarMsg = el => {
+    if (!el) return;
+    let timer = 0, startX = 0, startY = 0;
+    const cancelar = () => { clearTimeout(timer); timer = 0; };
+    el.addEventListener('pointerdown', e => {
+      if (e.button && e.button !== 0) return;
+      if (e.target.closest('.soc-msg-tools, .soc-msg-reacs, button')) return;
+      const row = e.target.closest('.soc-msg-row');
+      if (!row) return;
+      startX = e.clientX;
+      startY = e.clientY;
+      cancelar();
+      timer = setTimeout(() => {
+        timer = 0;
+        fecharToolsMsgs();
+        row.classList.add('is-tools-open');
+        if (navigator.vibrate) try { navigator.vibrate(15); } catch(err){}
+      }, 380);
+    }, {passive: true});
+    el.addEventListener('pointermove', e => {
+      if (timer && Math.hypot(e.clientX - startX, e.clientY - startY) > 10) cancelar();
+    }, {passive: true});
+    el.addEventListener('pointerup', cancelar);
+    el.addEventListener('pointercancel', cancelar);
+    el.addEventListener('pointerleave', cancelar);
+    el.addEventListener('contextmenu', e => {
+      if (e.target.closest('.soc-msg-row')) e.preventDefault();
+    });
+  };
+  vincularSegurarMsg(document.getElementById('grid'));
+  vincularSegurarMsg(document.getElementById('amigo-body'));
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.soc-msg-row.is-tools-open')) fecharToolsMsgs();
+  });
   const recDlg = document.getElementById('recDlg');
   recDlg?.querySelector('[data-fechar-rec]')?.addEventListener('click', () => fecharDialogo(recDlg));
   document.getElementById('rec-amigos')?.addEventListener('click', async e => {
