@@ -1123,7 +1123,7 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 
 /* formulário adicionar/editar + listas em modais */
 .novo-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin-top:18px}
-.novo-grid label{display:grid;gap:6px;font-size:.83rem;color:var(--ink-2)}
+.novo-grid label:not(.switch){display:grid;gap:6px;font-size:.83rem;color:var(--ink-2)}
 .novo-grid .field{width:100%}
 .novo-grid .full{grid-column:1/-1}
 .erro{color:var(--danger);font-size:.86rem;min-height:1.3em;margin:12px 0 0}
@@ -2127,6 +2127,20 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
 .soc-rev-txt.is-spoiler.is-open{filter:none;user-select:auto}
 .soc-rev-spbar{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.74rem;color:var(--av)}
 .soc-rev-spbar .link{min-height:26px;padding:2px 9px;font-size:.72rem}
+.an-spoiler-box{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);
+  border:1px solid var(--edge);cursor:pointer;
+}
+.an-spoiler-txt{display:grid;gap:2px}
+.an-spoiler-txt b{font-size:.85rem;font-weight:600;color:var(--ink)}
+.an-spoiler-txt small{font-size:.74rem;color:var(--ink-3);line-height:1.3}
+#an-spoiler:checked{background:var(--av);border-color:var(--av)}
+.soc-sp-switch{font-size:.73rem;gap:7px;color:var(--ink-2)}
+.soc-sp-switch input{width:36px;height:20px}
+.soc-sp-switch input::after{width:14px;height:14px}
+.soc-sp-switch input:checked{background:var(--av);border-color:var(--av)}
+.soc-sp-switch input:checked::after{transform:translateX(16px)}
 .an-cnt{font-size:.75rem;color:var(--ink-3);text-align:right;font-variant-numeric:tabular-nums}
 @media (hover:hover){
   .soc-top5-slot:hover{border-color:var(--edge-2);transform:translateY(-2px)}
@@ -2198,7 +2212,8 @@ html[data-tema="claro"] .soc-dlg-banner::after{background:linear-gradient(180deg
 html[data-tema="claro"] .soc-cover-acts .btn{background:rgba(255,255,255,.88);color:var(--ink)}
 html[data-tema="claro"] .soc-me-card .soc-av,
 html[data-tema="claro"] .soc-dlg-head.has-banner .soc-av{box-shadow:0 0 0 3px #ffffff,0 6px 16px rgba(15,23,42,.18)}
-html[data-tema="claro"] .pf-pick-box{background:rgba(15,23,42,.04);border-color:var(--edge)}
+html[data-tema="claro"] .pf-pick-box,
+html[data-tema="claro"] .an-spoiler-box{background:rgba(15,23,42,.04);border-color:var(--edge)}
 html[data-tema="claro"] .soc-top5-slot{background:rgba(15,23,42,.035);border-color:var(--edge)}
 html[data-tema="claro"] .pf-chip{background:rgba(15,23,42,.07)}
 html[data-tema="claro"] .soc-rev-card{background:#ffffff;border-color:var(--edge)}
@@ -2208,14 +2223,16 @@ html[data-tema="claro"] .soc-subtab[aria-selected="true"]{background:#ffffff;col
 html[data-tema="claro"] .soc-chat-item[aria-current="true"]{background:rgba(219,39,119,.1);border-color:rgba(219,39,119,.28)}
 html[data-tema="claro"] .soc-chats-foot{background:rgba(15,23,42,.025)}
 html[data-tema="oled"] .soc-rev-card,
-html[data-tema="oled"] .pf-pick-box{background:#08090d}
+html[data-tema="oled"] .pf-pick-box,
+html[data-tema="oled"] .an-spoiler-box{background:#08090d}
 html[data-tema="oled"] .soc-subtabs-bar{background:#07080c}
 html[data-tema="oled"] .soc-chats-foot{background:#050608}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .msg-alert{backdrop-filter:none;-webkit-backdrop-filter:none}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-rev-card{background:rgba(255,255,255,.03);border-color:var(--edge)}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-subtab[aria-selected="true"]{background:rgba(255,255,255,.1)}
 html[data-tema="minimal-oled"] .soc-rev-card,
-html[data-tema="minimal-oled"] .pf-pick-box{background:#09090c}
+html[data-tema="minimal-oled"] .pf-pick-box,
+html[data-tema="minimal-oled"] .an-spoiler-box{background:#09090c}
 html[data-tema="minimal-oled"] .soc-subtabs-bar{background:#07080c}
 html[data-tema="minimal-oled"] .soc-chats-foot{background:#050608}
 </style>
@@ -2565,20 +2582,23 @@ html[data-tema="minimal-oled"] .soc-chats-foot{background:#050608}
 <dialog id="analiseDlg" aria-labelledby="an-title">
   <form id="analiseForm" class="sheet" method="dialog">
     <div class="head">
-      <h2 id="an-title">Publicar análise</h2>
+      <h2 id="an-title">Publicar review</h2>
       <button class="x" type="button" data-fechar-analise aria-label="Fechar">✕</button>
     </div>
     <div id="an-midia" style="margin-top:12px"></div>
     <div class="novo-grid" style="margin-top:12px">
       <label class="full">Sua opinião sobre esta mídia<textarea id="an-texto" class="field" rows="4" maxlength="600" required placeholder="O que achou da história, gameplay, ritmo, final…"></textarea><span id="an-cnt" class="an-cnt">0/600</span></label>
-      <label class="switch full"><input type="checkbox" role="switch" id="an-spoiler"> Contém spoilers (borra o texto até clicarem para ler)</label>
+      <label class="switch an-spoiler-box full">
+        <span class="an-spoiler-txt"><b>⚠️ Contém spoilers</b><small>O texto fica borrado até ativarem o switch para ler</small></span>
+        <input type="checkbox" role="switch" id="an-spoiler">
+      </label>
     </div>
     <p class="erro" id="an-erro" role="alert"></p>
     <div class="keys-actions" style="margin-top:12px">
-      <button class="link link-danger" id="an-apagar" type="button" hidden>Remover análise</button>
+      <button class="link link-danger" id="an-apagar" type="button" hidden>Remover review</button>
       <div class="group">
         <button class="btn" type="button" data-fechar-analise>Cancelar</button>
-        <button class="btn" id="an-salvar" type="submit" style="border-color:color-mix(in srgb,var(--jogo) 55%,transparent)">Publicar análise</button>
+        <button class="btn" id="an-salvar" type="submit" style="border-color:color-mix(in srgb,var(--jogo) 55%,transparent)">Publicar review</button>
       </div>
     </div>
   </form>
@@ -4509,7 +4529,7 @@ function preencherSheet(key){
           ${i.c === 'jogo' ? `<a class="btn" href="https://howlongtobeat.com/?q=${encodeURIComponent(i.t)}" target="_blank" rel="noopener">Ver no HowLongToBeat</a>` : ''}
           <button class="btn" type="button" data-buscar-capa>Buscar capa</button>
           <button class="btn" type="button" data-gerenciar-cols>Coleções${(() => { const n = (colecoes || []).filter(col => Array.isArray(col.itens) && col.itens.includes(key)).length; return n ? ` (${n})` : ''; })()}</button>
-          ${grupo(i) === 'concluido' ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar análise pública' : 'Publicar análise'}</button>` : ''}
+          ${grupo(i) === 'concluido' ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
           ${(fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) ? '<button class="btn" type="button" data-recomendar>Recomendar</button>' : ''}
           ${capa ? '<button class="link" type="button" data-remover-capa>Remover capa</button>' : ''}
           <button class="hold-button" type="button" data-remover></button>
@@ -7570,7 +7590,7 @@ function abrirAnaliseDlg(key){
   const dlg = document.getElementById('analiseDlg');
   socialState.analiseKey = key;
   const atualAn = (perfil.analises && perfil.analises[key]) || null;
-  document.getElementById('an-title').textContent = atualAn ? 'Editar análise pública' : 'Publicar análise';
+  document.getElementById('an-title').textContent = atualAn ? 'Editar review' : 'Publicar review';
   document.getElementById('an-erro').textContent = '';
   document.getElementById('an-midia').innerHTML = itemSocialHTML({t: it.t, c: it.c, tipo: tipoOf(it), s: atual(it), n: it.n ?? null, capa: capaDe(it) || ''});
   const ta = document.getElementById('an-texto');
@@ -7724,7 +7744,7 @@ function reviewCardHTML(r, idx, origem, mostrarAutor = true){
       <span class="soc-now-info"><b>${esc(r.t)}</b><span class="soc-now-st">${esc(r.tipo || catLbl)}${notaTxt ? ' · ' + notaTxt : ''}</span></span>
       ${act}
     </div>
-    ${r.spoiler ? `<div class="soc-rev-spbar"><span>⚠️ Contém spoilers</span><button class="link" type="button" data-soc-rev-spoiler>Revelar spoiler</button></div>` : ''}
+    ${r.spoiler ? `<div class="soc-rev-spbar"><span>⚠️ Contém spoilers</span><label class="switch soc-sp-switch"><span>Oculto</span><input type="checkbox" role="switch" data-soc-rev-spoiler aria-label="Mostrar spoiler"></label></div>` : ''}
     <p class="soc-rev-txt${r.spoiler ? ' is-spoiler' : ''}">${esc(r.texto)}</p>
   </article>`;
 }
@@ -8246,12 +8266,6 @@ function socialClique(e){
   }
   const t5Open = e.target.closest('[data-soc-top5-open]');
   if (t5Open) { abrir(t5Open.dataset.socTop5Open); return true; }
-  const spBtn = e.target.closest('[data-soc-rev-spoiler]');
-  if (spBtn) {
-    const txt = spBtn.closest('.soc-rev-card')?.querySelector('.soc-rev-txt');
-    if (txt) spBtn.textContent = txt.classList.toggle('is-open') ? 'Ocultar' : 'Revelar spoiler';
-    return true;
-  }
   const revEdit = e.target.closest('[data-soc-rev-edit]');
   if (revEdit) { abrirAnaliseDlg(revEdit.dataset.socRevEdit); return true; }
   const revAdd = e.target.closest('[data-soc-rev-add-rev]');
@@ -8422,7 +8436,7 @@ function iniciarSocial(){
     if (document.getElementById('modal')?.open && modalKey === key) preencherSheet(key);
     if (st.cat === 'social') renderSocial();
     await publicarPerfilSocial();
-    toast('Análise publicada!');
+    toast('Review publicada!');
   });
   document.getElementById('an-apagar')?.addEventListener('click', async () => {
     const key = socialState.analiseKey;
@@ -8433,7 +8447,7 @@ function iniciarSocial(){
     if (document.getElementById('modal')?.open && modalKey === key) preencherSheet(key);
     if (st.cat === 'social') renderSocial();
     await publicarPerfilSocial();
-    toast('Análise removida.');
+    toast('Review removida.');
   });
   const amDlg = document.getElementById('amigoDlg');
   amDlg?.querySelector('[data-fechar-amigo]')?.addEventListener('click', () => {
@@ -8479,12 +8493,6 @@ function iniciarSocial(){
       if (navigator.clipboard?.writeText) navigator.clipboard.writeText(SOCIAL_REGRA_FIRESTORE).then(() => toast('Regras copiadas!'), () => toast('Copie as regras na aba Social.'));
       return;
     }
-    const spBtn = e.target.closest('[data-soc-rev-spoiler]');
-    if (spBtn) {
-      const txt = spBtn.closest('.soc-rev-card')?.querySelector('.soc-rev-txt');
-      if (txt) spBtn.textContent = txt.classList.toggle('is-open') ? 'Ocultar' : 'Revelar spoiler';
-      return;
-    }
     const revAdd = e.target.closest('[data-soc-amigo-add-rev]');
     if (revAdd) {
       adicionarMidiaDeAmigo(socialState.amigoAnals[Number(revAdd.dataset.socAmigoAddRev)]);
@@ -8518,6 +8526,16 @@ function iniciarSocial(){
       removerAmigo(uid);
     }
   });
+  const onSpoilerChange = e => {
+    const inp = e.target.closest('input[data-soc-rev-spoiler]');
+    if (!inp) return;
+    const txt = inp.closest('.soc-rev-card')?.querySelector('.soc-rev-txt');
+    const lbl = inp.closest('.soc-sp-switch')?.querySelector('span');
+    if (txt) txt.classList.toggle('is-open', inp.checked);
+    if (lbl) lbl.textContent = inp.checked ? 'Visível' : 'Oculto';
+  };
+  document.getElementById('grid')?.addEventListener('change', onSpoilerChange);
+  document.getElementById('amigo-body')?.addEventListener('change', onSpoilerChange);
   const recDlg = document.getElementById('recDlg');
   recDlg?.querySelector('[data-fechar-rec]')?.addEventListener('click', () => fecharDialogo(recDlg));
   document.getElementById('rec-amigos')?.addEventListener('click', async e => {
