@@ -2067,18 +2067,25 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
 .msg-alert-acts .btn{min-height:32px;padding:4px 11px;font-size:.76rem;border-color:color-mix(in srgb,var(--social) 55%,transparent)}
 .msg-alert-close{width:28px;height:28px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:var(--ink-2);cursor:pointer;display:grid;place-items:center;font:inherit;font-size:.82rem}
 
-.soc-me-card{padding:0;overflow:hidden;width:100%;max-width:780px;margin:0 auto}
+.soc-me-card{padding:0;overflow:hidden;width:100%}
 .soc-cover-banner{
-  position:relative;height:148px;overflow:hidden;
+  position:relative;height:176px;overflow:hidden;
   background:radial-gradient(65% 120% at 85% 20%,color-mix(in srgb,var(--social) 34%,transparent),rgba(14,18,28,.95));
 }
 .soc-cover-banner img{width:100%;height:100%;object-fit:cover;display:block}
 .soc-cover-banner::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,10,16,.12) 0%,rgba(10,13,22,.86) 100%)}
+.soc-cover-code{
+  position:absolute;top:10px;left:12px;z-index:2;
+  min-height:32px;padding:4px 11px;font-size:.75rem;
+  background:rgba(12,15,24,.72);border-color:rgba(255,255,255,.18);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
 .soc-cover-acts{position:absolute;top:10px;right:12px;z-index:2;display:flex;gap:6px}
 .soc-cover-acts .btn{min-height:32px;padding:4px 12px;font-size:.76rem;background:rgba(12,15,24,.72)}
-.soc-me-body{padding:0 20px 18px;display:grid;gap:13px;position:relative}
-.soc-me-card .soc-me-head{margin-top:-26px;position:relative;z-index:2;align-items:flex-end}
+.soc-me-body{padding:0 20px 18px;display:grid;gap:14px;position:relative}
+.soc-me-card .soc-me-head{margin-top:-32px;position:relative;z-index:2;align-items:flex-end}
 .soc-me-card .soc-av{box-shadow:0 0 0 3px rgba(14,18,28,.92),0 8px 20px rgba(0,0,0,.55)}
+.soc-me-card .soc-top5{gap:10px}
 
 .soc-dlg-banner{
   position:relative;height:96px;border-radius:14px;overflow:hidden;margin-top:10px;border:1px solid var(--edge);
@@ -2176,7 +2183,7 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
   min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--social);color:#fff;
   font-size:.68rem;font-weight:700;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums;
 }
-.soc-chats-shell{display:grid;grid-template-columns:280px minmax(0,1fr);min-height:460px;max-height:70vh;overflow:hidden;padding:0}
+.soc-chats-shell{display:grid;grid-template-columns:280px minmax(0,1fr);min-height:500px;max-height:76vh;overflow:hidden;padding:0}
 .soc-chats-side{border-right:1px solid var(--edge);display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
 .soc-chats-side-h{padding:12px 15px;border-bottom:1px solid var(--edge);display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.8rem;font-weight:600;color:var(--ink-2)}
 .soc-chats-list{overflow-y:auto;padding:8px;display:grid;gap:4px;align-content:start}
@@ -2214,9 +2221,10 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
   .soc-chat-back{display:inline-flex}
 }
 @media (max-width:640px){
-  .soc-cover-banner{height:112px}
+  .soc-cover-banner{height:124px}
+  .soc-cover-code span{display:none}
   .soc-me-body{padding:0 14px 14px}
-  .soc-top5{gap:5px}
+  .soc-top5,.soc-me-card .soc-top5{gap:6px}
   .soc-revs{grid-template-columns:1fr}
   .pf-banner-row{flex-direction:column;align-items:stretch}
 }
@@ -2224,7 +2232,8 @@ html[data-tema="claro"] .soc-cover-banner,
 html[data-tema="claro"] .soc-dlg-banner{background:radial-gradient(65% 120% at 85% 20%,color-mix(in srgb,var(--social) 24%,#ffffff),#e5eaf2)}
 html[data-tema="claro"] .soc-cover-banner::after,
 html[data-tema="claro"] .soc-dlg-banner::after{background:linear-gradient(180deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,.88) 100%)}
-html[data-tema="claro"] .soc-cover-acts .btn{background:rgba(255,255,255,.88);color:var(--ink)}
+html[data-tema="claro"] .soc-cover-acts .btn,
+html[data-tema="claro"] .soc-cover-code{background:rgba(255,255,255,.88);color:var(--ink);border-color:rgba(15,23,42,.16)}
 html[data-tema="claro"] .soc-me-card .soc-av,
 html[data-tema="claro"] .soc-dlg-head.has-banner .soc-av{box-shadow:0 0 0 3px #ffffff,0 6px 16px rgba(15,23,42,.18)}
 html[data-tema="claro"] .pf-pick-box,
@@ -2242,7 +2251,8 @@ html[data-tema="oled"] .pf-pick-box,
 html[data-tema="oled"] .an-spoiler-box{background:#08090d}
 html[data-tema="oled"] .soc-subtabs-bar{background:#07080c}
 html[data-tema="oled"] .soc-chats-foot{background:#050608}
-html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .msg-alert{backdrop-filter:none;-webkit-backdrop-filter:none}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .msg-alert,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-cover-code{backdrop-filter:none;-webkit-backdrop-filter:none}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-rev-card{background:rgba(255,255,255,.03);border-color:var(--edge)}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .soc-subtab[aria-selected="true"]{background:rgba(255,255,255,.1)}
 html[data-tema="minimal-oled"] .soc-rev-card,
@@ -6966,7 +6976,7 @@ service cloud.firestore {
 }`;
 
 const socialState = {
-  aba: 'amigos',
+  aba: 'perfil',
   filtro: 'todos',
   erroRegra: false,
   chatErroRegra: false,
@@ -7951,8 +7961,8 @@ function renderSocial(){
       ${u ? `<img src="${esc(u)}" alt="${esc(it.t)}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="soc-top5-ph">${esc(it.t)}</span>`}
     </button>`;
   }).join('');
-  const todasRevs = [];
-  montarAnalisesPublicas().forEach(r => todasRevs.push({...r, autorNome: nome, autorFoto: perfil.foto || fbUser.photoURL || '', souEu: true}));
+  const minhasRevs = montarAnalisesPublicas().map(r => ({...r, autorNome: nome, autorFoto: perfil.foto || fbUser.photoURL || '', souEu: true}));
+  const todasRevs = [...minhasRevs];
   socialState.amigosUids.forEach(uid => {
     const p = socialState.perfis.get(uid);
     if (!p || p.visivel === false || !Array.isArray(p.analises)) return;
@@ -7972,12 +7982,13 @@ function renderSocial(){
     </div></div>
   </div>` : '';
 
-  const aba = ['amigos', 'chats', 'reviews'].includes(socialState.aba) ? socialState.aba : 'amigos';
+  const aba = ['perfil', 'amigos', 'chats', 'reviews'].includes(socialState.aba) ? socialState.aba : 'perfil';
   socialState.aba = aba;
   const pendRec = socialState.pedidosRecebidos.length;
   const naoLidosChat = totalChatsNaoLidos();
   const subtabsHTML = `<div class="soc-subtabs">
     <div class="soc-subtabs-bar" role="tablist" aria-label="Seções do Social">
+      <button class="soc-subtab" type="button" role="tab" data-soc-tab="perfil" aria-selected="${aba === 'perfil'}">Perfil</button>
       <button class="soc-subtab" type="button" role="tab" data-soc-tab="amigos" aria-selected="${aba === 'amigos'}">Amigos <span class="soc-subtab-cnt">${socialState.amigosUids.length}</span>${pendRec ? `<span class="soc-subtab-badge">${pendRec > 9 ? '9+' : pendRec}</span>` : ''}</button>
       <button class="soc-subtab" type="button" role="tab" data-soc-tab="chats" aria-selected="${aba === 'chats'}">Chats<span class="soc-subtab-badge" data-soc-chats-badge${naoLidosChat > 0 ? '' : ' hidden'}>${naoLidosChat > 9 ? '9+' : naoLidosChat}</span></button>
       <button class="soc-subtab" type="button" role="tab" data-soc-tab="reviews" aria-selected="${aba === 'reviews'}">Reviews${totalRevs ? ` <span class="soc-subtab-cnt">${totalRevs}</span>` : ''}</button>
@@ -7986,7 +7997,44 @@ function renderSocial(){
 
   let corpoAbaHTML = '';
   let ativoChatUid = null;
-  if (aba === 'chats') {
+  if (aba === 'perfil') {
+    if (!document.getElementById('amigoDlg')?.open) desligarChatAmigo();
+    corpoAbaHTML = `
+      <section class="glass facet soc-card soc-me-card">
+        <div class="soc-cover-banner">
+          ${meuBanner ? `<img src="${esc(meuBanner)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+          <button class="soc-code-pill soc-cover-code" type="button" data-soc-copiar="${esc(cod)}" title="Clique para copiar seu código de amigo"><span>Código</span><b>${esc(cod)}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+          <div class="soc-cover-acts">
+            ${podeAtivarPush ? '<button class="btn" type="button" data-soc-ativar-notif>Ativar alertas</button>' : ''}
+            <button class="btn" type="button" data-soc-editar-perfil>Editar perfil</button>
+          </div>
+        </div>
+        <div class="soc-me-body">
+          <div class="soc-me-head">
+            ${avatarHTML(nome, perfil.foto || fbUser.photoURL, 'lg')}
+            <div class="soc-me-info">
+              <div class="soc-me-name"><b>${esc(nome)}</b>${handle ? `<span class="soc-handle">@${esc(handle)}</span>` : ''}</div>
+              ${perfil.bio ? `<p class="soc-bio">${esc(perfil.bio)}</p>` : '<p class="soc-bio">Adicione uma capa, Top 5 e bio no seu perfil.</p>'}
+              <span class="soc-stats-line">${meuAnd.length} em andamento${perfil.socialVisivel === false ? ' · perfil privado' : ''}</span>
+            </div>
+          </div>
+          <div class="soc-sub-h"><span>Top 5 Favoritos</span><button class="link" type="button" data-soc-editar-top5>Editar</button></div>
+          <div class="soc-top5">${top5SlotsHTML}</div>
+        </div>
+      </section>
+      <div class="soc-filters">
+        <h3 class="soc-req-title" style="margin:0">Minhas reviews (${minhasRevs.length})</h3>
+        <button class="btn soc-toggle-add" type="button" data-soc-rev-novo aria-expanded="${socialState.revNovoAberto}">${socialState.revNovoAberto ? 'Fechar' : '+ Escrever review'}</button>
+      </div>
+      ${socialState.revNovoAberto ? `<section class="glass facet soc-add-panel">
+        <div class="soc-card-h"><h3>Escolher mídia concluída para avaliar</h3></div>
+        <input id="soc-rev-q" class="field" type="search" placeholder="Buscar mídia concluída…" value="${esc(socialState.revNovoQ)}">
+        <div id="soc-rev-pick-list" class="soc-rev-pick-list"></div>
+      </section>` : ''}
+      ${minhasRevs.length
+        ? `<div class="soc-revs">${minhasRevs.map((r, idx) => reviewCardHTML(r, idx, 'rev-add', false)).join('')}</div>`
+        : `<div class="glass facet soc-card soc-empty"><b>Nenhuma review publicada ainda</b><p>Escreva sua opinião sobre mídias que você já concluiu para aparecer no seu perfil.</p><div class="keys-actions" style="justify-content:center;margin-top:6px"><div class="group"><button class="btn" type="button" data-soc-rev-novo>+ Escrever review</button></div></div></div>`}`;
+  } else if (aba === 'chats') {
     if (!socialState.amigosUids.length) {
       if (!document.getElementById('amigoDlg')?.open) desligarChatAmigo();
       corpoAbaHTML = `<div class="glass facet soc-card soc-empty"><b>Adicione um amigo para começar a conversar</b><p>Seus chats e recomendações de mídia aparecem aqui em tempo real.</p><div class="keys-actions" style="justify-content:center;margin-top:6px"><div class="group"><button class="btn" type="button" data-soc-tab="amigos">Ir para Amigos</button></div></div></div>`;
@@ -8145,30 +8193,6 @@ function renderSocial(){
 
   el.innerHTML = `<div class="social-view">
     ${bannerRegra}
-    <section class="glass facet soc-card soc-me-card">
-      <div class="soc-cover-banner">
-        ${meuBanner ? `<img src="${esc(meuBanner)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
-        <div class="soc-cover-acts">
-          ${podeAtivarPush ? '<button class="btn" type="button" data-soc-ativar-notif>Ativar alertas</button>' : ''}
-          <button class="btn" type="button" data-soc-editar-perfil>Editar perfil</button>
-        </div>
-      </div>
-      <div class="soc-me-body">
-        <div class="soc-me-head">
-          ${avatarHTML(nome, perfil.foto || fbUser.photoURL)}
-          <div class="soc-me-info">
-            <div class="soc-me-name"><b>${esc(nome)}</b>${handle ? `<span class="soc-handle">@${esc(handle)}</span>` : ''}</div>
-            <div class="soc-me-meta">
-              <button class="soc-code-pill" type="button" data-soc-copiar="${esc(cod)}" title="Clique para copiar seu código de amigo"><span>Código</span><b>${esc(cod)}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
-              <span class="soc-stats-line">${meuAnd.length} em andamento${perfil.socialVisivel === false ? ' · perfil privado' : ''}</span>
-            </div>
-            ${perfil.bio ? `<p class="soc-bio">${esc(perfil.bio)}</p>` : '<p class="soc-bio">Adicione uma capa, Top 5 e bio no seu perfil.</p>'}
-          </div>
-        </div>
-        <div class="soc-sub-h"><span>Top 5 Favoritos</span><button class="link" type="button" data-soc-editar-top5>Editar</button></div>
-        <div class="soc-top5">${top5SlotsHTML}</div>
-      </div>
-    </section>
     ${subtabsHTML}
     ${corpoAbaHTML}
   </div>`;
@@ -8194,7 +8218,7 @@ function renderSocial(){
     }
     renderRecPick();
   }
-  if (aba === 'reviews' && socialState.revNovoAberto) {
+  if ((aba === 'reviews' || aba === 'perfil') && socialState.revNovoAberto) {
     renderRevPickList();
     const rq = document.getElementById('soc-rev-q');
     if (rq) rq.addEventListener('input', () => { socialState.revNovoQ = rq.value; renderRevPickList(); });
@@ -8214,6 +8238,7 @@ function socialClique(e){
     socialState.aba = tabEl.dataset.socTab;
     socialState.chatMobileAberto = false;
     socialState.recPickAberto = false;
+    socialState.revNovoAberto = false;
     renderSocial();
     return true;
   }
