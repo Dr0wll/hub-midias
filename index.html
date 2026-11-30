@@ -1224,6 +1224,25 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .novo-grid label:not(.switch){display:grid;gap:6px;font-size:.83rem;color:var(--ink-2)}
 .novo-grid .field{width:100%}
 .novo-grid .full{grid-column:1/-1}
+.date-fld{display:grid;gap:6px;font-size:.83rem;color:var(--ink-2)}
+.date-fld label{font-size:inherit;color:inherit}
+.date-row{display:flex;align-items:center;gap:6px;min-width:0}
+.date-row .field{flex:1 1 auto;min-width:0;width:auto}
+.date-clear{
+  flex:0 0 auto;width:38px;height:38px;border-radius:50%;
+  display:inline-grid;place-items:center;padding:0;cursor:pointer;font:inherit;font-size:.85rem;
+  color:var(--ink-2);background:rgba(255,255,255,.06);border:1px solid var(--edge);
+  transition:background-color var(--dur-fast) ease,color var(--dur-fast) ease,border-color var(--dur-fast) ease;
+}
+.date-clear[hidden]{display:none}
+.date-clear:active{transform:scale(.92)}
+.det-date-clr{
+  margin-left:6px;width:24px;height:24px;border-radius:50%;
+  display:inline-grid;place-items:center;padding:0;cursor:pointer;font:inherit;font-size:.7rem;
+  color:var(--ink-3);background:rgba(255,255,255,.06);border:1px solid var(--edge);
+  transition:background-color var(--dur-fast) ease,color var(--dur-fast) ease;
+}
+.det-date-clr:active{transform:scale(.9)}
 .erro{color:var(--danger);font-size:.86rem;min-height:1.3em;margin:12px 0 0}
 .sugestoes{margin-top:-2px;animation:popIn 180ms var(--ease-out)}
 .sug-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:8px;max-height:280px;overflow:auto;padding:2px}
@@ -1711,6 +1730,8 @@ html[data-tema="claro"] .prog-card-bar,
 html[data-tema="claro"] .retro-bar{background:rgba(15,23,42,.09)}
 html[data-tema="claro"] .retro-kpi,
 html[data-tema="claro"] .retro-top-item{background:rgba(15,23,42,.035);border-color:var(--edge)}
+html[data-tema="claro"] .date-clear,
+html[data-tema="claro"] .det-date-clr{background:rgba(15,23,42,.05);border-color:var(--edge);color:var(--ink-2)}
 html[data-tema="claro"] .det-bg img{filter:blur(26px) saturate(140%) brightness(1.08);opacity:.48}
 html[data-tema="claro"] .det-bg::after{background:linear-gradient(180deg,rgba(255,255,255,.28) 0%,rgba(255,255,255,.84) 60%,#ffffff 100%)}
 html[data-tema="claro"] .dlc-rel-box,
@@ -2501,7 +2522,7 @@ html[data-tema="ultra-minimal"] .det-bg img{opacity:.42}
 html[data-tema="ultra-minimal"] .det-bg::after{background:linear-gradient(180deg,rgba(23,25,31,.25) 0%,rgba(23,25,31,.86) 62%,#17191f 100%)}
 html[data-tema="ultra-minimal"] .card .body{padding:8px 2px 2px}
 html[data-tema="ultra-minimal"] .card.selecionado{outline:2px solid var(--jogo);outline-offset:3px}
-html[data-tema="ultra-minimal"] :is(.col-card,.acc,.tile,.duelo-card,.duelo-vs,.seg,.field,.capa-picker,.nota-capa,.col-chip,.card-col-btn,.flip-hint,.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-card,.soc-friend-card,.soc-rev-card,.soc-add-panel,.soc-subtabs-bar,.soc-dlg-tabs,.soc-chats-shell,.soc-chat-msgs,.soc-rec-pick,.soc-bubble,.soc-rec-card,.rec-amigo-row,.soc-req,.soc-now-item,.soc-dlg-item,.soc-comum-row,.soc-reply-bar,.soc-msg-tools,.soc-top5-slot,.pf-pick-box,.an-spoiler-box,.dlc-rel-box,.dlc-st-wrap,.soc-dlg-banner,.soc-cover-code,.csel.csel-inline .csel-list,.ea-pill,.retro-kpi,.retro-top-item){border-color:transparent;box-shadow:none}
+html[data-tema="ultra-minimal"] :is(.col-card,.acc,.tile,.duelo-card,.duelo-vs,.seg,.field,.capa-picker,.nota-capa,.col-chip,.card-col-btn,.flip-hint,.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-card,.soc-friend-card,.soc-rev-card,.soc-add-panel,.soc-subtabs-bar,.soc-dlg-tabs,.soc-chats-shell,.soc-chat-msgs,.soc-rec-pick,.soc-bubble,.soc-rec-card,.rec-amigo-row,.soc-req,.soc-now-item,.soc-dlg-item,.soc-comum-row,.soc-reply-bar,.soc-msg-tools,.soc-top5-slot,.pf-pick-box,.an-spoiler-box,.dlc-rel-box,.dlc-st-wrap,.soc-dlg-banner,.soc-cover-code,.csel.csel-inline .csel-list,.ea-pill,.retro-kpi,.retro-top-item,.date-clear,.det-date-clr){border-color:transparent;box-shadow:none}
 html[data-tema="ultra-minimal"] :is(.btn,.link,.pill,.col-fpill,.tipo-pill,.tema-opt,.soc-code-pill,.soc-like-btn,.soc-reac-pill,.soc-nota-cmp,.col-stat-pill,.dlc-st-chip,.soc-top5-pill){border-color:transparent!important}
 html[data-tema="ultra-minimal"] .topbar .btn{background:transparent}
 html[data-tema="ultra-minimal"] :is(.field,.capa-picker,.seg,.soc-subtabs-bar,.soc-dlg-tabs,.acc,.tile,.col-card,.duelo-card,.duelo-vs,.soc-rev-card,.soc-friend-card,.soc-me-card,.soc-add-panel,.soc-chats-shell){background:#141519}
@@ -4896,8 +4917,8 @@ function preencherSheet(key){
             return `<dt>Progresso</dt><dd><div class="det-prog">${pUn === 'ep' ? `<label class="det-prog-fld">Temp.<input id="dp-temp" class="field det-prog-inp" type="number" min="1" step="1" placeholder="1" value="${esc(pTemp)}"></label>` : ''}<label class="det-prog-fld">${unRot}<input id="dp-atual" class="field det-prog-inp" type="number" min="0" step="${pUn === 'h' ? '0.5' : '1'}" placeholder="0" value="${esc(pAt)}"></label><span class="det-prog-sep">/</span><input id="dp-total" class="field det-prog-inp" type="number" min="0" step="${pUn === 'h' ? '0.5' : '1'}" placeholder="total" aria-label="Total" value="${esc(pTot)}"><button type="button" class="btn det-prog-btn" data-dp-step="-1" aria-label="Diminuir progresso">−1</button><button type="button" class="btn det-prog-btn" data-dp-step="1" aria-label="Avançar progresso">+1</button></div></dd>`;
           })()}
           ${baseJogo ? `<dt>Jogo base</dt><dd><button type="button" class="dlc-link-btn" data-abrir-rel="${esc(baseJogo.key)}">${esc(baseJogo.t)} →</button></dd>` : ''}
-          <dt>Lançamento</dt><dd>${esc(fmtData(i.l))}</dd>
-          <dt>Conclusão</dt><dd>${esc(fmtData(i.k))}</dd>
+          <dt>Lançamento</dt><dd><span>${esc(fmtData(i.l))}</span>${i.l ? '<button type="button" class="det-date-clr" data-apagar-data="l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento">✕</button>' : ''}</dd>
+          <dt>Conclusão</dt><dd><span>${esc(fmtData(i.k))}</span>${i.k ? '<button type="button" class="det-date-clr" data-apagar-data="k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão">✕</button>' : ''}</dd>
           <dt>Onde</dt><dd>${esc(i.onde || '—')}</dd>
           <dt>Tags</dt><dd>${(i.tags || []).length ? i.tags.map(t => `<span class="badge">#${esc(t)}</span>`).join(' ') : '—'}</dd>
         </dl>
@@ -4998,6 +5019,15 @@ function preencherSheet(key){
     toast(e.target.checked ? 'Este jogo ficou fora das atualizações automáticas.' : 'Atualizações liberadas para este jogo.');
   });
   document.querySelector('[data-buscar-capa]').addEventListener('click', () => abrirSeletorCapa(key));
+  sheet.querySelectorAll('[data-apagar-data]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const campo = btn.dataset.apagarData;
+      if (campo !== 'l' && campo !== 'k') return;
+      edicoes[key] = {...(edicoes[key] || {}), [campo]: null};
+      gravarEdicoes(); recarregarItens(); render(); preencherSheet(key);
+      toast(campo === 'l' ? 'Data de lançamento apagada.' : 'Data de conclusão apagada.');
+    });
+  });
   sheet.querySelectorAll('[data-abrir-rel]').forEach(btn => {
     btn.addEventListener('click', () => {
       const relKey = btn.dataset.abrirRel;
@@ -5655,8 +5685,8 @@ function abrirForm(key){
           <input type="hidden" id="n-n" value="${i && i.n != null ? i.n : ''}">
           <div id="n-rating"></div>
         </div>
-        <label>Lançamento<input id="n-l" class="field" type="date" value="${esc(i && i.l ? i.l : '')}"></label>
-        <label>Conclusão<input id="n-k" class="field" type="date" value="${esc(i && i.k ? i.k : '')}"></label>
+        <div class="date-fld"><label for="n-l">Lançamento</label><div class="date-row"><input id="n-l" class="field" type="date" value="${esc(i && i.l ? i.l : '')}"><button type="button" class="date-clear" data-limpar-data="n-l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento"${i && i.l ? '' : ' hidden'}>✕</button></div></div>
+        <div class="date-fld"><label for="n-k">Conclusão</label><div class="date-row"><input id="n-k" class="field" type="date" value="${esc(i && i.k ? i.k : '')}"><button type="button" class="date-clear" data-limpar-data="n-k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão"${i && i.k ? '' : ' hidden'}>✕</button></div></div>
         <label id="lbl-g" class="full">ID da IGDB (jogos, para buscar a capa)<input id="n-g" class="field" type="number" min="1" value="${i && i.g != null ? i.g : ''}"></label>
         <div id="lbl-base" class="full base-pick" style="display:none">
           <span class="base-lbl">Jogo base (opcional, vincula esta DLC)</span>
@@ -5718,6 +5748,28 @@ function abrirForm(key){
   document.getElementById('n-tipo').addEventListener('change', () => { buscarSugestoes(); atualizarCampoBase(i, key); });
   document.getElementById('n-s').addEventListener('change', () => atualizarCampoEa());
   document.getElementById('n-t').addEventListener('input', () => { buscarSugestoes(); atualizarDuplicada(); });
+  const atualizarBotoesData = () => {
+    d.querySelectorAll('[data-limpar-data]').forEach(btn => {
+      const inp = document.getElementById(btn.dataset.limparData);
+      btn.hidden = !(inp && inp.value);
+    });
+  };
+  ['n-l', 'n-k'].forEach(id => {
+    const inp = document.getElementById(id);
+    if (inp) {
+      inp.addEventListener('input', atualizarBotoesData);
+      inp.addEventListener('change', atualizarBotoesData);
+    }
+  });
+  d.querySelectorAll('[data-limpar-data]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const inp = document.getElementById(btn.dataset.limparData);
+      if (inp) inp.value = '';
+      atualizarBotoesData();
+      const errEl = document.getElementById('n-erro');
+      if (errEl && errEl.textContent === 'A conclusão não pode ser antes do lançamento.') errEl.textContent = '';
+    });
+  });
   document.getElementById('n-sug').addEventListener('click', e => {
     const b = e.target.closest('[data-sug]'); if (!b) return;
     const r = ultimasSugestoes[Number(b.dataset.sug)]; if (!r) return;
@@ -5726,6 +5778,7 @@ function abrirForm(key){
     if (r.g != null) document.getElementById('n-g').value = r.g;
     if (r.data && /^\d{4}-\d{2}-\d{2}$/.test(r.data) && !document.getElementById('n-l').value) document.getElementById('n-l').value = r.data;
     document.getElementById('n-sug').hidden = true;
+    atualizarBotoesData();
     atualizarDuplicada();
   });
   document.getElementById('n-salvar').addEventListener('click', () => salvarItem(key, colAlvo ? colAlvo.id : null));
