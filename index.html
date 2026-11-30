@@ -877,26 +877,6 @@ dialog#modal .sheet{
   background:linear-gradient(180deg,rgba(12,15,22,.18) 0%,rgba(12,15,22,.72) 60%,rgba(12,15,22,1) 100%);
 }
 dialog#modal .det{position:relative;z-index:1}
-.det-generos{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
-.det-sinopse-wrap{
-  margin-top:12px;display:grid;gap:6px;padding:10px 12px;border-radius:12px;
-  background:rgba(255,255,255,.04);border:1px solid var(--edge);
-}
-.det-sinopse{
-  margin:0;font-size:.83rem;line-height:1.52;color:var(--ink-2);
-  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;
-}
-.det-sinopse.is-open{display:block;-webkit-line-clamp:unset;overflow:visible}
-.det-sinopse-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.73rem;color:var(--ink-3)}
-.det-sinopse-acts{display:inline-flex;align-items:center;gap:8px}
-.det-sinopse-acts button{background:none;border:0;color:var(--ink-2);font:inherit;font-size:.74rem;font-weight:600;cursor:pointer;padding:2px 4px}
-.det-info-btn{
-  margin-top:10px;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;
-  background:rgba(255,255,255,.05);border:1px solid var(--edge);color:var(--ink-2);
-  font:inherit;font-size:.76rem;font-weight:500;cursor:pointer;
-  transition:background-color var(--dur-fast) ease,color var(--dur-fast) ease,border-color var(--dur-fast) ease;
-}
-.det-info-btn:disabled{opacity:.55;cursor:default}
 dialog[open] .sheet{animation:modalIn var(--dur-modal-open) var(--ease-out) both}
 dialog.is-closing .sheet{animation:modalOut var(--dur-modal-close) var(--ease-out) both;pointer-events:none}
 dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!important}
@@ -1768,8 +1748,6 @@ html[data-tema="claro"] .prog-card-bar,
 html[data-tema="claro"] .retro-bar{background:rgba(15,23,42,.09)}
 html[data-tema="claro"] .retro-kpi,
 html[data-tema="claro"] .retro-top-item,
-html[data-tema="claro"] .det-sinopse-wrap,
-html[data-tema="claro"] .det-info-btn,
 html[data-tema="claro"] .vista-seg{background:rgba(15,23,42,.04);border-color:var(--edge)}
 html[data-tema="claro"] .vista-btn[aria-pressed="true"]{background:#ffffff;color:var(--ink);box-shadow:0 1px 4px rgba(15,23,42,.12)}
 html[data-tema="claro"] .card.card-row{background:#ffffff;border-color:var(--edge)}
@@ -2515,8 +2493,7 @@ html[data-tema="oled"] .pf-pick-box,
 html[data-tema="oled"] .an-spoiler-box,
 html[data-tema="oled"] .soc-comum-row,
 html[data-tema="oled"] .retro-kpi,
-html[data-tema="oled"] .retro-top-item,
-html[data-tema="oled"] .det-sinopse-wrap{background:#08090d}
+html[data-tema="oled"] .retro-top-item{background:#08090d}
 html[data-tema="oled"] .det-bg::after,
 html[data-tema="minimal-oled"] .det-bg::after{background:linear-gradient(180deg,rgba(0,0,0,.22) 0%,rgba(0,0,0,.8) 62%,#000000 100%)}
 html[data-tema="oled"] .soc-subtabs-bar,
@@ -2565,7 +2542,7 @@ html[data-tema="ultra-minimal"] .det-bg img{opacity:.42}
 html[data-tema="ultra-minimal"] .det-bg::after{background:linear-gradient(180deg,rgba(23,25,31,.25) 0%,rgba(23,25,31,.86) 62%,#17191f 100%)}
 html[data-tema="ultra-minimal"] .card .body{padding:8px 2px 2px}
 html[data-tema="ultra-minimal"] .card.selecionado{outline:2px solid var(--jogo);outline-offset:3px}
-html[data-tema="ultra-minimal"] :is(.col-card,.acc,.tile,.duelo-card,.duelo-vs,.seg,.field,.capa-picker,.nota-capa,.col-chip,.card-col-btn,.flip-hint,.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-card,.soc-friend-card,.soc-rev-card,.soc-add-panel,.soc-subtabs-bar,.soc-dlg-tabs,.soc-chats-shell,.soc-chat-msgs,.soc-rec-pick,.soc-bubble,.soc-rec-card,.rec-amigo-row,.soc-req,.soc-now-item,.soc-dlg-item,.soc-comum-row,.soc-reply-bar,.soc-msg-tools,.soc-top5-slot,.pf-pick-box,.an-spoiler-box,.dlc-rel-box,.dlc-st-wrap,.soc-dlg-banner,.soc-cover-code,.csel.csel-inline .csel-list,.ea-pill,.retro-kpi,.retro-top-item,.vista-seg,.det-sinopse-wrap,.det-info-btn){border-color:transparent;box-shadow:none}
+html[data-tema="ultra-minimal"] :is(.col-card,.acc,.tile,.duelo-card,.duelo-vs,.seg,.field,.capa-picker,.nota-capa,.col-chip,.card-col-btn,.flip-hint,.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-card,.soc-friend-card,.soc-rev-card,.soc-add-panel,.soc-subtabs-bar,.soc-dlg-tabs,.soc-chats-shell,.soc-chat-msgs,.soc-rec-pick,.soc-bubble,.soc-rec-card,.rec-amigo-row,.soc-req,.soc-now-item,.soc-dlg-item,.soc-comum-row,.soc-reply-bar,.soc-msg-tools,.soc-top5-slot,.pf-pick-box,.an-spoiler-box,.dlc-rel-box,.dlc-st-wrap,.soc-dlg-banner,.soc-cover-code,.csel.csel-inline .csel-list,.ea-pill,.retro-kpi,.retro-top-item,.vista-seg){border-color:transparent;box-shadow:none}
 html[data-tema="ultra-minimal"] :is(.btn,.link,.pill,.col-fpill,.tipo-pill,.tema-opt,.soc-code-pill,.soc-like-btn,.soc-reac-pill,.soc-nota-cmp,.col-stat-pill,.dlc-st-chip,.soc-top5-pill){border-color:transparent!important}
 html[data-tema="ultra-minimal"] .topbar .btn{background:transparent}
 html[data-tema="ultra-minimal"] :is(.field,.capa-picker,.seg,.soc-subtabs-bar,.soc-dlg-tabs,.acc,.tile,.col-card,.duelo-card,.duelo-vs,.soc-rev-card,.soc-friend-card,.soc-me-card,.soc-add-panel,.soc-chats-shell){background:#141519}
@@ -4980,22 +4957,6 @@ function preencherSheet(key){
     const dc = capaDe(d), ds = atual(d);
     return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
   }).join('')}</div></div>` : '';
-  const infoSalva = infosMidia[key];
-  const generosHtml = (infoSalva && Array.isArray(infoSalva.generos) && infoSalva.generos.length)
-    ? `<div class="det-generos">${infoSalva.generos.slice(0, 6).map(g => `<span class="badge">${esc(g)}</span>`).join('')}</div>`
-    : '';
-  const sinopseHtml = infoSalva && infoSalva.sinopse
-    ? `<div class="det-sinopse-wrap">
-        <p class="det-sinopse" id="det-sinopse-txt">${esc(infoSalva.sinopse)}</p>
-        <div class="det-sinopse-foot">
-          <span>Fonte: ${esc(infoSalva.fonte || 'API')}</span>
-          <span class="det-sinopse-acts">
-            ${infoSalva.sinopse.length > 180 ? '<button type="button" data-sinopse-toggle>Ler mais</button>' : ''}
-            <button type="button" data-buscar-info title="Atualizar sinopse e gêneros">↻</button>
-          </span>
-        </div>
-      </div>`
-    : `<button class="det-info-btn" type="button" data-buscar-info>${infoSalva ? 'Tentar buscar sinopse de novo' : 'Buscar sinopse e gêneros'}</button>`;
   sheet.innerHTML = `
     ${capa ? `<div class="det-bg" aria-hidden="true"><img src="${esc(capa)}" alt="" referrerpolicy="no-referrer"></div>` : ''}
     <div class="det">
@@ -5016,11 +4977,9 @@ function preencherSheet(key){
           <div>
             <span class="badge${ehDlc(i) ? ' badge-dlc' : ''}">${esc(tipoOf(i))}</span>${ehEa(i) ? ' <span class="badge badge-ea">Early Access</span>' : ''}
             <h2 id="m-title">${esc(i.t)}</h2>
-            ${generosHtml}
           </div>
           <button class="x" type="button" data-fechar aria-label="Fechar">✕</button>
         </div>
-        ${sinopseHtml}
         <dl>
           <dt for="st-sel">Status</dt>
           <dd><select id="st-sel" class="field">${opts.map(o => `<option${o === atual(i) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></dd>
@@ -5138,37 +5097,6 @@ function preencherSheet(key){
     toast(e.target.checked ? 'Este jogo ficou fora das atualizações automáticas.' : 'Atualizações liberadas para este jogo.');
   });
   document.querySelector('[data-buscar-capa]').addEventListener('click', () => abrirSeletorCapa(key));
-  const sinTog = sheet.querySelector('[data-sinopse-toggle]');
-  if (sinTog) sinTog.addEventListener('click', () => {
-    const p = document.getElementById('det-sinopse-txt');
-    if (!p) return;
-    const aberto = p.classList.toggle('is-open');
-    sinTog.textContent = aberto ? 'Ler menos' : 'Ler mais';
-  });
-  sheet.querySelectorAll('[data-buscar-info]').forEach(btnInfo => {
-    btnInfo.addEventListener('click', async () => {
-      btnInfo.disabled = true;
-      const txtAntes = btnInfo.textContent;
-      btnInfo.textContent = txtAntes === '↻' ? '…' : 'Buscando…';
-      try {
-        const res = await buscarInfoMidia(i);
-        if (res && (res.sinopse || (res.generos && res.generos.length))) {
-          infosMidia[key] = {...res, em: Date.now()};
-          gravarJSON(INFO_KEY, infosMidia);
-          preencherSheet(key);
-          toast(`Informações carregadas (${res.fonte}).`);
-        } else {
-          btnInfo.disabled = false;
-          btnInfo.textContent = txtAntes;
-          toast('Sinopse não encontrada nas fontes ativas.');
-        }
-      } catch (err) {
-        btnInfo.disabled = false;
-        btnInfo.textContent = txtAntes;
-        toast('Erro ao buscar sinopse.');
-      }
-    });
-  });
   sheet.querySelectorAll('[data-abrir-rel]').forEach(btn => {
     btn.addEventListener('click', () => {
       const relKey = btn.dataset.abrirRel;
@@ -5342,115 +5270,11 @@ gridEl.addEventListener('click', e => {
 });
 
 /* ---------- chaves e capas ---------- */
-const KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'hub-midias-capas-v1', INFO_KEY = 'hub-midias-info-v1';
+const KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'hub-midias-capas-v1';
 let chaves = lerJSON(KEYS_KEY, {});
 let capas = lerJSON(CAPAS_KEY, {});
-let infosMidia = lerJSON(INFO_KEY, {});
 Object.keys(capas).forEach(k => { if (capas[k] === '') delete capas[k]; });
 let ocupado = false;
-
-function limparTxtInfo(s){
-  return String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/\n{3,}/g, '\n\n').trim();
-}
-async function buscarInfoMidia(i){
-  const t = i.t, tipo = tipoOf(i);
-  const tentar = async fn => {
-    const ctrl = new AbortController();
-    const tm = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
-    try { return await fn(ctrl.signal); } catch { return null; } finally { clearTimeout(tm); }
-  };
-  if (i.c === 'jogo' && chaves.igdbId && chaves.igdbTok) {
-    const res = await tentar(async s => {
-      const q = String(t || '').replace(/["\\]/g, '').trim();
-      const body = i.g != null
-        ? `fields summary,genres.name; where id = ${i.g};`
-        : `search "${q}"; fields summary,genres.name; limit 1;`;
-      const d = await igdbQuery(body, s);
-      const x = d && d[0];
-      if (!x) return null;
-      const sin = limparTxtInfo(x.summary);
-      const gen = (x.genres || []).map(g => g.name).filter(Boolean);
-      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'IGDB'} : null;
-    });
-    if (res) return res;
-  }
-  if (i.c === 'audiovisual' && chaves.tmdb) {
-    const res = await tentar(async s => {
-      const kind = tipo === 'Filme' ? 'movie' : 'tv';
-      const r = await getJSON(`https://api.themoviedb.org/3/search/${kind}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(t)}`, null, s);
-      const hit = r.results?.[0];
-      if (!hit) return null;
-      let det = await getJSON(`https://api.themoviedb.org/3/${kind}/${hit.id}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR`, null, s);
-      let sin = limparTxtInfo(det.overview);
-      if (!sin) {
-        try {
-          const en = await getJSON(`https://api.themoviedb.org/3/${kind}/${hit.id}?api_key=${encodeURIComponent(chaves.tmdb)}&language=en-US`, null, s);
-          sin = limparTxtInfo(en.overview);
-        } catch {}
-      }
-      const gen = (det.genres || []).map(g => g.name).filter(Boolean);
-      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'TMDB'} : null;
-    });
-    if (res) return res;
-  }
-  if (tipo === 'Anime' || ehMangaTipo(tipo)) {
-    const anilist = await tentar(async s => {
-      const r = await fetch('https://graphql.anilist.co', {method:'POST', signal: s,
-        headers:{'Content-Type':'application/json','Accept':'application/json'},
-        body: JSON.stringify({query:'query($s:String,$t:MediaType){Media(search:$s,type:$t){description(asHtml:false) genres}}',
-          variables:{s:t, t: ehMangaTipo(tipo) ? 'MANGA' : 'ANIME'}})});
-      if (!r.ok) return null;
-      const m = (await r.json()).data?.Media;
-      if (!m) return null;
-      const sin = limparTxtInfo(m.description);
-      const gen = (m.genres || []).filter(Boolean);
-      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'AniList'} : null;
-    });
-    if (anilist) return anilist;
-    const jikan = await tentar(async s => {
-      const kind = ehMangaTipo(tipo) ? 'manga' : 'anime';
-      const r = await getJSON(`https://api.jikan.moe/v4/${kind}?q=${encodeURIComponent(t)}&limit=1`, null, s);
-      const x = r.data?.[0];
-      if (!x) return null;
-      const sin = limparTxtInfo(x.synopsis);
-      const gen = (x.genres || []).map(g => g.name).filter(Boolean);
-      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'Jikan'} : null;
-    });
-    if (jikan) return jikan;
-  }
-  if (i.c === 'audiovisual' && chaves.omdb) {
-    const omdb = await tentar(async s => {
-      const kind = tipo === 'Filme' ? 'movie' : 'series';
-      const r = await getJSON(`https://www.omdbapi.com/?apikey=${encodeURIComponent(chaves.omdb)}&t=${encodeURIComponent(t)}&plot=full&type=${kind}`, null, s);
-      const sin = r.Plot && r.Plot !== 'N/A' ? limparTxtInfo(r.Plot) : '';
-      const gen = r.Genre && r.Genre !== 'N/A' ? r.Genre.split(',').map(x => x.trim()).filter(Boolean) : [];
-      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'OMDb'} : null;
-    });
-    if (omdb) return omdb;
-  }
-  if (i.c === 'livro') {
-    const gb = await tentar(async s => {
-      const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(t)}&maxResults=1`, null, s);
-      const v = r.items?.[0]?.volumeInfo;
-      if (!v) return null;
-      const sin = limparTxtInfo(v.description);
-      const gen = (v.categories || []).filter(Boolean);
-      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'Google Books'} : null;
-    });
-    if (gb) return gb;
-    const ol = await tentar(async s => {
-      const r = await getJSON(`https://openlibrary.org/search.json?title=${encodeURIComponent(t)}&limit=1&fields=key,subject`, null, s);
-      const doc = r.docs?.[0];
-      if (!doc || !doc.key) return null;
-      const w = await getJSON(`https://openlibrary.org${doc.key}.json`, null, s);
-      const sin = limparTxtInfo(typeof w.description === 'string' ? w.description : w.description?.value);
-      const gen = (w.subjects || doc.subject || []).slice(0, 4).filter(Boolean);
-      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'Open Library'} : null;
-    });
-    if (ol) return ol;
-  }
-  return null;
-}
 
 const PROXY_PADRAO_IGDB = 'http://localhost:8787/igdb';
 const proxyIgdb = () => (chaves && chaves.proxyIgdb) || PROXY_PADRAO_IGDB;
