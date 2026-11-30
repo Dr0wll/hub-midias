@@ -3886,7 +3886,12 @@ function lista(){
   L = L.filter(casaBusca);
   const ordemStatus = i => { const k = (STATUS_POR_CAT[i.c] || []).indexOf(atual(i)); return k < 0 ? 99 : k; };
   const chave = {titulo:i => i.t, nota:i => i.n, lancamento:i => i.l, conclusao:i => i.k, status:ordemStatus, adicao:i => i.adicionadoEm || 0}[st.ord];
+  const faixaLanc = i => ehEa(i) ? 1 : (i.l ? 0 : 2);
   return L.sort((a, b) => {
+    if (st.ord === 'lancamento') {
+      const fa = faixaLanc(a), fb = faixaLanc(b);
+      if (fa !== fb) return fa - fb;
+    }
     const x = chave(a), y = chave(b);
     const xv = x == null || x === '', yv = y == null || y === '';
     if (xv && yv) return a.t.localeCompare(b.t, 'pt-BR');
@@ -6756,7 +6761,8 @@ function renderColBody(c){
   if (colUI.ord === 'nota') {
     L = [...L].sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.t.localeCompare(b.t, 'pt-BR'));
   } else if (colUI.ord === 'lancamento') {
-    L = [...L].sort((a, b) => String(b.l || '').localeCompare(String(a.l || '')) || a.t.localeCompare(b.t, 'pt-BR'));
+    const faixa = i => ehEa(i) ? 1 : (i.l ? 0 : 2);
+    L = [...L].sort((a, b) => (faixa(a) - faixa(b)) || String(b.l || '').localeCompare(String(a.l || '')) || a.t.localeCompare(b.t, 'pt-BR'));
   } else if (colUI.ord === 'titulo') {
     L = [...L].sort((a, b) => a.t.localeCompare(b.t, 'pt-BR'));
   }
