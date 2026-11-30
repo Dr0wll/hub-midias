@@ -2518,7 +2518,7 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
       <label>Ícone (opcional, vazio usa a inicial)<input id="col-icone" class="field" type="text" maxlength="4" placeholder="ex.: 🎮" autocomplete="off"></label>
       <label>Capa personalizada (opcional, vazio usa mosaico das capas)<input id="col-imagem" class="field" type="url" placeholder="https://…" autocomplete="off"></label>
       <label>Aparece em<select id="col-grupo" class="field">
-        <option value="jogo">Jogos</option><option value="audiovisual">Filmes &amp; Séries</option><option value="livro">Livros &amp; Mangás</option><option value="misto">Misto (várias categorias)</option>
+        <option value="jogo">Jogos</option><option value="audiovisual">Audiovisual</option><option value="livro">Leitura</option><option value="misto">Misto (várias categorias)</option>
       </select></label>
     </div>
     <div class="keys-actions" style="margin-top:14px"><div class="group"><button class="btn" id="col-salvar" type="button">Salvar</button></div></div>
@@ -2720,8 +2720,8 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
         <div id="pf-top5-cats" class="soc-top5-pills" role="group" aria-label="Categoria do Top 5">
           <button class="soc-top5-pill" type="button" data-pf-top5-cat="todos" aria-pressed="true">Geral</button>
           <button class="soc-top5-pill" type="button" data-pf-top5-cat="jogo" aria-pressed="false">Jogos</button>
-          <button class="soc-top5-pill" type="button" data-pf-top5-cat="audiovisual" aria-pressed="false">Filmes &amp; Séries</button>
-          <button class="soc-top5-pill" type="button" data-pf-top5-cat="livro" aria-pressed="false">Livros</button>
+          <button class="soc-top5-pill" type="button" data-pf-top5-cat="audiovisual" aria-pressed="false">Audiovisual</button>
+          <button class="soc-top5-pill" type="button" data-pf-top5-cat="livro" aria-pressed="false">Leitura</button>
         </div>
         <div id="pf-top5-sel" class="pf-top5-sel"></div>
         <input id="pf-top5-q" class="field" type="search" placeholder="Buscar mídia do seu catálogo para adicionar ao Top 5…">
@@ -2798,8 +2798,8 @@ const KEY = 'hub-midias-status-v1';
 const CATS = {
   todos:       {label:'Todos'},
   jogo:        {label:'Jogos',            tint:'var(--jogo)', concl:'Zerado',   opts:['Na fila','Jogando','Jogado','Zerado','Platinado','No aguardo','Abandonado']},
-  audiovisual: {label:'Filmes & Séries',  tint:'var(--av)',   concl:'Assistido',opts:['Na fila','Assistindo','Assistido','No aguardo','Abandonado']},
-  livro:       {label:'Livros & Mangás',  tint:'var(--livro)',concl:'Lido',     opts:['Na fila','Lendo','Lido','No aguardo','Abandonado']}
+  audiovisual: {label:'Audiovisual',      tint:'var(--av)',   concl:'Assistido',opts:['Na fila','Assistindo','Assistido','No aguardo','Abandonado']},
+  livro:       {label:'Leitura',          tint:'var(--livro)',concl:'Lido',     opts:['Na fila','Lendo','Lido','No aguardo','Abandonado']}
 };
 const GRUPOS = {
   fila:{label:'Na fila'}, andamento:{label:'Em andamento'}, concluido:{label:'Concluído'},
@@ -3728,7 +3728,7 @@ function definirStatus(key, valor){
 /* ---------- construção dos controles ---------- */
 let ultimaCatCatalogo = 'jogo';
 function montarCategorias(){
-  const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Filmes & Séries','Filmes'],['livro','Livros & Mangás','Livros'],['colecoes','Coleções','Coleções']];
+  const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Audiovisual','Audiovisual'],['livro','Leitura','Leitura'],['colecoes','Coleções','Coleções']];
   document.getElementById('cats').innerHTML = '<span class="seg-ind" aria-hidden="true"></span>' + ordem.map(([k, l, s]) =>
     `<button class="pill" type="button" data-cat="${k}" aria-pressed="false"><span class="pill-roll"><span class="pill-lbl"><span class="cat-full">${esc(l)}</span><span class="cat-short">${esc(s)}</span><span class="n"></span></span><span class="pill-lbl-h" aria-hidden="true"><span class="cat-full">${esc(l)}</span><span class="cat-short">${esc(s)}</span><span class="n-h"></span></span></span><span class="pill-dot" aria-hidden="true"></span></button>`
   ).join('');
@@ -6302,7 +6302,7 @@ function renderConcluidas(){
   const max = Math.max(1, ...meses);
   const mesItens = conclUI.mes == null ? [] : doAno.filter(i => parseInt(i.k.slice(5, 7), 10) === conclUI.mes + 1).sort((a, b) => a.k.localeCompare(b.k));
   const ultima = concl[0];
-  const catOpts = [['todos','Todas'],['jogo','Jogos'],['audiovisual','Filmes & Séries'],['livro','Livros & Mangás']]
+  const catOpts = [['todos','Todas'],['jogo','Jogos'],['audiovisual','Audiovisual'],['livro','Leitura']]
     .map(([k, l]) => `<option value="${k}"${conclUI.cat === k ? ' selected' : ''}>${esc(l)}</option>`).join('');
   const corLinha = {jogo:'var(--jogo)', audiovisual:'var(--av)', livro:'var(--livro)', todos:'var(--jogo)'}[conclUI.cat] || 'var(--jogo)';
   const W = 720, H = 220, padL = 36, padR = 20, padT = 22, padB = 34;
@@ -6469,7 +6469,7 @@ function iniciarMassa(){
 }
 
 /* ---------- coleções ---------- */
-const GRUPOS_COL = [['jogo','Jogos'],['audiovisual','Filmes & Séries'],['livro','Livros & Mangás'],['misto','Mistas']];
+const GRUPOS_COL = [['jogo','Jogos'],['audiovisual','Audiovisual'],['livro','Leitura'],['misto','Mistas']];
 let colUI = {aberta: null, filtro: 'todas', ord: 'manual', q: '', reordenar: false, listaGrupo: 'todos', listaQ: '', listaOrd: 'manual', listaDir: 'asc', listaReordenar: false, retraidos: []};
 let colEditando = null, colItensAtual = null;
 function statsColecao(c){
@@ -7197,7 +7197,7 @@ const socialState = {
 };
 
 const CHAT_REACOES = ['👍', '❤️', '🔥', '😂'];
-const TOP5_CATS = [['todos','Geral'],['jogo','Jogos'],['audiovisual','Filmes & Séries'],['livro','Livros']];
+const TOP5_CATS = [['todos','Geral'],['jogo','Jogos'],['audiovisual','Audiovisual'],['livro','Leitura']];
 const revLikeId = (autorUid, key) => `${autorUid || ''}|${key || ''}`;
 function top5PillsHTML(attr, ativo){
   return `<div class="soc-top5-pills" role="group" aria-label="Filtrar Top 5">${TOP5_CATS.map(([k, l]) =>
@@ -8632,7 +8632,7 @@ function renderSocial(){
     corpoAbaHTML = `
       <div class="soc-filters">
         <div class="col-fpills" role="group" aria-label="Filtrar reviews por categoria">
-          ${[['todos','Todas'],['jogo','Jogos'],['audiovisual','Audiovisual'],['livro','Livros']].map(([k, l]) =>
+          ${[['todos','Todas'],['jogo','Jogos'],['audiovisual','Audiovisual'],['livro','Leitura']].map(([k, l]) =>
             `<button class="col-fpill" type="button" data-soc-rev-filtro="${k}" aria-pressed="${socialState.revFiltro === k}">${l}</button>`
           ).join('')}
         </div>
