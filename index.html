@@ -2595,7 +2595,7 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
                 <button class="link" id="mostrarChaves" type="button" aria-pressed="false">Mostrar chaves</button>
                 <button class="link" id="buscarNaoAchadas" type="button">Buscar de novo as sem capa</button>
               </div>
-              <p class="status-line" id="kstatus" aria-live="polite">Livros usam Open Library e animes/mangás usam Jikan, gratuitos e sem chave.</p>
+              <p class="status-line" id="kstatus" aria-live="polite">Livros e HQs usam Open Library e Google Books; animes, mangás, manhwas e webtoons usam Jikan, AniList e MangaDex — gratuitos e sem chave.</p>
             </div>
           </div>
         </div></div></div>
@@ -3030,6 +3030,8 @@ const capaDe = i => melhorarUrlCapa(i.capa || (capas[i.key] && typeof capas[i.ke
 const grupo = i => GRUPO_DE[atual(i)] || 'fila';
 const tipoOf = i => i.c === 'jogo' ? (i.tipo || 'Jogo') : i.tipo;
 const ehDlc = i => !!(i && i.c === 'jogo' && tipoOf(i) === 'DLC');
+const TIPOS_MANGA = ['Mangá', 'Manhwa', 'Webtoon'];
+const ehMangaTipo = t => TIPOS_MANGA.includes(t);
 const dlcsDe = key => ITEMS.filter(x => ehDlc(x) && x.base === key);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtNota = n => n.toString().replace('.', ',');
@@ -5050,23 +5052,23 @@ const FONTES = {
       const r = await getJSON(`https://api.rawg.io/api/games?key=${encodeURIComponent(chaves.rawg)}&search=${encodeURIComponent(i.t)}&page_size=1`, null, s);
       return r.results?.[0]?.background_image || '';
     }},
-  jikan: {nome:'Jikan (MyAnimeList)', tipos:['Anime','Mangá'], precisa:null, ok:() => true,
+  jikan: {nome:'Jikan (MyAnimeList)', tipos:['Anime','Mangá','Manhwa','Webtoon'], precisa:null, ok:() => true,
     busca: async (i, s) => {
-      const tipo = tipoOf(i) === 'Mangá' ? 'manga' : 'anime';
+      const tipo = ehMangaTipo(tipoOf(i)) ? 'manga' : 'anime';
       const r = await getJSON(`https://api.jikan.moe/v4/${tipo}?q=${encodeURIComponent(i.t)}&limit=1`, null, s);
       return r.data?.[0]?.images?.jpg?.large_image_url || '';
     }},
-  anilist: {nome:'AniList', tipos:['Anime','Mangá'], precisa:null, ok:() => true,
+  anilist: {nome:'AniList', tipos:['Anime','Mangá','Manhwa','Webtoon'], precisa:null, ok:() => true,
     busca: async (i, s) => {
       const r = await fetch('https://graphql.anilist.co', {method:'POST', signal: s,
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         body: JSON.stringify({query:'query($s:String,$t:MediaType){Media(search:$s,type:$t){coverImage{extraLarge large}}}',
-          variables:{s:i.t, t: tipoOf(i) === 'Mangá' ? 'MANGA' : 'ANIME'}})});
+          variables:{s:i.t, t: ehMangaTipo(tipoOf(i)) ? 'MANGA' : 'ANIME'}})});
       if (!r.ok) throw new Error(`AniList HTTP ${r.status}`);
       const c = (await r.json()).data?.Media?.coverImage;
       return (c && (c.extraLarge || c.large)) || '';
     }},
-  openlibrary: {nome:'Open Library', tipos:['Livro','Mangá'], precisa:null, ok:() => true,
+  openlibrary: {nome:'Open Library', tipos:['Livro','HQ','Mangá','Manhwa','Webtoon'], precisa:null, ok:() => true,
     busca: async (i, s) => {
       const t = encodeURIComponent(i.t);
       for (const q of [`title=${t}`, `q=${t}`]){
@@ -5076,7 +5078,7 @@ const FONTES = {
       }
       return '';
     }},
-  googlebooks: {nome:'Google Books', tipos:['Livro','Mangá'], precisa:null, ok:() => true,
+  googlebooks: {nome:'Google Books', tipos:['Livro','HQ','Mangá','Manhwa','Webtoon'], precisa:null, ok:() => true,
     busca: async (i, s) => {
       const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&maxResults=1`, null, s);
       const l = r.items?.[0]?.volumeInfo?.imageLinks;
@@ -5112,7 +5114,7 @@ FONTES.rawg.data = async (i, s) => {
   return r.results?.[0]?.released || '';
 };
 FONTES.jikan.data = async (i, s) => {
-  const tipo = tipoOf(i) === 'Mangá' ? 'manga' : 'anime';
+  const tipo = ehMangaTipo(tipoOf(i)) ? 'manga' : 'anime';
   const r = await getJSON(`https://api.jikan.moe/v4/${tipo}?q=${encodeURIComponent(i.t)}&limit=1`, null, s);
   const x = r.data?.[0];
   return (x?.aired?.from || x?.published?.from || '').slice(0, 10);
@@ -5121,7 +5123,7 @@ FONTES.anilist.data = async (i, s) => {
   const r = await fetch('https://graphql.anilist.co', {method:'POST', signal: s,
     headers:{'Content-Type':'application/json','Accept':'application/json'},
     body: JSON.stringify({query:'query($s:String,$t:MediaType){Media(search:$s,type:$t){startDate{year month day}}}',
-      variables:{s:i.t, t: tipoOf(i) === 'Mangá' ? 'MANGA' : 'ANIME'}})});
+      variables:{s:i.t, t: ehMangaTipo(tipoOf(i)) ? 'MANGA' : 'ANIME'}})});
   if (!r.ok) throw new Error(`AniList HTTP ${r.status}`);
   const sd = (await r.json()).data?.Media?.startDate;
   if (!sd?.year) return '';
@@ -5148,7 +5150,7 @@ FONTES.rawg.sugerir = async (termo, tipo, s) => {
   return (r.results || []).map(x => ({t: x.name, capa: x.background_image || '', ano: (x.released || '').slice(0, 4), data: x.released || '', fonte: 'RAWG'}));
 };
 FONTES.jikan.sugerir = async (termo, tipo, s) => {
-  const kind = tipo === 'Mangá' ? 'manga' : 'anime';
+  const kind = ehMangaTipo(tipo) ? 'manga' : 'anime';
   const r = await getJSON(`https://api.jikan.moe/v4/${kind}?q=${encodeURIComponent(termo)}&limit=6`, null, s);
   return (r.data || []).map(x => ({t: x.title_english || x.title, capa: (x.images && x.images.jpg && x.images.jpg.large_image_url) || '', ano: String(((x.aired && x.aired.from) || (x.published && x.published.from) || '')).slice(0, 4), data: String(((x.aired && x.aired.from) || (x.published && x.published.from) || '')).slice(0, 10), fonte: 'Jikan'}));
 };
@@ -5156,7 +5158,7 @@ FONTES.anilist.sugerir = async (termo, tipo, s) => {
   const r = await fetch('https://graphql.anilist.co', {method: 'POST', signal: s,
     headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
     body: JSON.stringify({query: 'query($s:String,$t:MediaType){Page(perPage:6){media(search:$s,type:$t){title{romaji english} coverImage{extraLarge large} startDate{year month day}}}}',
-      variables: {s: termo, t: tipo === 'Mangá' ? 'MANGA' : 'ANIME'}})});
+      variables: {s: termo, t: ehMangaTipo(tipo) ? 'MANGA' : 'ANIME'}})});
   if (!r.ok) throw new Error(`AniList HTTP ${r.status}`);
   const lista = (await r.json()).data?.Page?.media || [];
   return lista.map(m => ({t: (m.title && (m.title.english || m.title.romaji)) || '', capa: (m.coverImage && (m.coverImage.extraLarge || m.coverImage.large)) || '', ano: m.startDate && m.startDate.year ? String(m.startDate.year) : '', data: m.startDate && m.startDate.month && m.startDate.day ? `${m.startDate.year}-${String(m.startDate.month).padStart(2, '0')}-${String(m.startDate.day).padStart(2, '0')}` : '', fonte: 'AniList'}));
@@ -5175,7 +5177,7 @@ FONTES.googlebooks.data = async (i, s) => {
   return r.items?.[0]?.volumeInfo?.publishedDate || '';
 };
 async function malBusca(termo, tipo, limite, s){
-  const kind = tipo === 'Mangá' ? 'manga' : 'anime';
+  const kind = ehMangaTipo(tipo) ? 'manga' : 'anime';
   const r = await fetch(`https://api.myanimelist.net/v2/${kind}?q=${encodeURIComponent(termo)}&limit=${limite}&fields=title,main_picture,start_date`,
     {headers: {'X-MAL-CLIENT-ID': chaves.malId}, signal: s});
   if (!r.ok) throw new Error(`MyAnimeList HTTP ${r.status}`);
@@ -5184,7 +5186,7 @@ async function malBusca(termo, tipo, limite, s){
     return {t: n.title || '', capa: pic.large || pic.medium || '', ano: d.slice(0, 4), data: d.length === 10 ? d : '', fonte: 'MyAnimeList'};
   });
 }
-FONTES.mal = {nome: 'MyAnimeList (oficial)', tipos: ['Anime', 'Mangá'], precisa: 'Client ID do MyAnimeList', ok: () => !!chaves.malId,
+FONTES.mal = {nome: 'MyAnimeList (oficial)', tipos: ['Anime', 'Mangá', 'Manhwa', 'Webtoon'], precisa: 'Client ID do MyAnimeList', ok: () => !!chaves.malId,
   busca: async (i, s) => { const r = await malBusca(i.t, tipoOf(i), 1, s); return r[0] ? r[0].capa : ''; },
   data: async (i, s) => { const r = await malBusca(i.t, tipoOf(i), 1, s); return r[0] ? r[0].data : ''; },
   sugerir: (termo, tipo, s) => malBusca(termo, tipo, 6, s)
@@ -5199,7 +5201,7 @@ async function mangadexBusca(termo, limite, s){
     return {t: titulo, capa: arq ? `https://uploads.mangadex.org/covers/${m.id}/${arq}.512.jpg` : '', ano: at.year ? String(at.year) : '', fonte: 'MangaDex'};
   });
 }
-FONTES.mangadex = {nome: 'MangaDex', tipos: ['Mangá'], precisa: null, ok: () => true,
+FONTES.mangadex = {nome: 'MangaDex', tipos: ['Mangá', 'Manhwa', 'Webtoon'], precisa: null, ok: () => true,
   busca: async (i, s) => { const r = await mangadexBusca(i.t, 1, s); return r[0] ? r[0].capa : ''; },
   sugerir: (termo, tipo, s) => mangadexBusca(termo, 6, s)
 };
@@ -5429,7 +5431,7 @@ function iniciarChaves(){
 }
 
 /* ---------- adicionar e editar mídia ---------- */
-const OPCOES_TIPO = {jogo:['Jogo','DLC'], audiovisual:['Filme','Série','Anime'], livro:['Livro','Mangá']};
+const OPCOES_TIPO = {jogo:['Jogo','DLC'], audiovisual:['Filme','Série','Anime'], livro:['Livro','Mangá','HQ','Manhwa','Webtoon']};
 
 function abrirNovo(){ abrirForm(null); }
 
