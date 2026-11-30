@@ -1824,6 +1824,7 @@ html[data-tema="minimal-oled"] .sg-dot{fill:#000000}
 .soc-av img{width:100%;height:100%;object-fit:cover;display:block}
 .soc-av.sm{width:42px;height:42px;font-size:.95rem}
 .soc-av.lg{width:64px;height:64px;font-size:1.35rem}
+.soc-av.xl{width:96px;height:96px;font-size:2rem}
 .soc-me-info{display:grid;gap:3px;min-width:0;flex:1}
 .soc-me-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .soc-me-name b{font-size:1rem;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
@@ -2073,7 +2074,7 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
 
 .soc-me-card{padding:0;overflow:hidden;width:100%}
 .soc-cover-banner{
-  position:relative;height:176px;overflow:hidden;
+  position:relative;height:196px;overflow:hidden;
   background:radial-gradient(65% 120% at 85% 20%,color-mix(in srgb,var(--social) 34%,transparent),rgba(14,18,28,.95));
 }
 .soc-cover-banner img{width:100%;height:100%;object-fit:cover;display:block}
@@ -2086,9 +2087,12 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
 }
 .soc-cover-acts{position:absolute;top:10px;right:12px;z-index:2;display:flex;gap:6px}
 .soc-cover-acts .btn{min-height:32px;padding:4px 12px;font-size:.76rem;background:rgba(12,15,24,.72)}
-.soc-me-body{padding:0 20px 18px;display:grid;gap:14px;position:relative}
-.soc-me-card .soc-me-head{margin-top:-32px;position:relative;z-index:2;align-items:flex-end}
-.soc-me-card .soc-av{box-shadow:0 0 0 3px rgba(14,18,28,.92),0 8px 20px rgba(0,0,0,.55)}
+.soc-me-body{padding:0 22px 20px;display:grid;gap:15px;position:relative}
+.soc-me-card .soc-me-head{margin-top:-48px;position:relative;z-index:2;align-items:flex-end;gap:18px}
+.soc-me-card .soc-me-name b{font-family:"Unbounded",sans-serif;font-size:clamp(1.25rem,2.4vw,1.58rem);font-weight:600;letter-spacing:-.015em;line-height:1.18}
+.soc-me-card .soc-handle{font-size:.88rem}
+.soc-me-card .soc-bio{font-size:.9rem}
+.soc-me-card .soc-av{box-shadow:0 0 0 4px rgba(14,18,28,.94),0 10px 26px rgba(0,0,0,.62)}
 .soc-me-card .soc-top5{gap:10px}
 
 .soc-dlg-banner{
@@ -2097,11 +2101,25 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
 }
 .soc-dlg-banner img{width:100%;height:100%;object-fit:cover;display:block}
 .soc-dlg-banner::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 20%,rgba(10,13,22,.82) 100%)}
-.soc-dlg-head.has-banner{margin-top:-28px;padding:0 8px;position:relative;z-index:2;align-items:flex-end}
+.soc-dlg-head.has-banner{margin-top:-34px;padding:0 8px;position:relative;z-index:2;align-items:flex-end}
+.soc-dlg-head .soc-av.lg{width:76px;height:76px;font-size:1.55rem}
+.soc-dlg-head .soc-me-name b{font-family:"Unbounded",sans-serif;font-size:1.15rem;line-height:1.2}
 .soc-dlg-head.has-banner .soc-av{box-shadow:0 0 0 3px rgba(14,18,28,.94)}
 
 .soc-sub-h{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.76rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3)}
 .soc-sub-h .link{min-height:24px;padding:2px 9px;font-size:.72rem;text-transform:none;letter-spacing:0}
+.soc-top5-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.soc-top5-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.soc-top5-pills{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.soc-top5-pill{
+  font:inherit;font-size:.72rem;font-weight:500;padding:4px 10px;border-radius:999px;
+  background:rgba(255,255,255,.05);border:1px solid var(--edge);color:var(--ink-2);cursor:pointer;
+  transition:background-color var(--dur-fast) ease,border-color var(--dur-fast) ease,color var(--dur-fast) ease;
+}
+.soc-top5-pill[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--social) 20%,rgba(255,255,255,.08));
+  border-color:color-mix(in srgb,var(--social) 45%,transparent);color:var(--ink);font-weight:600;
+}
 
 .soc-top5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
 .soc-top5-slot{
@@ -2288,9 +2306,12 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
   .soc-chat-back{display:inline-flex}
 }
 @media (max-width:640px){
-  .soc-cover-banner{height:124px}
+  .soc-cover-banner{height:136px}
   .soc-cover-code span{display:none}
   .soc-me-body{padding:0 14px 14px}
+  .soc-av.xl{width:76px;height:76px;font-size:1.55rem}
+  .soc-me-card .soc-me-head{margin-top:-38px;gap:13px}
+  .soc-me-card .soc-me-name b{font-size:1.18rem}
   .soc-top5,.soc-me-card .soc-top5{gap:6px}
   .soc-revs{grid-template-columns:1fr}
   .pf-banner-row{flex-direction:column;align-items:stretch}
@@ -2311,7 +2332,9 @@ html[data-tema="claro"] .soc-reply-bar{background:rgba(15,23,42,.04);border-colo
 html[data-tema="claro"] .soc-nota-cmp,
 html[data-tema="claro"] .soc-like-btn,
 html[data-tema="claro"] .soc-reac-pill,
-html[data-tema="claro"] .soc-msg-tools{background:#ffffff;border-color:var(--edge)}
+html[data-tema="claro"] .soc-msg-tools,
+html[data-tema="claro"] .soc-top5-pill{background:#ffffff;border-color:var(--edge)}
+html[data-tema="claro"] .soc-top5-pill[aria-pressed="true"]{background:rgba(219,39,119,.12);border-color:rgba(219,39,119,.38);color:var(--ink)}
 html[data-tema="claro"] .soc-reply-quote{background:rgba(15,23,42,.05)}
 html[data-tema="claro"] .soc-top5-slot{background:rgba(15,23,42,.035);border-color:var(--edge)}
 html[data-tema="claro"] .pf-chip{background:rgba(15,23,42,.07)}
@@ -2326,7 +2349,8 @@ html[data-tema="oled"] .pf-pick-box,
 html[data-tema="oled"] .an-spoiler-box,
 html[data-tema="oled"] .soc-comum-row{background:#08090d}
 html[data-tema="oled"] .soc-subtabs-bar,
-html[data-tema="oled"] .soc-msg-tools{background:#07080c}
+html[data-tema="oled"] .soc-msg-tools,
+html[data-tema="oled"] .soc-top5-pill{background:#07080c}
 html[data-tema="oled"] .soc-chats-foot,
 html[data-tema="oled"] .soc-reply-bar{background:#050608}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .msg-alert,
@@ -2338,7 +2362,8 @@ html[data-tema="minimal-oled"] .pf-pick-box,
 html[data-tema="minimal-oled"] .an-spoiler-box,
 html[data-tema="minimal-oled"] .soc-comum-row{background:#09090c}
 html[data-tema="minimal-oled"] .soc-subtabs-bar,
-html[data-tema="minimal-oled"] .soc-msg-tools{background:#07080c}
+html[data-tema="minimal-oled"] .soc-msg-tools,
+html[data-tema="minimal-oled"] .soc-top5-pill{background:#07080c}
 html[data-tema="minimal-oled"] .soc-chats-foot,
 html[data-tema="minimal-oled"] .soc-reply-bar{background:#050608}
 
@@ -2365,11 +2390,11 @@ html[data-tema="ultra-minimal"] .card{background:transparent;border-color:transp
 html[data-tema="ultra-minimal"] .card .body{padding:8px 2px 2px}
 html[data-tema="ultra-minimal"] .card.selecionado{outline:2px solid var(--jogo);outline-offset:3px}
 html[data-tema="ultra-minimal"] :is(.col-card,.acc,.tile,.duelo-card,.duelo-vs,.seg,.field,.capa-picker,.nota-capa,.col-chip,.card-col-btn,.flip-hint,.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-card,.soc-friend-card,.soc-rev-card,.soc-add-panel,.soc-subtabs-bar,.soc-dlg-tabs,.soc-chats-shell,.soc-chat-msgs,.soc-rec-pick,.soc-bubble,.soc-rec-card,.rec-amigo-row,.soc-req,.soc-now-item,.soc-dlg-item,.soc-comum-row,.soc-reply-bar,.soc-msg-tools,.soc-top5-slot,.pf-pick-box,.an-spoiler-box,.dlc-rel-box,.dlc-st-wrap,.soc-dlg-banner,.soc-cover-code,.csel.csel-inline .csel-list){border-color:transparent;box-shadow:none}
-html[data-tema="ultra-minimal"] :is(.btn,.link,.pill,.col-fpill,.tema-opt,.soc-code-pill,.soc-like-btn,.soc-reac-pill,.soc-nota-cmp,.col-stat-pill,.dlc-st-chip){border-color:transparent!important}
+html[data-tema="ultra-minimal"] :is(.btn,.link,.pill,.col-fpill,.tema-opt,.soc-code-pill,.soc-like-btn,.soc-reac-pill,.soc-nota-cmp,.col-stat-pill,.dlc-st-chip,.soc-top5-pill){border-color:transparent!important}
 html[data-tema="ultra-minimal"] .topbar .btn{background:transparent}
 html[data-tema="ultra-minimal"] :is(.field,.capa-picker,.seg,.soc-subtabs-bar,.soc-dlg-tabs,.acc,.tile,.col-card,.duelo-card,.duelo-vs,.soc-rev-card,.soc-friend-card,.soc-me-card,.soc-add-panel,.soc-chats-shell){background:#141519}
 html[data-tema="ultra-minimal"] .field:focus{background:#1b1d24}
-html[data-tema="ultra-minimal"] :is(.seg-ind,.btn[aria-pressed="true"],.col-fpill[aria-pressed="true"],.soc-subtab[aria-selected="true"],.soc-dlg-tab[aria-selected="true"],.tema-opt[aria-pressed="true"],.soc-chat-item[aria-current="true"]){background:#22252e;color:var(--ink)}
+html[data-tema="ultra-minimal"] :is(.seg-ind,.btn[aria-pressed="true"],.col-fpill[aria-pressed="true"],.soc-subtab[aria-selected="true"],.soc-dlg-tab[aria-selected="true"],.tema-opt[aria-pressed="true"],.soc-chat-item[aria-current="true"],.soc-top5-pill[aria-pressed="true"]){background:#22252e;color:var(--ink)}
 html[data-tema="ultra-minimal"] :is(.soc-chat-msgs,.soc-chats-foot){background:transparent}
 html[data-tema="ultra-minimal"] .soc-chats-side{border-right-color:rgba(255,255,255,.045)}
 html[data-tema="ultra-minimal"] :is(.soc-chats-side-h,.soc-chats-main-h,.soc-chats-foot,.soc-f-acts,.soc-rev-foot){border-color:rgba(255,255,255,.045)}
@@ -2691,7 +2716,13 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
         </div>
       </div>
       <div class="full" style="display:grid;gap:6px">
-        <label style="font-size:.83rem;color:var(--ink-2)">Top 5 Favoritos (até 5 mídias)</label>
+        <label style="font-size:.83rem;color:var(--ink-2)">Top 5 Favoritos (por mídia ou geral)</label>
+        <div id="pf-top5-cats" class="soc-top5-pills" role="group" aria-label="Categoria do Top 5">
+          <button class="soc-top5-pill" type="button" data-pf-top5-cat="todos" aria-pressed="true">Geral</button>
+          <button class="soc-top5-pill" type="button" data-pf-top5-cat="jogo" aria-pressed="false">Jogos</button>
+          <button class="soc-top5-pill" type="button" data-pf-top5-cat="audiovisual" aria-pressed="false">Filmes &amp; Séries</button>
+          <button class="soc-top5-pill" type="button" data-pf-top5-cat="livro" aria-pressed="false">Livros</button>
+        </div>
         <div id="pf-top5-sel" class="pf-top5-sel"></div>
         <input id="pf-top5-q" class="field" type="search" placeholder="Buscar mídia do seu catálogo para adicionar ao Top 5…">
         <div id="pf-top5-res" class="pf-pick-box" hidden></div>
@@ -7136,7 +7167,10 @@ const socialState = {
   recPickColId: null,
   recMidiaKey: null,
   pfBannerBoxAberto: false,
-  pfTop5Edit: [],
+  top5Cat: 'todos',
+  amigoTop5Cat: 'todos',
+  pfTop5Cat: 'todos',
+  pfTop5Edit: {todos: [], jogo: [], audiovisual: [], livro: []},
   pfBannerQ: '',
   pfTop5Q: '',
   analiseKey: null,
@@ -7161,7 +7195,13 @@ const socialState = {
 };
 
 const CHAT_REACOES = ['👍', '❤️', '🔥', '😂'];
+const TOP5_CATS = [['todos','Geral'],['jogo','Jogos'],['audiovisual','Filmes & Séries'],['livro','Livros']];
 const revLikeId = (autorUid, key) => `${autorUid || ''}|${key || ''}`;
+function top5PillsHTML(attr, ativo){
+  return `<div class="soc-top5-pills" role="group" aria-label="Filtrar Top 5">${TOP5_CATS.map(([k, l]) =>
+    `<button class="soc-top5-pill" type="button" ${attr}="${k}" aria-pressed="${ativo === k}">${l}</button>`
+  ).join('')}</div>`;
+}
 
 const chatIdDe = (a, b) => [String(a || ''), String(b || '')].sort().join('_');
 function chatTemNaoLida(uid){
@@ -7232,11 +7272,34 @@ function avatarHTML(nome, foto, cls = ''){
   const url = foto && /^https?:\/\//i.test(foto) ? foto : '';
   return `<span class="soc-av${cls ? ' ' + cls : ''}">${url ? `<img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.nextElementSibling.hidden=false;this.remove()">` : ''}<span aria-hidden="true"${url ? ' hidden' : ''}>${ini}</span></span>`;
 }
-function montarTop5Publico(){
-  const lista = Array.isArray(perfil.top5) ? perfil.top5 : [];
-  return lista.slice(0, 5).map(k => ITEMS.find(x => x.key === k)).filter(Boolean).map(i => ({
+function lerTop5Local(cat = 'todos'){
+  const src = cat === 'todos'
+    ? ((perfil.top5PorCat && Array.isArray(perfil.top5PorCat.todos)) ? perfil.top5PorCat.todos : perfil.top5)
+    : (perfil.top5PorCat && Array.isArray(perfil.top5PorCat[cat]) ? perfil.top5PorCat[cat] : []);
+  const lista = Array.isArray(src) ? src : [];
+  return lista
+    .filter(k => {
+      const it = ITEMS.find(x => x.key === k);
+      return it && (cat === 'todos' || it.c === cat);
+    })
+    .slice(0, 5);
+}
+function montarTop5Publico(cat = 'todos'){
+  return lerTop5Local(cat).map(k => ITEMS.find(x => x.key === k)).filter(Boolean).map(i => ({
     key: i.key, t: i.t, c: i.c, tipo: tipoOf(i), s: atual(i), n: i.n ?? null, capa: capaDe(i) || ''
   }));
+}
+function montarTop5PorCatPublico(){
+  const out = {};
+  TOP5_CATS.forEach(([k]) => { out[k] = montarTop5Publico(k); });
+  return out;
+}
+function lerTop5Amigo(p, cat = 'todos'){
+  if (!p || p.visivel === false) return [];
+  const porCat = p.top5PorCat && typeof p.top5PorCat === 'object' ? p.top5PorCat : null;
+  if (porCat && Array.isArray(porCat[cat])) return porCat[cat].slice(0, 5);
+  const geral = Array.isArray(p.top5) ? p.top5 : [];
+  return cat === 'todos' ? geral.slice(0, 5) : geral.filter(it => it && it.c === cat).slice(0, 5);
 }
 function montarAnalisesPublicas(){
   const mapa = (perfil.analises && typeof perfil.analises === 'object') ? perfil.analises : {};
@@ -7284,7 +7347,8 @@ function montarPayloadPerfilPublico(uid){
     codigo,
     bio: String(perfil.bio || '').trim().slice(0, 160),
     visivel,
-    top5: visivel ? montarTop5Publico() : [],
+    top5: visivel ? montarTop5Publico('todos') : [],
+    top5PorCat: visivel ? montarTop5PorCatPublico() : {},
     analises: visivel ? montarAnalisesPublicas() : [],
     revLikes: Array.isArray(perfil.revLikes) ? perfil.revLikes.slice(0, 200) : [],
     catalogoResumo: visivel ? ITEMS.slice(0, 600).map(i => ({t: i.t, c: i.c, s: atual(i), n: i.n ?? null})) : [],
@@ -7743,14 +7807,20 @@ function renderPerfilBannerGrid(){
 function renderPerfilTop5Editor(){
   const selEl = document.getElementById('pf-top5-sel');
   const resEl = document.getElementById('pf-top5-res');
+  const cat = TOP5_CATS.some(([k]) => k === socialState.pfTop5Cat) ? socialState.pfTop5Cat : 'todos';
+  socialState.pfTop5Cat = cat;
+  document.querySelectorAll('[data-pf-top5-cat]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.pfTop5Cat === cat));
+  });
+  const lista = Array.isArray(socialState.pfTop5Edit[cat]) ? socialState.pfTop5Edit[cat] : [];
   if (selEl) {
-    selEl.innerHTML = socialState.pfTop5Edit.length
-      ? socialState.pfTop5Edit.map((k, idx) => {
+    selEl.innerHTML = lista.length
+      ? lista.map((k, idx) => {
           const it = ITEMS.find(x => x.key === k);
           if (!it) return '';
           return `<span class="pf-chip"><span>#${idx + 1} ${esc(it.t)}</span><button type="button" data-pf-top5-rm="${esc(k)}" aria-label="Remover ${esc(it.t)}">✕</button></span>`;
         }).join('')
-      : '<span class="soc-stats-line">Nenhum selecionado ainda. Busque abaixo para montar seu Top 5.</span>';
+      : '<span class="soc-stats-line">Nenhum selecionado nesta categoria. Busque abaixo para montar.</span>';
   }
   if (!resEl) return;
   const q = socialState.pfTop5Q.trim();
@@ -7758,20 +7828,20 @@ function renderPerfilTop5Editor(){
   if (!q && !foco) { resEl.hidden = true; return; }
   resEl.hidden = false;
   const candidatos = (q
-    ? ITEMS.filter(x => casaTexto(x.t, q))
-    : [...ITEMS].sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.t.localeCompare(b.t, 'pt-BR'))
-  ).filter(x => !socialState.pfTop5Edit.includes(x.key)).slice(0, 12);
+    ? ITEMS.filter(x => (cat === 'todos' || x.c === cat) && casaTexto(x.t, q))
+    : ITEMS.filter(x => cat === 'todos' || x.c === cat).sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.t.localeCompare(b.t, 'pt-BR'))
+  ).filter(x => !lista.includes(x.key)).slice(0, 12);
   resEl.innerHTML = candidatos.length
     ? `<div class="soc-rec-pick-list">${candidatos.map(it => {
         const u = capaDe(it);
-        return `<button class="soc-rec-pick-opt" type="button" data-pf-top5-add="${esc(it.key)}"${socialState.pfTop5Edit.length >= 5 ? ' disabled' : ''}>
+        return `<button class="soc-rec-pick-opt" type="button" data-pf-top5-add="${esc(it.key)}"${lista.length >= 5 ? ' disabled' : ''}>
           ${u ? `<img class="soc-now-thumb" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:24px;height:32px">` : `<span class="soc-now-ph" style="width:24px;height:32px;font-size:.7rem">${esc(it.t.charAt(0).toUpperCase())}</span>`}
           <span class="soc-now-info"><b>${esc(it.t)}</b><span class="soc-now-st">${esc(CATS[it.c]?.label || '')}${it.n != null ? ' · ★ ' + fmtNota(it.n) : ''}</span></span>
         </button>`;
       }).join('')}</div>`
     : '<p class="soc-now-empty">Nenhuma mídia encontrada.</p>';
 }
-function abrirPerfilDlg(focarTop5 = false){
+function abrirPerfilDlg(focarTop5 = false, catInicial = socialState.top5Cat || 'todos'){
   const dlg = document.getElementById('perfilDlg');
   document.getElementById('pf-erro').textContent = '';
   document.getElementById('pf-nome').value = perfil.nome || fbUser?.displayName || '';
@@ -7783,9 +7853,12 @@ function abrirPerfilDlg(focarTop5 = false){
   socialState.pfBannerBoxAberto = false;
   socialState.pfBannerQ = '';
   socialState.pfTop5Q = '';
+  socialState.pfTop5Cat = TOP5_CATS.some(([k]) => k === catInicial) ? catInicial : 'todos';
   const bq = document.getElementById('pf-banner-q'); if (bq) bq.value = '';
   const tq = document.getElementById('pf-top5-q'); if (tq) tq.value = '';
-  socialState.pfTop5Edit = Array.isArray(perfil.top5) ? perfil.top5.filter(k => ITEMS.some(x => x.key === k)).slice(0, 5) : [];
+  const edits = {};
+  TOP5_CATS.forEach(([k]) => { edits[k] = lerTop5Local(k); });
+  socialState.pfTop5Edit = edits;
   renderPerfilBannerGrid();
   renderPerfilTop5Editor();
   if (!dlg.open) dlg.showModal();
@@ -8243,12 +8316,14 @@ function abrirAmigoDlg(uid, aba = socialState.amigoAba || 'perfil'){
   const dlg = document.getElementById('amigoDlg');
   const body = document.getElementById('amigo-body');
   const p = socialState.perfis.get(uid) || {uid, nome: 'Amigo', emAndamento: [], recentes: [], stats: {total: 0, concl: 0, and: 0, media: '—'}};
+  if (socialState.amigoAberto !== uid) socialState.amigoTop5Cat = 'todos';
   socialState.amigoAberto = uid;
   socialState.amigoAba = ['perfil', 'comum', 'chat', 'analises'].includes(aba) ? aba : 'perfil';
   socialState.confirmarRemocao = socialState.confirmarRemocao === uid ? uid : null;
   const emAnd = Array.isArray(p.emAndamento) ? p.emAndamento : [];
   const rec = Array.isArray(p.recentes) ? p.recentes : [];
-  const top5 = p.visivel === false || !Array.isArray(p.top5) ? [] : p.top5;
+  const amigoTemTop5 = p.visivel !== false && TOP5_CATS.some(([k]) => lerTop5Amigo(p, k).length > 0);
+  const top5 = lerTop5Amigo(p, socialState.amigoTop5Cat);
   const anals = p.visivel === false || !Array.isArray(p.analises) ? [] : p.analises;
   socialState.amigoItens = [...emAnd, ...rec];
   socialState.amigoTop5 = top5;
@@ -8343,14 +8418,17 @@ function abrirAmigoDlg(uid, aba = socialState.amigoAba || 'perfil'){
       </div>`;
   } else {
     desligarChatAmigo();
-    const top5Html = top5.length ? `<h3 class="soc-dlg-sec">Top ${top5.length} Favoritos</h3>
-      <div class="soc-top5">${top5.map((it, idx) => {
+    const top5Html = amigoTemTop5 ? `<div class="soc-top5-head" style="margin-top:16px">
+        <h3 class="soc-dlg-sec" style="margin:0">Top 5 Favoritos</h3>
+        ${top5PillsHTML('data-soc-amigo-top5-cat', socialState.amigoTop5Cat)}
+      </div>
+      ${top5.length ? `<div class="soc-top5" style="margin-top:10px">${top5.map((it, idx) => {
         const u = it.capa && /^https?:\/\//i.test(it.capa) ? it.capa : '';
         return `<button class="soc-top5-slot" type="button" data-soc-top5-add="${idx}" title="${esc(it.t)} (clique para adicionar à fila)">
           <span class="soc-top5-num">#${idx + 1}</span>
           ${u ? `<img src="${esc(u)}" alt="${esc(it.t)}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="soc-top5-ph">${esc(it.t)}</span>`}
         </button>`;
-      }).join('')}</div>` : '';
+      }).join('')}</div>` : '<p class="soc-now-empty" style="margin-top:8px">Nenhum favorito escolhido nesta categoria ainda.</p>'}` : '';
     body.innerHTML = `
       ${bannerHtml}
       <div class="soc-dlg-head${bannerHtml ? ' has-banner' : ''}">
@@ -8399,7 +8477,9 @@ function renderSocial(){
   const nome = nomeSocialAtual();
   const handle = normalizarHandle(perfil.handle || '');
   const meuAnd = ITEMS.filter(i => grupo(i) === 'andamento');
-  const meuTop5 = montarTop5Publico();
+  const top5Cat = TOP5_CATS.some(([k]) => k === socialState.top5Cat) ? socialState.top5Cat : 'todos';
+  socialState.top5Cat = top5Cat;
+  const meuTop5 = montarTop5Publico(top5Cat);
   const meuBanner = /^https?:\/\//i.test(String(perfil.banner || '').trim()) ? String(perfil.banner).trim() : '';
   const podeAtivarPush = typeof Notification !== 'undefined' && Notification.permission === 'default';
   const top5SlotsHTML = [0, 1, 2, 3, 4].map(idx => {
@@ -8461,14 +8541,20 @@ function renderSocial(){
         </div>
         <div class="soc-me-body">
           <div class="soc-me-head">
-            ${avatarHTML(nome, perfil.foto || fbUser.photoURL, 'lg')}
+            ${avatarHTML(nome, perfil.foto || fbUser.photoURL, 'xl')}
             <div class="soc-me-info">
               <div class="soc-me-name"><b>${esc(nome)}</b>${handle ? `<span class="soc-handle">@${esc(handle)}</span>` : ''}</div>
               ${perfil.bio ? `<p class="soc-bio">${esc(perfil.bio)}</p>` : '<p class="soc-bio">Adicione uma capa, Top 5 e bio no seu perfil.</p>'}
               <span class="soc-stats-line">${meuAnd.length} em andamento${perfil.socialVisivel === false ? ' · perfil privado' : ''}</span>
             </div>
           </div>
-          <div class="soc-sub-h"><span>Top 5 Favoritos</span><button class="link" type="button" data-soc-editar-top5>Editar</button></div>
+          <div class="soc-top5-head">
+            <div class="soc-top5-bar">
+              <div class="soc-sub-h"><span>Top 5 Favoritos</span></div>
+              ${top5PillsHTML('data-soc-top5-cat', top5Cat)}
+            </div>
+            <div class="soc-sub-h"><button class="link" type="button" data-soc-editar-top5>Editar</button></div>
+          </div>
           <div class="soc-top5">${top5SlotsHTML}</div>
         </div>
       </section>
@@ -8786,7 +8872,9 @@ function socialClique(e){
   }
   if (e.target.closest('[data-soc-ativar-notif]')) { solicitarPermissaoNotif(); return true; }
   if (e.target.closest('[data-soc-editar-perfil]')) { abrirPerfilDlg(false); return true; }
-  if (e.target.closest('[data-soc-editar-top5]')) { abrirPerfilDlg(true); return true; }
+  const top5CatBtn = e.target.closest('[data-soc-top5-cat]');
+  if (top5CatBtn) { socialState.top5Cat = top5CatBtn.dataset.socTop5Cat; renderSocial(); return true; }
+  if (e.target.closest('[data-soc-editar-top5]')) { abrirPerfilDlg(true, socialState.top5Cat); return true; }
   if (tratarAcaoComumSocial(e)) return true;
   if (socialState.aba === 'chats' && tratarAcaoChatSocial(e, socialState.chatAtivoUid, 'soc-in-chat-in', 'soc-in-rec-q')) return true;
   const tabEl = e.target.closest('[data-soc-tab]');
@@ -8925,17 +9013,28 @@ function iniciarSocial(){
       renderPerfilBannerGrid();
       return;
     }
+    const catT5 = e.target.closest('[data-pf-top5-cat]');
+    if (catT5) {
+      socialState.pfTop5Cat = catT5.dataset.pfTop5Cat;
+      socialState.pfTop5Q = '';
+      const qIn = document.getElementById('pf-top5-q'); if (qIn) qIn.value = '';
+      renderPerfilTop5Editor();
+      return;
+    }
     const rmT5 = e.target.closest('[data-pf-top5-rm]');
     if (rmT5) {
-      socialState.pfTop5Edit = socialState.pfTop5Edit.filter(k => k !== rmT5.dataset.pfTop5Rm);
+      const cat = socialState.pfTop5Cat || 'todos';
+      socialState.pfTop5Edit[cat] = (socialState.pfTop5Edit[cat] || []).filter(k => k !== rmT5.dataset.pfTop5Rm);
       renderPerfilTop5Editor();
       return;
     }
     const addT5 = e.target.closest('[data-pf-top5-add]');
     if (addT5) {
+      const cat = socialState.pfTop5Cat || 'todos';
+      if (!Array.isArray(socialState.pfTop5Edit[cat])) socialState.pfTop5Edit[cat] = [];
       const k = addT5.dataset.pfTop5Add;
-      if (socialState.pfTop5Edit.length < 5 && !socialState.pfTop5Edit.includes(k)) {
-        socialState.pfTop5Edit.push(k);
+      if (socialState.pfTop5Edit[cat].length < 5 && !socialState.pfTop5Edit[cat].includes(k)) {
+        socialState.pfTop5Edit[cat].push(k);
         socialState.pfTop5Q = '';
         const qIn = document.getElementById('pf-top5-q'); if (qIn) qIn.value = '';
         renderPerfilTop5Editor();
@@ -8977,7 +9076,11 @@ function iniciarSocial(){
     perfil.bio = bio;
     perfil.foto = foto;
     perfil.banner = banner;
-    perfil.top5 = [...socialState.pfTop5Edit];
+    perfil.top5PorCat = {};
+    TOP5_CATS.forEach(([k]) => {
+      perfil.top5PorCat[k] = Array.isArray(socialState.pfTop5Edit[k]) ? [...socialState.pfTop5Edit[k]].slice(0, 5) : [];
+    });
+    perfil.top5 = [...perfil.top5PorCat.todos];
     perfil.socialVisivel = visivel;
     gravarJSON(PERFIL_KEY, perfil);
     atualizarBotaoSocial();
@@ -9049,6 +9152,12 @@ function iniciarSocial(){
     const tabBtn = e.target.closest('[data-soc-dlg-tab]');
     if (tabBtn && socialState.amigoAberto) {
       abrirAmigoDlg(socialState.amigoAberto, tabBtn.dataset.socDlgTab);
+      return;
+    }
+    const amTop5CatBtn = e.target.closest('[data-soc-amigo-top5-cat]');
+    if (amTop5CatBtn && socialState.amigoAberto) {
+      socialState.amigoTop5Cat = amTop5CatBtn.dataset.socAmigoTop5Cat;
+      abrirAmigoDlg(socialState.amigoAberto, 'perfil');
       return;
     }
     if (tratarAcaoComumSocial(e)) return;
