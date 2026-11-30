@@ -377,8 +377,39 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 .sug .vazio{margin:0;padding:9px 12px;color:var(--ink-3);font-size:.86rem}
 
 /* grid + cards (sem backdrop-filter individual para manter 60fps no mobile) */
-.count{color:var(--ink-2);font-size:.85rem;margin:16px 4px 0;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px rgba(0,0,0,.68)}
+.list-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 4px 0;min-height:30px}
+.list-bar[hidden]{display:none}
+.count{color:var(--ink-2);font-size:.85rem;margin:0;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px rgba(0,0,0,.68)}
+.vista-seg{
+  display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;
+  background:rgba(255,255,255,.05);border:1px solid var(--edge);
+}
+.vista-seg[hidden]{display:none}
+.vista-btn{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;
+  border:0;background:transparent;color:var(--ink-3);font:inherit;font-size:.76rem;font-weight:500;cursor:pointer;
+  transition:background-color var(--dur-fast) ease,color var(--dur-fast) ease;
+}
+.vista-btn[aria-pressed="true"]{background:rgba(255,255,255,.14);color:var(--ink);font-weight:600}
 .grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(188px,1fr));gap:16px;margin-top:12px}
+.grid.is-lista{grid-template-columns:1fr;gap:6px}
+.card.card-row{display:flex;align-items:center;padding:6px 10px 6px 6px;border-radius:14px}
+.row-open{
+  display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left;
+  padding:0;background:none;border:0;color:inherit;font:inherit;cursor:pointer;
+}
+.row-cover{width:38px;height:52px;margin:0;border-radius:8px;flex-shrink:0;aspect-ratio:auto}
+.row-cover .ini{font-size:1rem}
+.row-main{display:grid;gap:3px;flex:1;min-width:0}
+.row-top{display:flex;align-items:center;gap:6px;min-width:0}
+.row-top h3{margin:0;font-size:.9rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:0;display:block}
+.row-sub{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:.75rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.row-sub .dot-status{width:8px;height:8px;box-shadow:none}
+.row-right{display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto;padding-left:8px}
+.row-nota{font-size:.82rem;font-weight:700;color:var(--ink);display:inline-flex;align-items:center;gap:3px;font-variant-numeric:tabular-nums}
+.row-nota .est{color:var(--av)}
+.row-col-btn,.card-row .card-col-btn.row-col-btn{position:static;opacity:.7;pointer-events:auto;transform:none;flex-shrink:0;margin-left:6px}
+.card-row:hover .row-col-btn,.row-col-btn.is-in,.card-row:hover .card-col-btn.row-col-btn,.card-row .card-col-btn.row-col-btn.is-in{opacity:1}
 .grid.view-in{animation:viewIn 200ms var(--ease-out)}
 .card{
   position:relative;
@@ -829,9 +860,43 @@ dialog.is-closing::backdrop{animation:backdropOut var(--dur-modal-close) var(--e
   max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;
 }
 dialog#modal .sheet{
+  position:relative;overflow-x:hidden;
   border-radius:24px;
   background:radial-gradient(56% 70% at 14% 18%,color-mix(in srgb,var(--modal-tint,var(--jogo)) 14%,transparent),transparent 68%),var(--glass-2);
 }
+.det-bg{
+  position:absolute;left:0;right:0;top:0;height:250px;z-index:0;
+  overflow:hidden;pointer-events:none;border-radius:24px 24px 0 0;
+}
+.det-bg img{
+  width:100%;height:100%;object-fit:cover;object-position:center 28%;
+  filter:blur(26px) saturate(155%) brightness(.6);transform:scale(1.18);opacity:.72;display:block;
+}
+.det-bg::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(12,15,22,.18) 0%,rgba(12,15,22,.72) 60%,rgba(12,15,22,1) 100%);
+}
+dialog#modal .det{position:relative;z-index:1}
+.det-generos{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.det-sinopse-wrap{
+  margin-top:12px;display:grid;gap:6px;padding:10px 12px;border-radius:12px;
+  background:rgba(255,255,255,.04);border:1px solid var(--edge);
+}
+.det-sinopse{
+  margin:0;font-size:.83rem;line-height:1.52;color:var(--ink-2);
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;
+}
+.det-sinopse.is-open{display:block;-webkit-line-clamp:unset;overflow:visible}
+.det-sinopse-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.73rem;color:var(--ink-3)}
+.det-sinopse-acts{display:inline-flex;align-items:center;gap:8px}
+.det-sinopse-acts button{background:none;border:0;color:var(--ink-2);font:inherit;font-size:.74rem;font-weight:600;cursor:pointer;padding:2px 4px}
+.det-info-btn{
+  margin-top:10px;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;
+  background:rgba(255,255,255,.05);border:1px solid var(--edge);color:var(--ink-2);
+  font:inherit;font-size:.76rem;font-weight:500;cursor:pointer;
+  transition:background-color var(--dur-fast) ease,color var(--dur-fast) ease,border-color var(--dur-fast) ease;
+}
+.det-info-btn:disabled{opacity:.55;cursor:default}
 dialog[open] .sheet{animation:modalIn var(--dur-modal-open) var(--ease-out) both}
 dialog.is-closing .sheet{animation:modalOut var(--dur-modal-close) var(--ease-out) both;pointer-events:none}
 dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!important}
@@ -1442,7 +1507,14 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
   .csel-opt{min-height:36px;padding:6px 10px;font-size:.84rem}
   #limparFiltros,#colListaLimpar{grid-column:1;justify-self:start;align-self:center;min-height:36px;padding:6px 12px;font-size:.8rem}
   #selecionarBtn,#colListaReordBtn{grid-column:2}
-  .count{margin:12px 2px 0;font-size:.82rem}
+  .count{margin:0;font-size:.82rem}
+  .list-bar{margin:12px 2px 0}
+  .vista-btn span{display:none}
+  .vista-btn{padding:5px 8px}
+  .card.card-row{padding:6px 8px 6px 6px}
+  .row-cover{width:34px;height:46px}
+  .row-top h3{font-size:.84rem}
+  .det-bg{height:210px}
   .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
   .cover{margin:5px}
   .body{padding:2px 7px 9px}
@@ -1695,7 +1767,14 @@ html[data-tema="claro"] .tipo-pill{background:rgba(15,23,42,.04);border-color:va
 html[data-tema="claro"] .prog-card-bar,
 html[data-tema="claro"] .retro-bar{background:rgba(15,23,42,.09)}
 html[data-tema="claro"] .retro-kpi,
-html[data-tema="claro"] .retro-top-item{background:rgba(15,23,42,.035);border-color:var(--edge)}
+html[data-tema="claro"] .retro-top-item,
+html[data-tema="claro"] .det-sinopse-wrap,
+html[data-tema="claro"] .det-info-btn,
+html[data-tema="claro"] .vista-seg{background:rgba(15,23,42,.04);border-color:var(--edge)}
+html[data-tema="claro"] .vista-btn[aria-pressed="true"]{background:#ffffff;color:var(--ink);box-shadow:0 1px 4px rgba(15,23,42,.12)}
+html[data-tema="claro"] .card.card-row{background:#ffffff;border-color:var(--edge)}
+html[data-tema="claro"] .det-bg img{filter:blur(26px) saturate(140%) brightness(1.08);opacity:.48}
+html[data-tema="claro"] .det-bg::after{background:linear-gradient(180deg,rgba(255,255,255,.28) 0%,rgba(255,255,255,.84) 60%,#ffffff 100%)}
 html[data-tema="claro"] .dlc-rel-box,
 html[data-tema="claro"] .dlc-st-wrap,
 html[data-tema="claro"] .capa-picker{background:rgba(15,23,42,.035)}
@@ -1844,6 +1923,7 @@ html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minim
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) [data-editar]{background:rgba(122,184,163,.12);border-color:rgba(122,184,163,.26)}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .sg-dot{fill:#17181c}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .badge{background:rgba(255,255,255,.045);border-color:transparent}
+html[data-tema="minimal"] .det-bg::after{background:linear-gradient(180deg,rgba(23,24,28,.24) 0%,rgba(23,24,28,.82) 62%,#17181c 100%)}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .tema-opt[aria-pressed="true"]{box-shadow:none;border-color:color-mix(in srgb,var(--jogo) 62%,transparent)}
 @media (hover:hover){
   html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .card:hover{border-color:var(--edge-2);box-shadow:none;transform:translateY(-1px)}
@@ -2435,7 +2515,10 @@ html[data-tema="oled"] .pf-pick-box,
 html[data-tema="oled"] .an-spoiler-box,
 html[data-tema="oled"] .soc-comum-row,
 html[data-tema="oled"] .retro-kpi,
-html[data-tema="oled"] .retro-top-item{background:#08090d}
+html[data-tema="oled"] .retro-top-item,
+html[data-tema="oled"] .det-sinopse-wrap{background:#08090d}
+html[data-tema="oled"] .det-bg::after,
+html[data-tema="minimal-oled"] .det-bg::after{background:linear-gradient(180deg,rgba(0,0,0,.22) 0%,rgba(0,0,0,.8) 62%,#000000 100%)}
 html[data-tema="oled"] .soc-subtabs-bar,
 html[data-tema="oled"] .soc-msg-tools,
 html[data-tema="oled"] .soc-top5-pill{background:#07080c}
@@ -2477,9 +2560,12 @@ html[data-tema="ultra-minimal"]{
 html[data-tema="ultra-minimal"] .hero{background:transparent;border-color:transparent;padding:4px 0 10px}
 html[data-tema="ultra-minimal"] .ring{background:transparent;border-color:transparent}
 html[data-tema="ultra-minimal"] .card{background:transparent;border-color:transparent;padding:0;box-shadow:none}
+html[data-tema="ultra-minimal"] .card.card-row{background:#141519;padding:6px 10px 6px 6px}
+html[data-tema="ultra-minimal"] .det-bg img{opacity:.42}
+html[data-tema="ultra-minimal"] .det-bg::after{background:linear-gradient(180deg,rgba(23,25,31,.25) 0%,rgba(23,25,31,.86) 62%,#17191f 100%)}
 html[data-tema="ultra-minimal"] .card .body{padding:8px 2px 2px}
 html[data-tema="ultra-minimal"] .card.selecionado{outline:2px solid var(--jogo);outline-offset:3px}
-html[data-tema="ultra-minimal"] :is(.col-card,.acc,.tile,.duelo-card,.duelo-vs,.seg,.field,.capa-picker,.nota-capa,.col-chip,.card-col-btn,.flip-hint,.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-card,.soc-friend-card,.soc-rev-card,.soc-add-panel,.soc-subtabs-bar,.soc-dlg-tabs,.soc-chats-shell,.soc-chat-msgs,.soc-rec-pick,.soc-bubble,.soc-rec-card,.rec-amigo-row,.soc-req,.soc-now-item,.soc-dlg-item,.soc-comum-row,.soc-reply-bar,.soc-msg-tools,.soc-top5-slot,.pf-pick-box,.an-spoiler-box,.dlc-rel-box,.dlc-st-wrap,.soc-dlg-banner,.soc-cover-code,.csel.csel-inline .csel-list,.ea-pill,.retro-kpi,.retro-top-item){border-color:transparent;box-shadow:none}
+html[data-tema="ultra-minimal"] :is(.col-card,.acc,.tile,.duelo-card,.duelo-vs,.seg,.field,.capa-picker,.nota-capa,.col-chip,.card-col-btn,.flip-hint,.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-card,.soc-friend-card,.soc-rev-card,.soc-add-panel,.soc-subtabs-bar,.soc-dlg-tabs,.soc-chats-shell,.soc-chat-msgs,.soc-rec-pick,.soc-bubble,.soc-rec-card,.rec-amigo-row,.soc-req,.soc-now-item,.soc-dlg-item,.soc-comum-row,.soc-reply-bar,.soc-msg-tools,.soc-top5-slot,.pf-pick-box,.an-spoiler-box,.dlc-rel-box,.dlc-st-wrap,.soc-dlg-banner,.soc-cover-code,.csel.csel-inline .csel-list,.ea-pill,.retro-kpi,.retro-top-item,.vista-seg,.det-sinopse-wrap,.det-info-btn){border-color:transparent;box-shadow:none}
 html[data-tema="ultra-minimal"] :is(.btn,.link,.pill,.col-fpill,.tipo-pill,.tema-opt,.soc-code-pill,.soc-like-btn,.soc-reac-pill,.soc-nota-cmp,.col-stat-pill,.dlc-st-chip,.soc-top5-pill){border-color:transparent!important}
 html[data-tema="ultra-minimal"] .topbar .btn{background:transparent}
 html[data-tema="ultra-minimal"] :is(.field,.capa-picker,.seg,.soc-subtabs-bar,.soc-dlg-tabs,.acc,.tile,.col-card,.duelo-card,.duelo-vs,.soc-rev-card,.soc-friend-card,.soc-me-card,.soc-add-panel,.soc-chats-shell){background:#141519}
@@ -2588,7 +2674,13 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
     <div id="tipoBar" class="tipo-bar" role="group" aria-label="Filtrar por tipo" hidden></div>
   </section>
 
-  <p class="count" id="count" aria-live="polite"></p>
+  <div class="list-bar" id="listBar">
+    <p class="count" id="count" aria-live="polite"></p>
+    <div class="vista-seg" id="vistaToggle" role="group" aria-label="Modo de visualização" hidden>
+      <button type="button" class="vista-btn" data-vista="grade" aria-pressed="true" title="Visualização em grade"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Grade</span></button>
+      <button type="button" class="vista-btn" data-vista="lista" aria-pressed="false" title="Visualização em lista compacta"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>Lista</span></button>
+    </div>
+  </div>
   <section class="grid" id="grid"></section>
 </main>
 
@@ -2986,7 +3078,7 @@ const TEMAS = [
   {id:'oled', nome:'OLED Black', meta:'Preto puro', cor:'#000000'},
   {id:'claro', nome:'Claro', meta:'Fundo claro neutro', cor:'#f1f4f9'}
 ];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'colorido', ...lerJSON(PREFS_KEY, {})};
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'colorido', vista: 'grade', ...lerJSON(PREFS_KEY, {})};
 function aplicarTema(id){
   const tObj = TEMAS.find(x => x.id === id) || TEMAS[0];
   document.documentElement.dataset.tema = tObj.id;
@@ -3972,6 +4064,12 @@ function montarBusca(){
     st.tipo = b.dataset.tipoFiltro;
     render();
   });
+  document.getElementById('vistaToggle')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-vista]'); if (!b) return;
+    prefs.vista = b.dataset.vista === 'lista' ? 'lista' : 'grade';
+    gravarJSON(PREFS_KEY, prefs);
+    render();
+  });
   document.getElementById('ord').addEventListener('change', e => { st.ord = e.target.value; render(); });
   document.getElementById('ordemDir').addEventListener('click', () => { st.dir = st.dir === 'asc' ? 'desc' : 'asc'; render(); });
   document.getElementById('limparFiltros').addEventListener('click', () => {
@@ -4071,6 +4169,42 @@ function card(i){
     </button>${colBtn}
   </article>`;
 }
+function linhaItem(i){
+  const c = CATS[i.c], s2 = atual(i), capa = capaDe(i);
+  const isEa = ehEa(i);
+  const nCols = (colecoes || []).reduce((acc, col) => acc + (Array.isArray(col.itens) && col.itens.includes(i.key) ? 1 : 0), 0);
+  const colIcon = nCols
+    ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3a2 2 0 0 0-2 2v16l8-4 8 4V5a2 2 0 0 0-2-2H6z"/></svg>'
+    : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9" y1="10" x2="15" y2="10"/></svg>';
+  const colBtn = !st.sel ? `<button class="card-col-btn row-col-btn${nCols ? ' is-in' : ''}" type="button" data-card-col="${esc(i.key)}" aria-label="${nCols ? `Em ${nCols} coleção(ões) · Gerenciar` : 'Adicionar a uma coleção'}" title="${nCols ? `Em ${nCols} coleção(ões)` : 'Adicionar a uma coleção'}">${colIcon}${nCols > 1 ? `<span>${nCols}</span>` : ''}</button>` : '';
+  const progTxt = grupo(i) === 'andamento' ? fmtProg(i) : '';
+  const dlcs = (i.c === 'jogo' && !ehDlc(i)) ? dlcsDe(i.key) : [];
+  const metaParts = [
+    `<span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}${jaSaiu(i) ? ' saiu' : ''}" style="--c:${jaSaiu(i) ? '#ffffff' : (STATUS_COR[s2] || '#7b8190')}"></span><span>${esc(jaSaiu(i) ? 'Já saiu' : s2)}</span>`,
+    progTxt ? `<span>· ${esc(progTxt)}</span>` : '',
+    st.grp === 'No aguardo' ? `<span>· ${isEa ? (i.l ? `Early Access (${esc(fmtData(i.l))})` : 'Early Access') : (i.l ? esc(fmtData(i.l)) : 'Data a confirmar')}</span>` : '',
+    i.onde ? `<span>· ${esc(i.onde)}</span>` : '',
+    i.travado ? '<span title="Bloqueado contra atualizações automáticas">🔒</span>' : ''
+  ].filter(Boolean).join('');
+  return `<article class="card card-row${st.selecionados.has(i.key) ? ' selecionado' : ''}" style="--tint:${c.tint}">
+    <button class="row-open" type="button" data-key="${esc(i.key)}" aria-label="Abrir ${esc(i.t)}">
+      <div class="cover row-cover${capa ? ' has-img' : ''}">${capaHTML(capa)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>
+      <div class="row-main">
+        <div class="row-top">
+          <h3>${esc(i.t)}</h3>
+          ${tipoOf(i) ? `<span class="badge">${esc(tipoOf(i))}</span>` : ''}
+          ${i.l ? `<span class="badge ghost">${esc(i.l.slice(0,4))}</span>` : ''}
+          ${isEa ? '<span class="badge badge-ea">EA</span>' : ''}
+          ${dlcs.length ? `<span class="badge">+${dlcs.length} DLC</span>` : ''}
+        </div>
+        <div class="row-sub">${metaParts}</div>
+      </div>
+      <div class="row-right">
+        ${i.n != null ? `<span class="row-nota"><span class="est">★</span>${fmtNota(i.n)}</span>` : ''}
+      </div>
+    </button>${colBtn}
+  </article>`;
+}
 
 function renderGrid(){
   const L = lista();
@@ -4102,8 +4236,9 @@ function renderGrid(){
   }
   document.getElementById('count').textContent =
     `${L.length} ${L.length === 1 ? 'item' : 'itens'}${st.cat !== 'todos' ? ' em ' + CATS[st.cat].label : ''}`;
+  const usarLista = ['jogo','audiovisual','livro'].includes(st.cat) && prefs.vista === 'lista';
   el.innerHTML = L.length
-    ? L.map(card).join('')
+    ? L.map(usarLista ? linhaItem : card).join('')
     : (!ITEMS.length
         ? `<div class="empty glass"><b>Seu catálogo está vazio</b>Comece adicionando sua primeira mídia ou entre com sua conta Google para sincronizar entre dispositivos.<div class="keys-actions" style="justify-content:center;margin-top:16px"><div class="group"><button class="btn primary" type="button" data-empty-novo>+ Adicionar mídia</button><button class="btn" type="button" data-empty-login>${fbCfg ? 'Entrar com Google' : 'Sincronização'}</button></div></div></div>`
         : `<div class="empty glass"><b>Nada por aqui</b>Ajuste a busca ou troque os filtros.</div>`);
@@ -4253,6 +4388,8 @@ function renderControles(){
     }
   }
   document.getElementById('ordemDir').textContent = st.dir === 'asc' ? '↑ Crescente' : '↓ Decrescente';
+  const vistaAtual = prefs.vista === 'lista' ? 'lista' : 'grade';
+  document.querySelectorAll('#vistaToggle [data-vista]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vista === vistaAtual)));
   const ad = document.getElementById('atualizarDatas');
   const noAguardo = st.grp === 'No aguardo';
   ad.hidden = !noAguardo;
@@ -4298,6 +4435,13 @@ function render(){
   colTools.hidden = !colOverviewOn;
   const tipoBarEl = document.getElementById('tipoBar');
   if (tipoBarEl) tipoBarEl.hidden = !(st.cat === 'audiovisual' || st.cat === 'livro');
+  const ehCatMidia = ['jogo','audiovisual','livro'].includes(st.cat);
+  const vistaSegEl = document.getElementById('vistaToggle');
+  if (vistaSegEl) vistaSegEl.hidden = !ehCatMidia;
+  const listBarEl = document.getElementById('listBar');
+  if (listBarEl) listBarEl.hidden = socialOn || conclOn || (colecoesOn && !colOverviewOn);
+  const gridElRender = document.getElementById('grid');
+  if (gridElRender) gridElRender.classList.toggle('is-lista', ehCatMidia && prefs.vista === 'lista');
   if (sep) sep.style.display = (conclOn || socialOn || (colecoesOn && !colOverviewOn)) ? 'none' : '';
   if (socialOn) {
     stWrap.style.display = 'none';
@@ -4836,7 +4980,24 @@ function preencherSheet(key){
     const dc = capaDe(d), ds = atual(d);
     return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
   }).join('')}</div></div>` : '';
+  const infoSalva = infosMidia[key];
+  const generosHtml = (infoSalva && Array.isArray(infoSalva.generos) && infoSalva.generos.length)
+    ? `<div class="det-generos">${infoSalva.generos.slice(0, 6).map(g => `<span class="badge">${esc(g)}</span>`).join('')}</div>`
+    : '';
+  const sinopseHtml = infoSalva && infoSalva.sinopse
+    ? `<div class="det-sinopse-wrap">
+        <p class="det-sinopse" id="det-sinopse-txt">${esc(infoSalva.sinopse)}</p>
+        <div class="det-sinopse-foot">
+          <span>Fonte: ${esc(infoSalva.fonte || 'API')}</span>
+          <span class="det-sinopse-acts">
+            ${infoSalva.sinopse.length > 180 ? '<button type="button" data-sinopse-toggle>Ler mais</button>' : ''}
+            <button type="button" data-buscar-info title="Atualizar sinopse e gêneros">↻</button>
+          </span>
+        </div>
+      </div>`
+    : `<button class="det-info-btn" type="button" data-buscar-info>${infoSalva ? 'Tentar buscar sinopse de novo' : 'Buscar sinopse e gêneros'}</button>`;
   sheet.innerHTML = `
+    ${capa ? `<div class="det-bg" aria-hidden="true"><img src="${esc(capa)}" alt="" referrerpolicy="no-referrer"></div>` : ''}
     <div class="det">
       <div class="flip-card" id="det-flip">
         <div class="flip-inner">
@@ -4855,9 +5016,11 @@ function preencherSheet(key){
           <div>
             <span class="badge${ehDlc(i) ? ' badge-dlc' : ''}">${esc(tipoOf(i))}</span>${ehEa(i) ? ' <span class="badge badge-ea">Early Access</span>' : ''}
             <h2 id="m-title">${esc(i.t)}</h2>
+            ${generosHtml}
           </div>
           <button class="x" type="button" data-fechar aria-label="Fechar">✕</button>
         </div>
+        ${sinopseHtml}
         <dl>
           <dt for="st-sel">Status</dt>
           <dd><select id="st-sel" class="field">${opts.map(o => `<option${o === atual(i) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></dd>
@@ -4975,6 +5138,37 @@ function preencherSheet(key){
     toast(e.target.checked ? 'Este jogo ficou fora das atualizações automáticas.' : 'Atualizações liberadas para este jogo.');
   });
   document.querySelector('[data-buscar-capa]').addEventListener('click', () => abrirSeletorCapa(key));
+  const sinTog = sheet.querySelector('[data-sinopse-toggle]');
+  if (sinTog) sinTog.addEventListener('click', () => {
+    const p = document.getElementById('det-sinopse-txt');
+    if (!p) return;
+    const aberto = p.classList.toggle('is-open');
+    sinTog.textContent = aberto ? 'Ler menos' : 'Ler mais';
+  });
+  sheet.querySelectorAll('[data-buscar-info]').forEach(btnInfo => {
+    btnInfo.addEventListener('click', async () => {
+      btnInfo.disabled = true;
+      const txtAntes = btnInfo.textContent;
+      btnInfo.textContent = txtAntes === '↻' ? '…' : 'Buscando…';
+      try {
+        const res = await buscarInfoMidia(i);
+        if (res && (res.sinopse || (res.generos && res.generos.length))) {
+          infosMidia[key] = {...res, em: Date.now()};
+          gravarJSON(INFO_KEY, infosMidia);
+          preencherSheet(key);
+          toast(`Informações carregadas (${res.fonte}).`);
+        } else {
+          btnInfo.disabled = false;
+          btnInfo.textContent = txtAntes;
+          toast('Sinopse não encontrada nas fontes ativas.');
+        }
+      } catch (err) {
+        btnInfo.disabled = false;
+        btnInfo.textContent = txtAntes;
+        toast('Erro ao buscar sinopse.');
+      }
+    });
+  });
   sheet.querySelectorAll('[data-abrir-rel]').forEach(btn => {
     btn.addEventListener('click', () => {
       const relKey = btn.dataset.abrirRel;
@@ -5148,11 +5342,115 @@ gridEl.addEventListener('click', e => {
 });
 
 /* ---------- chaves e capas ---------- */
-const KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'hub-midias-capas-v1';
+const KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'hub-midias-capas-v1', INFO_KEY = 'hub-midias-info-v1';
 let chaves = lerJSON(KEYS_KEY, {});
 let capas = lerJSON(CAPAS_KEY, {});
+let infosMidia = lerJSON(INFO_KEY, {});
 Object.keys(capas).forEach(k => { if (capas[k] === '') delete capas[k]; });
 let ocupado = false;
+
+function limparTxtInfo(s){
+  return String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/\n{3,}/g, '\n\n').trim();
+}
+async function buscarInfoMidia(i){
+  const t = i.t, tipo = tipoOf(i);
+  const tentar = async fn => {
+    const ctrl = new AbortController();
+    const tm = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+    try { return await fn(ctrl.signal); } catch { return null; } finally { clearTimeout(tm); }
+  };
+  if (i.c === 'jogo' && chaves.igdbId && chaves.igdbTok) {
+    const res = await tentar(async s => {
+      const q = String(t || '').replace(/["\\]/g, '').trim();
+      const body = i.g != null
+        ? `fields summary,genres.name; where id = ${i.g};`
+        : `search "${q}"; fields summary,genres.name; limit 1;`;
+      const d = await igdbQuery(body, s);
+      const x = d && d[0];
+      if (!x) return null;
+      const sin = limparTxtInfo(x.summary);
+      const gen = (x.genres || []).map(g => g.name).filter(Boolean);
+      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'IGDB'} : null;
+    });
+    if (res) return res;
+  }
+  if (i.c === 'audiovisual' && chaves.tmdb) {
+    const res = await tentar(async s => {
+      const kind = tipo === 'Filme' ? 'movie' : 'tv';
+      const r = await getJSON(`https://api.themoviedb.org/3/search/${kind}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(t)}`, null, s);
+      const hit = r.results?.[0];
+      if (!hit) return null;
+      let det = await getJSON(`https://api.themoviedb.org/3/${kind}/${hit.id}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR`, null, s);
+      let sin = limparTxtInfo(det.overview);
+      if (!sin) {
+        try {
+          const en = await getJSON(`https://api.themoviedb.org/3/${kind}/${hit.id}?api_key=${encodeURIComponent(chaves.tmdb)}&language=en-US`, null, s);
+          sin = limparTxtInfo(en.overview);
+        } catch {}
+      }
+      const gen = (det.genres || []).map(g => g.name).filter(Boolean);
+      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'TMDB'} : null;
+    });
+    if (res) return res;
+  }
+  if (tipo === 'Anime' || ehMangaTipo(tipo)) {
+    const anilist = await tentar(async s => {
+      const r = await fetch('https://graphql.anilist.co', {method:'POST', signal: s,
+        headers:{'Content-Type':'application/json','Accept':'application/json'},
+        body: JSON.stringify({query:'query($s:String,$t:MediaType){Media(search:$s,type:$t){description(asHtml:false) genres}}',
+          variables:{s:t, t: ehMangaTipo(tipo) ? 'MANGA' : 'ANIME'}})});
+      if (!r.ok) return null;
+      const m = (await r.json()).data?.Media;
+      if (!m) return null;
+      const sin = limparTxtInfo(m.description);
+      const gen = (m.genres || []).filter(Boolean);
+      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'AniList'} : null;
+    });
+    if (anilist) return anilist;
+    const jikan = await tentar(async s => {
+      const kind = ehMangaTipo(tipo) ? 'manga' : 'anime';
+      const r = await getJSON(`https://api.jikan.moe/v4/${kind}?q=${encodeURIComponent(t)}&limit=1`, null, s);
+      const x = r.data?.[0];
+      if (!x) return null;
+      const sin = limparTxtInfo(x.synopsis);
+      const gen = (x.genres || []).map(g => g.name).filter(Boolean);
+      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'Jikan'} : null;
+    });
+    if (jikan) return jikan;
+  }
+  if (i.c === 'audiovisual' && chaves.omdb) {
+    const omdb = await tentar(async s => {
+      const kind = tipo === 'Filme' ? 'movie' : 'series';
+      const r = await getJSON(`https://www.omdbapi.com/?apikey=${encodeURIComponent(chaves.omdb)}&t=${encodeURIComponent(t)}&plot=full&type=${kind}`, null, s);
+      const sin = r.Plot && r.Plot !== 'N/A' ? limparTxtInfo(r.Plot) : '';
+      const gen = r.Genre && r.Genre !== 'N/A' ? r.Genre.split(',').map(x => x.trim()).filter(Boolean) : [];
+      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'OMDb'} : null;
+    });
+    if (omdb) return omdb;
+  }
+  if (i.c === 'livro') {
+    const gb = await tentar(async s => {
+      const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(t)}&maxResults=1`, null, s);
+      const v = r.items?.[0]?.volumeInfo;
+      if (!v) return null;
+      const sin = limparTxtInfo(v.description);
+      const gen = (v.categories || []).filter(Boolean);
+      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'Google Books'} : null;
+    });
+    if (gb) return gb;
+    const ol = await tentar(async s => {
+      const r = await getJSON(`https://openlibrary.org/search.json?title=${encodeURIComponent(t)}&limit=1&fields=key,subject`, null, s);
+      const doc = r.docs?.[0];
+      if (!doc || !doc.key) return null;
+      const w = await getJSON(`https://openlibrary.org${doc.key}.json`, null, s);
+      const sin = limparTxtInfo(typeof w.description === 'string' ? w.description : w.description?.value);
+      const gen = (w.subjects || doc.subject || []).slice(0, 4).filter(Boolean);
+      return (sin || gen.length) ? {sinopse: sin, generos: gen, fonte: 'Open Library'} : null;
+    });
+    if (ol) return ol;
+  }
+  return null;
+}
 
 const PROXY_PADRAO_IGDB = 'http://localhost:8787/igdb';
 const proxyIgdb = () => (chaves && chaves.proxyIgdb) || PROXY_PADRAO_IGDB;
