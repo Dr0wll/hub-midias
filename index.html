@@ -3194,6 +3194,9 @@ let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 
 const socialAtivo = () => !!prefs.socialAtivo;
 const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Hub';
 const tituloOrd = i => (i && i.tOrd && i.tOrd.trim()) || (i ? i.t : '');
+const COLLATOR_ORD = new Intl.Collator('pt-BR', {numeric: true});
+const normOrd = s => String(s == null ? '' : s).replace(/\s*&\s*/g, ' e ').replace(/\s+/g, ' ').trim();
+const cmpOrd = (a, b) => COLLATOR_ORD.compare(normOrd(a), normOrd(b));
 const PALETAS_TEMA = {
   padrao:  {jogo:'#6fd0b0', av:'#e8b25a', livro:'#a196ea', col:'#5cc8f2', social:'#e879a9'},
   claro:   {jogo:'#0e9f76', av:'#c97d10', livro:'#6b5bd6', col:'#0284c7', social:'#db2777'},
@@ -3289,7 +3292,7 @@ function tagsRecentesParaMenu(){
     const contagem = new Map();
     ITEMS.forEach(i => (i.tags || []).forEach(t => contagem.set(t, (contagem.get(t) || 0) + 1)));
     [...contagem.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+      .sort((a, b) => b[1] - a[1] || cmpOrd(a[0], b[0]))
       .forEach(([t]) => { if (res.length < 4) pushTag(t); });
   }
   return res.slice(0, 4);
@@ -4231,10 +4234,10 @@ function atualizarIndicadores(){
   atualizarIndicador(document.getElementById('cats'), '[data-cat]');
 }
 function tagsTodas(){
-  return [...new Set(ITEMS.flatMap(i => i.tags || []))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return [...new Set(ITEMS.flatMap(i => i.tags || []))].sort((a, b) => cmpOrd(a, b));
 }
 function ondesTodas(){
-  return [...new Set(ITEMS.map(i => (i.onde || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return [...new Set(ITEMS.map(i => (i.onde || '').trim()).filter(Boolean))].sort((a, b) => cmpOrd(a, b));
 }
 function atualizarSugestoes(){
   const inp = document.getElementById('q'), box = document.getElementById('tagsSug');
@@ -4359,11 +4362,11 @@ function lista(){
     }
     const x = chave(a), y = chave(b);
     const xv = x == null || x === '', yv = y == null || y === '';
-    if (xv && yv) return tituloOrd(a).localeCompare(tituloOrd(b), 'pt-BR');
+    if (xv && yv) return cmpOrd(tituloOrd(a), tituloOrd(b));
     if (xv) return 1;
     if (yv) return -1;
-    const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'pt-BR');
-    if (c === 0) return tituloOrd(a).localeCompare(tituloOrd(b), 'pt-BR');
+    const c = typeof x === 'number' ? x - y : cmpOrd(String(x), String(y));
+    if (c === 0) return cmpOrd(tituloOrd(a), tituloOrd(b));
     return st.dir === 'desc' ? -c : c;
   });
 }
@@ -6298,7 +6301,7 @@ function abrirForm(key){
         const bs = normBusca(b.t).startsWith(qNorm) ? 0 : 1;
         if (as !== bs) return as - bs;
       }
-      return a.t.localeCompare(b.t, 'pt-BR');
+      return cmpOrd(a.t, b.t);
     });
     lista = lista.slice(0, 30);
     box.innerHTML = lista.length
@@ -7293,7 +7296,7 @@ function renderConcluidas(){
           }
         });
         const maxNotaCnt = Math.max(1, ...notaCounts);
-        const platsOrd = [...platMap.values()].sort((a, b) => b.qtd - a.qtd || a.nome.localeCompare(b.nome, 'pt-BR'));
+        const platsOrd = [...platMap.values()].sort((a, b) => b.qtd - a.qtd || cmpOrd(a.nome, b.nome));
         const platsTop = platsOrd.slice(0, 7);
         const outrasQtd = platsOrd.slice(7).reduce((s, p) => s + p.qtd, 0);
         if (outrasQtd > 0) platsTop.push({nome: 'Outras', qtd: outrasQtd});
@@ -7934,18 +7937,18 @@ function renderColecoesLista(){
     visiveis += entries.length;
     if (q && !entries.length) continue;
     if (colUI.listaOrd === 'nome') {
-      entries.sort((a, b) => dir * a.c.nome.localeCompare(b.c.nome, 'pt-BR'));
+      entries.sort((a, b) => dir * cmpOrd(a.c.nome, b.c.nome));
     } else if (colUI.listaOrd === 'nota') {
       entries.sort((a, b) => {
-        if (a.s.mediaNum == null && b.s.mediaNum == null) return a.c.nome.localeCompare(b.c.nome, 'pt-BR');
+        if (a.s.mediaNum == null && b.s.mediaNum == null) return cmpOrd(a.c.nome, b.c.nome);
         if (a.s.mediaNum == null) return 1;
         if (b.s.mediaNum == null) return -1;
-        return dir * (a.s.mediaNum - b.s.mediaNum) || a.c.nome.localeCompare(b.c.nome, 'pt-BR');
+        return dir * (a.s.mediaNum - b.s.mediaNum) || cmpOrd(a.c.nome, b.c.nome);
       });
     } else if (colUI.listaOrd === 'progresso') {
-      entries.sort((a, b) => dir * (a.s.pct - b.s.pct) || dir * (a.s.concl - b.s.concl) || a.c.nome.localeCompare(b.c.nome, 'pt-BR'));
+      entries.sort((a, b) => dir * (a.s.pct - b.s.pct) || dir * (a.s.concl - b.s.concl) || cmpOrd(a.c.nome, b.c.nome));
     } else if (colUI.listaOrd === 'quantidade') {
-      entries.sort((a, b) => dir * (a.s.total - b.s.total) || a.c.nome.localeCompare(b.c.nome, 'pt-BR'));
+      entries.sort((a, b) => dir * (a.s.total - b.s.total) || cmpOrd(a.c.nome, b.c.nome));
     }
     const aberta = !!q || !(colUI.retraidos || []).includes(k);
     if (aberta) algumaAberta = true;
@@ -8090,12 +8093,12 @@ function renderColBody(c){
       : L.filter(i => casaTexto(i.t, q));
   }
   if (colUI.ord === 'nota') {
-    L = [...L].sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || tituloOrd(a).localeCompare(tituloOrd(b), 'pt-BR'));
+    L = [...L].sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || cmpOrd(tituloOrd(a), tituloOrd(b)));
   } else if (colUI.ord === 'lancamento') {
     const faixa = i => ehEa(i) ? 1 : (i.l ? 0 : 2);
-    L = [...L].sort((a, b) => (faixa(a) - faixa(b)) || String(b.l || '').localeCompare(String(a.l || '')) || tituloOrd(a).localeCompare(tituloOrd(b), 'pt-BR'));
+    L = [...L].sort((a, b) => (faixa(a) - faixa(b)) || String(b.l || '').localeCompare(String(a.l || '')) || cmpOrd(tituloOrd(a), tituloOrd(b)));
   } else if (colUI.ord === 'titulo') {
-    L = [...L].sort((a, b) => tituloOrd(a).localeCompare(tituloOrd(b), 'pt-BR'));
+    L = [...L].sort((a, b) => cmpOrd(tituloOrd(a), tituloOrd(b)));
   }
   body.innerHTML = L.length
     ? `<div class="grid">${L.map(card).join('')}</div>`
@@ -8828,7 +8831,7 @@ function amigosOrdenadosChat(){
     if (diff) return diff;
     const na = socialState.perfis.get(a)?.nome || '';
     const nb = socialState.perfis.get(b)?.nome || '';
-    return na.localeCompare(nb, 'pt-BR');
+    return cmpOrd(na, nb);
   });
 }
 function abrirChatInline(uid){
@@ -9207,7 +9210,7 @@ function renderPerfilTop5Editor(){
   resEl.hidden = false;
   const candidatos = (q
     ? ITEMS.filter(x => (cat === 'todos' || x.c === cat) && casaTexto(x.t, q))
-    : ITEMS.filter(x => cat === 'todos' || x.c === cat).sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.t.localeCompare(b.t, 'pt-BR'))
+    : ITEMS.filter(x => cat === 'todos' || x.c === cat).sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || cmpOrd(a.t, b.t))
   ).filter(x => !lista.includes(x.key)).slice(0, 12);
   resEl.innerHTML = candidatos.length
     ? `<div class="soc-rec-pick-list">${candidatos.map(it => {
@@ -9372,7 +9375,7 @@ function calcularEmComum(p){
       amS: am.s || '', amN: am.n ?? null
     });
   });
-  emComum.sort((a, b) => ((b.meuN ?? -1) + (b.amN ?? -1)) - ((a.meuN ?? -1) + (a.amN ?? -1)) || a.t.localeCompare(b.t, 'pt-BR'));
+  emComum.sort((a, b) => ((b.meuN ?? -1) + (b.amN ?? -1)) - ((a.meuN ?? -1) + (a.amN ?? -1)) || cmpOrd(a.t, b.t));
   const comNota = emComum.filter(x => x.meuN != null && x.amN != null);
   let afinidade = null;
   if (comNota.length) {
