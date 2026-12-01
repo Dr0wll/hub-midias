@@ -3039,8 +3039,9 @@ html[data-tema="ultra-minimal"] .ach-item.is-secret{border-color:rgba(255,255,25
             <button class="btn" id="steam-conectar" type="button">Conectar pasta Steam</button>
             <button class="btn" id="steam-sync-btn" type="button" hidden>Atualizar agora</button>
             <button class="link" id="steam-desconectar" type="button" hidden>Esquecer pasta</button>
+            <input id="steam-dir-input" type="file" webkitdirectory multiple hidden>
           </div></div>
-          <p class="hint">No PC (Chrome/Edge), selecione a pasta <code>D:\Steam\appcache\stats</code> uma vez. Depois disso, o site lê automaticamente a cada F5 (marque “Permitir em todas as visitas” se o navegador perguntar). Jogos vinculados sincronizam pelo Firebase e aparecem no celular.</p>
+          <p class="hint">No PC, selecione a pasta <code>D:\Steam\appcache\stats</code>. No Chrome/Edge (ou no Brave com <code>brave://flags/#file-system-access-api</code> ativado), o site lê sozinho a cada F5. Jogos vinculados sincronizam pelo Firebase e aparecem no celular.</p>
         </div></div></div>
       </div>
 
@@ -11308,11 +11309,11 @@ function atualizarStatusSteamUI(){
   const btnDesc = document.getElementById('steam-desconectar');
   const qtd = Object.keys(conquistasMapa()).length;
   const temApi = 'showDirectoryPicker' in window;
-  if (btnCon) btnCon.disabled = !temApi;
+  if (btnCon) btnCon.disabled = false;
   if (btnSync) btnSync.hidden = !steamDirHandle || !temApi;
   if (btnDesc) btnDesc.hidden = !steamDirHandle;
   if (btnCon) {
-    btnCon.textContent = !temApi ? 'Disponível apenas no PC (Chrome/Edge)'
+    btnCon.textContent = !temApi ? 'Importar pasta Steam'
       : (steamPermEstado === 'prompt' ? 'Reautorizar pasta Steam'
         : (steamDirHandle ? 'Trocar pasta Steam' : 'Conectar pasta Steam'));
   }
@@ -11323,36 +11324,37 @@ function atualizarStatusSteamUI(){
     el.textContent = steamScanInfo.erro;
   } else if (steamPermEstado === 'prompt') {
     el.textContent = `Pasta salva, aguardando sua autorização rápida (${qtd} jogos em cache).`;
-  } else if (steamDirHandle && steamScanInfo.ultimoEm) {
+  } else if (steamScanInfo.ultimoEm) {
     const hora = new Date(steamScanInfo.ultimoEm).toLocaleTimeString('pt-BR', {timeStyle:'short'});
     el.textContent = `${steamScanInfo.jogos} jogos lidos da Steam · atualizado às ${hora}`;
   } else if (qtd) {
     el.textContent = `${qtd} jogos sincronizados na biblioteca.`;
   } else if (!temApi) {
-    el.textContent = 'No celular, mostra as conquistas sincronizadas pelo Firebase do seu PC.';
+    el.textContent = 'Clique abaixo para importar D:\\Steam\\appcache\\stats (ou ative brave://flags/#file-system-access-api para F5 automático).';
   } else {
     el.textContent = 'Nenhuma pasta conectada.';
   }
 }
 
-async function escanearPastaSteam(dirHandle, silencioso = false){
-  if (!dirHandle || steamScanInfo.lendo) return;
+async function processarArquivosSteam(arquivos, silencioso = false){
+  if (steamScanInfo.lendo) return;
+  const lista = [...(arquivos || [])];
+  if (!lista.length) return;
   steamScanInfo = {lendo: true, ultimoEm: steamScanInfo.ultimoEm, jogos: steamScanInfo.jogos, erro: ''};
   atualizarStatusSteamUI();
   try {
     const schemas = new Map();
     const users = new Map();
-    for await (const ent of dirHandle.values()) {
-      if (ent.kind !== 'file') continue;
-      let m = /^UserGameStatsSchema_(\d+)\.bin$/i.exec(ent.name);
+    for (const file of lista) {
+      const nomeArq = file.name || '';
+      let m = /^UserGameStatsSchema_(\d+)\.bin$/i.exec(nomeArq);
       if (m) {
-        schemas.set(m[1], ent);
+        schemas.set(m[1], file);
         continue;
       }
-      m = /^UserGameStats_(\d+)_(\d+)\.bin$/i.exec(ent.name);
+      m = /^UserGameStats_(\d+)_(\d+)\.bin$/i.exec(nomeArq);
       if (m) {
         const appId = m[2];
-        const file = await ent.getFile();
         const prev = users.get(appId);
         if (!prev || file.lastModified > prev.lastModified) users.set(appId, file);
       }
@@ -11364,9 +11366,8 @@ async function escanearPastaSteam(dirHandle, silencioso = false){
       return;
     }
     const mapa = {};
-    for (const [appId, schemaHandle] of schemas.entries()) {
+    for (const [appId, sFile] of schemas.entries()) {
       try {
-        const sFile = await schemaHandle.getFile();
         const sObj = parseBVDF(await sFile.arrayBuffer());
         const rootS = sObj[appId] || Object.values(sObj)[0];
         const statsDef = rootS && rootS.stats;
@@ -11421,7 +11422,7 @@ async function escanearPastaSteam(dirHandle, silencioso = false){
     steamLocal = mapa;
     await idbGravarSteam('localData', steamLocal);
     reconstruirConquistasSync(true);
-    steamPermEstado = 'granted';
+    if ('showDirectoryPicker' in window && steamDirHandle) steamPermEstado = 'granted';
     steamScanInfo = {lendo: false, ultimoEm: Date.now(), jogos: Object.keys(mapa).length, erro: ''};
     atualizarStatusSteamUI();
     render();
@@ -11433,9 +11434,29 @@ async function escanearPastaSteam(dirHandle, silencioso = false){
   }
 }
 
+async function escanearPastaSteam(dirHandle, silencioso = false){
+  if (!dirHandle || steamScanInfo.lendo) return;
+  try {
+    const arquivos = [];
+    for await (const ent of dirHandle.values()) {
+      if (ent.kind !== 'file') continue;
+      if (/^UserGameStats(?:Schema_\d+|_\d+_\d+)\.bin$/i.test(ent.name)) {
+        arquivos.push(await ent.getFile());
+      }
+    }
+    await processarArquivosSteam(arquivos, silencioso);
+  } catch (err) {
+    steamScanInfo = {lendo: false, ultimoEm: 0, jogos: 0, erro: 'Não foi possível acessar a pasta Steam agora.'};
+    atualizarStatusSteamUI();
+    if (!silencioso) toast('Erro ao acessar a pasta Steam.');
+  }
+}
+
 async function conectarPastaSteam(){
   if (!('showDirectoryPicker' in window)) {
-    return toast('Use Chrome ou Edge no computador para ler a pasta D:\\Steam.');
+    const inp = document.getElementById('steam-dir-input');
+    if (inp) inp.click();
+    return;
   }
   try {
     if (steamDirHandle && steamPermEstado === 'prompt') {
@@ -11504,15 +11525,23 @@ function renderConquistas(){
   else filtrados.sort((a, b) => ((b.ent.ult || 0) - (a.ent.ult || 0)) || cmpOrd(a.nome, b.nome));
 
   const temApi = 'showDirectoryPicker' in window;
+  const ehMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   let bannerTit = 'Pasta Steam';
   let bannerSub = 'Sincronize D:\\Steam\\appcache\\stats para atualizar suas conquistas.';
   let bannerBtn = '';
-  if (!temApi) {
+  if (!temApi && ehMobile) {
     bannerTit = 'Conquistas sincronizadas';
     bannerSub = entries.length ? `${entries.length} jogos carregados do seu PC via Firebase.` : 'Conecte a pasta Steam no computador com sua conta sincronizada.';
   } else if (steamScanInfo.lendo) {
     bannerTit = 'Sincronizando conquistas…';
     bannerSub = 'Lendo UserGameStats em D:\\Steam.';
+  } else if (!temApi) {
+    const hora = steamScanInfo.ultimoEm ? new Date(steamScanInfo.ultimoEm).toLocaleTimeString('pt-BR', {timeStyle:'short'}) : '';
+    bannerTit = entries.length ? `${entries.length} jogos carregados` : 'Importe sua pasta Steam';
+    bannerSub = hora
+      ? `Importado às ${hora}. Para F5 automático no Brave, ative brave://flags/#file-system-access-api.`
+      : 'Selecione D:\\Steam\\appcache\\stats para importar. Para F5 automático no Brave, ative brave://flags/#file-system-access-api.';
+    bannerBtn = '<button class="btn" type="button" data-conq-conectar>Importar pasta Steam</button>';
   } else if (steamPermEstado === 'prompt') {
     bannerTit = 'Pasta Steam aguardando autorização';
     bannerSub = 'Clique ao lado para reativar a leitura automática no F5.';
@@ -11758,6 +11787,11 @@ async function iniciarConquistasSteam(){
   document.getElementById('steam-conectar')?.addEventListener('click', conectarPastaSteam);
   document.getElementById('steam-sync-btn')?.addEventListener('click', () => escanearPastaSteam(steamDirHandle, false));
   document.getElementById('steam-desconectar')?.addEventListener('click', esquecerPastaSteam);
+  document.getElementById('steam-dir-input')?.addEventListener('change', async e => {
+    const files = e.target.files ? [...e.target.files] : [];
+    e.target.value = '';
+    if (files.length) await processarArquivosSteam(files, false);
+  });
 
   const conqDlg = document.getElementById('conqDlg');
   conqDlg?.addEventListener('click', e => {
