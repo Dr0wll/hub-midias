@@ -5528,7 +5528,7 @@ function abrirCardMenu(key, clientX, clientY){
       </div>` : ''}
     ${grupo(i) !== 'concluido' ? '<button type="button" class="cm-done" data-cm-concluir>✓ Concluir hoje</button>' : ''}
     <div class="cm-foot">
-      <button type="button" class="link" data-cm-col>Coleções</button>
+      <button type="button" class="link" data-cm-editar>Editar mídia</button>
       <button type="button" class="link" data-cm-abrir>Detalhes</button>
     </div>`;
   m.hidden = false;
@@ -5598,9 +5598,11 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
     }
     return;
   }
-  if (e.target.closest('[data-cm-col]')) {
+  if (e.target.closest('[data-cm-editar]')) {
     fecharCardMenu();
-    abrirMidiaColDlg(key);
+    modalKey = key;
+    abrir(key);
+    abrirForm(key);
     return;
   }
   if (e.target.closest('[data-cm-abrir]')) {
@@ -7385,6 +7387,7 @@ function drawCoverCanvas(ctx, img, x, y, w, h){
   ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 function roundRectCanvas(ctx, x, y, w, h, r){
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.lineTo(x + w - r, y);
@@ -7593,13 +7596,14 @@ async function baixarCardMidia(key){
       ctx.save();
       ctx.globalAlpha = 0.22;
       if ('filter' in ctx) ctx.filter = 'blur(42px) saturate(1.25)';
-      drawCoverCanvas(ctx, img, -40, -40, W + 80, H * 0.65);
+      drawCoverCanvas(ctx, img, -40, -40, W + 80, H + 80);
       ctx.restore();
-      const fade = ctx.createLinearGradient(0, 0, 0, H * 0.72);
-      fade.addColorStop(0, 'rgba(9,11,16,0.35)');
-      fade.addColorStop(1, 'rgba(9,11,16,0.98)');
+      const fade = ctx.createLinearGradient(0, 0, 0, H);
+      fade.addColorStop(0, 'rgba(9,11,16,0.45)');
+      fade.addColorStop(0.55, 'rgba(9,11,16,0.9)');
+      fade.addColorStop(1, 'rgba(9,11,16,0.97)');
       ctx.fillStyle = fade;
-      ctx.fillRect(0, 0, W, H * 0.75);
+      ctx.fillRect(0, 0, W, H);
     } else {
       const glow = ctx.createRadialGradient(W / 2, 340, 30, W / 2, 340, 560);
       glow.addColorStop(0, 'rgba(111, 208, 176, 0.2)');
@@ -7644,7 +7648,7 @@ async function baixarCardMidia(key){
     const pad = 84;
     let y = cy + ch + 58;
     const anoLanc = (String(it.l || '').match(/\d{4}/) || [''])[0];
-    const catTxt = [CATS[it.c]?.label, tipoOf(it), anoLanc].filter(Boolean).join(' · ').toUpperCase();
+    const catTxt = [CATS[it.c]?.label, (it.c === 'jogo' && !it.tipo) ? '' : tipoOf(it), anoLanc].filter(Boolean).join(' · ').toUpperCase();
     ctx.fillStyle = accent;
     ctx.font = '700 22px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.textAlign = 'center';
