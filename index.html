@@ -211,6 +211,7 @@ h1{
   background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.18);
   backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 24px -14px rgba(0,0,0,.8);
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;
 }
 .ring svg{width:100%;height:100%;overflow:visible}
 .ring .trk{fill:none;stroke:rgba(255,255,255,.08);stroke-width:8}
@@ -462,6 +463,39 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
   border-color:color-mix(in srgb,var(--col) 70%,transparent);color:var(--col);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 14px -6px rgba(0,0,0,.85);
 }
+#socialBtn[hidden]{display:none}
+.card-menu{
+  position:fixed;z-index:85;width:min(280px,calc(100vw - 20px));padding:12px;border-radius:18px;
+  background:linear-gradient(170deg,rgba(26,31,45,.97),rgba(12,15,24,.99));
+  border:1px solid var(--edge-2);box-shadow:var(--chamfer),0 24px 52px -12px rgba(0,0,0,.92);
+  backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(28px) saturate(190%);
+  display:grid;gap:10px;animation:popIn 160ms var(--ease-out);
+}
+.card-menu[hidden]{display:none}
+.cm-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.cm-head b{font-size:.86rem;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-x{
+  flex:none;width:26px;height:26px;border-radius:50%;border:0;background:rgba(255,255,255,.08);
+  color:var(--ink-2);font:inherit;font-size:.78rem;cursor:pointer;display:grid;place-items:center;
+}
+.cm-sec{display:grid;gap:5px}
+.cm-lbl{font-size:.69rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+.cm-status-grid{display:flex;flex-wrap:wrap;gap:5px}
+.cm-st{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;
+  background:rgba(255,255,255,.055);border:1px solid var(--edge);color:var(--ink-2);
+  font:inherit;font-size:.75rem;font-weight:500;cursor:pointer;
+}
+.cm-st .dot-chip{margin-right:0}
+.cm-st[aria-pressed="true"]{background:rgba(255,255,255,.15);border-color:var(--edge-3);color:var(--ink);font-weight:600}
+.cm-notas{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+.cm-nota{
+  min-height:28px;border-radius:8px;border:1px solid var(--edge);background:rgba(255,255,255,.05);
+  color:var(--ink-2);font:inherit;font-size:.76rem;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums;
+}
+.cm-nota[aria-pressed="true"]{background:var(--av);border-color:var(--av);color:#111318}
+.cm-foot{display:flex;gap:6px;padding-top:4px;border-top:1px solid var(--edge)}
+.cm-foot .link{flex:1;min-height:32px;padding:4px 10px;font-size:.77rem}
 .dlc-cards{
   display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
   filter:drop-shadow(0 2px 5px rgba(0,0,0,.88));
@@ -553,6 +587,28 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 .concl-mes-head h4{margin:0;font-size:.96rem;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:8px}
 .concl-mes-head h4 span{color:var(--ink-3);font-size:.78rem;padding:1px 8px;border-radius:99px;background:rgba(255,255,255,.08);font-variant-numeric:tabular-nums}
 .concl-mes-wrap .grid{margin-top:0}
+.concl-extras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0}
+.concl-stat-card{padding:18px 20px;display:grid;gap:12px;min-width:0;align-content:start}
+.concl-stat-card h3{margin:0;font-size:.96rem;font-weight:600;color:var(--ink)}
+.nota-dist{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;align-items:end;height:132px;padding-top:18px}
+.nota-col{display:grid;grid-template-rows:auto 1fr auto;align-items:end;justify-items:center;gap:4px;height:100%}
+.nota-bar-wrap{width:100%;height:100%;display:flex;align-items:flex-end;justify-content:center}
+.nota-bar{
+  width:100%;max-width:22px;min-height:4px;border-radius:6px 6px 3px 3px;
+  background:color-mix(in srgb,var(--sg-color,var(--jogo)) 72%,transparent);
+  transition:height 260ms var(--ease-out);
+}
+.nota-bar.is-zero{background:rgba(255,255,255,.07);height:4px!important}
+.nota-bar.is-max{background:var(--sg-color,var(--jogo))}
+.nota-cnt{font-size:.68rem;color:var(--ink-2);font-variant-numeric:tabular-nums;line-height:1;min-height:11px}
+.nota-lbl{font-size:.72rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.plat-lista{display:grid;gap:9px}
+.plat-row{display:grid;gap:4px}
+.plat-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.82rem}
+.plat-top b{font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plat-top small{color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.plat-bar{height:6px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.plat-bar i{display:block;height:100%;border-radius:inherit;background:var(--sg-color,var(--jogo))}
 .retro-bloco{padding:20px 22px;display:grid;gap:14px;min-width:0}
 .retro-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .retro-head h3{margin:0;font-size:1rem;font-weight:600;color:var(--ink)}
@@ -775,6 +831,8 @@ dialog{
 }
 dialog#modal{width:min(880px,calc(100vw - 32px))}
 dialog#dueloDlg{width:min(720px,calc(100vw - 32px))}
+dialog#codigoDlg{width:min(380px,calc(100vw - 32px))}
+.cod-form{display:grid;gap:10px;margin-top:14px}
 dialog#dueloDlg .sheet{background:radial-gradient(58% 68% at 50% 0%,color-mix(in srgb,var(--cat-tint,var(--jogo)) 15%,transparent),transparent 70%),var(--glass-2)}
 .duelo-sub{margin:4px 0 0;color:var(--ink-2);font-size:.86rem}
 .duelo-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px}
@@ -1426,6 +1484,7 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
   .ring{width:104px;height:104px}
   .ring-val b{font-size:.96rem}
   #mediaRing{font-size:.72rem}
+  .concl-extras{grid-template-columns:1fr}
 }
 @media (max-width:740px){
   dialog#modal{width:calc(100vw - 24px)}
@@ -1732,6 +1791,11 @@ html[data-tema="claro"] .retro-kpi,
 html[data-tema="claro"] .retro-top-item{background:rgba(15,23,42,.035);border-color:var(--edge)}
 html[data-tema="claro"] .date-clear,
 html[data-tema="claro"] .det-date-clr{background:rgba(15,23,42,.05);border-color:var(--edge);color:var(--ink-2)}
+html[data-tema="claro"] .card-menu{background:rgba(255,255,255,.97);border-color:var(--edge-2);box-shadow:0 22px 48px -12px rgba(15,23,42,.24)}
+html[data-tema="claro"] .cm-st,
+html[data-tema="claro"] .cm-nota{background:rgba(15,23,42,.04);border-color:var(--edge)}
+html[data-tema="claro"] .nota-bar.is-zero,
+html[data-tema="claro"] .plat-bar{background:rgba(15,23,42,.09)}
 html[data-tema="claro"] .det-bg img{filter:blur(26px) saturate(140%) brightness(1.08);opacity:.48}
 html[data-tema="claro"] .det-bg::after{background:linear-gradient(180deg,rgba(255,255,255,.28) 0%,rgba(255,255,255,.84) 60%,#ffffff 100%)}
 html[data-tema="claro"] .dlc-rel-box,
@@ -1836,7 +1900,8 @@ html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minim
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .nota-capa,
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .col-chip,
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .card-col-btn,
-html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .flip-hint{backdrop-filter:none;-webkit-backdrop-filter:none}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .flip-hint,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .card-menu{backdrop-filter:none;-webkit-backdrop-filter:none}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .hero{background:var(--surface);border-color:var(--edge);box-shadow:none}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ring{background:transparent;border-color:var(--edge);box-shadow:none}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ring .prog,
@@ -2482,6 +2547,8 @@ html[data-tema="oled"] .soc-msg-tools,
 html[data-tema="oled"] .soc-top5-pill{background:#07080c}
 html[data-tema="oled"] .soc-chats-foot,
 html[data-tema="oled"] .soc-reply-bar{background:#050608}
+html[data-tema="oled"] .card-menu,
+html[data-tema="minimal-oled"] .card-menu{background:#0b0c10}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .msg-alert,
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .soc-cover-code{backdrop-filter:none;-webkit-backdrop-filter:none}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .soc-rev-card{background:rgba(255,255,255,.03);border-color:var(--edge)}
@@ -2533,7 +2600,12 @@ html[data-tema="ultra-minimal"] .soc-chats-side{border-right-color:rgba(255,255,
 html[data-tema="ultra-minimal"] :is(.soc-chats-side-h,.soc-chats-main-h,.soc-chats-foot,.soc-f-acts,.soc-rev-foot){border-color:rgba(255,255,255,.045)}
 html[data-tema="ultra-minimal"] .soc-bubble{background:#191b21}
 html[data-tema="ultra-minimal"] .soc-msg-row.is-me .soc-bubble{background:rgba(201,133,164,.16)}
-html[data-tema="ultra-minimal"] :is(.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-msg-tools){background:#17191f;box-shadow:0 16px 36px -14px rgba(0,0,0,.65)}
+html[data-tema="ultra-minimal"] :is(.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-msg-tools,.card-menu){background:#17191f;box-shadow:0 16px 36px -14px rgba(0,0,0,.65)}
+html[data-tema="ultra-minimal"] .card-menu,
+html[data-tema="ultra-minimal"] .cm-st,
+html[data-tema="ultra-minimal"] .cm-nota{border-color:transparent}
+html[data-tema="ultra-minimal"] .cm-st,
+html[data-tema="ultra-minimal"] .cm-nota{background:#20232b}
 html[data-tema="ultra-minimal"] .dot-status,
 html[data-tema="ultra-minimal"] .dot-status.brilho{box-shadow:0 0 0 2px #0d0e11}
 html[data-tema="ultra-minimal"] .sg-dot{fill:#0d0e11}
@@ -2556,7 +2628,7 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
   <header class="topbar">
     <button id="novoBtn" class="btn quadrado" type="button" aria-label="Adicionar mídia" title="Adicionar mídia"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     <div class="acoes">
-      <button id="socialBtn" class="btn quadrado social-btn" type="button" aria-label="Social e perfil" title="Social e perfil" aria-pressed="false"><span class="social-btn-av" id="socialBtnAv"></span><span class="sino-n social-n" id="socialN" hidden></span></button>
+      <button id="socialBtn" class="btn quadrado social-btn" type="button" aria-label="Social e perfil" title="Social e perfil" aria-pressed="false" hidden><span class="social-btn-av" id="socialBtnAv"></span><span class="sino-n social-n" id="socialN" hidden></span></button>
       <button id="sino" class="btn quadrado" type="button" aria-label="Notificações" title="Notificações"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
       <button id="abrirConfig" class="btn quadrado" type="button" aria-label="Configurações" title="Configurações"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="sync-dot" id="syncDot" data-state="off" aria-hidden="true"></span></button>
     </div>
@@ -2807,6 +2879,7 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="msgAlert" class="msg-alert" role="status" aria-live="polite" hidden></div>
+<div id="cardMenu" class="card-menu" role="menu" hidden></div>
 <button id="voltarTopo" class="btn redondo to-top" type="button" aria-label="Voltar ao topo" title="Voltar ao topo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></button>
 <button id="fabNovo" class="btn redondo to-top fab-add" type="button" aria-label="Adicionar mídia" title="Adicionar mídia"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 
@@ -2823,6 +2896,20 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
       <button class="link" id="notif-limpar" type="button">Limpar</button>
     </div></div>
   </div>
+</dialog>
+
+<dialog id="codigoDlg" aria-labelledby="codigo-title">
+  <form id="codigoForm" class="sheet" method="dialog">
+    <div class="head">
+      <h2 id="codigo-title">Código</h2>
+      <button class="x" type="button" data-fechar-codigo aria-label="Fechar">✕</button>
+    </div>
+    <div class="cod-form">
+      <input id="codigoInp" class="field" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Digite o código…">
+      <p class="erro" id="codigoErro" role="alert" style="margin:0"></p>
+      <div class="keys-actions" style="margin-top:4px"><button class="btn" type="submit">Confirmar</button></div>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="perfilDlg" aria-labelledby="perfil-title">
@@ -3029,7 +3116,8 @@ const TEMAS = [
   {id:'oled', nome:'OLED Black', meta:'Preto puro', cor:'#000000'},
   {id:'claro', nome:'Claro', meta:'Fundo claro neutro', cor:'#f1f4f9'}
 ];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'colorido', ...lerJSON(PREFS_KEY, {})};
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'colorido', socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
+const socialAtivo = () => !!prefs.socialAtivo;
 function aplicarTema(id){
   const tObj = TEMAS.find(x => x.id === id) || TEMAS[0];
   document.documentElement.dataset.tema = tObj.id;
@@ -3094,7 +3182,8 @@ function aplicarOrdemStatus(cat, grp){
 }
 function aplicarVistaCat(cat){
   const catsValidas = ['jogo','audiovisual','livro','colecoes','social','concluidas','saude'];
-  const alvo = catsValidas.includes(cat) ? cat : 'jogo';
+  let alvo = catsValidas.includes(cat) ? cat : 'jogo';
+  if (alvo === 'social' && !socialAtivo()) alvo = 'jogo';
   st.cat = alvo;
   if (alvo !== 'social' && !document.getElementById('amigoDlg')?.open) {
     if (typeof desligarChatAmigo === 'function') desligarChatAmigo();
@@ -4316,6 +4405,7 @@ function animarVista(vistaId){
 }
 
 function render(){
+  if (st.cat === 'social' && !socialAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   salvarVista();
   const colecoesOn = st.cat === 'colecoes';
   const conclOn = st.cat === 'concluidas';
@@ -4931,8 +5021,8 @@ function preencherSheet(key){
           ${i.c === 'jogo' ? `<a class="btn" href="https://howlongtobeat.com/?q=${encodeURIComponent(i.t)}" target="_blank" rel="noopener">Ver no HowLongToBeat</a>` : ''}
           <button class="btn" type="button" data-buscar-capa>Buscar capa</button>
           <button class="btn" type="button" data-gerenciar-cols>Coleções${(() => { const n = (colecoes || []).filter(col => Array.isArray(col.itens) && col.itens.includes(key)).length; return n ? ` (${n})` : ''; })()}</button>
-          ${grupo(i) === 'concluido' ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
-          ${(fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) ? '<button class="btn" type="button" data-recomendar>Recomendar</button>' : ''}
+          ${(socialAtivo() && grupo(i) === 'concluido') ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
+          ${(socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) ? '<button class="btn" type="button" data-recomendar>Recomendar</button>' : ''}
           ${capa ? '<button class="link" type="button" data-remover-capa>Remover capa</button>' : ''}
           <button class="hold-button" type="button" data-remover></button>
         </div></div>
@@ -5131,26 +5221,102 @@ function abrir(key, origemEl){
   }
 }
 
-let cardPeekTimer = 0, cardPeekStart = null, cardPeekSuppressClick = 0;
+let cardPeekTimer = 0, cardPeekStart = null, cardPeekSuppressClick = 0, cardMenuKey = null;
 function limparCardPeek(exceto){
   document.querySelectorAll('#grid .card.is-peek').forEach(el => {
     if (el !== exceto) el.classList.remove('is-peek');
   });
 }
+function fecharCardMenu(){
+  const m = document.getElementById('cardMenu');
+  if (m) m.hidden = true;
+  cardMenuKey = null;
+}
+function abrirCardMenu(key, clientX, clientY){
+  const i = ITEMS.find(x => x.key === key);
+  const m = document.getElementById('cardMenu');
+  if (!i || !m) return;
+  cardMenuKey = key;
+  const sAtual = atual(i), opts = CATS[i.c]?.opts || [];
+  const notas = [1,2,3,4,5,6,7,8,9,10];
+  m.innerHTML = `
+    <div class="cm-head">
+      <b title="${esc(i.t)}">${esc(i.t)}</b>
+      <button type="button" class="cm-x" data-cm-fechar aria-label="Fechar">✕</button>
+    </div>
+    <div class="cm-sec">
+      <span class="cm-lbl">Status</span>
+      <div class="cm-status-grid">
+        ${opts.map(o => `<button type="button" class="cm-st" data-cm-status="${esc(o)}" aria-pressed="${o === sAtual}"><span class="dot-chip" style="--c:${STATUS_COR[o] || '#7b8190'}"></span>${esc(o)}</button>`).join('')}
+      </div>
+    </div>
+    <div class="cm-sec">
+      <span class="cm-lbl">Nota</span>
+      <div class="cm-notas">
+        ${notas.map(n => `<button type="button" class="cm-nota" data-cm-nota="${n}" aria-pressed="${i.n === n}">${n}</button>`).join('')}
+        <button type="button" class="cm-nota" data-cm-nota="" aria-pressed="${i.n == null}" title="Remover nota" aria-label="Remover nota">✕</button>
+      </div>
+    </div>
+    <div class="cm-foot">
+      <button type="button" class="link" data-cm-col>Coleções</button>
+      <button type="button" class="link" data-cm-abrir>Detalhes</button>
+    </div>`;
+  m.hidden = false;
+  const r = m.getBoundingClientRect();
+  const x = Math.max(10, Math.min(window.innerWidth - r.width - 10, clientX));
+  const y = Math.max(10, Math.min(window.innerHeight - r.height - 10, clientY));
+  m.style.left = x + 'px';
+  m.style.top = y + 'px';
+}
+document.getElementById('cardMenu')?.addEventListener('click', e => {
+  const key = cardMenuKey;
+  if (e.target.closest('[data-cm-fechar]')) { fecharCardMenu(); return; }
+  if (!key) return;
+  const stBtn = e.target.closest('[data-cm-status]');
+  if (stBtn) {
+    const val = stBtn.dataset.cmStatus;
+    definirStatus(key, val);
+    render();
+    fecharCardMenu();
+    toast(`Status: ${val}`);
+    return;
+  }
+  const nBtn = e.target.closest('[data-cm-nota]');
+  if (nBtn) {
+    const raw = nBtn.dataset.cmNota;
+    const val = raw === '' ? null : Number(raw);
+    edicoes[key] = {...(edicoes[key] || {}), n: val};
+    gravarEdicoes(); recarregarItens(); render(); fecharCardMenu();
+    toast(val != null ? `Nota: ${NOTA_TXT(val)}` : 'Nota removida.');
+    return;
+  }
+  if (e.target.closest('[data-cm-col]')) {
+    fecharCardMenu();
+    abrirMidiaColDlg(key);
+    return;
+  }
+  if (e.target.closest('[data-cm-abrir]')) {
+    fecharCardMenu();
+    abrir(key);
+  }
+});
 const gridEl = document.getElementById('grid');
 gridEl.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'touch' || st.sel || e.target.closest('[data-card-col]')) return;
   const cardEl = e.target.closest('.card');
-  if (!cardEl || !cardEl.querySelector('[data-card-col]')) return;
+  const openEl = cardEl && cardEl.querySelector('[data-key]');
+  if (!cardEl || !openEl) return;
   clearTimeout(cardPeekTimer);
-  cardPeekStart = {x: e.clientX, y: e.clientY, el: cardEl};
+  cardPeekStart = {x: e.clientX, y: e.clientY, key: openEl.dataset.key};
   cardPeekTimer = setTimeout(() => {
     cardPeekTimer = 0;
-    limparCardPeek(cardEl);
-    cardEl.classList.add('is-peek');
-    cardPeekSuppressClick = Date.now() + 700;
-    if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
-  }, 400);
+    const stInfo = cardPeekStart;
+    cardPeekStart = null;
+    if (!stInfo) return;
+    cardPeekSuppressClick = Date.now() + 750;
+    if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
+    abrirCardMenu(stInfo.key, stInfo.x, stInfo.y);
+  }, 420);
 });
 gridEl.addEventListener('pointermove', e => {
   if (!cardPeekTimer || !cardPeekStart) return;
@@ -5162,11 +5328,18 @@ const cancelarCardPeekTouch = () => { clearTimeout(cardPeekTimer); cardPeekTimer
 gridEl.addEventListener('pointerup', cancelarCardPeekTouch);
 gridEl.addEventListener('pointercancel', cancelarCardPeekTouch);
 gridEl.addEventListener('contextmenu', e => {
-  if (e.target.closest('#grid .card .open') && (cardPeekTimer || Date.now() < cardPeekSuppressClick || e.target.closest('.card.is-peek'))) e.preventDefault();
+  const openEl = e.target.closest('#grid .card [data-key]');
+  if (!openEl || st.sel) return;
+  e.preventDefault();
+  abrirCardMenu(openEl.dataset.key, e.clientX, e.clientY);
 });
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest('#grid .card.is-peek')) limparCardPeek();
+  if (cardMenuKey && Date.now() > cardPeekSuppressClick && !e.target.closest('#cardMenu')) fecharCardMenu();
 });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && cardMenuKey) fecharCardMenu(); });
+window.addEventListener('scroll', () => { if (cardMenuKey) fecharCardMenu(); }, {passive: true});
+window.addEventListener('resize', () => { if (cardMenuKey) fecharCardMenu(); });
 gridEl.addEventListener('click', e => {
   const elEmptyNovo = e.target.closest('[data-empty-novo]');
   if (elEmptyNovo) { abrirNovo(); return; }
@@ -6052,7 +6225,7 @@ function atualizarSino(){
 }
 let msgAlertTimer = null;
 function atualizarTituloAba(){
-  const socPend = (typeof socialState !== 'undefined' && fbUser)
+  const socPend = (socialAtivo() && typeof socialState !== 'undefined' && fbUser)
     ? (socialState.pedidosRecebidos.length + totalChatsNaoLidos())
     : 0;
   document.title = socPend > 0 ? `(${socPend > 9 ? '9+' : socPend}) Hub` : 'Hub';
@@ -6082,12 +6255,14 @@ function tocarSomNotif(){
 function abrirAcaoNotif(key){
   if (!key) return;
   if (key.startsWith('chat:')) {
+    if (!socialAtivo()) return;
     const uid = key.slice(5);
     if (!fbUser) return toast('Entre com Google para abrir o chat.');
     abrirChatInline(uid);
     return;
   }
   if (key === 'social:pedidos') {
+    if (!socialAtivo()) return;
     socialState.aba = 'amigos';
     salvarVista();
     aplicarVistaCat('social');
@@ -6105,6 +6280,7 @@ function fecharMsgAlert(){
   setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 240);
 }
 function mostrarAlertaMensagem({nome = 'Nova mensagem', foto = '', texto = '', key = '', btnTexto = 'Responder'} = {}){
+  if (!socialAtivo()) return;
   const el = document.getElementById('msgAlert');
   if (el) {
     el.innerHTML = `${avatarHTML(nome, foto, 'sm')}<div class="msg-alert-info"><b>${esc(nome)}</b><small>${esc(texto)}</small></div><div class="msg-alert-acts">${key ? `<button class="btn" type="button" data-ma-abrir="${esc(key)}">${esc(btnTexto)}</button>` : ''}<button class="msg-alert-close" type="button" data-ma-fechar aria-label="Fechar">✕</button></div>`;
@@ -6692,6 +6868,63 @@ function renderConcluidas(){
         </div>
         ${ultima ? `<p class="concl-ultima">Última conclusão: <b>${esc(ultima.t)}</b> · ${esc(fmtData(ultima.k))}</p>` : ''}
       </div>
+      ${(() => {
+        const notaCounts = Array(10).fill(0);
+        let totalAval = 0;
+        const platMap = new Map();
+        doAno.forEach(i => {
+          if (i.n != null) {
+            const ni = Math.max(1, Math.min(10, Math.round(Number(i.n))));
+            notaCounts[ni - 1]++;
+            totalAval++;
+          }
+          if (i.onde) {
+            String(i.onde).split(/[,/]+/).map(x => x.trim()).filter(Boolean).forEach(p => {
+              const k = p.toLowerCase();
+              const prev = platMap.get(k);
+              platMap.set(k, {nome: prev ? prev.nome : p, qtd: (prev ? prev.qtd : 0) + 1});
+            });
+          }
+        });
+        const maxNotaCnt = Math.max(1, ...notaCounts);
+        const platsOrd = [...platMap.values()].sort((a, b) => b.qtd - a.qtd || a.nome.localeCompare(b.nome, 'pt-BR'));
+        const platsTop = platsOrd.slice(0, 7);
+        const outrasQtd = platsOrd.slice(7).reduce((s, p) => s + p.qtd, 0);
+        if (outrasQtd > 0) platsTop.push({nome: 'Outras', qtd: outrasQtd});
+        const maxPlat = platsTop[0] ? platsTop[0].qtd : 1;
+        return `
+          <div class="concl-extras" style="--sg-color:${corLinha}">
+            <div class="concl-stat-card glass facet">
+              <h3>Distribuição de notas</h3>
+              ${totalAval ? `
+                <div class="nota-dist" role="img" aria-label="Distribuição de notas de 1 a 10">
+                  ${notaCounts.map((cnt, idx) => {
+                    const pctH = Math.round((cnt / maxNotaCnt) * 100);
+                    return `<div class="nota-col">
+                      <span class="nota-cnt">${cnt || ''}</span>
+                      <div class="nota-bar-wrap"><div class="nota-bar${cnt === 0 ? ' is-zero' : ''}${cnt > 0 && cnt === maxNotaCnt ? ' is-max' : ''}" style="height:${Math.max(6, pctH)}%"></div></div>
+                      <span class="nota-lbl">${idx + 1}</span>
+                    </div>`;
+                  }).join('')}
+                </div>
+              ` : '<p class="saude-vazio" style="margin:0">Nenhuma mídia avaliada neste recorte.</p>'}
+            </div>
+            <div class="concl-stat-card glass facet">
+              <h3>Plataformas mais usadas</h3>
+              ${platsTop.length ? `
+                <div class="plat-lista">
+                  ${platsTop.map(p => {
+                    const pctP = Math.round((p.qtd / Math.max(1, doAno.length)) * 100);
+                    return `<div class="plat-row">
+                      <div class="plat-top"><b>${esc(p.nome)}</b><small>${p.qtd} · ${pctP}%</small></div>
+                      <div class="plat-bar"><i style="width:${Math.max(4, Math.round((p.qtd / maxPlat) * 100))}%"></i></div>
+                    </div>`;
+                  }).join('')}
+                </div>
+              ` : '<p class="saude-vazio" style="margin:0">Preencha o campo “Onde” para ver o ranking de plataformas.</p>'}
+            </div>
+          </div>`;
+      })()}
       ${conclUI.mes != null ? `
         <div class="concl-mes-wrap">
           <div class="concl-mes-head">
@@ -7778,6 +8011,14 @@ function atualizarBotaoSocial(){
   const avEl = document.getElementById('socialBtnAv');
   const badge = document.getElementById('socialN');
   if (!btn || !avEl) return;
+  const ativo = socialAtivo();
+  btn.hidden = !ativo;
+  if (!ativo) {
+    btn.setAttribute('aria-pressed', 'false');
+    if (badge) badge.hidden = true;
+    atualizarTituloAba();
+    return;
+  }
   btn.setAttribute('aria-pressed', String(st.cat === 'social'));
   if (fbUser) {
     const nome = nomeSocialAtual();
@@ -8067,7 +8308,7 @@ function desligarSocial(){
 }
 function ligarSocial(uid){
   desligarSocial();
-  if (!fbDb || !uid) return;
+  if (!socialAtivo() || !fbDb || !uid) return;
   garantirCodigoPerfil(uid);
   const onErr = err => {
     if (err && /permission/i.test(String(err.code || err.message))) {
@@ -9551,6 +9792,7 @@ function abrirRecDlg(key){
 }
 function iniciarSocial(){
   document.getElementById('socialBtn')?.addEventListener('click', () => {
+    if (!socialAtivo()) return;
     salvarVista();
     aplicarVistaCat(st.cat === 'social' ? (ultimaCatCatalogo || 'jogo') : 'social');
     render();
@@ -9847,6 +10089,65 @@ function iniciarVoltarTopo(){
   atualizar();
 }
 
+function iniciarCodigoSecreto(){
+  const ring = document.querySelector('#hero .ring');
+  const dlg = document.getElementById('codigoDlg');
+  const form = document.getElementById('codigoForm');
+  const inp = document.getElementById('codigoInp');
+  const errEl = document.getElementById('codigoErro');
+  if (!ring || !dlg || !form || !inp) return;
+  let timer = 0, startPt = null;
+  const cancelar = () => { clearTimeout(timer); timer = 0; startPt = null; };
+  const abrirCodigo = () => {
+    cancelar();
+    inp.value = '';
+    if (errEl) errEl.textContent = '';
+    if (navigator.vibrate) try { navigator.vibrate(25); } catch {}
+    if (!dlg.open) dlg.showModal();
+    setTimeout(() => inp.focus(), 60);
+  };
+  ring.addEventListener('pointerdown', e => {
+    if (e.button && e.button !== 0) return;
+    cancelar();
+    startPt = {x: e.clientX, y: e.clientY};
+    timer = setTimeout(abrirCodigo, 10000);
+  });
+  ring.addEventListener('pointermove', e => {
+    if (!timer || !startPt) return;
+    if (Math.hypot(e.clientX - startPt.x, e.clientY - startPt.y) > 16) cancelar();
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => ring.addEventListener(ev, cancelar));
+  ring.addEventListener('contextmenu', e => { if (timer) e.preventDefault(); });
+  dlg.querySelector('[data-fechar-codigo]')?.addEventListener('click', () => fecharDialogo(dlg));
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const cod = inp.value.trim().toLowerCase();
+    if (cod === 'socialenable') {
+      prefs.socialAtivo = true;
+      gravarJSON(PREFS_KEY, prefs);
+      if (fbUser && typeof ligarSocial === 'function') ligarSocial(fbUser.uid);
+      atualizarBotaoSocial();
+      render();
+      fecharDialogo(dlg);
+      toast('Modo Social ativado.');
+    } else if (cod === 'socialdisable') {
+      prefs.socialAtivo = false;
+      gravarJSON(PREFS_KEY, prefs);
+      if (typeof desligarSocial === 'function') desligarSocial();
+      fecharMsgAlert();
+      if (st.cat === 'social') aplicarVistaCat(ultimaCatCatalogo || 'jogo');
+      atualizarBotaoSocial();
+      render();
+      fecharDialogo(dlg);
+      toast('Modo Social desativado.');
+    } else {
+      if (errEl) errEl.textContent = 'Código inválido.';
+      inp.focus();
+      inp.select();
+    }
+  });
+}
+
 /* ---------- início ---------- */
 iniciarDialogos();
 iniciarAccordions();
@@ -9855,6 +10156,7 @@ iniciarGradientBlinds();
 iniciarChaves();
 iniciarNotif();
 iniciarSocial();
+iniciarCodigoSecreto();
 iniciarSync();
 iniciarColecoes();
 verificarLancamentos();
