@@ -759,6 +759,7 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 }
 .col-card.is-done .col-prog span{background:linear-gradient(90deg,var(--jogo),color-mix(in srgb,var(--jogo) 72%,#fff))}
 .col-stats{display:grid;gap:10px;padding:12px 14px;border-radius:var(--r)}
+.col-desc{margin:0;padding-top:8px;border-top:1px solid var(--edge);font-size:.86rem;line-height:1.5;color:var(--ink-2);white-space:pre-line;word-break:break-word}
 .col-stat-pills{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .col-stat-pill{
   display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;
@@ -2782,6 +2783,7 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
       <label>Tipo de coleção<select id="col-grupo" class="field">
         <option value="franquia">Franquia</option><option value="tematica">Temática</option>
       </select></label>
+      <label>Descrição / nota (opcional)<textarea id="col-desc" class="field" rows="3" maxlength="280" placeholder="ex.: Ordem recomendada para jogar, ou foco desta coleção…"></textarea></label>
     </div>
     <div class="keys-actions" style="margin-top:14px"><div class="group"><button class="btn" id="col-salvar" type="button">Salvar</button></div></div>
     <p class="erro" id="col-erro" role="alert"></p>
@@ -2910,6 +2912,8 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
             <div id="pref-dlcs-status" class="dlc-st-chips"></div>
           </div>
           <p class="hint">Por padrão, Na fila, Jogando e No aguardo continuam mostrando DLCs. Buscas, coleções e o modal do jogo base sempre exibem todas.</p>
+          <label class="switch" style="margin-top:12px"><input type="checkbox" role="switch" id="pref-feedback"> Sons e vibrações sutis</label>
+          <p class="hint">Feedback sonoro discreto e vibração leve no celular ao concluir mídias, dar nota 10 e interagir.</p>
           <div class="keys-actions" style="margin-top:12px"><div class="group">
             <button class="btn" id="abrirSaude" type="button">Ver saúde da biblioteca</button>
             <button class="btn" id="abrirConcluidas" type="button">Concluídas por mês</button>
@@ -3190,7 +3194,7 @@ const TEMAS = [
   {id:'oled', nome:'OLED Black', meta:'Preto puro', cor:'#000000'},
   {id:'claro', nome:'Claro', meta:'Fundo claro neutro', cor:'#f1f4f9'}
 ];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'colorido', corDestaque: '', densidade: 'padrao', tituloHub: '', tagsRecentes: [], socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'colorido', corDestaque: '', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
 const socialAtivo = () => !!prefs.socialAtivo;
 const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Hub';
 const tituloOrd = i => (i && i.tOrd && i.tOrd.trim()) || (i ? i.t : '');
@@ -3316,6 +3320,7 @@ function concluirHoje(key){
   recarregarItens();
   render();
   if (modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
+  feedbackUI('concluir');
   toast(`“${i.t}” marcado como ${stConcl.toLowerCase()} em ${fmtData(hoje)}.`);
 }
 function aplicarTema(id){
@@ -3494,11 +3499,49 @@ const fmtData = s => {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
 };
 const normBusca = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const ROMANO_SIGLA = {ii:'2', iii:'3', iv:'4', v:'5', vi:'6', vii:'7', viii:'8', ix:'9', x:'10'};
+const SIGLA_ARTIGOS = new Set(['the', 'a', 'an', 'o', 'os', 'as']);
+const SIGLA_CONECTORES = new Set(['part', 'parte', 'episode', 'episodio', 'chapter', 'capitulo', 'vol', 'volume']);
+function siglasDe(texto){
+  const palavras = String(texto ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/['’]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim().split(' ').filter(Boolean);
+  if (palavras.length < 2) return [];
+  const mk = (lista, mapRom) => lista.map(w => {
+    if (/^\d+$/.test(w)) return w;
+    if (mapRom && ROMANO_SIGLA[w]) return ROMANO_SIGLA[w];
+    return w[0];
+  }).join('');
+  const cands = new Set();
+  const add = lista => {
+    if (lista.length < 2) return;
+    cands.add(mk(lista, false));
+    cands.add(mk(lista, true));
+  };
+  add(palavras);
+  const semPart = palavras.filter(w => !SIGLA_CONECTORES.has(w));
+  if (semPart.length >= 2) cands.add(mk(semPart, true));
+  if (SIGLA_ARTIGOS.has(palavras[0])) {
+    add(palavras.slice(1));
+    const semPartSemArt = semPart.length && semPart[0] === palavras[0] ? semPart.slice(1) : semPart;
+    if (semPartSemArt.length >= 2) cands.add(mk(semPartSemArt, true));
+  }
+  return [...cands];
+}
 function casaTexto(texto, termo){
   const q = normBusca(termo);
   if (!q) return true;
   const t = normBusca(texto);
-  return t.includes(q) || t.replace(/ /g, '').includes(q.replace(/ /g, ''));
+  const qFlat = q.replace(/ /g, '');
+  if (t.includes(q) || t.replace(/ /g, '').includes(qFlat)) return true;
+  if (qFlat.length >= 2) {
+    const sigs = siglasDe(texto);
+    return sigs.some(s => qFlat.length === 2 ? s.startsWith(qFlat) : s.includes(qFlat));
+  }
+  return false;
 }
 function interpretarNotaFiltro(raw){
   const s = String(raw || '').trim().toLowerCase();
@@ -3526,7 +3569,7 @@ const casaBusca = i => {
     return casaTexto(NOTA_TXT(Number(i.n)), f.q);
   }
   const q = st.q.trim();
-  return !q || casaTexto(i.t, q);
+  return !q || casaTexto(i.t, q) || (!!i.tOrd && casaTexto(i.tOrd, q));
 };
 const doCat = i => st.cat === 'todos' || st.cat === 'saude' || st.cat === 'concluidas' || i.c === st.cat;
 
@@ -4136,6 +4179,7 @@ function criarPeekRating(container, valorInicial, onChange){
       const btn = stars.find(b => Number(b.dataset.val) === val);
       if (btn) { btn.classList.remove('is-pop'); void btn.offsetWidth; btn.classList.add('is-pop'); }
     }
+    feedbackUI(val === 10 ? 'nota10' : 'tap');
     if (onChange) onChange(atualVal);
   };
   let scrubbing = false;
@@ -4198,6 +4242,7 @@ function definirStatus(key, valor){
   edicoes[key] = {...(edicoes[key] || {}), ...patch};
   gravarEdicoes();
   recarregarItens();
+  feedbackUI(GRUPO_DE[valor] === 'concluido' ? 'concluir' : 'tap');
 }
 
 /* ---------- construção dos controles ---------- */
@@ -4842,6 +4887,7 @@ function iniciarDuelo(){
     if (pick) {
       if (dueloSt.travado) return;
       dueloSt.travado = true;
+      feedbackUI('duelo');
       const lado = Number(pick.dataset.dueloPick);
       const vencedor = dueloSt.rodada[dueloSt.idx * 2 + lado];
       corpo.querySelectorAll('[data-duelo-pick]').forEach(el => {
@@ -4854,6 +4900,7 @@ function iniciarDuelo(){
           dueloSt.idx++;
         } else if (dueloSt.vencedores.length === 1) {
           dueloSt.campeao = dueloSt.vencedores[0];
+          feedbackUI('nota10');
         } else {
           dueloSt.rodada = dueloSt.vencedores;
           dueloSt.vencedores = [];
@@ -5346,6 +5393,7 @@ function preencherSheet(key){
       const nova = i.prio === val ? null : val;
       edicoes[key] = {...(edicoes[key] || {}), prio: nova};
       gravarEdicoes(); recarregarItens(); render(); preencherSheet(key);
+      feedbackUI('tap');
       toast(nova ? `Prioridade ${btn.textContent.toLowerCase()}.` : 'Prioridade removida.');
     });
   });
@@ -5563,6 +5611,7 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
     const val = raw === '' ? null : Number(raw);
     edicoes[key] = {...(edicoes[key] || {}), n: val};
     gravarEdicoes(); recarregarItens(); render(); fecharCardMenu();
+    feedbackUI(val === 10 ? 'nota10' : 'tap');
     toast(val != null ? `Nota: ${NOTA_TXT(val)}` : 'Nota removida.');
     return;
   }
@@ -5578,6 +5627,7 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
     const nova = cur === val ? null : val;
     edicoes[key] = {...(edicoes[key] || {}), prio: nova};
     gravarEdicoes(); recarregarItens(); render(); fecharCardMenu();
+    feedbackUI('tap');
     toast(nova ? `Prioridade ${pBtn.textContent.toLowerCase()}.` : 'Prioridade removida.');
     return;
   }
@@ -5600,6 +5650,7 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
       gravarEdicoes(); recarregarItens(); render();
       if (modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
       fecharCardMenu();
+      feedbackUI('tap');
       toast(adicionou ? `Tag #${tag} adicionada.` : `Tag #${tag} removida.`);
     }
     return;
@@ -6484,7 +6535,8 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
     notas: key && edicoes[key] && edicoes[key].notas != null ? edicoes[key].notas : null,
     prog: key ? (ITEMS.find(x => x.key === key)?.prog || null) : null
   };
-  const prevTags = new Set(((key ? ITEMS.find(x => x.key === key)?.tags : null) || []).map(x => x.toLowerCase()));
+  const prevIt = key ? ITEMS.find(x => x.key === key) : null;
+  const prevTags = new Set(((prevIt?.tags) || []).map(x => x.toLowerCase()));
   const tagsParaRegistrar = key ? tags.filter(t => !prevTags.has(t.toLowerCase())) : tags;
   tagsParaRegistrar.forEach(registrarTagRecente);
   let colAdicionada = null;
@@ -6508,6 +6560,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
   recarregarItens();
   fecharDialogo(document.getElementById('novo'));
   render();
+  feedbackUI(n === 10 && prevIt?.n !== 10 ? 'nota10' : (GRUPO_DE[sVal] === 'concluido' && (!prevIt || GRUPO_DE[prevIt.s] !== 'concluido') ? 'concluir' : 'tap'));
   toast(key ? 'Mídia atualizada.' : (colAdicionada ? `“${t}” adicionado à coleção “${colAdicionada}”.` : `“${t}” adicionado.`));
   return true;
 }
@@ -6586,6 +6639,46 @@ function tocarSomNotif(){
       osc.start(agora + delay);
       osc.stop(agora + delay + 0.21);
     });
+  } catch(e){}
+}
+function feedbackUI(tipo = 'tap'){
+  if (!prefs.feedbackSensorial) return;
+  try {
+    if (navigator.vibrate) {
+      const vib = tipo === 'nota10' ? [12, 24, 12, 24, 20] : (tipo === 'concluir' ? [10, 32, 16] : (tipo === 'duelo' ? 12 : 8));
+      navigator.vibrate(vib);
+    }
+  } catch(e){}
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = window.__hubAudioCtx || (window.__hubAudioCtx = new Ctx());
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const agora = ctx.currentTime;
+    const tocar = (freq, delay, dur, pico, wave = 'sine', freqFim = null) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, agora + delay);
+      if (freqFim) osc.frequency.exponentialRampToValueAtTime(freqFim, agora + delay + dur);
+      gain.gain.setValueAtTime(0.0001, agora + delay);
+      gain.gain.exponentialRampToValueAtTime(pico, agora + delay + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, agora + delay + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(agora + delay);
+      osc.stop(agora + delay + dur + 0.015);
+    };
+    if (tipo === 'concluir') {
+      [523.25, 659.25, 783.99].forEach((f, idx) => tocar(f, idx * 0.055, 0.14, 0.03, 'sine'));
+    } else if (tipo === 'nota10') {
+      [659.25, 783.99, 987.77, 1318.51].forEach((f, idx) => tocar(f, idx * 0.045, 0.16, 0.026, 'triangle'));
+    } else if (tipo === 'duelo') {
+      tocar(392, 0, 0.07, 0.024, 'sine');
+      tocar(587.33, 0.05, 0.09, 0.024, 'sine');
+    } else {
+      tocar(440, 0, 0.045, 0.02, 'sine', 520);
+    }
   } catch(e){}
 }
 function abrirAcaoNotif(key){
@@ -7005,6 +7098,15 @@ function iniciarPrefs(){
     gravarJSON(PREFS_KEY, prefs);
     render();
   });
+  const pfb = document.getElementById('pref-feedback');
+  if (pfb) {
+    pfb.checked = !!prefs.feedbackSensorial;
+    pfb.addEventListener('change', e => {
+      prefs.feedbackSensorial = e.target.checked;
+      gravarJSON(PREFS_KEY, prefs);
+      if (prefs.feedbackSensorial) feedbackUI('concluir');
+    });
+  }
 }
 function iniciarSync(){
   iniciarPrefs();
@@ -7933,7 +8035,7 @@ function renderColecoesLista(){
   const blocos = [];
   for (const [k, nome] of gruposBase) {
     let entries = colecoes.filter(c => tipoColDe(c) === k).map(c => ({c, s: statsColecao(c)}));
-    if (q) entries = entries.filter(({c, s}) => casaTexto(c.nome, q) || s.itens.some(i => casaTexto(i.t, q)));
+    if (q) entries = entries.filter(({c, s}) => casaTexto(c.nome, q) || (c.desc && casaTexto(c.desc, q)) || s.itens.some(i => casaTexto(i.t, q)));
     visiveis += entries.length;
     if (q && !entries.length) continue;
     if (colUI.listaOrd === 'nome') {
@@ -8166,7 +8268,7 @@ function renderColecaoAberta(c){
       <div class="col-acoes">
         <button class="btn" type="button" data-col-editar>Gerenciar mídias</button>
         <button class="btn" type="button" data-col-reordenar aria-pressed="${String(colUI.reordenar)}">${colUI.reordenar ? 'Concluir ordem' : 'Reordenar'}</button>
-        <button class="link" type="button" data-col-renomear>Renomear</button>
+        <button class="link" type="button" data-col-renomear>Editar</button>
         <button class="link" type="button" data-col-excluir>Excluir</button>
       </div>
     </div>
@@ -8177,6 +8279,7 @@ function renderColecaoAberta(c){
         ${s.media ? `<span class="col-stat-pill">★ <b>${esc(s.media)}</b> média</span>` : ''}
       </div>
       <div class="col-prog"><span style="width:${s.pct}%"></span></div>
+      ${c.desc && c.desc.trim() ? `<p class="col-desc">${esc(c.desc.trim())}</p>` : ''}
     </div>
     ${colUI.reordenar ? `
       <p class="hint" style="margin:0">Arraste pelo ⋮⋮ ou use as setas para definir a ordem da coleção.</p>
@@ -8260,12 +8363,14 @@ function colecoesClique(e){
 function abrirColDlg(id){
   colEditando = id;
   const c = id ? colecoes.find(x => x.id === id) : null;
-  document.getElementById('col-titulo-dlg').textContent = c ? 'Renomear coleção' : 'Nova coleção';
+  document.getElementById('col-titulo-dlg').textContent = c ? 'Editar coleção' : 'Nova coleção';
   document.getElementById('col-nome').value = c ? c.nome : '';
   document.getElementById('col-grupo').value = c ? tipoColDe(c) : 'franquia';
   sincronizarSelect(document.getElementById('col-grupo'));
   document.getElementById('col-icone').value = c ? (c.icone || '') : '';
   document.getElementById('col-imagem').value = c ? (c.imagem || '') : '';
+  const descEl = document.getElementById('col-desc');
+  if (descEl) descEl.value = c ? (c.desc || '') : '';
   document.getElementById('col-erro').textContent = '';
   document.getElementById('colDlg').showModal();
 }
@@ -8348,19 +8453,20 @@ function iniciarColecoes(){
     const tipoCol = document.getElementById('col-grupo').value === 'tematica' ? 'tematica' : 'franquia';
     const icone = document.getElementById('col-icone').value.trim().slice(0, 4);
     const imagem = document.getElementById('col-imagem').value.trim();
+    const desc = (document.getElementById('col-desc')?.value || '').trim().slice(0, 280);
     if (imagem && !/^https?:\/\//i.test(imagem)) return document.getElementById('col-erro').textContent = 'O link precisa começar com https://';
     if (!nome) return document.getElementById('col-erro').textContent = 'Informe um nome.';
     let adicionouMidia = false;
     if (colEditando) {
       const c = colecoes.find(x => x.id === colEditando);
-      if (c) { c.nome = nome; c.tipoCol = tipoCol; c.icone = icone; c.imagem = imagem; }
+      if (c) { c.nome = nome; c.tipoCol = tipoCol; c.icone = icone; c.imagem = imagem; c.desc = desc; }
     } else {
       const itensIni = [];
       if (colMidiaPendente && ITEMS.some(x => x.key === colMidiaPendente)) {
         itensIni.push(colMidiaPendente);
         adicionouMidia = colMidiaPendente;
       }
-      colecoes.push({id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome, tipoCol, icone, imagem, itens: itensIni});
+      colecoes.push({id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome, tipoCol, icone, imagem, desc, itens: itensIni});
     }
     colMidiaPendente = null;
     gravarJSON(COLECOES_KEY, colecoes);
