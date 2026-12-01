@@ -532,6 +532,19 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 .cm-nota[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#111318}
 .cm-foot{display:flex;gap:6px;padding-top:4px;border-top:1px solid var(--edge)}
 .cm-foot .link{flex:1;min-height:32px;padding:4px 10px;font-size:.77rem}
+.cm-meta{font-size:.73rem;color:var(--ink-3);font-variant-numeric:tabular-nums;margin-top:-4px}
+.cm-list{display:grid;gap:4px}
+.cm-act{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:34px;
+  padding:6px 10px;border-radius:10px;border:1px solid transparent;
+  background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);
+  font:inherit;font-size:.8rem;font-weight:500;text-align:left;cursor:pointer;
+  transition:background-color 140ms ease,border-color 140ms ease;
+}
+@media (hover:hover){.cm-act:hover{background:color-mix(in srgb,var(--ink) 12%,transparent);border-color:var(--edge)}}
+.cm-act.is-danger{color:#fca5a5}
+html[data-tema="claro"] .cm-act.is-danger{color:#b91c1c}
+@media (hover:hover){.cm-act.is-danger:hover{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.3)}}
 .dlc-cards{
   display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
   filter:drop-shadow(0 2px 5px rgba(0,0,0,.88));
@@ -2704,6 +2717,8 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 .conq-banner-txt small{font-size:.78rem;color:var(--ink-3)}
 .conq-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .conq-bar .field[type="search"]{flex:1 1 200px;min-width:180px}
+.conq-bar-acts{display:flex;gap:6px;align-items:center;margin-left:auto}
+.conq-icon-btn{min-height:36px;padding:0 11px;font-size:.8rem;white-space:nowrap}
 .conq-filtros{display:flex;flex-wrap:wrap;gap:6px}
 .conq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:14px}
 .conq-card{
@@ -2718,9 +2733,8 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
   appearance:none;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer;
   display:flex;flex-direction:column;flex:1;min-width:0;width:100%;
 }
-.conq-open:disabled{cursor:default}
 .conq-cover{
-  position:relative;width:100%;height:112px;overflow:hidden;flex:none;
+  position:relative;width:100%;height:106px;overflow:hidden;flex:none;
   background:radial-gradient(85% 95% at 25% 20%,color-mix(in srgb,var(--gold) 20%,transparent),rgba(11,14,22,.94));
   border-bottom:1px solid var(--edge);
 }
@@ -2748,18 +2762,14 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 .conq-badge.is-link{border-color:color-mix(in srgb,var(--jogo) 65%,transparent);color:var(--jogo)}
 .conq-badge.is-100{background:rgba(24,20,8,.86);border-color:color-mix(in srgb,var(--gold) 70%,transparent);color:var(--gold)}
 .conq-badge.is-hidden-tag{border-color:rgba(255,255,255,.28);color:#d1d5db}
-.conq-body{display:grid;gap:8px;padding:11px 13px 12px;flex:1}
-.conq-info{min-width:0;display:grid;gap:2px}
-.conq-info h3{margin:0;font-size:.93rem;font-weight:600;color:var(--ink);line-height:1.28;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.conq-meta{font-size:.73rem;color:var(--ink-3);font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.conq-prog{display:grid;gap:5px;margin-top:auto}
-.conq-prog-row{display:flex;justify-content:space-between;align-items:center;font-size:.77rem;color:var(--ink-2);font-variant-numeric:tabular-nums;font-weight:600}
-.conq-card.is-100 .conq-prog-row b{color:var(--gold)}
+.conq-body{display:grid;gap:8px;padding:10px 12px 12px;flex:1}
+.conq-body h3{margin:0;font-size:.93rem;font-weight:600;color:var(--ink);line-height:1.28;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.conq-prog{display:flex;align-items:center;gap:8px;margin-top:auto}
+.conq-prog .conq-prog-bar{flex:1}
+.conq-pct{font-size:.75rem;color:var(--ink-2);font-variant-numeric:tabular-nums;font-weight:600;flex:none}
+.conq-card.is-100 .conq-pct{color:var(--gold)}
 .conq-prog-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
 .conq-prog-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--gold),#ffe48f);transition:width 320ms var(--ease-out)}
-.conq-foot{display:flex;gap:6px;padding:8px 12px 10px;border-top:1px solid var(--edge);background:rgba(255,255,255,.02)}
-.conq-foot .btn,.conq-foot .link{flex:1;min-height:30px;padding:4px 9px;font-size:.75rem}
-.conq-btn-del{color:#fca5a5!important}
 dialog#conqDlg .sheet{width:min(760px,calc(100vw - 24px));position:relative;overflow:hidden;padding:0;display:flex;flex-direction:column}
 .conq-dlg-hero{position:relative;padding:20px 22px 16px;border-bottom:1px solid var(--edge);overflow:hidden;flex:none}
 .conq-dlg-bg{position:absolute;inset:-20px;z-index:0;pointer-events:none;overflow:hidden}
@@ -2830,7 +2840,6 @@ dialog#conqDlg .sheet{width:min(760px,calc(100vw - 24px));position:relative;over
 html[data-tema="claro"] .conq-card,
 html[data-tema="claro"] .conq-banner,
 html[data-tema="claro"] .ach-det-box{background:var(--glass);border-color:var(--edge)}
-html[data-tema="claro"] .conq-foot{background:rgba(15,23,42,.02)}
 html[data-tema="claro"] .conq-dlg-bg::after{background:linear-gradient(180deg,rgba(241,244,249,.45),rgba(255,255,255,.97))}
 html[data-tema="claro"] .ach-item{background:rgba(15,23,42,.03);border-color:var(--edge)}
 html[data-tema="claro"] .ach-item.is-done{background:color-mix(in srgb,var(--gold) 13%,#ffffff)}
@@ -2838,7 +2847,6 @@ html[data-tema="claro"] .ach-card-bar,
 html[data-tema="claro"] .ach-det-bar,
 html[data-tema="claro"] .conq-prog-bar{background:rgba(15,23,42,.1)}
 html[data-tema="claro"] .ach-edit-tog{background:rgba(15,23,42,.05);border-color:var(--edge-2)}
-html[data-tema="claro"] .conq-btn-del{color:#b91c1c!important}
 html[data-tema="oled"] .conq-card,
 html[data-tema="oled"] .conq-banner{background:#06070a}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .conq-card,
@@ -5795,7 +5803,7 @@ function abrir(key, origemEl){
   }
 }
 
-let cardPeekTimer = 0, cardPeekStart = null, cardPeekSuppressClick = 0, cardMenuKey = null;
+let cardPeekTimer = 0, cardPeekStart = null, cardPeekSuppressClick = 0, cardMenuKey = null, cardMenuTipo = null;
 function limparCardPeek(exceto){
   document.querySelectorAll('#grid .card.is-peek').forEach(el => {
     if (el !== exceto) el.classList.remove('is-peek');
@@ -5805,16 +5813,28 @@ function fecharCardMenu(){
   const m = document.getElementById('cardMenu');
   if (m) m.hidden = true;
   cardMenuKey = null;
+  cardMenuTipo = null;
+}
+function posicionarCardMenu(m, clientX, clientY){
+  m.hidden = false;
+  const r = m.getBoundingClientRect();
+  const x = Math.max(10, Math.min(window.innerWidth - r.width - 10, clientX));
+  const y = Math.max(10, Math.min(window.innerHeight - r.height - 10, clientY));
+  m.style.left = x + 'px';
+  m.style.top = y + 'px';
 }
 function abrirCardMenu(key, clientX, clientY){
   const i = ITEMS.find(x => x.key === key);
   const m = document.getElementById('cardMenu');
   if (!i || !m) return;
+  cardMenuTipo = 'midia';
   cardMenuKey = key;
   const sAtual = atual(i), opts = CATS[i.c]?.opts || [];
   const notas = [1,2,3,4,5,6,7,8,9,10];
   const recTags = tagsRecentesParaMenu();
   const tagsItem = new Set((i.tags || []).map(x => x.toLowerCase()));
+  const colAberta = st.cat === 'colecoes' && colUI.aberta ? colecoes.find(x => x.id === colUI.aberta) : null;
+  const naColAberta = !!(colAberta && Array.isArray(colAberta.itens) && colAberta.itens.includes(key));
   m.innerHTML = `
     <div class="cm-head">
       <b title="${esc(i.t)}">${esc(i.t)}</b>
@@ -5851,21 +5871,137 @@ function abrirCardMenu(key, clientX, clientY){
         </div>
       </div>` : ''}
     ${grupo(i) !== 'concluido' ? '<button type="button" class="cm-done" data-cm-concluir>✓ Concluir hoje</button>' : ''}
+    ${naColAberta ? '<button type="button" class="cm-act is-danger" data-cm-rem-col>Remover desta coleção</button>' : ''}
     <div class="cm-foot">
       <button type="button" class="link" data-cm-editar>Editar mídia</button>
       <button type="button" class="link" data-cm-abrir>Detalhes</button>
     </div>`;
-  m.hidden = false;
-  const r = m.getBoundingClientRect();
-  const x = Math.max(10, Math.min(window.innerWidth - r.width - 10, clientX));
-  const y = Math.max(10, Math.min(window.innerHeight - r.height - 10, clientY));
-  m.style.left = x + 'px';
-  m.style.top = y + 'px';
+  posicionarCardMenu(m, clientX, clientY);
+}
+function abrirConqCardMenu(appId, clientX, clientY){
+  const sid = String(appId);
+  const ent = typeof conquistasMapa === 'function' ? conquistasMapa(true)[sid] : null;
+  const m = document.getElementById('cardMenu');
+  if (!ent || !m) return;
+  cardMenuTipo = 'conq';
+  cardMenuKey = sid;
+  const jogo = jogoPorSteamId(sid);
+  const nome = jogo ? jogo.t : (ent.n || `App ${sid}`);
+  const pct = ent.tot ? Math.round((ent.done / ent.tot) * 100) : 0;
+  const oculto = (conquistasCfg.ocultos || []).includes(sid);
+  const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
+  m.innerHTML = `
+    <div class="cm-head">
+      <b title="${esc(nome)}">${esc(nome)}</b>
+      <button type="button" class="cm-x" data-cm-fechar aria-label="Fechar">✕</button>
+    </div>
+    <div class="cm-meta">AppID ${esc(sid)} · ${ent.done}/${ent.tot} (${pct}%)</div>
+    <div class="cm-list">
+      ${temLista ? '<button type="button" class="cm-act" data-cm-conq-ver><span>Ver conquistas</span></button>' : ''}
+      <button type="button" class="cm-act" data-cm-conq-vinc><span>${jogo ? 'Trocar vínculo' : 'Vincular jogo'}</span></button>
+      ${jogo ? `<button type="button" class="cm-act" data-cm-conq-abrir="${esc(jogo.key)}"><span>Abrir detalhes</span></button>` : ''}
+      ${jogo ? '<button type="button" class="cm-act" data-cm-conq-desvinc><span>Desvincular jogo</span></button>' : ''}
+      <button type="button" class="cm-act" data-cm-conq-ocultar><span>${oculto ? 'Restaurar jogo' : 'Ocultar jogo'}</span></button>
+      <button type="button" class="cm-act is-danger" data-cm-conq-remover><span>Excluir da lista</span></button>
+    </div>`;
+  posicionarCardMenu(m, clientX, clientY);
+}
+function abrirColCardMenu(colId, clientX, clientY){
+  const c = colecoes.find(x => x.id === colId);
+  const m = document.getElementById('cardMenu');
+  if (!c || !m) return;
+  cardMenuTipo = 'col';
+  cardMenuKey = c.id;
+  const s = statsColecao(c);
+  const tipo = tipoColDe(c);
+  const abertaAqui = st.cat === 'colecoes' && colUI.aberta === c.id;
+  const tit = `${c.icone ? c.icone + ' ' : ''}${c.nome}`;
+  const resumo = `${s.total} ${s.total === 1 ? 'mídia' : 'mídias'}${s.total ? ` · ${s.concl}/${s.total} (${s.pct}%)` : ''}`;
+  m.innerHTML = `
+    <div class="cm-head">
+      <b title="${esc(tit)}">${esc(tit)}</b>
+      <button type="button" class="cm-x" data-cm-fechar aria-label="Fechar">✕</button>
+    </div>
+    <div class="cm-meta">${esc(resumo)}</div>
+    <div class="cm-sec">
+      <span class="cm-lbl">Tipo</span>
+      <div class="cm-status-grid">
+        ${[['franquia','Franquia'],['tematica','Temática']].map(([v, l]) =>
+          `<button type="button" class="cm-st" data-cm-col-tipo="${v}" aria-pressed="${tipo === v}">${l}</button>`
+        ).join('')}
+      </div>
+    </div>
+    <div class="cm-list">
+      ${!abertaAqui ? '<button type="button" class="cm-act" data-cm-col-abrir><span>Abrir coleção</span></button>' : ''}
+      <button type="button" class="cm-act" data-cm-col-itens><span>Gerenciar mídias</span></button>
+      <button type="button" class="cm-act" data-cm-col-editar><span>Editar coleção</span></button>
+      <button type="button" class="cm-act" data-cm-col-reordenar><span>${abertaAqui && colUI.reordenar ? 'Concluir ordem' : 'Reordenar mídias'}</span></button>
+      <button type="button" class="cm-act is-danger" data-cm-col-excluir><span>Excluir coleção</span></button>
+    </div>`;
+  posicionarCardMenu(m, clientX, clientY);
 }
 document.getElementById('cardMenu')?.addEventListener('click', e => {
-  const key = cardMenuKey;
+  const key = cardMenuKey, tipo = cardMenuTipo;
   if (e.target.closest('[data-cm-fechar]')) { fecharCardMenu(); return; }
   if (!key) return;
+  if (tipo === 'conq') {
+    if (e.target.closest('[data-cm-conq-ver]')) { fecharCardMenu(); abrirConquistasDlg(key); return; }
+    if (e.target.closest('[data-cm-conq-vinc]')) { fecharCardMenu(); abrirVincSteamDlg(key); return; }
+    const ab = e.target.closest('[data-cm-conq-abrir]');
+    if (ab) { fecharCardMenu(); abrir(ab.dataset.cmConqAbrir); return; }
+    if (e.target.closest('[data-cm-conq-desvinc]')) {
+      fecharCardMenu(); vincularJogoSteam(key, null); feedbackUI('tap'); toast('Vínculo removido.'); return;
+    }
+    if (e.target.closest('[data-cm-conq-ocultar]')) { fecharCardMenu(); toggleOcultarJogoSteam(key); return; }
+    if (e.target.closest('[data-cm-conq-remover]')) { fecharCardMenu(); removerJogoSteam(key); }
+    return;
+  }
+  if (tipo === 'col') {
+    const c = colecoes.find(x => x.id === key);
+    if (!c) { fecharCardMenu(); return; }
+    const tBtn = e.target.closest('[data-cm-col-tipo]');
+    if (tBtn) {
+      const nv = tBtn.dataset.cmColTipo === 'tematica' ? 'tematica' : 'franquia';
+      c.tipoCol = nv;
+      gravarJSON(COLECOES_KEY, colecoes);
+      fecharCardMenu();
+      render();
+      feedbackUI('tap');
+      toast(`Tipo: ${nv === 'tematica' ? 'Temática' : 'Franquia'}.`);
+      return;
+    }
+    if (e.target.closest('[data-cm-col-abrir]')) {
+      fecharCardMenu();
+      st.cat = 'colecoes';
+      Object.assign(colUI, {aberta: c.id, filtro: 'todas', ord: 'manual', q: '', reordenar: false, listaReordenar: false});
+      montarCategorias();
+      render();
+      return;
+    }
+    if (e.target.closest('[data-cm-col-itens]')) { fecharCardMenu(); abrirColItensDlg(c.id); return; }
+    if (e.target.closest('[data-cm-col-editar]')) { fecharCardMenu(); abrirColDlg(c.id); return; }
+    if (e.target.closest('[data-cm-col-reordenar]')) {
+      fecharCardMenu();
+      const estavaAqui = st.cat === 'colecoes' && colUI.aberta === c.id;
+      st.cat = 'colecoes';
+      if (estavaAqui) colUI.reordenar = !colUI.reordenar;
+      else Object.assign(colUI, {aberta: c.id, filtro: 'todas', ord: 'manual', q: '', reordenar: true, listaReordenar: false});
+      montarCategorias();
+      render();
+      return;
+    }
+    if (e.target.closest('[data-cm-col-excluir]')) {
+      fecharCardMenu();
+      if (confirm(`Excluir a coleção “${c.nome}”? As mídias continuam no catálogo.`)) {
+        colecoes = colecoes.filter(x => x.id !== c.id);
+        gravarJSON(COLECOES_KEY, colecoes);
+        if (colUI.aberta === c.id) Object.assign(colUI, {aberta: null, filtro: 'todas', ord: 'manual', q: '', reordenar: false, listaReordenar: false});
+        render();
+        toast('Coleção excluída.');
+      }
+    }
+    return;
+  }
   const stBtn = e.target.closest('[data-cm-status]');
   if (stBtn) {
     const val = stBtn.dataset.cmStatus;
@@ -5888,6 +6024,18 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
   if (e.target.closest('[data-cm-concluir]')) {
     fecharCardMenu();
     concluirHoje(key);
+    return;
+  }
+  if (e.target.closest('[data-cm-rem-col]')) {
+    const c = st.cat === 'colecoes' && colUI.aberta ? colecoes.find(x => x.id === colUI.aberta) : null;
+    fecharCardMenu();
+    if (c) {
+      c.itens = (c.itens || []).filter(k => k !== key);
+      gravarJSON(COLECOES_KEY, colecoes);
+      render();
+      feedbackUI('tap');
+      toast(`Removida de “${c.nome}”.`);
+    }
     return;
   }
   const pBtn = e.target.closest('[data-cm-prio]');
@@ -5937,14 +6085,35 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
     abrir(key);
   }
 });
+function alvoCardMenu(target){
+  if (!target) return null;
+  if (!st.sel) {
+    const cardEl = target.closest('#grid .card');
+    const openEl = cardEl && cardEl.querySelector('[data-key]');
+    if (openEl) return {tipo: 'midia', id: openEl.dataset.key};
+  }
+  const conqEl = target.closest('#grid .conq-card[data-conq-id]');
+  if (conqEl) return {tipo: 'conq', id: conqEl.dataset.conqId};
+  const colEl = target.closest('#grid .col-card[data-col]');
+  if (colEl) return {tipo: 'col', id: colEl.dataset.col};
+  if (st.cat === 'colecoes' && colUI.aberta && target.closest('#grid .col-stats')) {
+    return {tipo: 'col', id: colUI.aberta};
+  }
+  return null;
+}
+function abrirMenuPorAlvo(alvo, clientX, clientY){
+  if (!alvo) return;
+  if (alvo.tipo === 'midia') abrirCardMenu(alvo.id, clientX, clientY);
+  else if (alvo.tipo === 'conq') abrirConqCardMenu(alvo.id, clientX, clientY);
+  else if (alvo.tipo === 'col') abrirColCardMenu(alvo.id, clientX, clientY);
+}
 const gridEl = document.getElementById('grid');
 gridEl.addEventListener('pointerdown', e => {
-  if (e.pointerType !== 'touch' || st.sel || e.target.closest('[data-card-col]')) return;
-  const cardEl = e.target.closest('.card');
-  const openEl = cardEl && cardEl.querySelector('[data-key]');
-  if (!cardEl || !openEl) return;
+  if (e.pointerType !== 'touch' || e.target.closest('[data-card-col]')) return;
+  const alvo = alvoCardMenu(e.target);
+  if (!alvo) return;
   clearTimeout(cardPeekTimer);
-  cardPeekStart = {x: e.clientX, y: e.clientY, key: openEl.dataset.key};
+  cardPeekStart = {x: e.clientX, y: e.clientY, alvo};
   cardPeekTimer = setTimeout(() => {
     cardPeekTimer = 0;
     const stInfo = cardPeekStart;
@@ -5952,7 +6121,7 @@ gridEl.addEventListener('pointerdown', e => {
     if (!stInfo) return;
     cardPeekSuppressClick = Date.now() + 750;
     if (navigator.vibrate) try { navigator.vibrate(14); } catch {}
-    abrirCardMenu(stInfo.key, stInfo.x, stInfo.y);
+    abrirMenuPorAlvo(stInfo.alvo, stInfo.x, stInfo.y);
   }, 420);
 });
 gridEl.addEventListener('pointermove', e => {
@@ -5965,10 +6134,10 @@ const cancelarCardPeekTouch = () => { clearTimeout(cardPeekTimer); cardPeekTimer
 gridEl.addEventListener('pointerup', cancelarCardPeekTouch);
 gridEl.addEventListener('pointercancel', cancelarCardPeekTouch);
 gridEl.addEventListener('contextmenu', e => {
-  const openEl = e.target.closest('#grid .card [data-key]');
-  if (!openEl || st.sel) return;
+  const alvo = alvoCardMenu(e.target);
+  if (!alvo) return;
   e.preventDefault();
-  abrirCardMenu(openEl.dataset.key, e.clientX, e.clientY);
+  abrirMenuPorAlvo(alvo, e.clientX, e.clientY);
 });
 document.addEventListener('pointerdown', e => {
   if (!e.target.closest('#grid .card.is-peek')) limparCardPeek();
@@ -11791,36 +11960,29 @@ function renderConquistas(){
 
   const temApi = 'showDirectoryPicker' in window;
   const ehMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  let bannerTit = 'Pasta Steam';
-  let bannerSub = 'Sincronize D:\\Steam\\appcache\\stats para atualizar suas conquistas.';
-  let bannerBtn = '';
-  if (!temApi && ehMobile) {
-    bannerTit = 'Conquistas sincronizadas';
-    bannerSub = entries.length ? `${entries.length} jogos carregados do seu PC via Firebase.` : 'Conecte a pasta Steam no computador com sua conta sincronizada.';
-  } else if (steamScanInfo.lendo) {
-    bannerTit = 'Sincronizando conquistas…';
-    bannerSub = 'Lendo UserGameStats em D:\\Steam.';
-  } else if (!temApi) {
-    const hora = steamScanInfo.ultimoEm ? new Date(steamScanInfo.ultimoEm).toLocaleTimeString('pt-BR', {timeStyle:'short'}) : '';
-    bannerTit = entries.length ? `${entries.length} jogos carregados` : 'Importe sua pasta Steam';
-    bannerSub = hora
-      ? `Importado às ${hora}. Para F5 automático no Brave, ative brave://flags/#file-system-access-api.`
-      : 'Selecione D:\\Steam\\appcache\\stats para importar. Para F5 automático no Brave, ative brave://flags/#file-system-access-api.';
-    bannerBtn = '<button class="btn" type="button" data-conq-conectar>Importar pasta Steam</button>';
-  } else if (steamPermEstado === 'prompt') {
-    bannerTit = 'Pasta Steam aguardando autorização';
-    bannerSub = 'Clique ao lado para reativar a leitura automática no F5.';
-    bannerBtn = '<button class="btn" type="button" data-conq-conectar>Reautorizar pasta</button>';
-  } else if (steamDirHandle) {
-    const hora = steamScanInfo.ultimoEm ? new Date(steamScanInfo.ultimoEm).toLocaleTimeString('pt-BR', {timeStyle:'short'}) : '';
-    bannerTit = `${entries.length} jogos visíveis`;
-    bannerSub = hora ? `Leitura automática no F5 ativa · atualizado às ${hora}` : 'Leitura automática no F5 ativa.';
-    bannerBtn = '<button class="btn" type="button" data-conq-atualizar>Atualizar agora</button>';
-  } else {
-    bannerTit = 'Conecte sua pasta Steam';
-    bannerSub = 'Selecione D:\\Steam\\appcache\\stats uma vez para atualizar sozinho a cada F5.';
-    bannerBtn = '<button class="btn" type="button" data-conq-conectar>Conectar pasta Steam</button>';
+  let bannerHtml = '';
+  if (steamScanInfo.lendo) {
+    bannerHtml = `<div class="conq-banner"><div class="conq-banner-txt"><b>Sincronizando conquistas…</b><small>Lendo UserGameStats em D:\\Steam.</small></div></div>`;
+  } else if (temApi && steamPermEstado === 'prompt') {
+    bannerHtml = `<div class="conq-banner"><div class="conq-banner-txt"><b>Pasta Steam aguardando autorização</b><small>Clique ao lado para reativar a leitura automática no F5.</small></div><div class="keys-actions"><div class="group"><button class="btn" type="button" data-conq-conectar>Reautorizar pasta</button></div></div></div>`;
+  } else if (!entries.length) {
+    const tit = (!temApi && ehMobile) ? 'Conquistas sincronizadas' : (temApi ? 'Conecte sua pasta Steam' : 'Importe sua pasta Steam');
+    const sub = (!temApi && ehMobile)
+      ? 'Conecte a pasta Steam no computador com sua conta sincronizada.'
+      : (temApi
+        ? 'Selecione D:\\Steam\\appcache\\stats uma vez para atualizar sozinho a cada F5.'
+        : 'Selecione D:\\Steam\\appcache\\stats para importar. Para F5 automático no Brave, ative brave://flags/#file-system-access-api.');
+    const btn = (!temApi && ehMobile) ? '' : `<div class="keys-actions"><div class="group"><button class="btn" type="button" data-conq-conectar>${temApi ? 'Conectar pasta Steam' : 'Importar pasta Steam'}</button></div></div>`;
+    bannerHtml = `<div class="conq-banner"><div class="conq-banner-txt"><b>${esc(tit)}</b><small>${esc(sub)}</small></div>${btn}</div>`;
   }
+
+  const horaSync = steamScanInfo.ultimoEm ? new Date(steamScanInfo.ultimoEm).toLocaleTimeString('pt-BR', {timeStyle:'short'}) : '';
+  const syncBtnHtml = steamDirHandle
+    ? `<button class="btn conq-icon-btn" type="button" data-conq-atualizar title="${esc(horaSync ? `Atualizado às ${horaSync} · clicar para atualizar` : 'Atualizar conquistas agora')}" aria-label="Atualizar conquistas">↻</button>`
+    : (!ehMobile
+      ? `<button class="btn conq-icon-btn" type="button" data-conq-conectar title="${esc(temApi ? 'Conectar pasta Steam' : (horaSync ? `Importado às ${horaSync} · clique para importar de novo` : 'Importar pasta Steam'))}" aria-label="Conectar ou importar pasta Steam">↻</button>`
+      : '');
+  const editBtnHtml = `<button class="btn conq-icon-btn" type="button" data-conq-editar aria-pressed="${String(conqUI.editando)}" title="${conqUI.editando ? 'Sair do modo edição' : 'Modo edição livre'}">${conqUI.editando ? '✎ Editando' : '✎'}</button>`;
 
   const fOpts = [['todas','Todos'],['vinculados','Vinculados'],['progresso','Com progresso'],['completos','100%']];
   const oOpts = [['recentes','Recentes'],['progresso','% Concluído'],['nome','Nome']];
@@ -11832,11 +11994,8 @@ function renderConquistas(){
     const badgeDir = oculto
       ? '<span class="conq-badge is-hidden-tag">Oculto</span>'
       : (eh100 ? '<span class="conq-badge is-100">100% ✓</span>' : (jogo ? '<span class="conq-badge is-link">Vinculado</span>' : ''));
-    const footHtml = conqUI.editando
-      ? `<button class="btn" type="button" data-conq-ocultar="${esc(appId)}">${oculto ? 'Restaurar' : 'Ocultar'}</button><button class="link conq-btn-del" type="button" data-conq-remover="${esc(appId)}">Excluir</button><button class="link" type="button" data-conq-vinc="${esc(appId)}">${jogo ? 'Trocar' : 'Vincular'}</button>`
-      : `<button class="btn" type="button" data-conq-vinc="${esc(appId)}">${jogo ? 'Trocar vínculo' : 'Vincular jogo'}</button>${jogo ? `<button class="link" type="button" data-conq-abrir-jogo="${esc(jogo.key)}">Abrir</button>` : ''}`;
-    return `<article class="conq-card${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}">
-      <button class="conq-open" type="button" data-conq-ver="${esc(appId)}"${temLista ? '' : ' disabled title="Lista completa disponível após ler a pasta no PC"'}>
+    return `<article class="conq-card${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
+      <button class="conq-open" type="button" data-conq-ver="${esc(appId)}"${temLista ? '' : ' title="Lista completa disponível após ler a pasta no PC"'}>
         <div class="conq-cover">
           <span class="conq-cover-init" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
           <img src="${esc(headerUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(capaFallback)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">
@@ -11846,31 +12005,18 @@ function renderConquistas(){
           </div>
         </div>
         <div class="conq-body">
-          <div class="conq-info">
-            <h3>${esc(nome)}</h3>
-            <div class="conq-meta">
-              <span>AppID ${esc(appId)}</span>
-              ${jogo && ent.n && normBusca(jogo.t) !== normBusca(ent.n) ? `<span>· ${esc(ent.n)}</span>` : ''}
-            </div>
-          </div>
+          <h3>${esc(nome)}</h3>
           <div class="conq-prog">
-            <div class="conq-prog-row"><span>${temLista ? 'Ver conquistas' : 'Resumo sincronizado'}</span><b>${pct}%</b></div>
             <div class="conq-prog-bar"><i style="width:${pct}%"></i></div>
+            <b class="conq-pct">${pct}%</b>
           </div>
         </div>
       </button>
-      <div class="conq-foot">${footHtml}</div>
     </article>`;
   }).join('')}</div>` : `<p class="saude-vazio">${entries.length ? 'Nenhum jogo corresponde ao filtro atual.' : 'Nenhuma conquista carregada ainda.'}</p>`;
 
   grid.innerHTML = `<div class="conq-shell">
-    <div class="conq-banner">
-      <div class="conq-banner-txt"><b>${esc(bannerTit)}</b><small>${esc(bannerSub)}</small></div>
-      <div class="keys-actions"><div class="group">
-        ${bannerBtn}
-        <button class="btn" type="button" data-conq-editar aria-pressed="${String(conqUI.editando)}">✎ ${conqUI.editando ? 'Concluir edição' : 'Modo edição'}</button>
-      </div></div>
-    </div>
+    ${bannerHtml}
     <div class="conq-bar">
       <input id="conqBusca" class="field" type="search" placeholder="Filtrar jogo ou AppID…" value="${esc(conqUI.q)}" autocomplete="off">
       <div class="conq-filtros" role="group" aria-label="Filtrar conquistas">${fOpts.map(([k, l]) =>
@@ -11879,6 +12025,7 @@ function renderConquistas(){
       <select id="conqOrd" class="field" aria-label="Ordenar conquistas">${oOpts.map(([k, l]) =>
         `<option value="${k}"${conqUI.ord === k ? ' selected' : ''}>${l}</option>`
       ).join('')}</select>
+      <div class="conq-bar-acts">${syncBtnHtml}${editBtnHtml}</div>
     </div>
     ${cardsHtml}
   </div>`;
