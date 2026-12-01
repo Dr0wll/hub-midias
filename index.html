@@ -11110,6 +11110,8 @@ const STEAM_IDB_NAME = 'hub-midias-steam-v1';
 const STEAM_IDB_STORE = 'kv';
 const CONQ_SYNC_MAX_BYTES = 360000;
 let steamLocal = {};
+let steamSeed = {};
+let steamSeedCarregado = false;
 let steamDirHandle = null;
 let steamPermEstado = 'none'; // 'none' | 'granted' | 'prompt' | 'unsupported'
 let steamScanInfo = {lendo: false, ultimoEm: 0, jogos: 0, erro: ''};
@@ -11227,9 +11229,24 @@ function jogoPorSteamId(appId){
   return ITEMS.find(i => i.c === 'jogo' && String(i.steamId || '') === sid) || null;
 }
 
+async function carregarConquistasSeed(){
+  if (steamSeedCarregado) return;
+  steamSeedCarregado = true;
+  try {
+    const r = await fetch('conquistas.json', {cache: 'no-cache'});
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && typeof d === 'object' && !Array.isArray(d)) {
+      steamSeed = d;
+      atualizarStatusSteamUI();
+      render();
+    }
+  } catch {}
+}
+
 function conquistasMapa(){
   const out = {};
-  const srcs = [conquistasSync, steamLocal];
+  const srcs = [steamSeed, conquistasSync, steamLocal];
   for (const src of srcs) {
     if (!src || typeof src !== 'object') continue;
     for (const [id, ent] of Object.entries(src)) {
@@ -11257,7 +11274,9 @@ function byteSizeUTF8(str){
 }
 
 function reconstruirConquistasSync(dispararSync = true){
-  const fonte = (steamLocal && Object.keys(steamLocal).length) ? steamLocal : conquistasSync;
+  const fonte = (steamLocal && Object.keys(steamLocal).length)
+    ? steamLocal
+    : ((conquistasSync && Object.keys(conquistasSync).length) ? conquistasSync : steamSeed);
   if (!fonte || !Object.keys(fonte).length) return;
   const antesStr = JSON.stringify(conquistasSync || {});
   const linkedIds = new Set(ITEMS.filter(i => i.c === 'jogo' && i.steamId).map(i => String(i.steamId)));
@@ -11779,8 +11798,9 @@ async function iniciarConquistasSteam(){
       montarCategorias();
       if (!prefs.conquistasAtivo && st.cat === 'conquistas') aplicarVistaCat(ultimaCatCatalogo || 'jogo');
       render();
-      if (prefs.conquistasAtivo && steamDirHandle && steamPermEstado === 'granted') {
-        await escanearPastaSteam(steamDirHandle, true);
+      if (prefs.conquistasAtivo) {
+        carregarConquistasSeed();
+        if (steamDirHandle && steamPermEstado === 'granted') await escanearPastaSteam(steamDirHandle, true);
       }
     });
   }
@@ -11850,6 +11870,7 @@ async function iniciarConquistasSteam(){
   }
   atualizarStatusSteamUI();
   render();
+  if (conquistasAtivo()) carregarConquistasSeed();
 }
 
 /* ---------- início ---------- */
