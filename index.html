@@ -142,14 +142,15 @@ button,a,input,select,textarea{touch-action:manipulation}
 }
 
 /* topbar */
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 14px}
-.topbar .acoes{display:flex;gap:8px;align-items:center}
+.topbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin:0 0 14px}
+.topbar>#novoBtn{justify-self:start}
+.topbar .acoes{justify-self:end;display:flex;gap:8px;align-items:center}
 .topbar .btn{
   height:40px;display:inline-flex;align-items:center;gap:8px;border-radius:999px;
   backdrop-filter:blur(22px) saturate(175%);-webkit-backdrop-filter:blur(22px) saturate(175%);
 }
 .topbar .btn.quadrado{width:40px;height:40px;padding:0;border-radius:50%}
-.top-nav{display:flex;align-items:center;gap:8px;min-width:0}
+.top-nav{justify-self:center;display:flex;align-items:center;gap:8px;min-width:0}
 .top-nav-btn{padding:0 14px;font-size:.84rem;font-weight:500;white-space:nowrap}
 .top-nav-btn[hidden]{display:none}
 .top-nav-btn svg{flex:none;display:block}
@@ -1685,6 +1686,7 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   #massa:not([hidden]) ~ #fabNovo{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 }
 @media (max-width:520px){
+  .topbar{display:flex;justify-content:space-between;gap:6px}
   .top-nav{gap:6px}
   .topbar .top-nav-btn{width:40px;height:40px;padding:0;justify-content:center;border-radius:50%}
   .top-nav-btn span{display:none}
@@ -2738,64 +2740,49 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 .conq-bar-acts{display:flex;gap:6px;align-items:center;margin-left:auto}
 .conq-icon-btn{min-height:36px;padding:0 11px;font-size:.8rem;white-space:nowrap}
 .conq-filtros{display:flex;flex-wrap:wrap;gap:6px}
-.conq-list{display:grid;gap:8px}
-.conq-row{
-  border-radius:14px;border:1px solid var(--edge);background:var(--glass);box-shadow:var(--chamfer);overflow:hidden;
-  transition:transform var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out),background-color var(--dur-fast) ease,opacity var(--dur-fast) ease;
+.conq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:14px}
+.conq-card{
+  display:flex;flex-direction:column;padding:0;border-radius:16px;border:1px solid var(--edge);
+  background:var(--glass);box-shadow:var(--chamfer);overflow:hidden;
+  transition:transform var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),opacity var(--dur-fast) ease;
 }
-.conq-row.is-100{
-  border-color:color-mix(in srgb,var(--gold) 50%,transparent);
-  background:linear-gradient(110deg,color-mix(in srgb,var(--gold) 9%,transparent),transparent 42%),var(--glass);
-}
-.conq-row.is-hidden{opacity:.64;border-style:dashed}
-@media (hover:hover){.conq-row:hover{border-color:var(--edge-2);transform:translateY(-1px)}}
+.conq-card.is-100{border-color:color-mix(in srgb,var(--gold) 55%,transparent)}
+.conq-card.is-hidden{opacity:.64;border-style:dashed}
+@media (hover:hover){.conq-card:hover{transform:translateY(-3px);border-color:var(--edge-2);box-shadow:var(--chamfer),0 18px 34px -18px rgba(0,0,0,.82)}}
 .conq-open{
-  appearance:none;background:none;border:0;color:inherit;font:inherit;text-align:left;width:100%;
-  padding:9px 14px 9px 10px;cursor:pointer;display:flex;align-items:center;gap:13px;min-width:0;
+  appearance:none;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer;
+  display:flex;flex-direction:column;flex:1;min-width:0;width:100%;
 }
-.conq-thumb{
-  position:relative;width:116px;height:54px;border-radius:9px;overflow:hidden;flex:none;
-  border:1px solid var(--edge);
-  background:radial-gradient(85% 95% at 25% 20%,color-mix(in srgb,var(--gold) 18%,transparent),rgba(11,14,22,.92));
+.conq-cover{
+  position:relative;width:100%;aspect-ratio:2/3;overflow:hidden;flex:none;
+  background:radial-gradient(85% 95% at 25% 20%,color-mix(in srgb,var(--gold) 18%,transparent),rgba(11,14,22,.94));
+  border-bottom:1px solid var(--edge);
 }
-.conq-thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 260ms var(--ease-out)}
-@media (hover:hover){.conq-row:hover .conq-thumb img{transform:scale(1.04)}}
-.conq-thumb-init{
-  position:absolute;inset:0;display:grid;place-items:center;font-size:1.35rem;font-weight:800;
-  color:rgba(255,255,255,.18);pointer-events:none;
+.conq-cover img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 280ms var(--ease-out)}
+.conq-cover img.is-wide{object-fit:contain;background:rgba(9,12,20,.92)}
+@media (hover:hover){.conq-card:hover .conq-cover img{transform:scale(1.03)}}
+.conq-cover::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(8,10,16,.42) 0%,transparent 30%,transparent 76%,rgba(8,10,16,.55) 100%);
 }
-.conq-main{flex:1;min-width:0;display:grid;gap:4px}
-.conq-title-row{display:flex;align-items:center;gap:7px;min-width:0}
-.conq-title-row h3{
-  margin:0;font-size:.94rem;font-weight:600;color:var(--ink);line-height:1.25;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+.conq-cover-init{
+  position:absolute;inset:0;display:grid;place-items:center;font-size:2.4rem;font-weight:800;
+  color:rgba(255,255,255,.16);pointer-events:none;
 }
-.conq-pill{
-  flex:none;display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:999px;
-  font-size:.66rem;font-weight:600;border:1px solid var(--edge);color:var(--ink-2);
-  background:color-mix(in srgb,var(--ink) 6%,transparent);white-space:nowrap;
+.conq-cover-top{
+  position:absolute;top:8px;left:8px;right:8px;z-index:2;
+  display:flex;align-items:center;justify-content:space-between;gap:5px;pointer-events:none;
 }
-.conq-pill.is-link{border-color:color-mix(in srgb,var(--jogo) 55%,transparent);color:var(--jogo);background:color-mix(in srgb,var(--jogo) 10%,transparent)}
-.conq-pill.is-100{border-color:color-mix(in srgb,var(--gold) 65%,transparent);color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent)}
-.conq-pill.is-hidden-tag{border-style:dashed;color:var(--ink-3)}
-.conq-sub{
-  display:flex;align-items:center;gap:7px;flex-wrap:wrap;
-  font-size:.76rem;color:var(--ink-3);font-variant-numeric:tabular-nums;
-}
-.conq-sub .ach-ico-svg{color:var(--gold);vertical-align:-2px}
-.conq-side{flex:none;width:136px;display:grid;gap:5px;justify-items:end}
-.conq-pct{font-size:.82rem;font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums;line-height:1}
-.conq-row.is-100 .conq-pct{color:var(--gold)}
-.conq-side .conq-prog-bar{width:100%}
-.conq-chev{flex:none;color:var(--ink-3);font-size:1.1rem;line-height:1;opacity:.55;transition:transform 160ms ease,opacity 160ms ease}
-@media (hover:hover){.conq-row:hover .conq-chev{transform:translateX(2px);opacity:1;color:var(--ink)}}
+.conq-body{display:grid;gap:7px;padding:10px 11px 11px;flex:1}
+.conq-body h3{margin:0;font-size:.88rem;font-weight:600;color:var(--ink);line-height:1.28;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.conq-prog{display:flex;align-items:center;gap:7px;margin-top:auto}
+.conq-prog .conq-prog-bar{flex:1}
+.conq-pct{font-size:.74rem;font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums;flex:none}
+.conq-card.is-100 .conq-pct{color:var(--gold)}
 @media (max-width:600px){
-  .conq-open{padding:9px 10px;gap:10px;flex-wrap:wrap}
-  .conq-thumb{width:84px;height:44px}
-  .conq-side{width:100%;grid-template-columns:1fr auto;align-items:center;gap:8px;justify-items:stretch;padding-left:94px}
-  .conq-side .conq-pct{order:2}
-  .conq-side .conq-prog-bar{order:1}
-  .conq-chev{display:none}
+  .conq-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .conq-body{padding:8px 9px 10px}
+  .conq-body h3{font-size:.82rem}
 }
 .conq-badge{
   display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;
@@ -2805,8 +2792,26 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 }
 .conq-badge .ach-ico-svg{color:var(--gold)}
 .conq-badge.is-link{border-color:color-mix(in srgb,var(--jogo) 65%,transparent);color:var(--jogo)}
+.conq-badge.is-100{background:rgba(24,20,8,.86);border-color:color-mix(in srgb,var(--gold) 70%,transparent);color:var(--gold)}
+.conq-badge.is-hidden-tag{border-color:rgba(255,255,255,.28);color:#d1d5db}
 .conq-prog-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
 .conq-prog-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--gold),#ffe48f);transition:width 320ms var(--ease-out)}
+.add-conq-form{display:flex;gap:8px;margin-top:14px}
+.add-conq-form .field{flex:1;min-width:0}
+.add-conq-lista{display:grid;gap:7px;margin-top:12px;max-height:52vh;overflow:auto}
+.add-conq-item{
+  display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:12px;
+  border:1px solid var(--edge);background:color-mix(in srgb,var(--ink) 4%,transparent);
+  color:var(--ink);font:inherit;text-align:left;cursor:pointer;
+  transition:border-color 140ms ease,background-color 140ms ease;
+}
+@media (hover:hover){.add-conq-item:hover:not(:disabled){border-color:var(--edge-2);background:color-mix(in srgb,var(--ink) 9%,transparent)}}
+.add-conq-item:disabled{opacity:.6;cursor:wait}
+.add-conq-img{width:76px;height:36px;border-radius:7px;object-fit:cover;flex:none;background:rgba(255,255,255,.06);border:1px solid var(--edge)}
+.add-conq-info{flex:1;min-width:0;display:grid;gap:2px}
+.add-conq-info b{font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.add-conq-info small{font-size:.73rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.add-conq-cta{flex:none;font-size:.74rem;font-weight:600;color:var(--gold);white-space:nowrap}
 dialog#conqDlg .sheet{width:min(760px,calc(100vw - 24px));position:relative;overflow:hidden;padding:0;display:flex;flex-direction:column}
 .conq-dlg-hero{position:relative;padding:20px 22px 16px;border-bottom:1px solid var(--edge);overflow:hidden;flex:none}
 .conq-dlg-bg{position:absolute;inset:-20px;z-index:0;pointer-events:none;overflow:hidden}
@@ -2874,10 +2879,9 @@ dialog#conqDlg .sheet{width:min(760px,calc(100vw - 24px));position:relative;over
   .ach-item{align-items:flex-start;flex-wrap:wrap}
   .ach-right{width:100%;justify-items:start;text-align:left;padding-left:66px}
 }
-html[data-tema="claro"] .conq-row,
+html[data-tema="claro"] .conq-card,
 html[data-tema="claro"] .conq-banner,
 html[data-tema="claro"] .ach-det-box{background:var(--glass);border-color:var(--edge)}
-html[data-tema="claro"] .conq-row.is-100{background:linear-gradient(110deg,color-mix(in srgb,var(--gold) 12%,transparent),transparent 42%),var(--glass)}
 html[data-tema="claro"] .conq-dlg-bg::after{background:linear-gradient(180deg,rgba(241,244,249,.45),rgba(255,255,255,.97))}
 html[data-tema="claro"] .ach-item{background:rgba(15,23,42,.03);border-color:var(--edge)}
 html[data-tema="claro"] .ach-item.is-done{background:color-mix(in srgb,var(--gold) 13%,#ffffff)}
@@ -2885,16 +2889,16 @@ html[data-tema="claro"] .ach-card-bar,
 html[data-tema="claro"] .ach-det-bar,
 html[data-tema="claro"] .conq-prog-bar{background:rgba(15,23,42,.1)}
 html[data-tema="claro"] .ach-edit-tog{background:rgba(15,23,42,.05);border-color:var(--edge-2)}
-html[data-tema="oled"] .conq-row,
+html[data-tema="oled"] .conq-card,
 html[data-tema="oled"] .conq-banner{background:#06070a}
-html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .conq-row,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .conq-card,
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .conq-banner{background:var(--surface);border-color:var(--edge);box-shadow:none}
-html[data-tema="ultra-minimal"] .conq-row,
+html[data-tema="ultra-minimal"] .conq-card,
 html[data-tema="ultra-minimal"] .conq-banner,
 html[data-tema="ultra-minimal"] .ach-det-box,
 html[data-tema="ultra-minimal"] .ach-item{background:#141519;border-color:transparent;box-shadow:none}
 html[data-tema="ultra-minimal"] .ach-item.is-secret,
-html[data-tema="ultra-minimal"] .conq-row.is-hidden{border-color:rgba(255,255,255,.1)}
+html[data-tema="ultra-minimal"] .conq-card.is-hidden{border-color:rgba(255,255,255,.1)}
 </style>
 </head>
 <body>
@@ -3050,6 +3054,23 @@ html[data-tema="ultra-minimal"] .conq-row.is-hidden{border-color:rgba(255,255,25
     <label style="display:grid;gap:6px;margin-top:14px">Buscar jogo no catálogo<input id="vincSteamBusca" class="field" type="search" placeholder="Nome do jogo…" autocomplete="off"></label>
     <div id="vincSteamLista" class="fav-lista"></div>
     <div class="keys-actions" style="margin-top:12px"><div class="group"><button class="link" id="vincSteamDesvinc" type="button" hidden>Desvincular jogo atual</button></div></div>
+  </div>
+</dialog>
+<dialog id="addConqDlg" aria-labelledby="add-conq-tit">
+  <div class="sheet">
+    <div class="head">
+      <div>
+        <h2 id="add-conq-tit">Buscar conquistas na Steam</h2>
+        <p class="hint" id="add-conq-sub" style="margin:4px 0 0">Pesquise pelo nome do jogo ou informe o AppID da Steam.</p>
+      </div>
+      <button class="x" type="button" data-fechar-add-conq aria-label="Fechar">✕</button>
+    </div>
+    <form id="addConqForm" class="add-conq-form">
+      <input id="addConqBusca" class="field" type="search" placeholder="Ex.: Big Walk ou 1478500…" autocomplete="off">
+      <button class="btn" id="addConqGo" type="submit">Buscar</button>
+    </form>
+    <p class="hint" id="addConqStatus" style="margin:8px 0 0" aria-live="polite"></p>
+    <div id="addConqLista" class="add-conq-lista"></div>
   </div>
 </dialog>
 <dialog id="dueloDlg" aria-labelledby="duelo-titulo">
@@ -5007,6 +5028,8 @@ function render(){
   if (st.cat === 'social' && !socialAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   if (st.cat === 'conquistas' && !conquistasAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   salvarVista();
+  if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
+  if (typeof atualizarBotaoSocial === 'function') atualizarBotaoSocial();
   const colecoesOn = st.cat === 'colecoes';
   const conclOn = st.cat === 'concluidas';
   const socialOn = st.cat === 'social';
@@ -5079,8 +5102,10 @@ function render(){
       if (colNovaBtn) colNovaBtn.hidden = true;
       document.getElementById('count').style.display = 'none';
     }
+    document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
     renderStats();
     renderColecoes();
+    requestAnimationFrame(atualizarIndicadores);
     animarVista(vistaId);
     return;
   }
@@ -5635,16 +5660,34 @@ function preencherSheet(key){
           <dt>Tags</dt><dd>${(i.tags || []).length ? i.tags.map(t => `<span class="badge">#${esc(t)}</span>`).join(' ') : '—'}</dd>
         </dl>
         ${(() => {
-          if (!conquistasAtivo() || i.c !== 'jogo' || !i.steamId || typeof conquistaDe !== 'function') return '';
-          const ach = conquistaDe(i.steamId);
-          if (!ach || !ach.tot) return '';
-          const pctAch = Math.round((ach.done / ach.tot) * 100);
+          if (!conquistasAtivo() || i.c !== 'jogo') return '';
+          const ach = (i.steamId && typeof conquistaDe === 'function') ? conquistaDe(i.steamId) : null;
+          if (ach && ach.tot) {
+            const pctAch = Math.round((ach.done / ach.tot) * 100);
+            const temLista = Array.isArray(ach.achs) && ach.achs.length > 0;
+            return `<div class="ach-det-box">
+              <div class="ach-det-top${ach.done === ach.tot ? ' is-100' : ''}">
+                <b>${trofeuSVG(15)} ${ach.done}/${ach.tot} conquistas (${pctAch}%)</b>
+                ${temLista
+                  ? `<button class="btn" type="button" data-ver-conquistas="${esc(i.steamId)}">Ver conquistas</button>`
+                  : `<button class="btn" type="button" data-puxar-conq-id="${esc(i.steamId)}">Puxar lista da Steam</button>`}
+              </div>
+              <div class="ach-det-bar"><i style="width:${pctAch}%"></i></div>
+            </div>`;
+          }
+          if (i.steamId) {
+            return `<div class="ach-det-box">
+              <div class="ach-det-top">
+                <b>${trofeuSVG(15)} Steam AppID ${esc(i.steamId)}</b>
+                <button class="btn" type="button" data-puxar-conq-id="${esc(i.steamId)}">Puxar conquistas da Steam</button>
+              </div>
+            </div>`;
+          }
           return `<div class="ach-det-box">
-            <div class="ach-det-top${ach.done === ach.tot ? ' is-100' : ''}">
-              <b>${trofeuSVG(15)} ${ach.done}/${ach.tot} conquistas (${pctAch}%)</b>
-              <button class="btn" type="button" data-ver-conquistas="${esc(i.steamId)}">Ver conquistas</button>
+            <div class="ach-det-top">
+              <b>${trofeuSVG(15)} Conquistas Steam</b>
+              <button class="btn" type="button" data-buscar-conq-jogo="${esc(key)}">Buscar na Steam</button>
             </div>
-            <div class="ach-det-bar"><i style="width:${pctAch}%"></i></div>
           </div>`;
         })()}
         ${dlcsHtml}
@@ -5774,6 +5817,10 @@ function preencherSheet(key){
   if (cmBtn) cmBtn.addEventListener('click', () => baixarCardMidia(key));
   const vcBtn = sheet.querySelector('[data-ver-conquistas]');
   if (vcBtn) vcBtn.addEventListener('click', () => { if (typeof abrirConquistasDlg === 'function') abrirConquistasDlg(vcBtn.dataset.verConquistas); });
+  const pcBtn = sheet.querySelector('[data-puxar-conq-id]');
+  if (pcBtn) pcBtn.addEventListener('click', () => { if (typeof puxarConquistasParaJogo === 'function') puxarConquistasParaJogo(pcBtn.dataset.puxarConqId, key, pcBtn); });
+  const bcBtn = sheet.querySelector('[data-buscar-conq-jogo]');
+  if (bcBtn) bcBtn.addEventListener('click', () => { if (typeof abrirAddConqDlg === 'function') abrirAddConqDlg(key); });
   sheet.querySelectorAll('[data-apagar-data]').forEach(btn => {
     btn.addEventListener('click', () => {
       const campo = btn.dataset.apagarData;
@@ -7346,6 +7393,7 @@ function sanitizarConquistasParaSync(obj){
       done: Number(ent.done || 0),
       ult: Number(ent.ult || 0)
     };
+    if (ent.online) item.online = 1;
     if (typeof ent.achsStr === 'string' && ent.achsStr) item.achsStr = ent.achsStr;
     else if (Array.isArray(ent.achs) && ent.achs.length) item.achsStr = JSON.stringify(ent.achs);
     out[id] = item;
@@ -11809,23 +11857,32 @@ function reconstruirConquistasSync(dispararSync = true){
   if (!fonte || !Object.keys(fonte).length) return;
   const antesStr = JSON.stringify(conquistasSync || {});
   const linkedIds = new Set(ITEMS.filter(i => i.c === 'jogo' && i.steamId).map(i => String(i.steamId)));
-  const resumoDe = ent => ({
-    n: String(ent.n || ''),
-    tot: Number(ent.tot || 0),
-    done: Number(ent.done || 0),
-    ult: Number(ent.ult || 0)
-  });
+  const ovIds = new Set([
+    ...Object.keys(conquistasCfg.destravados || {}),
+    ...Object.keys(conquistasCfg.travados || {})
+  ]);
+  const resumoDe = ent => {
+    const o = {
+      n: String(ent.n || ''),
+      tot: Number(ent.tot || 0),
+      done: Number(ent.done || 0),
+      ult: Number(ent.ult || 0)
+    };
+    if (ent.online) o.online = 1;
+    return o;
+  };
   const novo = {};
   let usedBytes = 2;
   const idsOrdenados = Object.keys(fonte).sort((a, b) => {
-    const la = linkedIds.has(a) ? 1 : 0, lb = linkedIds.has(b) ? 1 : 0;
+    const la = linkedIds.has(a) ? 2 : ((fonte[a]?.online || ovIds.has(a)) ? 1 : 0);
+    const lb = linkedIds.has(b) ? 2 : ((fonte[b]?.online || ovIds.has(b)) ? 1 : 0);
     if (la !== lb) return lb - la;
     return (fonte[b]?.ult || 0) - (fonte[a]?.ult || 0) || cmpOrd(fonte[a]?.n || a, fonte[b]?.n || b);
   });
   for (const id of idsOrdenados) {
     const ent = fonte[id];
     if (!ent || !ent.tot) continue;
-    const ehLinked = linkedIds.has(id);
+    const ehLinked = linkedIds.has(id) || !!ent.online || ovIds.has(id);
     const resumo = resumoDe(ent);
     const full = (ehLinked && Array.isArray(ent.achs) && ent.achs.length)
       ? {...resumo, achsStr: JSON.stringify(ent.achs)}
@@ -12066,6 +12123,248 @@ function fmtDataUnix(ts){
   return d.toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit', year:'numeric'});
 }
 
+function urlsCapaSteam(appId, jogo){
+  const sid = encodeURIComponent(String(appId || ''));
+  const raw = [
+    jogo ? capaDe(jogo) : '',
+    `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sid}/library_600x900.jpg`,
+    `https://cdn.akamai.steamstatic.com/steam/apps/${sid}/library_600x900.jpg`,
+    `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sid}/header.jpg`
+  ];
+  return [...new Set(raw.filter(Boolean))];
+}
+function imgSteamErro(img){
+  const list = (img?.dataset?.fbs || '').split('|').filter(Boolean);
+  if (list.length) {
+    const next = list.shift();
+    img.dataset.fbs = list.join('|');
+    img.classList.toggle('is-wide', /\/header\.jpg(?:\?|$)/i.test(next));
+    img.src = next;
+  } else if (img) {
+    img.remove();
+  }
+}
+
+async function fetchSteamViaProxy(targetUrl){
+  const rotas = [
+    `https://proxy.cors.dev/${targetUrl}`,
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
+    `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`
+  ];
+  let ultimoErro = 'Sem resposta da Steam.';
+  for (const url of rotas) {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const r = await fetch(url, {method: 'GET', mode: 'cors', cache: 'no-store', credentials: 'omit', signal: ctrl.signal});
+      clearTimeout(tid);
+      if (r.ok) {
+        const txt = await r.text();
+        if (txt && txt.trim()) return txt;
+      } else {
+        ultimoErro = `HTTP ${r.status}`;
+      }
+    } catch (err) {
+      clearTimeout(tid);
+      ultimoErro = err?.name === 'AbortError' ? 'Tempo esgotado' : (err?.message || 'Falha de rede');
+    }
+  }
+  throw new Error(ultimoErro);
+}
+
+async function pesquisarJogosSteamOnline(termo){
+  const q = String(termo || '').trim();
+  if (!q) return [];
+  const url = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(q)}&l=brazilian&cc=BR`;
+  const txt = await fetchSteamViaProxy(url);
+  const data = JSON.parse(txt);
+  const items = Array.isArray(data?.items) ? data.items : [];
+  return items.slice(0, 12).map(x => ({
+    id: String(x.id || ''),
+    name: String(x.name || ''),
+    img: String(x.tiny_image || '')
+  })).filter(x => x.id && x.name);
+}
+
+function extrairConquistasDeHTMLSteam(html, appId, nomeFallback = ''){
+  const m = new RegExp('<sc' + 'ript[^>]*id=["\']valve-ssr-data["\'][^>]*>([\\s\\S]*?)</sc' + 'ript>', 'i').exec(html || '');
+  if (!m) return {nome: nomeFallback || `App ${appId}`, achs: []};
+  let ssr;
+  try { ssr = JSON.parse(m[1]); } catch { return {nome: nomeFallback || `App ${appId}`, achs: []}; }
+  let qd;
+  try {
+    qd = typeof ssr?.renderContext?.queryData === 'string'
+      ? JSON.parse(ssr.renderContext.queryData)
+      : ssr?.renderContext?.queryData;
+  } catch { qd = null; }
+  const queries = Array.isArray(qd?.queries) ? qd.queries : [];
+  let nome = String(nomeFallback || '').trim();
+  const infoQ = queries.find(q => Array.isArray(q.queryKey) && q.queryKey.includes('default_info'));
+  if (infoQ?.state?.data?.name) nome = String(infoQ.state.data.name).trim();
+  else if (Array.isArray(ssr?.loaderData)) {
+    for (const ld of ssr.loaderData) {
+      if (typeof ld === 'string' && ld.includes('appName')) {
+        try {
+          const obj = JSON.parse(ld);
+          if (obj?.appName) { nome = String(obj.appName).trim(); break; }
+        } catch {}
+      }
+    }
+  }
+  const scQ = queries.find(q => Array.isArray(q.queryKey) && q.queryKey.includes('schema_v2'));
+  const groups = Array.isArray(scQ?.state?.data?.groups) ? scQ.state.data.groups : [];
+  const achs = [];
+  for (const g of groups) {
+    if (!g || g.archived || !Array.isArray(g.achievements)) continue;
+    for (const a of g.achievements) {
+      if (!a || a.archived) continue;
+      achs.push([
+        String(a.name || a.api_name || 'Conquista').trim(),
+        String(a.description || '').trim(),
+        String(a.icon_achieved || '').trim(),
+        String(a.icon_unachieved || '').trim(),
+        a.hidden ? 1 : 0,
+        0,
+        0
+      ]);
+    }
+  }
+  return {nome: nome || `App ${appId}`, achs};
+}
+
+async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = null){
+  const sid = String(appId || '').replace(/\D+/g, '');
+  if (!sid) return {ok: false, msg: 'Informe um AppID numérico válido.'};
+  const url = `https://steamcommunity.com/stats/${encodeURIComponent(sid)}/achievements/?l=brazilian`;
+  let html;
+  try {
+    html = await fetchSteamViaProxy(url);
+  } catch (err) {
+    return {ok: false, msg: `Não foi possível acessar a Steam agora (${err?.message || 'rede'}).`};
+  }
+  const parsed = extrairConquistasDeHTMLSteam(html, sid, nomeHint);
+  if (!parsed.achs.length) {
+    return {ok: false, msg: `Nenhuma conquista pública encontrada para o AppID ${sid}.`};
+  }
+  const anterior = conquistasMapaRaw()[sid];
+  const prevAchs = (anterior && Array.isArray(anterior.achs)) ? anterior.achs : [];
+  const prevByNome = new Map();
+  prevAchs.forEach(a => { if (a && a[0]) prevByNome.set(String(a[0]).toLowerCase(), a); });
+  let done = 0, ult = Number(anterior?.ult || 0);
+  const achs = parsed.achs.map((a, idx) => {
+    const ant = (prevAchs[idx] && String(prevAchs[idx][0] || '').toLowerCase() === a[0].toLowerCase())
+      ? prevAchs[idx]
+      : prevByNome.get(a[0].toLowerCase());
+    if (ant && ant[5]) {
+      a[5] = 1;
+      a[6] = Number(ant[6] || 0);
+      done++;
+      if (a[6] > ult) ult = a[6];
+    }
+    return a;
+  });
+  const nomeFinal = parsed.nome || anterior?.n || `App ${sid}`;
+  if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
+  steamLocal[sid] = {n: nomeFinal, tot: achs.length, done, ult: ult || Math.floor(Date.now() / 1000), online: 1, achs};
+  await idbGravarSteam('localData', steamLocal);
+  if ((conquistasCfg.ocultos || []).includes(sid)) {
+    conquistasCfg.ocultos = conquistasCfg.ocultos.filter(x => x !== sid);
+    salvarConqCfg(false);
+  }
+  if (jogoKey) vincularJogoSteam(sid, jogoKey);
+  else {
+    reconstruirConquistasSync(true);
+    render();
+  }
+  atualizarStatusSteamUI();
+  if (modalKey && document.getElementById('modal')?.open) preencherSheet(modalKey);
+  return {ok: true, appId: sid, nome: nomeFinal, tot: achs.length, done};
+}
+
+let addConqCtx = {jogoKey: null, buscando: false, importando: false};
+function setStatusAddConq(msg){
+  const el = document.getElementById('addConqStatus');
+  if (el) el.textContent = msg || '';
+}
+function renderResultadosAddConq(termo, items){
+  const listEl = document.getElementById('addConqLista');
+  if (!listEl) return;
+  const q = String(termo || '').trim();
+  const ehId = /^\d{2,10}$/.test(q);
+  const cards = [];
+  if (ehId) {
+    cards.push(`<button type="button" class="add-conq-item" data-add-conq-app="${esc(q)}" data-add-conq-nome="">
+      <div class="add-conq-info"><b>Puxar diretamente AppID ${esc(q)}</b><small>Carregar lista de conquistas da Steam por AppID</small></div>
+      <span class="add-conq-cta">Importar →</span>
+    </button>`);
+  }
+  (items || []).forEach(it => {
+    if (ehId && it.id === q) return;
+    cards.push(`<button type="button" class="add-conq-item" data-add-conq-app="${esc(it.id)}" data-add-conq-nome="${esc(it.name)}">
+      ${it.img ? `<img class="add-conq-img" src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
+      <div class="add-conq-info"><b>${esc(it.name)}</b><small>AppID ${esc(it.id)}</small></div>
+      <span class="add-conq-cta">Puxar conquistas →</span>
+    </button>`);
+  });
+  listEl.innerHTML = cards.join('') || '<p class="hint">Nenhum jogo encontrado na Steam.</p>';
+}
+async function executarBuscaAddConq(){
+  const inp = document.getElementById('addConqBusca');
+  const goBtn = document.getElementById('addConqGo');
+  const q = (inp?.value || '').trim();
+  if (!q || addConqCtx.buscando) return;
+  if (/^\d{2,10}$/.test(q)) {
+    renderResultadosAddConq(q, []);
+    setStatusAddConq(`AppID ${q} pronto para importar. Clique abaixo para puxar as conquistas.`);
+    return;
+  }
+  addConqCtx.buscando = true;
+  if (goBtn) goBtn.disabled = true;
+  setStatusAddConq('Buscando jogos na loja da Steam…');
+  try {
+    const res = await pesquisarJogosSteamOnline(q);
+    renderResultadosAddConq(q, res);
+    setStatusAddConq(res.length ? 'Escolha o jogo para importar as conquistas:' : 'Nenhum resultado na Steam. Tente o AppID numérico.');
+  } catch (err) {
+    setStatusAddConq(`Erro ao buscar na Steam (${err?.message || 'rede'}). Você também pode digitar o AppID direto.`);
+  } finally {
+    addConqCtx.buscando = false;
+    if (goBtn) goBtn.disabled = false;
+  }
+}
+function abrirAddConqDlg(jogoKey = null){
+  addConqCtx = {jogoKey: jogoKey || null, buscando: false, importando: false};
+  const j = jogoKey ? ITEMS.find(x => x.key === jogoKey) : null;
+  const sub = document.getElementById('add-conq-sub');
+  if (sub) sub.textContent = j
+    ? `Vincular e importar conquistas da Steam para “${j.t}”.`
+    : 'Pesquise pelo nome do jogo ou informe o AppID da Steam.';
+  const inp = document.getElementById('addConqBusca');
+  const listEl = document.getElementById('addConqLista');
+  if (listEl) listEl.innerHTML = '';
+  setStatusAddConq('');
+  if (inp) inp.value = j ? j.t : '';
+  const dlg = document.getElementById('addConqDlg');
+  if (dlg && !dlg.open) dlg.showModal();
+  if (j && j.t) executarBuscaAddConq();
+  else setTimeout(() => inp?.focus(), 60);
+}
+async function puxarConquistasParaJogo(appId, jogoKey = null, btn = null){
+  const sid = String(appId || '').replace(/\D+/g, '');
+  if (!sid) return abrirAddConqDlg(jogoKey);
+  const j = jogoKey ? ITEMS.find(x => x.key === jogoKey) : jogoPorSteamId(sid);
+  const txtOrig = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Buscando…'; }
+  else toast(`Buscando conquistas da Steam (AppID ${sid})…`);
+  const res = await importarConquistasSteamOnline(sid, j?.t || '', j ? j.key : null);
+  if (btn) { btn.disabled = false; btn.textContent = txtOrig; }
+  if (!res.ok) return toast(res.msg);
+  if (res.done === 0) conqUI.editando = true;
+  feedbackUI('tap');
+  toast(`${res.tot} conquistas de “${res.nome}” carregadas!`);
+  abrirConquistasDlg(res.appId);
+}
+
 function renderConquistas(){
   const grid = document.getElementById('grid');
   if (!grid) return;
@@ -12104,7 +12403,8 @@ function renderConquistas(){
       : (temApi
         ? 'Selecione D:\\Steam\\appcache\\stats uma vez para atualizar sozinho a cada F5.'
         : 'Selecione D:\\Steam\\appcache\\stats para importar. Para F5 automático no Brave, ative brave://flags/#file-system-access-api.');
-    const btn = (!temApi && ehMobile) ? '' : `<div class="keys-actions"><div class="group"><button class="btn" type="button" data-conq-conectar>${temApi ? 'Conectar pasta Steam' : 'Importar pasta Steam'}</button></div></div>`;
+    const btnConectar = (!temApi && ehMobile) ? '' : `<button class="btn" type="button" data-conq-conectar>${temApi ? 'Conectar pasta Steam' : 'Importar pasta Steam'}</button>`;
+    const btn = `<div class="keys-actions"><div class="group">${btnConectar}<button class="btn" type="button" data-conq-add>Buscar por nome / AppID</button></div></div>`;
     bannerHtml = `<div class="conq-banner"><div class="conq-banner-txt"><b>${esc(tit)}</b><small>${esc(sub)}</small></div>${btn}</div>`;
   }
 
@@ -12114,34 +12414,37 @@ function renderConquistas(){
     : (!ehMobile
       ? `<button class="btn conq-icon-btn" type="button" data-conq-conectar title="${esc(temApi ? 'Conectar pasta Steam' : (horaSync ? `Importado às ${horaSync} · clique para importar de novo` : 'Importar pasta Steam'))}" aria-label="Conectar ou importar pasta Steam">↻</button>`
       : '');
+  const addBtnHtml = `<button class="btn conq-icon-btn" type="button" data-conq-add title="Adicionar jogo por nome ou AppID" aria-label="Adicionar jogo por nome ou AppID">＋</button>`;
   const editBtnHtml = `<button class="btn conq-icon-btn" type="button" data-conq-editar aria-pressed="${String(conqUI.editando)}" title="${conqUI.editando ? 'Sair do modo edição' : 'Modo edição livre'}">${conqUI.editando ? '✎ Editando' : '✎'}</button>`;
 
   const fOpts = [['todas','Todos'],['vinculados','Vinculados'],['progresso','Com progresso'],['completos','100%']];
   const oOpts = [['recentes','Recentes'],['progresso','% Concluído'],['nome','Nome']];
-  const cardsHtml = filtrados.length ? `<div class="conq-list">${filtrados.map(({appId, ent, jogo, pct, oculto, nome}) => {
-    const headerUrl = `https://shared.fastly.steamstatic.com/steam/apps/${encodeURIComponent(appId)}/header.jpg`;
-    const capaFallback = jogo ? capaDe(jogo) : '';
+  const cardsHtml = filtrados.length ? `<div class="conq-grid">${filtrados.map(({appId, ent, jogo, pct, oculto, nome}) => {
+    const capas = urlsCapaSteam(appId, jogo);
+    const imgSrc = capas[0] || '';
+    const imgFbs = capas.slice(1).join('|');
     const eh100 = ent.tot > 0 && ent.done >= ent.tot;
     const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
-    const pillDir = oculto
-      ? '<span class="conq-pill is-hidden-tag">Oculto</span>'
-      : (eh100 ? '<span class="conq-pill is-100">100%</span>' : (jogo ? '<span class="conq-pill is-link">Vinculado</span>' : ''));
-    const ultStr = ent.ult ? fmtDataUnix(ent.ult) : '';
-    return `<article class="conq-row${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
-      <button class="conq-open" type="button" data-conq-ver="${esc(appId)}"${temLista ? '' : ' title="Lista completa disponível após ler a pasta no PC"'}>
-        <div class="conq-thumb">
-          <span class="conq-thumb-init" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
-          <img src="${esc(headerUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(capaFallback)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">
+    const badgeDir = oculto
+      ? '<span class="conq-badge is-hidden-tag">Oculto</span>'
+      : (eh100 ? '<span class="conq-badge is-100">100% ✓</span>' : (jogo ? '<span class="conq-badge is-link">Vinculado</span>' : ''));
+    return `<article class="conq-card${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
+      <button class="conq-open" type="button" data-conq-ver="${esc(appId)}"${temLista ? '' : ' title="Clique para carregar a lista de conquistas da Steam"'}>
+        <div class="conq-cover">
+          <span class="conq-cover-init" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
+          ${imgSrc ? `<img src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
+          <div class="conq-cover-top">
+            <span class="conq-badge">${trofeuSVG(12)} ${ent.done}/${ent.tot}</span>
+            ${badgeDir}
+          </div>
         </div>
-        <div class="conq-main">
-          <div class="conq-title-row"><h3>${esc(nome)}</h3>${pillDir}</div>
-          <div class="conq-sub"><span>${trofeuSVG(12)} ${ent.done} de ${ent.tot}</span>${ultStr ? `<span>· ${esc(ultStr)}</span>` : ''}</div>
+        <div class="conq-body">
+          <h3>${esc(nome)}</h3>
+          <div class="conq-prog">
+            <div class="conq-prog-bar"><i style="width:${pct}%"></i></div>
+            <b class="conq-pct">${pct}%</b>
+          </div>
         </div>
-        <div class="conq-side">
-          <b class="conq-pct">${pct}%</b>
-          <div class="conq-prog-bar"><i style="width:${pct}%"></i></div>
-        </div>
-        <span class="conq-chev" aria-hidden="true">›</span>
       </button>
     </article>`;
   }).join('')}</div>` : `<p class="saude-vazio">${entries.length ? 'Nenhum jogo corresponde ao filtro atual.' : 'Nenhuma conquista carregada ainda.'}</p>`;
@@ -12156,7 +12459,7 @@ function renderConquistas(){
       <select id="conqOrd" class="field" aria-label="Ordenar conquistas">${oOpts.map(([k, l]) =>
         `<option value="${k}"${conqUI.ord === k ? ' selected' : ''}>${l}</option>`
       ).join('')}</select>
-      <div class="conq-bar-acts">${syncBtnHtml}${editBtnHtml}</div>
+      <div class="conq-bar-acts">${addBtnHtml}${syncBtnHtml}${editBtnHtml}</div>
     </div>
     ${cardsHtml}
   </div>`;
@@ -12177,6 +12480,7 @@ function renderConquistas(){
 function conquistasClique(e){
   const t = e.target;
   if (t.closest('[data-conq-conectar]')) { conectarPastaSteam(); return true; }
+  if (t.closest('[data-conq-add]')) { abrirAddConqDlg(null); return true; }
   if (t.closest('[data-conq-atualizar]')) { escanearPastaSteam(steamDirHandle, false); return true; }
   if (t.closest('[data-conq-editar]')) { conqUI.editando = !conqUI.editando; renderConquistas(); return true; }
   if (t.closest('[data-conq-ver-ocultos]')) { conqUI.verOcultos = !conqUI.verOcultos; renderConquistas(); return true; }
@@ -12207,8 +12511,9 @@ function renderConquistasDlg(){
   const pct = ent.tot ? Math.round((ent.done / ent.tot) * 100) : 0;
   const dest = (conquistasCfg.destravados && conquistasCfg.destravados[appId]) || {};
   const trav = (conquistasCfg.travados && conquistasCfg.travados[appId]) || {};
-  const headerUrl = `https://shared.fastly.steamstatic.com/steam/apps/${encodeURIComponent(appId)}/header.jpg`;
-  const capaThumb = (jogo && capaDe(jogo)) || headerUrl;
+  const capasDlg = urlsCapaSteam(appId, jogo);
+  const capaThumb = capasDlg[0] || '';
+  const capaFbs = capasDlg.slice(1).join('|');
 
   const secretasTot = achs.filter(a => !!a[4]).length;
   let lista = achs.map((a, idx) => ({
@@ -12227,11 +12532,11 @@ function renderConquistasDlg(){
 
   sheet.innerHTML = `
     <div class="conq-dlg-hero">
-      <div class="conq-dlg-bg" aria-hidden="true"><img src="${esc(capaThumb)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"></div>
+      <div class="conq-dlg-bg" aria-hidden="true">${capaThumb ? `<img src="${esc(capaThumb)}" alt="" referrerpolicy="no-referrer" data-fbs="${esc(capaFbs)}" onerror="imgSteamErro(this)">` : ''}</div>
       <div class="conq-dlg-hero-in">
         <div class="conq-dlg-top">
           <div class="conq-dlg-id">
-            <div class="conq-dlg-thumb"><img src="${esc(capaThumb)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()"><span>${esc(nome.charAt(0).toUpperCase())}</span></div>
+            <div class="conq-dlg-thumb">${capaThumb ? `<img src="${esc(capaThumb)}" alt="" referrerpolicy="no-referrer" data-fbs="${esc(capaFbs)}" onerror="imgSteamErro(this)">` : ''}<span>${esc(nome.charAt(0).toUpperCase())}</span></div>
             <div class="conq-dlg-titles">
               <h2 id="conq-dlg-tit">${esc(nome)}</h2>
               <div class="conq-dlg-sub">
@@ -12330,11 +12635,12 @@ function renderConquistasDlg(){
 }
 
 function abrirConquistasDlg(appId){
-  const ent = conquistasMapa(true)[String(appId)];
+  const sid = String(appId || '');
+  const ent = conquistasMapa(true)[sid];
   if (!ent || !Array.isArray(ent.achs) || !ent.achs.length) {
-    return toast('Conecte a pasta D:\\Steam no PC para ver a lista de conquistas deste jogo.');
+    return puxarConquistasParaJogo(sid, jogoPorSteamId(sid)?.key || null, null);
   }
-  conqDlgUI = {appId: String(appId), filtro: 'todas', q: '', reveladas: new Set()};
+  conqDlgUI = {appId: sid, filtro: 'todas', q: '', reveladas: new Set()};
   renderConquistasDlg();
   const dlg = document.getElementById('conqDlg');
   if (dlg && !dlg.open) dlg.showModal();
@@ -12475,6 +12781,40 @@ async function iniciarConquistasSteam(){
     fecharDialogo(vincDlg);
     feedbackUI('tap');
     toast(j ? `Conquistas vinculadas a “${j.t}”.` : 'Jogo vinculado.');
+  });
+
+  const addDlg = document.getElementById('addConqDlg');
+  addDlg?.querySelector('[data-fechar-add-conq]')?.addEventListener('click', () => fecharDialogo(addDlg));
+  document.getElementById('addConqForm')?.addEventListener('submit', e => {
+    e.preventDefault();
+    executarBuscaAddConq();
+  });
+  document.getElementById('addConqLista')?.addEventListener('click', async e => {
+    const b = e.target.closest('[data-add-conq-app]');
+    if (!b || addConqCtx.importando) return;
+    addConqCtx.importando = true;
+    const prevHtml = b.innerHTML;
+    b.disabled = true;
+    const cta = b.querySelector('.add-conq-cta');
+    if (cta) cta.textContent = 'Importando…';
+    setStatusAddConq('Baixando conquistas da Steam…');
+    try {
+      const res = await importarConquistasSteamOnline(b.dataset.addConqApp, b.dataset.addConqNome || '', addConqCtx.jogoKey);
+      if (!res.ok) {
+        setStatusAddConq(res.msg);
+        toast(res.msg);
+        b.disabled = false;
+        b.innerHTML = prevHtml;
+        return;
+      }
+      fecharDialogo(addDlg);
+      if (res.done === 0) conqUI.editando = true;
+      feedbackUI('tap');
+      toast(`${res.tot} conquistas de “${res.nome}” carregadas!`);
+      abrirConquistasDlg(res.appId);
+    } finally {
+      addConqCtx.importando = false;
+    }
   });
 
   const cacheLocal = await idbLerSteam('localData');
