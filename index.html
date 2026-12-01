@@ -278,12 +278,6 @@ h1{
   background:color-mix(in srgb,var(--cat-tint,var(--jogo)) 18%,rgba(255,255,255,.06));
 }
 .tipo-pill[aria-pressed="true"] span{color:var(--ink-2)}
-.tags-rec-bar{
-  grid-column:1/-1;grid-row:5;display:flex;flex-wrap:wrap;gap:6px;align-items:center;
-  padding-top:8px;margin-top:8px;border-top:1px solid rgba(255,255,255,.06);
-}
-.tags-rec-bar[hidden]{display:none}
-.tags-rec-lbl{font-size:.72rem;color:var(--ink-3);font-weight:600;margin-right:2px}
 .cat-short{display:none}
 .cat-full{display:inline}
 .pill{
@@ -1527,7 +1521,6 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .bar-top-right{margin-left:auto;display:flex;align-items:center;gap:8px}
   #atualizarDatas{margin-left:0}
   .tipo-bar{grid-column:auto;grid-row:auto;width:100%;margin-top:2px}
-  .tags-rec-bar{grid-column:auto;grid-row:auto;width:100%;margin-top:2px}
   .retro-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .retro-top{grid-template-columns:1fr}
 }
@@ -1837,8 +1830,7 @@ html[data-tema="claro"] .badge{background:rgba(15,23,42,.06);border-color:rgba(1
 html[data-tema="claro"] .badge-dlc{background:rgba(107,91,214,.12);border-color:rgba(107,91,214,.35);color:#5342c2}
 html[data-tema="claro"] .badge-ea{background:rgba(147,51,234,.12);border-color:rgba(147,51,234,.34);color:#7e22ce}
 html[data-tema="claro"] .data-lanc.is-ea{color:#7e22ce}
-html[data-tema="claro"] .tipo-bar,
-html[data-tema="claro"] .tags-rec-bar{border-top-color:rgba(15,23,42,.08)}
+html[data-tema="claro"] .tipo-bar{border-top-color:rgba(15,23,42,.08)}
 html[data-tema="claro"] .tipo-pill,
 html[data-tema="claro"] .prio-chip,
 html[data-tema="claro"] .cor-reset{background:rgba(15,23,42,.04);border-color:var(--edge)}
@@ -2762,7 +2754,6 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
       </div>
     </div>
     <div id="tipoBar" class="tipo-bar" role="group" aria-label="Filtrar por tipo" hidden></div>
-    <div id="tagsRecBar" class="tags-rec-bar" role="group" aria-label="Tags recentes" hidden></div>
   </section>
 
   <p class="count" id="count" aria-live="polite"></p>
@@ -3215,14 +3206,26 @@ function registrarTagRecente(tag){
   prefs.tagsRecentes = [t, ...atual.filter(x => x.toLowerCase() !== t.toLowerCase())].slice(0, 4);
   gravarJSON(PREFS_KEY, prefs);
 }
-function tagsRecentesParaBarra(){
-  const disponiveis = new Set(ITEMS.filter(doCat).flatMap(i => i.tags || []));
-  const rec = (Array.isArray(prefs.tagsRecentes) ? prefs.tagsRecentes : []).filter(t => disponiveis.has(t));
-  if (rec.length >= 4) return rec.slice(0, 4);
-  const contagem = new Map();
-  ITEMS.filter(doCat).forEach(i => (i.tags || []).forEach(t => contagem.set(t, (contagem.get(t) || 0) + 1)));
-  const extras = [...contagem.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).map(x => x[0]).filter(t => !rec.includes(t));
-  return [...rec, ...extras].slice(0, 4);
+function tagsRecentesParaMenu(){
+  const seen = new Set();
+  const res = [];
+  const pushTag = t => {
+    const clean = String(t || '').trim();
+    if (!clean) return;
+    const k = clean.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    res.push(clean);
+  };
+  (Array.isArray(prefs.tagsRecentes) ? prefs.tagsRecentes : []).forEach(pushTag);
+  if (res.length < 4) {
+    const contagem = new Map();
+    ITEMS.forEach(i => (i.tags || []).forEach(t => contagem.set(t, (contagem.get(t) || 0) + 1)));
+    [...contagem.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'))
+      .forEach(([t]) => { if (res.length < 4) pushTag(t); });
+  }
+  return res.slice(0, 4);
 }
 function fmtDuracaoDias(ini, fim){
   if (!ini || !fim || ini.length !== 10 || fim.length !== 10) return '';
@@ -4212,7 +4215,6 @@ function montarBusca(){
     if (bTag) {
       st.tag = bTag.dataset.tag;
       inp.value = '#' + st.tag;
-      registrarTagRecente(st.tag);
     } else if (bOnde) {
       st.onde = bOnde.dataset.onde;
       st.ondeExact = st.onde !== '__sem__';
@@ -4233,20 +4235,6 @@ function montarBusca(){
   document.getElementById('tipoBar')?.addEventListener('click', e => {
     const b = e.target.closest('[data-tipo-filtro]'); if (!b) return;
     st.tipo = b.dataset.tipoFiltro;
-    render();
-  });
-  document.getElementById('tagsRecBar')?.addEventListener('click', e => {
-    const b = e.target.closest('[data-tag-rec]'); if (!b) return;
-    const tag = b.dataset.tagRec;
-    st.q = ''; st.onde = ''; st.ondeExact = false; st.notaFiltro = '';
-    if (st.tag === tag) {
-      st.tag = '';
-      inp.value = '';
-    } else {
-      st.tag = tag;
-      inp.value = '#' + tag;
-      registrarTagRecente(tag);
-    }
     render();
   });
   document.getElementById('ord').addEventListener('change', e => { st.ord = e.target.value; render(); });
@@ -4532,15 +4520,6 @@ function renderControles(){
       }).join('');
     }
   }
-  const tagsRecEl = document.getElementById('tagsRecBar');
-  if (tagsRecEl) {
-    const ehCatMidia = ['jogo','audiovisual','livro'].includes(st.cat);
-    const tRecs = ehCatMidia ? tagsRecentesParaBarra() : [];
-    tagsRecEl.hidden = !tRecs.length;
-    tagsRecEl.innerHTML = tRecs.length
-      ? '<span class="tags-rec-lbl">Tags</span>' + tRecs.map(t => `<button type="button" class="tipo-pill" data-tag-rec="${esc(t)}" aria-pressed="${st.tag === t}">#${esc(t)}</button>`).join('')
-      : '';
-  }
   document.getElementById('ordemDir').textContent = st.dir === 'asc' ? '↑ Crescente' : '↓ Decrescente';
   const ad = document.getElementById('atualizarDatas');
   const noAguardo = st.grp === 'No aguardo';
@@ -4588,8 +4567,6 @@ function render(){
   colTools.hidden = !colOverviewOn;
   const tipoBarEl = document.getElementById('tipoBar');
   if (tipoBarEl) tipoBarEl.hidden = !(st.cat === 'audiovisual' || st.cat === 'livro');
-  const tagsRecBarEl = document.getElementById('tagsRecBar');
-  if (tagsRecBarEl && !['jogo','audiovisual','livro'].includes(st.cat)) tagsRecBarEl.hidden = true;
   if (sep) sep.style.display = (conclOn || socialOn || (colecoesOn && !colOverviewOn)) ? 'none' : '';
   if (socialOn) {
     stWrap.style.display = 'none';
@@ -5428,6 +5405,8 @@ function abrirCardMenu(key, clientX, clientY){
   cardMenuKey = key;
   const sAtual = atual(i), opts = CATS[i.c]?.opts || [];
   const notas = [1,2,3,4,5,6,7,8,9,10];
+  const recTags = tagsRecentesParaMenu();
+  const tagsItem = new Set((i.tags || []).map(x => x.toLowerCase()));
   m.innerHTML = `
     <div class="cm-head">
       <b title="${esc(i.t)}">${esc(i.t)}</b>
@@ -5451,6 +5430,16 @@ function abrirCardMenu(key, clientX, clientY){
         <span class="cm-lbl">Prioridade</span>
         <div class="cm-status-grid">
           ${[['alta','Alta'],['media','Média'],['baixa','Baixa']].map(([v, l]) => `<button type="button" class="prio-chip" data-cm-prio="${v}" aria-pressed="${i.prio === v}">${l}</button>`).join('')}
+        </div>
+      </div>` : ''}
+    ${recTags.length ? `
+      <div class="cm-sec">
+        <span class="cm-lbl">Tags recentes</span>
+        <div class="cm-status-grid">
+          ${recTags.map(t => {
+            const tem = tagsItem.has(t.toLowerCase());
+            return `<button type="button" class="cm-st" data-cm-tag="${esc(t)}" aria-pressed="${tem}">${tem ? '✓ ' : ''}#${esc(t)}</button>`;
+          }).join('')}
         </div>
       </div>` : ''}
     ${grupo(i) !== 'concluido' ? '<button type="button" class="cm-done" data-cm-concluir>✓ Concluir hoje</button>' : ''}
@@ -5500,6 +5489,29 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
     edicoes[key] = {...(edicoes[key] || {}), prio: nova};
     gravarEdicoes(); recarregarItens(); render(); fecharCardMenu();
     toast(nova ? `Prioridade ${pBtn.textContent.toLowerCase()}.` : 'Prioridade removida.');
+    return;
+  }
+  const tBtn = e.target.closest('[data-cm-tag]');
+  if (tBtn) {
+    const tag = tBtn.dataset.cmTag;
+    const it = ITEMS.find(x => x.key === key);
+    if (it && tag) {
+      const atualTags = Array.isArray(it.tags) ? [...it.tags] : [];
+      const idx = atualTags.findIndex(x => x.toLowerCase() === tag.toLowerCase());
+      let adicionou = false;
+      if (idx >= 0) {
+        atualTags.splice(idx, 1);
+      } else {
+        atualTags.push(tag);
+        registrarTagRecente(tag);
+        adicionou = true;
+      }
+      edicoes[key] = {...(edicoes[key] || {}), tags: atualTags};
+      gravarEdicoes(); recarregarItens(); render();
+      if (modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
+      fecharCardMenu();
+      toast(adicionou ? `Tag #${tag} adicionada.` : `Tag #${tag} removida.`);
+    }
     return;
   }
   if (e.target.closest('[data-cm-col]')) {
@@ -6380,7 +6392,9 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
     notas: key && edicoes[key] && edicoes[key].notas != null ? edicoes[key].notas : null,
     prog: key ? (ITEMS.find(x => x.key === key)?.prog || null) : null
   };
-  tags.forEach(registrarTagRecente);
+  const prevTags = new Set(((key ? ITEMS.find(x => x.key === key)?.tags : null) || []).map(x => x.toLowerCase()));
+  const tagsParaRegistrar = key ? tags.filter(t => !prevTags.has(t.toLowerCase())) : tags;
+  tagsParaRegistrar.forEach(registrarTagRecente);
   let colAdicionada = null;
   if (key) {
     edicoes[key] = dados;
@@ -7261,7 +7275,7 @@ function tentarImg(src, ms = 4500){
     img.src = src;
   });
 }
-async function carregarImgCORS(url){
+async function carregarImgCORS(url, w = 360){
   if (!url) return null;
   if (/^(data|blob):/i.test(url)) return tentarImg(url, 3000);
   try {
@@ -7277,7 +7291,7 @@ async function carregarImgCORS(url){
       if (img) return img;
     }
   } catch (e) {}
-  return tentarImg('https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=360&output=jpg', 5000);
+  return tentarImg('https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=' + w + '&output=jpg', 5000);
 }
 function drawCoverCanvas(ctx, img, x, y, w, h){
   const iw = img.naturalWidth || img.width || w;
@@ -7472,10 +7486,10 @@ async function baixarCardMidia(key){
   const it = ITEMS.find(x => x.key === key);
   if (!it) return;
   const btn = document.querySelector('#sheet [data-card-midia]');
-  const rotuloOrig = btn ? btn.textContent : 'Gerar card';
+  const rotuloOrig = btn ? btn.textContent : 'Baixar card';
   if (btn) { btn.disabled = true; btn.textContent = 'Gerando…'; }
   try {
-    const img = await carregarImgCORS(capaDe(it));
+    const img = await carregarImgCORS(capaDe(it), 720);
     const W = 1080, H = 1350;
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
@@ -7543,7 +7557,8 @@ async function baixarCardMidia(key){
 
     const pad = 84;
     let y = cy + ch + 58;
-    const catTxt = [CATS[it.c]?.label, tipoOf(it), anoDe(it)].filter(Boolean).join(' · ').toUpperCase();
+    const anoLanc = (String(it.l || '').match(/\d{4}/) || [''])[0];
+    const catTxt = [CATS[it.c]?.label, tipoOf(it), anoLanc].filter(Boolean).join(' · ').toUpperCase();
     ctx.fillStyle = accent;
     ctx.font = '700 22px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.textAlign = 'center';
@@ -7574,7 +7589,6 @@ async function baixarCardMidia(key){
     y += (linhas.length - 1) * 58 + 56;
 
     const statusPartes = [atual(it)];
-    if (it.p) statusPartes.push('Platinado');
     if (it.k) statusPartes.push(fmtData(it.k));
     const dur = fmtDuracaoDias(it.ini, it.k);
     if (dur) statusPartes.push(dur);
@@ -7602,7 +7616,9 @@ async function baixarCardMidia(key){
       y += 28;
     }
 
-    const obs = String(it.analise || it.d || '').trim().replace(/\s+/g, ' ');
+    const anObj = perfil && perfil.analises ? perfil.analises[key] : null;
+    const obsSrc = (anObj && !anObj.spoiler && anObj.texto) ? anObj.texto : (it.notas || '');
+    const obs = String(obsSrc).trim().replace(/\s+/g, ' ');
     if (obs && y < H - 150) {
       ctx.fillStyle = '#8b93a6';
       ctx.font = '500 24px system-ui, -apple-system, Segoe UI, sans-serif';
@@ -7616,17 +7632,24 @@ async function baixarCardMidia(key){
     ctx.font = '600 22px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.fillText(truncarTextoCanvas(ctx, rodape, W - pad * 2), pad, H - 56);
 
-    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-    if (!blob) throw new Error('Falha ao gerar PNG');
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
+    const blob = await new Promise(r => {
+      try { cv.toBlob(b => r(b || null), 'image/png'); } catch { r(null); }
+    });
     const slug = it.t.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 42) || 'midia';
+    const a = document.createElement('a');
     a.download = `card-${slug}.png`;
+    let objUrl = '';
+    if (blob) {
+      objUrl = URL.createObjectURL(blob);
+      a.href = objUrl;
+    } else {
+      a.href = cv.toDataURL('image/png');
+    }
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    if (objUrl) setTimeout(() => URL.revokeObjectURL(objUrl), 1500);
     toast('Card da mídia baixado!');
   } catch (err) {
+    console.error('baixarCardMidia:', err);
     toast('Não foi possível gerar o card agora.');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = rotuloOrig; }
