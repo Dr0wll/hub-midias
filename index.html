@@ -149,6 +149,19 @@ button,a,input,select,textarea{touch-action:manipulation}
   backdrop-filter:blur(22px) saturate(175%);-webkit-backdrop-filter:blur(22px) saturate(175%);
 }
 .topbar .btn.quadrado{width:40px;height:40px;padding:0;border-radius:50%}
+.top-nav{display:flex;align-items:center;gap:8px;min-width:0}
+.top-nav-btn{padding:0 14px;font-size:.84rem;font-weight:500;white-space:nowrap}
+.top-nav-btn[hidden]{display:none}
+.top-nav-btn svg{flex:none;display:block}
+#colTopBtn[aria-pressed="true"]{
+  border-color:var(--col);color:var(--col);background:color-mix(in srgb,var(--col) 14%,var(--glass));
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--col) 28%,transparent),var(--chamfer);
+}
+#conqTopBtn[aria-pressed="true"]{
+  border-color:var(--gold);color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,var(--glass));
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 28%,transparent),var(--chamfer);
+}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) :is(#colTopBtn,#conqTopBtn)[aria-pressed="true"]{box-shadow:none}
 .btn.quadrado{width:40px;height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center}
 .btn.redondo{width:40px;height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:50%}
 #sino,#abrirConfig{position:relative}
@@ -1671,6 +1684,11 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   #massa:not([hidden]) ~ #voltarTopo,
   #massa:not([hidden]) ~ #fabNovo{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 }
+@media (max-width:520px){
+  .top-nav{gap:6px}
+  .topbar .top-nav-btn{width:40px;height:40px;padding:0;justify-content:center;border-radius:50%}
+  .top-nav-btn span{display:none}
+}
 @media (max-width:380px){
   .wrap{padding:10px 10px calc(60px + env(safe-area-inset-bottom,0px))}
   .seg .pill{padding:6px 4px;font-size:.74rem}
@@ -2720,37 +2738,64 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 .conq-bar-acts{display:flex;gap:6px;align-items:center;margin-left:auto}
 .conq-icon-btn{min-height:36px;padding:0 11px;font-size:.8rem;white-space:nowrap}
 .conq-filtros{display:flex;flex-wrap:wrap;gap:6px}
-.conq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:14px}
-.conq-card{
-  display:flex;flex-direction:column;padding:0;border-radius:16px;border:1px solid var(--edge);
-  background:var(--glass);box-shadow:var(--chamfer);overflow:hidden;
-  transition:transform var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),opacity var(--dur-fast) ease;
+.conq-list{display:grid;gap:8px}
+.conq-row{
+  border-radius:14px;border:1px solid var(--edge);background:var(--glass);box-shadow:var(--chamfer);overflow:hidden;
+  transition:transform var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out),background-color var(--dur-fast) ease,opacity var(--dur-fast) ease;
 }
-.conq-card.is-100{border-color:color-mix(in srgb,var(--gold) 52%,transparent)}
-.conq-card.is-hidden{opacity:.66;border-style:dashed}
-@media (hover:hover){.conq-card:hover{transform:translateY(-2px);border-color:var(--edge-2);box-shadow:var(--chamfer),0 16px 32px -18px rgba(0,0,0,.78)}}
+.conq-row.is-100{
+  border-color:color-mix(in srgb,var(--gold) 50%,transparent);
+  background:linear-gradient(110deg,color-mix(in srgb,var(--gold) 9%,transparent),transparent 42%),var(--glass);
+}
+.conq-row.is-hidden{opacity:.64;border-style:dashed}
+@media (hover:hover){.conq-row:hover{border-color:var(--edge-2);transform:translateY(-1px)}}
 .conq-open{
-  appearance:none;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer;
-  display:flex;flex-direction:column;flex:1;min-width:0;width:100%;
+  appearance:none;background:none;border:0;color:inherit;font:inherit;text-align:left;width:100%;
+  padding:9px 14px 9px 10px;cursor:pointer;display:flex;align-items:center;gap:13px;min-width:0;
 }
-.conq-cover{
-  position:relative;width:100%;height:106px;overflow:hidden;flex:none;
-  background:radial-gradient(85% 95% at 25% 20%,color-mix(in srgb,var(--gold) 20%,transparent),rgba(11,14,22,.94));
-  border-bottom:1px solid var(--edge);
+.conq-thumb{
+  position:relative;width:116px;height:54px;border-radius:9px;overflow:hidden;flex:none;
+  border:1px solid var(--edge);
+  background:radial-gradient(85% 95% at 25% 20%,color-mix(in srgb,var(--gold) 18%,transparent),rgba(11,14,22,.92));
 }
-.conq-cover img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 280ms var(--ease-out)}
-@media (hover:hover){.conq-card:hover .conq-cover img{transform:scale(1.03)}}
-.conq-cover::after{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(180deg,rgba(8,10,16,.28) 0%,rgba(8,10,16,.08) 42%,rgba(8,10,16,.84) 100%);
+.conq-thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 260ms var(--ease-out)}
+@media (hover:hover){.conq-row:hover .conq-thumb img{transform:scale(1.04)}}
+.conq-thumb-init{
+  position:absolute;inset:0;display:grid;place-items:center;font-size:1.35rem;font-weight:800;
+  color:rgba(255,255,255,.18);pointer-events:none;
 }
-.conq-cover-init{
-  position:absolute;inset:0;display:grid;place-items:center;font-size:2.1rem;font-weight:800;
-  color:rgba(255,255,255,.16);letter-spacing:.04em;pointer-events:none;
+.conq-main{flex:1;min-width:0;display:grid;gap:4px}
+.conq-title-row{display:flex;align-items:center;gap:7px;min-width:0}
+.conq-title-row h3{
+  margin:0;font-size:.94rem;font-weight:600;color:var(--ink);line-height:1.25;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 }
-.conq-cover-top{
-  position:absolute;top:9px;left:9px;right:9px;z-index:2;
-  display:flex;align-items:center;justify-content:space-between;gap:6px;pointer-events:none;
+.conq-pill{
+  flex:none;display:inline-flex;align-items:center;height:19px;padding:0 7px;border-radius:999px;
+  font-size:.66rem;font-weight:600;border:1px solid var(--edge);color:var(--ink-2);
+  background:color-mix(in srgb,var(--ink) 6%,transparent);white-space:nowrap;
+}
+.conq-pill.is-link{border-color:color-mix(in srgb,var(--jogo) 55%,transparent);color:var(--jogo);background:color-mix(in srgb,var(--jogo) 10%,transparent)}
+.conq-pill.is-100{border-color:color-mix(in srgb,var(--gold) 65%,transparent);color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent)}
+.conq-pill.is-hidden-tag{border-style:dashed;color:var(--ink-3)}
+.conq-sub{
+  display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  font-size:.76rem;color:var(--ink-3);font-variant-numeric:tabular-nums;
+}
+.conq-sub .ach-ico-svg{color:var(--gold);vertical-align:-2px}
+.conq-side{flex:none;width:136px;display:grid;gap:5px;justify-items:end}
+.conq-pct{font-size:.82rem;font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums;line-height:1}
+.conq-row.is-100 .conq-pct{color:var(--gold)}
+.conq-side .conq-prog-bar{width:100%}
+.conq-chev{flex:none;color:var(--ink-3);font-size:1.1rem;line-height:1;opacity:.55;transition:transform 160ms ease,opacity 160ms ease}
+@media (hover:hover){.conq-row:hover .conq-chev{transform:translateX(2px);opacity:1;color:var(--ink)}}
+@media (max-width:600px){
+  .conq-open{padding:9px 10px;gap:10px;flex-wrap:wrap}
+  .conq-thumb{width:84px;height:44px}
+  .conq-side{width:100%;grid-template-columns:1fr auto;align-items:center;gap:8px;justify-items:stretch;padding-left:94px}
+  .conq-side .conq-pct{order:2}
+  .conq-side .conq-prog-bar{order:1}
+  .conq-chev{display:none}
 }
 .conq-badge{
   display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;
@@ -2760,14 +2805,6 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 }
 .conq-badge .ach-ico-svg{color:var(--gold)}
 .conq-badge.is-link{border-color:color-mix(in srgb,var(--jogo) 65%,transparent);color:var(--jogo)}
-.conq-badge.is-100{background:rgba(24,20,8,.86);border-color:color-mix(in srgb,var(--gold) 70%,transparent);color:var(--gold)}
-.conq-badge.is-hidden-tag{border-color:rgba(255,255,255,.28);color:#d1d5db}
-.conq-body{display:grid;gap:8px;padding:10px 12px 12px;flex:1}
-.conq-body h3{margin:0;font-size:.93rem;font-weight:600;color:var(--ink);line-height:1.28;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.conq-prog{display:flex;align-items:center;gap:8px;margin-top:auto}
-.conq-prog .conq-prog-bar{flex:1}
-.conq-pct{font-size:.75rem;color:var(--ink-2);font-variant-numeric:tabular-nums;font-weight:600;flex:none}
-.conq-card.is-100 .conq-pct{color:var(--gold)}
 .conq-prog-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
 .conq-prog-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--gold),#ffe48f);transition:width 320ms var(--ease-out)}
 dialog#conqDlg .sheet{width:min(760px,calc(100vw - 24px));position:relative;overflow:hidden;padding:0;display:flex;flex-direction:column}
@@ -2837,9 +2874,10 @@ dialog#conqDlg .sheet{width:min(760px,calc(100vw - 24px));position:relative;over
   .ach-item{align-items:flex-start;flex-wrap:wrap}
   .ach-right{width:100%;justify-items:start;text-align:left;padding-left:66px}
 }
-html[data-tema="claro"] .conq-card,
+html[data-tema="claro"] .conq-row,
 html[data-tema="claro"] .conq-banner,
 html[data-tema="claro"] .ach-det-box{background:var(--glass);border-color:var(--edge)}
+html[data-tema="claro"] .conq-row.is-100{background:linear-gradient(110deg,color-mix(in srgb,var(--gold) 12%,transparent),transparent 42%),var(--glass)}
 html[data-tema="claro"] .conq-dlg-bg::after{background:linear-gradient(180deg,rgba(241,244,249,.45),rgba(255,255,255,.97))}
 html[data-tema="claro"] .ach-item{background:rgba(15,23,42,.03);border-color:var(--edge)}
 html[data-tema="claro"] .ach-item.is-done{background:color-mix(in srgb,var(--gold) 13%,#ffffff)}
@@ -2847,16 +2885,16 @@ html[data-tema="claro"] .ach-card-bar,
 html[data-tema="claro"] .ach-det-bar,
 html[data-tema="claro"] .conq-prog-bar{background:rgba(15,23,42,.1)}
 html[data-tema="claro"] .ach-edit-tog{background:rgba(15,23,42,.05);border-color:var(--edge-2)}
-html[data-tema="oled"] .conq-card,
+html[data-tema="oled"] .conq-row,
 html[data-tema="oled"] .conq-banner{background:#06070a}
-html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .conq-card,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .conq-row,
 html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .conq-banner{background:var(--surface);border-color:var(--edge);box-shadow:none}
-html[data-tema="ultra-minimal"] .conq-card,
+html[data-tema="ultra-minimal"] .conq-row,
 html[data-tema="ultra-minimal"] .conq-banner,
 html[data-tema="ultra-minimal"] .ach-det-box,
 html[data-tema="ultra-minimal"] .ach-item{background:#141519;border-color:transparent;box-shadow:none}
 html[data-tema="ultra-minimal"] .ach-item.is-secret,
-html[data-tema="ultra-minimal"] .conq-card.is-hidden{border-color:rgba(255,255,255,.1)}
+html[data-tema="ultra-minimal"] .conq-row.is-hidden{border-color:rgba(255,255,255,.1)}
 </style>
 </head>
 <body>
@@ -2866,6 +2904,10 @@ html[data-tema="ultra-minimal"] .conq-card.is-hidden{border-color:rgba(255,255,2
 <main class="wrap">
   <header class="topbar">
     <button id="novoBtn" class="btn quadrado" type="button" aria-label="Adicionar mídia" title="Adicionar mídia"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <nav class="top-nav" aria-label="Coleções e conquistas">
+      <button id="colTopBtn" class="btn top-nav-btn" type="button" aria-pressed="false" aria-label="Coleções" title="Coleções"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg><span>Coleções</span></button>
+      <button id="conqTopBtn" class="btn top-nav-btn" type="button" aria-pressed="false" aria-label="Conquistas" title="Conquistas" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg><span>Conquistas</span></button>
+    </nav>
     <div class="acoes">
       <button id="socialBtn" class="btn quadrado social-btn" type="button" aria-label="Social e perfil" title="Social e perfil" aria-pressed="false" hidden><span class="social-btn-av" id="socialBtnAv"></span><span class="sino-n social-n" id="socialN" hidden></span></button>
       <button id="sino" class="btn quadrado" type="button" aria-label="Notificações" title="Notificações"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
@@ -4467,9 +4509,18 @@ function definirStatus(key, valor){
 
 /* ---------- construção dos controles ---------- */
 let ultimaCatCatalogo = 'jogo';
+function atualizarBotoesTopo(){
+  const colBtn = document.getElementById('colTopBtn');
+  if (colBtn) colBtn.setAttribute('aria-pressed', String(st.cat === 'colecoes'));
+  const conqBtn = document.getElementById('conqTopBtn');
+  if (conqBtn) {
+    const ativo = typeof conquistasAtivo === 'function' && conquistasAtivo();
+    conqBtn.hidden = !ativo;
+    conqBtn.setAttribute('aria-pressed', String(ativo && st.cat === 'conquistas'));
+  }
+}
 function montarCategorias(){
-  const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Audiovisual','Audiovisual'],['livro','Leitura','Leitura'],['colecoes','Coleções','Coleções']];
-  if (conquistasAtivo()) ordem.push(['conquistas','Conquistas','Conquistas']);
+  const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Audiovisual','Audiovisual'],['livro','Leitura','Leitura']];
   const catsEl = document.getElementById('cats');
   catsEl.innerHTML = '<span class="seg-ind" aria-hidden="true"></span>' + ordem.map(([k, l, s]) =>
     `<button class="pill" type="button" data-cat="${k}" aria-pressed="false"><span class="pill-roll"><span class="pill-lbl"><span class="cat-full">${esc(l)}</span><span class="cat-short">${esc(s)}</span><span class="n"></span></span><span class="pill-lbl-h" aria-hidden="true"><span class="cat-full">${esc(l)}</span><span class="cat-short">${esc(s)}</span><span class="n-h"></span></span></span><span class="pill-dot" aria-hidden="true"></span></button>`
@@ -4484,6 +4535,37 @@ function montarCategorias(){
       render();
     });
   }
+  const colTopBtn = document.getElementById('colTopBtn');
+  if (colTopBtn && !colTopBtn.dataset.bound) {
+    colTopBtn.dataset.bound = '1';
+    colTopBtn.addEventListener('click', () => {
+      if (st.cat === 'colecoes') {
+        if (colUI.aberta) {
+          Object.assign(colUI, {aberta: null, filtro: 'todas', ord: 'manual', q: '', reordenar: false, listaReordenar: false});
+          render();
+          return;
+        }
+        salvarVista();
+        aplicarVistaCat(ultimaCatCatalogo || 'jogo');
+        render();
+        return;
+      }
+      salvarVista();
+      aplicarVistaCat('colecoes');
+      render();
+    });
+  }
+  const conqTopBtn = document.getElementById('conqTopBtn');
+  if (conqTopBtn && !conqTopBtn.dataset.bound) {
+    conqTopBtn.dataset.bound = '1';
+    conqTopBtn.addEventListener('click', () => {
+      if (typeof conquistasAtivo === 'function' && !conquistasAtivo()) return;
+      salvarVista();
+      aplicarVistaCat(st.cat === 'conquistas' ? (ultimaCatCatalogo || 'jogo') : 'conquistas');
+      render();
+    });
+  }
+  atualizarBotoesTopo();
 }
 function atualizarIndicador(seg, selector){
   if (!seg) return;
@@ -4873,6 +4955,7 @@ function renderControles(){
     if (nh) nh.textContent = cnt;
   });
   if (typeof atualizarBotaoSocial === 'function') atualizarBotaoSocial();
+  if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   const catItens = ITEMS.filter(doCat);
   const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'social' || st.cat === 'conquistas';
   const stSel = document.getElementById('statusSel');
@@ -4928,7 +5011,7 @@ function render(){
   const conclOn = st.cat === 'concluidas';
   const socialOn = st.cat === 'social';
   const conqOn = st.cat === 'conquistas';
-  if (!socialOn && !conqOn && st.cat !== 'saude' && st.cat !== 'concluidas') ultimaCatCatalogo = st.cat;
+  if (!socialOn && !conqOn && !colecoesOn && st.cat !== 'saude' && st.cat !== 'concluidas') ultimaCatCatalogo = st.cat;
   if (!conclOn) ultimoGraficoId = '';
   const colAbertaObj = colecoesOn ? colecoes.find(c => c.id === colUI.aberta) : null;
   const colOverviewOn = colecoesOn && !colAbertaObj;
@@ -6092,7 +6175,7 @@ function alvoCardMenu(target){
     const openEl = cardEl && cardEl.querySelector('[data-key]');
     if (openEl) return {tipo: 'midia', id: openEl.dataset.key};
   }
-  const conqEl = target.closest('#grid .conq-card[data-conq-id]');
+  const conqEl = target.closest('#grid [data-conq-id]');
   if (conqEl) return {tipo: 'conq', id: conqEl.dataset.conqId};
   const colEl = target.closest('#grid .col-card[data-col]');
   if (colEl) return {tipo: 'col', id: colEl.dataset.col};
@@ -7235,8 +7318,45 @@ function iniciarNotif(){
 const COLECOES_KEY = 'hub-midias-colecoes-v1';
 let colecoes = lerJSON(COLECOES_KEY, []);
 const CONQUISTAS_KEY = 'hub-midias-conquistas-v1';
-let conquistasSync = lerJSON(CONQUISTAS_KEY, {});
-if (!conquistasSync || typeof conquistasSync !== 'object' || Array.isArray(conquistasSync)) conquistasSync = {};
+const _achsDecodeCache = new Map();
+function decodificarAchs(ent){
+  if (!ent || typeof ent !== 'object') return null;
+  if (Array.isArray(ent.achs)) return ent.achs;
+  const raw = typeof ent.achsStr === 'string' ? ent.achsStr : (typeof ent.achs === 'string' ? ent.achs : '');
+  if (!raw) return null;
+  if (_achsDecodeCache.has(raw)) return _achsDecodeCache.get(raw);
+  try {
+    const arr = JSON.parse(raw);
+    if (Array.isArray(arr)) {
+      if (_achsDecodeCache.size > 120) _achsDecodeCache.clear();
+      _achsDecodeCache.set(raw, arr);
+      return arr;
+    }
+  } catch {}
+  return null;
+}
+function sanitizarConquistasParaSync(obj){
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+  const out = {};
+  for (const [id, ent] of Object.entries(obj)) {
+    if (!ent || typeof ent !== 'object') continue;
+    const item = {
+      n: String(ent.n || ''),
+      tot: Number(ent.tot || 0),
+      done: Number(ent.done || 0),
+      ult: Number(ent.ult || 0)
+    };
+    if (typeof ent.achsStr === 'string' && ent.achsStr) item.achsStr = ent.achsStr;
+    else if (Array.isArray(ent.achs) && ent.achs.length) item.achsStr = JSON.stringify(ent.achs);
+    out[id] = item;
+  }
+  return out;
+}
+const rawConqSyncInit = lerJSON(CONQUISTAS_KEY, {});
+let conquistasSync = sanitizarConquistasParaSync(rawConqSyncInit);
+if (rawConqSyncInit && typeof rawConqSyncInit === 'object' && !Array.isArray(rawConqSyncInit) && Object.values(rawConqSyncInit).some(v => v && Array.isArray(v.achs))) {
+  try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
+}
 const CONQ_CFG_KEY = 'hub-midias-conq-cfg-v1';
 function normalizarConqCfg(v){
   const o = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
@@ -7288,22 +7408,28 @@ function enviarAgora(){
   const meuSeq = ++fbSeq;
   fbEmVoo++;
   setSyncEstado('syncing', 'Sincronizando…');
-  const dados = JSON.parse(JSON.stringify({escalaNotas: 10, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conquistasSync, conquistasCfg, rev: {cli: fbClientId, seq: meuSeq}}));
-  dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
-  fbDocRef.set(dados)
-    .then(() => {
-      fbEmVoo = Math.max(0, fbEmVoo - 1);
-      if (fbPendente || fbEmVoo > 0) return;
-      const hora = new Date().toLocaleTimeString('pt-BR', {timeStyle:'short'});
-      setStatusFb('Sincronizado às ' + hora);
-      setSyncEstado('ok', 'Sincronizado às ' + hora);
-      agendarPublicacaoSocial();
-    })
-    .catch(err => {
-      fbEmVoo = Math.max(0, fbEmVoo - 1);
-      setStatusFb('Erro ao sincronizar: ' + err.message);
-      setSyncEstado('err', 'Erro ao sincronizar');
-    });
+  try {
+    const dados = JSON.parse(JSON.stringify({escalaNotas: 10, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: sanitizarConquistasParaSync(conquistasSync), conquistasCfg, rev: {cli: fbClientId, seq: meuSeq}}));
+    dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
+    fbDocRef.set(dados)
+      .then(() => {
+        fbEmVoo = Math.max(0, fbEmVoo - 1);
+        if (fbPendente || fbEmVoo > 0) return;
+        const hora = new Date().toLocaleTimeString('pt-BR', {timeStyle:'short'});
+        setStatusFb('Sincronizado às ' + hora);
+        setSyncEstado('ok', 'Sincronizado às ' + hora);
+        agendarPublicacaoSocial();
+      })
+      .catch(err => {
+        fbEmVoo = Math.max(0, fbEmVoo - 1);
+        setStatusFb('Erro ao sincronizar: ' + err.message);
+        setSyncEstado('err', 'Erro ao sincronizar');
+      });
+  } catch (err) {
+    fbEmVoo = Math.max(0, fbEmVoo - 1);
+    setStatusFb('Erro ao sincronizar: ' + (err?.message || err));
+    setSyncEstado('err', 'Erro ao sincronizar');
+  }
 }
 function aplicarRemoto(d){
   fbAplicandoRemoto = true;
@@ -7326,7 +7452,7 @@ function aplicarRemoto(d){
     gravarJSON(PERFIL_KEY, perfil);
     if (d.colecoes) { colecoes = d.colecoes; gravarJSON(COLECOES_KEY, colecoes); }
     if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
-      conquistasSync = d.conquistas;
+      conquistasSync = sanitizarConquistasParaSync(d.conquistas);
       gravarJSON(CONQUISTAS_KEY, conquistasSync);
     }
     if (d.conquistasCfg) {
@@ -8352,7 +8478,7 @@ function importarBackup(file){
     if (d.perfil) perfil = d.perfil;
     if (Array.isArray(d.colecoes)) { colecoes = d.colecoes; gravarJSON(COLECOES_KEY, colecoes); }
     if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
-      conquistasSync = d.conquistas;
+      conquistasSync = sanitizarConquistasParaSync(d.conquistas);
       gravarJSON(CONQUISTAS_KEY, conquistasSync);
     }
     if (d.conquistasCfg) {
@@ -11517,10 +11643,16 @@ function conquistasMapaRaw(){
     for (const [id, ent] of Object.entries(src)) {
       if (!ent || typeof ent !== 'object') continue;
       const cur = out[id];
-      const temAchsEnt = Array.isArray(ent.achs) && ent.achs.length > 0;
+      const achsEnt = decodificarAchs(ent);
+      const temAchsEnt = Array.isArray(achsEnt) && achsEnt.length > 0;
       const temAchsCur = cur && Array.isArray(cur.achs) && cur.achs.length > 0;
       if (!cur || temAchsEnt || !temAchsCur) {
-        out[id] = {...(cur || {}), ...ent, ...(temAchsCur && !temAchsEnt ? {achs: cur.achs} : {})};
+        const merged = {...(cur || {}), ...ent};
+        delete merged.achsStr;
+        if (temAchsEnt) merged.achs = achsEnt;
+        else if (temAchsCur) merged.achs = cur.achs;
+        else delete merged.achs;
+        out[id] = merged;
       }
     }
   }
@@ -11696,7 +11828,7 @@ function reconstruirConquistasSync(dispararSync = true){
     const ehLinked = linkedIds.has(id);
     const resumo = resumoDe(ent);
     const full = (ehLinked && Array.isArray(ent.achs) && ent.achs.length)
-      ? {...resumo, achs: ent.achs}
+      ? {...resumo, achsStr: JSON.stringify(ent.achs)}
       : resumo;
     const chunkFull = byteSizeUTF8(JSON.stringify(id) + ':' + JSON.stringify(full) + ',');
     if (usedBytes + chunkFull <= CONQ_SYNC_MAX_BYTES) {
@@ -11986,31 +12118,30 @@ function renderConquistas(){
 
   const fOpts = [['todas','Todos'],['vinculados','Vinculados'],['progresso','Com progresso'],['completos','100%']];
   const oOpts = [['recentes','Recentes'],['progresso','% Concluído'],['nome','Nome']];
-  const cardsHtml = filtrados.length ? `<div class="conq-grid">${filtrados.map(({appId, ent, jogo, pct, oculto, nome}) => {
+  const cardsHtml = filtrados.length ? `<div class="conq-list">${filtrados.map(({appId, ent, jogo, pct, oculto, nome}) => {
     const headerUrl = `https://shared.fastly.steamstatic.com/steam/apps/${encodeURIComponent(appId)}/header.jpg`;
     const capaFallback = jogo ? capaDe(jogo) : '';
     const eh100 = ent.tot > 0 && ent.done >= ent.tot;
     const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
-    const badgeDir = oculto
-      ? '<span class="conq-badge is-hidden-tag">Oculto</span>'
-      : (eh100 ? '<span class="conq-badge is-100">100% ✓</span>' : (jogo ? '<span class="conq-badge is-link">Vinculado</span>' : ''));
-    return `<article class="conq-card${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
+    const pillDir = oculto
+      ? '<span class="conq-pill is-hidden-tag">Oculto</span>'
+      : (eh100 ? '<span class="conq-pill is-100">100%</span>' : (jogo ? '<span class="conq-pill is-link">Vinculado</span>' : ''));
+    const ultStr = ent.ult ? fmtDataUnix(ent.ult) : '';
+    return `<article class="conq-row${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
       <button class="conq-open" type="button" data-conq-ver="${esc(appId)}"${temLista ? '' : ' title="Lista completa disponível após ler a pasta no PC"'}>
-        <div class="conq-cover">
-          <span class="conq-cover-init" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
+        <div class="conq-thumb">
+          <span class="conq-thumb-init" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
           <img src="${esc(headerUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(capaFallback)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">
-          <div class="conq-cover-top">
-            <span class="conq-badge">${trofeuSVG(12)} ${ent.done}/${ent.tot}</span>
-            ${badgeDir}
-          </div>
         </div>
-        <div class="conq-body">
-          <h3>${esc(nome)}</h3>
-          <div class="conq-prog">
-            <div class="conq-prog-bar"><i style="width:${pct}%"></i></div>
-            <b class="conq-pct">${pct}%</b>
-          </div>
+        <div class="conq-main">
+          <div class="conq-title-row"><h3>${esc(nome)}</h3>${pillDir}</div>
+          <div class="conq-sub"><span>${trofeuSVG(12)} ${ent.done} de ${ent.tot}</span>${ultStr ? `<span>· ${esc(ultStr)}</span>` : ''}</div>
         </div>
+        <div class="conq-side">
+          <b class="conq-pct">${pct}%</b>
+          <div class="conq-prog-bar"><i style="width:${pct}%"></i></div>
+        </div>
+        <span class="conq-chev" aria-hidden="true">›</span>
       </button>
     </article>`;
   }).join('')}</div>` : `<p class="saude-vazio">${entries.length ? 'Nenhum jogo corresponde ao filtro atual.' : 'Nenhuma conquista carregada ainda.'}</p>`;
@@ -12060,7 +12191,7 @@ function conquistasClique(e){
   const vinc = t.closest('[data-conq-vinc]');
   if (vinc) { abrirVincSteamDlg(vinc.dataset.conqVinc); return true; }
   const abr = t.closest('[data-conq-abrir-jogo]');
-  if (abr) { abrir(abr.dataset.conqAbrirJogo, abr.closest('.conq-card')); return true; }
+  if (abr) { abrir(abr.dataset.conqAbrirJogo, abr.closest('[data-conq-id]')); return true; }
   return false;
 }
 
@@ -12368,6 +12499,7 @@ async function iniciarConquistasSteam(){
     steamPermEstado = 'unsupported';
   }
   atualizarStatusSteamUI();
+  if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   render();
 }
 
