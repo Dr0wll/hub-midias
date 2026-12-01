@@ -5902,8 +5902,8 @@ gridEl.addEventListener('click', e => {
         syncAcc.classList.add('is-open');
         syncAcc.querySelector('[data-acc-toggle]')?.setAttribute('aria-expanded', 'true');
       }
-      if (cfgDlg) {
-        abrirDialogo(cfgDlg);
+      if (cfgDlg && !cfgDlg.open) {
+        cfgDlg.showModal();
         setTimeout(() => document.getElementById('fb-cfg')?.focus(), 80);
       }
     }
@@ -11712,7 +11712,7 @@ function abrirConquistasDlg(appId){
   conqDlgUI = {appId: String(appId), filtro: 'todas', reveladas: new Set()};
   renderConquistasDlg();
   const dlg = document.getElementById('conqDlg');
-  if (dlg && !dlg.open) abrirDialogo(dlg);
+  if (dlg && !dlg.open) dlg.showModal();
 }
 
 function renderVincSteamLista(){
@@ -11751,7 +11751,7 @@ function abrirVincSteamDlg(appId){
   if (qEl) qEl.value = '';
   renderVincSteamLista();
   const dlg = document.getElementById('vincSteamDlg');
-  if (dlg && !dlg.open) abrirDialogo(dlg);
+  if (dlg && !dlg.open) dlg.showModal();
 }
 
 function vincularJogoSteam(appId, jogoKey){
