@@ -2740,61 +2740,47 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 .conq-bar-acts{display:flex;gap:6px;align-items:center;margin-left:auto}
 .conq-icon-btn{min-height:36px;padding:0 11px;font-size:.8rem;white-space:nowrap}
 .conq-filtros{display:flex;flex-wrap:wrap;gap:6px}
-.conq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:14px}
+.conq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(188px,1fr));gap:16px}
 .conq-card{
-  display:flex;flex-direction:column;padding:0;border-radius:16px;border:1px solid var(--edge);
+  display:flex;flex-direction:column;padding:0;border-radius:var(--r);border:1px solid var(--edge);
   background:var(--glass);box-shadow:var(--chamfer);overflow:hidden;
-  transition:transform var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out),opacity var(--dur-fast) ease;
+  transition:transform var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out),opacity var(--dur-fast) ease;
 }
-.conq-card.is-100{border-color:color-mix(in srgb,var(--gold) 55%,transparent)}
-.conq-card.is-hidden{opacity:.64;border-style:dashed}
-@media (hover:hover){.conq-card:hover{transform:translateY(-3px);border-color:var(--edge-2);box-shadow:var(--chamfer),0 18px 34px -18px rgba(0,0,0,.82)}}
+.conq-card.is-hidden{opacity:.6;border-style:dashed}
+@media (hover:hover){.conq-card:hover{transform:translateY(-2px);border-color:var(--edge-2)}}
 .conq-open{
   appearance:none;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer;
   display:flex;flex-direction:column;flex:1;min-width:0;width:100%;
 }
 .conq-cover{
-  position:relative;width:100%;aspect-ratio:2/3;overflow:hidden;flex:none;
-  background:radial-gradient(85% 95% at 25% 20%,color-mix(in srgb,var(--gold) 18%,transparent),rgba(11,14,22,.94));
-  border-bottom:1px solid var(--edge);
+  position:relative;margin:8px;aspect-ratio:2/3;border-radius:var(--r-img);overflow:hidden;flex:none;border:0;
+  background:rgba(255,255,255,.04);
 }
-.conq-cover img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 280ms var(--ease-out)}
+.conq-cover img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 260ms var(--ease-out)}
 .conq-cover img.is-wide{object-fit:contain;background:rgba(9,12,20,.92)}
-@media (hover:hover){.conq-card:hover .conq-cover img{transform:scale(1.03)}}
-.conq-cover::after{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(180deg,rgba(8,10,16,.42) 0%,transparent 30%,transparent 76%,rgba(8,10,16,.55) 100%);
-}
+@media (hover:hover){.conq-card:hover .conq-cover img{transform:scale(1.02)}}
 .conq-cover-init{
   position:absolute;inset:0;display:grid;place-items:center;font-size:2.4rem;font-weight:800;
   color:rgba(255,255,255,.16);pointer-events:none;
 }
-.conq-cover-top{
-  position:absolute;top:8px;left:8px;right:8px;z-index:2;
-  display:flex;align-items:center;justify-content:space-between;gap:5px;pointer-events:none;
+.conq-hidden-pill{
+  position:absolute;top:7px;right:7px;z-index:2;height:20px;padding:0 7px;border-radius:999px;
+  display:inline-flex;align-items:center;font-size:.64rem;font-weight:600;
+  background:rgba(10,13,22,.76);border:1px solid rgba(255,255,255,.22);color:#e5e7eb;pointer-events:none;
 }
-.conq-body{display:grid;gap:7px;padding:10px 11px 11px;flex:1}
-.conq-body h3{margin:0;font-size:.88rem;font-weight:600;color:var(--ink);line-height:1.28;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.conq-prog{display:flex;align-items:center;gap:7px;margin-top:auto}
-.conq-prog .conq-prog-bar{flex:1}
-.conq-pct{font-size:.74rem;font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums;flex:none}
+.conq-body{display:grid;gap:6px;padding:2px 12px 12px;flex:1}
+.conq-body h3{margin:0;font-size:.9rem;font-weight:600;color:var(--ink);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.conq-prog-wrap{display:grid;gap:4px;margin-top:auto}
+.conq-prog-meta{display:flex;justify-content:space-between;align-items:center;font-size:.74rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.conq-pct{font-weight:600;color:var(--ink-2)}
 .conq-card.is-100 .conq-pct{color:var(--gold)}
 @media (max-width:600px){
   .conq-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .conq-body{padding:8px 9px 10px}
+  .conq-cover{margin:6px}
+  .conq-body{padding:2px 9px 10px}
   .conq-body h3{font-size:.82rem}
 }
-.conq-badge{
-  display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;
-  background:rgba(10,13,22,.78);border:1px solid rgba(255,255,255,.18);
-  backdrop-filter:blur(10px) saturate(160%);-webkit-backdrop-filter:blur(10px) saturate(160%);
-  color:#f5f7fb;font-size:.69rem;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;
-}
-.conq-badge .ach-ico-svg{color:var(--gold)}
-.conq-badge.is-link{border-color:color-mix(in srgb,var(--jogo) 65%,transparent);color:var(--jogo)}
-.conq-badge.is-100{background:rgba(24,20,8,.86);border-color:color-mix(in srgb,var(--gold) 70%,transparent);color:var(--gold)}
-.conq-badge.is-hidden-tag{border-color:rgba(255,255,255,.28);color:#d1d5db}
-.conq-prog-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
+.conq-prog-bar{height:3px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
 .conq-prog-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--gold),#ffe48f);transition:width 320ms var(--ease-out)}
 .add-conq-form{display:flex;gap:8px;margin-top:14px}
 .add-conq-form .field{flex:1;min-width:0}
@@ -2812,93 +2798,105 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 .add-conq-info b{font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .add-conq-info small{font-size:.73rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
 .add-conq-cta{flex:none;font-size:.74rem;font-weight:600;color:var(--gold);white-space:nowrap}
-dialog#conqDlg .sheet{width:min(760px,calc(100vw - 24px));position:relative;overflow:hidden;padding:0;display:flex;flex-direction:column}
-.conq-dlg-hero{position:relative;padding:20px 22px 16px;border-bottom:1px solid var(--edge);overflow:hidden;flex:none}
-.conq-dlg-bg{position:absolute;inset:-20px;z-index:0;pointer-events:none;overflow:hidden}
-.conq-dlg-bg img{width:100%;height:100%;object-fit:cover;filter:blur(28px) saturate(1.25);opacity:.26;transform:scale(1.1)}
-.conq-dlg-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,15,24,.35),rgba(12,15,24,.94))}
-.conq-dlg-hero-in{position:relative;z-index:1;display:grid;gap:12px}
+dialog#conqDlg .sheet{width:min(700px,calc(100vw - 24px));position:relative;overflow:hidden;padding:0;display:flex;flex-direction:column}
+.conq-dlg-hero{padding:18px 20px 14px;border-bottom:1px solid var(--edge);display:grid;gap:12px;flex:none}
 .conq-dlg-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .conq-dlg-id{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
 .conq-dlg-thumb{
-  width:52px;height:68px;border-radius:10px;overflow:hidden;flex:none;
-  border:1px solid var(--edge-2);background:rgba(255,255,255,.07);display:grid;place-items:center;font-weight:700;
+  width:44px;height:62px;border-radius:8px;overflow:hidden;flex:none;
+  background:rgba(255,255,255,.05);display:grid;place-items:center;font-weight:700;color:var(--ink-3);
 }
 .conq-dlg-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .conq-dlg-titles{min-width:0;display:grid;gap:4px}
-.conq-dlg-titles h2{margin:0;font-size:1.18rem;line-height:1.22}
-.conq-dlg-sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.conq-dlg-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
-.conq-dlg-acts .group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.conq-dlg-acts .btn,.conq-dlg-acts .link{min-height:30px;padding:4px 10px;font-size:.76rem}
-.conq-dlg-pct{font-size:.94rem;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:6px}
-.conq-dlg-body{padding:14px 22px 20px;display:grid;gap:12px;overflow:auto;max-height:60vh}
+.conq-dlg-titles h2{margin:0;font-size:1.1rem;line-height:1.25}
+.conq-dlg-sub{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.8rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.conq-dlg-pct{font-weight:600;color:var(--ink)}
+.conq-dlg-pct.is-100{color:var(--gold)}
+.conq-sub-link{
+  background:none;border:0;padding:0;color:var(--ink-2);font:inherit;font-size:inherit;cursor:pointer;
+  text-decoration:underline;text-underline-offset:2px;
+}
+@media (hover:hover){.conq-sub-link:hover{color:var(--ink)}}
+.conq-dlg-head-acts{display:flex;align-items:center;gap:6px;flex:none}
+.conq-dlg-edit-btn{min-height:32px;padding:0 11px;font-size:.8rem}
+.conq-dlg-hero .ach-det-bar{height:3px}
+.conq-dlg-body{padding:14px 20px 20px;display:grid;gap:12px;overflow:auto;max-height:64vh}
 .conq-edit-bar{
   display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;
-  padding:9px 12px;border-radius:12px;border:1px dashed color-mix(in srgb,var(--gold) 48%,transparent);
-  background:color-mix(in srgb,var(--gold) 8%,rgba(255,255,255,.02));
+  font-size:.76rem;color:var(--ink-3);padding:2px 0;
 }
-.conq-edit-bar small{font-size:.76rem;color:var(--ink-2)}
-.conq-edit-bar .group{display:flex;flex-wrap:wrap;gap:6px}
-.conq-edit-bar .btn,.conq-edit-bar .link{min-height:28px;padding:3px 9px;font-size:.74rem}
+.conq-edit-bar .group{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .conq-dlg-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 .conq-dlg-toolbar .field[type="search"]{flex:1 1 170px;min-width:150px;min-height:34px;padding:5px 11px;font-size:.82rem}
-.ach-list{display:grid;gap:8px}
+.ach-list{display:grid;gap:6px}
 .ach-item{
-  display:flex;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;
-  border:1px solid var(--edge);background:rgba(255,255,255,.035);text-align:left;width:100%;font:inherit;color:inherit;
-  transition:border-color 140ms ease,background-color 140ms ease,transform 120ms ease;
+  display:flex;gap:12px;align-items:center;padding:9px 10px;border-radius:12px;
+  border:1px solid var(--edge);background:rgba(255,255,255,.025);text-align:left;width:100%;font:inherit;color:inherit;
+  transition:border-color 140ms ease,background-color 140ms ease;
 }
 .ach-item.is-done{
-  border-color:color-mix(in srgb,var(--gold) 42%,transparent);
-  background:linear-gradient(125deg,color-mix(in srgb,var(--gold) 10%,rgba(255,255,255,.03)),rgba(255,255,255,.02));
+  border-color:color-mix(in srgb,var(--gold) 28%,var(--edge));
+  background:color-mix(in srgb,var(--gold) 4%,rgba(255,255,255,.02));
 }
-.ach-item:not(.is-done){opacity:.8}
-.ach-item:not(.is-done) .ach-ico{filter:grayscale(1) contrast(.92) brightness(.84)}
-.ach-ico-wrap{position:relative;flex:none;width:54px;height:54px}
-.ach-ico{width:54px;height:54px;border-radius:11px;object-fit:cover;display:block;background:rgba(255,255,255,.07);border:1px solid var(--edge)}
-.ach-item.is-done .ach-ico{border-color:color-mix(in srgb,var(--gold) 55%,transparent);box-shadow:0 0 14px -4px color-mix(in srgb,var(--gold) 45%,transparent)}
-.ach-ico-ph{width:54px;height:54px;border-radius:11px;display:grid;place-items:center;background:rgba(255,255,255,.06);border:1px solid var(--edge);font-size:1.2rem;color:var(--ink-3)}
+.ach-item.is-editable{cursor:pointer}
+@media (hover:hover){.ach-item.is-editable:hover,.ach-item.is-secret:hover{background:rgba(255,255,255,.05);border-color:var(--edge-2)}}
+.ach-item:not(.is-done) .ach-ico{filter:grayscale(1) opacity(.6)}
+.ach-ico-wrap{position:relative;flex:none;width:44px;height:44px}
+.ach-ico{width:44px;height:44px;border-radius:9px;object-fit:cover;display:block;background:rgba(255,255,255,.06);border:1px solid var(--edge)}
+.ach-ico-ph{width:44px;height:44px;border-radius:9px;display:grid;place-items:center;background:rgba(255,255,255,.05);border:1px solid var(--edge);font-size:1rem;color:var(--ink-3)}
 .ach-item.is-secret{cursor:pointer;border-style:dashed}
-.ach-item.is-secret:hover{border-color:var(--edge-3);background:rgba(255,255,255,.06)}
 .ach-meta{min-width:0;display:grid;gap:2px;flex:1}
-.ach-name{font-size:.9rem;font-weight:600;color:var(--ink);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.ach-desc{font-size:.78rem;color:var(--ink-3);line-height:1.4}
-.ach-right{flex:none;display:grid;justify-items:end;gap:4px;text-align:right}
-.ach-date{font-size:.7rem;color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.ach-sec-tag{font-size:.66rem;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.09);color:var(--ink-2);font-weight:600}
-.ach-manual-tag{font-size:.65rem;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--gold) 18%,transparent);color:var(--gold);font-weight:600}
-.ach-edit-tog{
-  flex:none;min-height:30px;padding:4px 10px;border-radius:999px;font:inherit;font-size:.73rem;font-weight:600;cursor:pointer;
-  border:1px solid var(--edge-2);background:rgba(255,255,255,.06);color:var(--ink-2);white-space:nowrap;
+.ach-name{font-size:.88rem;font-weight:600;color:var(--ink);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ach-desc{font-size:.77rem;color:var(--ink-3);line-height:1.38}
+.ach-right{flex:none;display:flex;align-items:center;gap:8px}
+.ach-date{font-size:.72rem;color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ach-sec-tag{font-size:.66rem;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--ink-2);font-weight:600}
+.ach-chk,.ach-chk-btn{
+  flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--edge-3);
+  display:grid;place-items:center;font-size:.72rem;font-weight:700;color:#111318;background:transparent;padding:0;
+  transition:background-color 140ms ease,border-color 140ms ease;
 }
-.ach-edit-tog[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#111318}
+.ach-chk-btn{cursor:pointer}
+.ach-chk.is-on,.ach-chk-btn[aria-pressed="true"]{background:var(--gold);border-color:var(--gold)}
 @media (max-width:560px){
-  .conq-dlg-hero{padding:16px 16px 14px}
+  .conq-dlg-hero{padding:15px 16px 12px}
   .conq-dlg-body{padding:12px 16px 18px}
-  .ach-item{align-items:flex-start;flex-wrap:wrap}
-  .ach-right{width:100%;justify-items:start;text-align:left;padding-left:66px}
 }
 html[data-tema="claro"] .conq-card,
 html[data-tema="claro"] .conq-banner,
 html[data-tema="claro"] .ach-det-box{background:var(--glass);border-color:var(--edge)}
-html[data-tema="claro"] .conq-dlg-bg::after{background:linear-gradient(180deg,rgba(241,244,249,.45),rgba(255,255,255,.97))}
-html[data-tema="claro"] .ach-item{background:rgba(15,23,42,.03);border-color:var(--edge)}
-html[data-tema="claro"] .ach-item.is-done{background:color-mix(in srgb,var(--gold) 13%,#ffffff)}
+html[data-tema="claro"] .ach-item{background:rgba(15,23,42,.025);border-color:var(--edge)}
+html[data-tema="claro"] .ach-item.is-done{background:color-mix(in srgb,var(--gold) 10%,#ffffff);border-color:color-mix(in srgb,var(--gold) 36%,var(--edge))}
 html[data-tema="claro"] .ach-card-bar,
 html[data-tema="claro"] .ach-det-bar,
 html[data-tema="claro"] .conq-prog-bar{background:rgba(15,23,42,.1)}
-html[data-tema="claro"] .ach-edit-tog{background:rgba(15,23,42,.05);border-color:var(--edge-2)}
 html[data-tema="oled"] .conq-card,
 html[data-tema="oled"] .conq-banner{background:#06070a}
-html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .conq-card,
-html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .conq-banner{background:var(--surface);border-color:var(--edge);box-shadow:none}
-html[data-tema="ultra-minimal"] .conq-card,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-card{background:#16171b;border-color:transparent;box-shadow:none}
+html[data-tema="minimal-oled"] .conq-card{background:#060608}
+@media (hover:hover){html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-card:hover{transform:translateY(-1px);box-shadow:none;border-color:var(--edge-2)}}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-prog-bar i,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-det-bar i,
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-card-bar i{background:var(--gold)}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-banner{background:var(--surface);border-color:var(--edge);box-shadow:none}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-dlg-hero{border-bottom-color:rgba(255,255,255,.06)}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-list{gap:0}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-item{
+  border:0;border-bottom:1px solid rgba(255,255,255,.06);border-radius:0;background:transparent;padding:10px 4px;
+}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-item:last-child{border-bottom:0}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-item.is-done{background:transparent;border-color:rgba(255,255,255,.06)}
+@media (hover:hover){html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-item.is-editable:hover,html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-item.is-secret:hover{background:rgba(255,255,255,.03);border-color:rgba(255,255,255,.06)}}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-det-box{background:rgba(255,255,255,.025);border-color:var(--edge)}
+html[data-tema="ultra-minimal"] .conq-card{background:transparent;border-color:transparent;box-shadow:none}
+html[data-tema="ultra-minimal"] .conq-cover{margin:0}
+html[data-tema="ultra-minimal"] .conq-body{padding:8px 2px 2px}
+@media (hover:hover){html[data-tema="ultra-minimal"] .conq-card:hover{border-color:transparent;transform:translateY(-2px)}}
 html[data-tema="ultra-minimal"] .conq-banner,
-html[data-tema="ultra-minimal"] .ach-det-box,
-html[data-tema="ultra-minimal"] .ach-item{background:#141519;border-color:transparent;box-shadow:none}
-html[data-tema="ultra-minimal"] .ach-item.is-secret,
-html[data-tema="ultra-minimal"] .conq-card.is-hidden{border-color:rgba(255,255,255,.1)}
+html[data-tema="ultra-minimal"] .ach-det-box{background:#141519;border-color:transparent;box-shadow:none}
+html[data-tema="ultra-minimal"] .conq-card.is-hidden{border-color:transparent;opacity:.5}
+html[data-tema="ultra-minimal"] .ach-item{border-bottom-color:rgba(255,255,255,.045)}
+html[data-tema="ultra-minimal"] .conq-icon-btn{background:#141519}
 </style>
 </head>
 <body>
@@ -12415,7 +12413,6 @@ function renderConquistas(){
       ? `<button class="btn conq-icon-btn" type="button" data-conq-conectar title="${esc(temApi ? 'Conectar pasta Steam' : (horaSync ? `Importado às ${horaSync} · clique para importar de novo` : 'Importar pasta Steam'))}" aria-label="Conectar ou importar pasta Steam">↻</button>`
       : '');
   const addBtnHtml = `<button class="btn conq-icon-btn" type="button" data-conq-add title="Adicionar jogo por nome ou AppID" aria-label="Adicionar jogo por nome ou AppID">＋</button>`;
-  const editBtnHtml = `<button class="btn conq-icon-btn" type="button" data-conq-editar aria-pressed="${String(conqUI.editando)}" title="${conqUI.editando ? 'Sair do modo edição' : 'Modo edição livre'}">${conqUI.editando ? '✎ Editando' : '✎'}</button>`;
 
   const fOpts = [['todas','Todos'],['vinculados','Vinculados'],['progresso','Com progresso'],['completos','100%']];
   const oOpts = [['recentes','Recentes'],['progresso','% Concluído'],['nome','Nome']];
@@ -12425,24 +12422,18 @@ function renderConquistas(){
     const imgFbs = capas.slice(1).join('|');
     const eh100 = ent.tot > 0 && ent.done >= ent.tot;
     const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
-    const badgeDir = oculto
-      ? '<span class="conq-badge is-hidden-tag">Oculto</span>'
-      : (eh100 ? '<span class="conq-badge is-100">100% ✓</span>' : (jogo ? '<span class="conq-badge is-link">Vinculado</span>' : ''));
     return `<article class="conq-card${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
       <button class="conq-open" type="button" data-conq-ver="${esc(appId)}"${temLista ? '' : ' title="Clique para carregar a lista de conquistas da Steam"'}>
         <div class="conq-cover">
           <span class="conq-cover-init" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
           ${imgSrc ? `<img src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
-          <div class="conq-cover-top">
-            <span class="conq-badge">${trofeuSVG(12)} ${ent.done}/${ent.tot}</span>
-            ${badgeDir}
-          </div>
+          ${oculto ? '<span class="conq-hidden-pill">Oculto</span>' : ''}
         </div>
         <div class="conq-body">
           <h3>${esc(nome)}</h3>
-          <div class="conq-prog">
+          <div class="conq-prog-wrap">
+            <div class="conq-prog-meta"><span>${ent.done}/${ent.tot}</span><b class="conq-pct">${pct}%</b></div>
             <div class="conq-prog-bar"><i style="width:${pct}%"></i></div>
-            <b class="conq-pct">${pct}%</b>
           </div>
         </div>
       </button>
@@ -12459,7 +12450,7 @@ function renderConquistas(){
       <select id="conqOrd" class="field" aria-label="Ordenar conquistas">${oOpts.map(([k, l]) =>
         `<option value="${k}"${conqUI.ord === k ? ' selected' : ''}>${l}</option>`
       ).join('')}</select>
-      <div class="conq-bar-acts">${addBtnHtml}${syncBtnHtml}${editBtnHtml}</div>
+      <div class="conq-bar-acts">${addBtnHtml}${syncBtnHtml}</div>
     </div>
     ${cardsHtml}
   </div>`;
@@ -12509,16 +12500,13 @@ function renderConquistasDlg(){
   const nome = jogo ? jogo.t : (ent.n || `App ${appId}`);
   const achs = Array.isArray(ent.achs) ? ent.achs : [];
   const pct = ent.tot ? Math.round((ent.done / ent.tot) * 100) : 0;
-  const dest = (conquistasCfg.destravados && conquistasCfg.destravados[appId]) || {};
-  const trav = (conquistasCfg.travados && conquistasCfg.travados[appId]) || {};
   const capasDlg = urlsCapaSteam(appId, jogo);
   const capaThumb = capasDlg[0] || '';
   const capaFbs = capasDlg.slice(1).join('|');
 
   const secretasTot = achs.filter(a => !!a[4]).length;
   let lista = achs.map((a, idx) => ({
-    idx, nome: a[0], desc: a[1], icon: a[2], iconGray: a[3], hidden: !!a[4], done: !!a[5], ts: Number(a[6] || 0),
-    manual: !!(dest[String(idx)] || trav[String(idx)])
+    idx, nome: a[0], desc: a[1], icon: a[2], iconGray: a[3], hidden: !!a[4], done: !!a[5], ts: Number(a[6] || 0)
   }));
   if (conqDlgUI.filtro === 'desbloq') lista = lista.filter(a => a.done);
   else if (conqDlgUI.filtro === 'faltam') lista = lista.filter(a => !a.done);
@@ -12532,40 +12520,36 @@ function renderConquistasDlg(){
 
   sheet.innerHTML = `
     <div class="conq-dlg-hero">
-      <div class="conq-dlg-bg" aria-hidden="true">${capaThumb ? `<img src="${esc(capaThumb)}" alt="" referrerpolicy="no-referrer" data-fbs="${esc(capaFbs)}" onerror="imgSteamErro(this)">` : ''}</div>
-      <div class="conq-dlg-hero-in">
-        <div class="conq-dlg-top">
-          <div class="conq-dlg-id">
-            <div class="conq-dlg-thumb">${capaThumb ? `<img src="${esc(capaThumb)}" alt="" referrerpolicy="no-referrer" data-fbs="${esc(capaFbs)}" onerror="imgSteamErro(this)">` : ''}<span>${esc(nome.charAt(0).toUpperCase())}</span></div>
-            <div class="conq-dlg-titles">
-              <h2 id="conq-dlg-tit">${esc(nome)}</h2>
-              <div class="conq-dlg-sub">
-                <span class="conq-dlg-pct">${trofeuSVG(15)} ${ent.done}/${ent.tot} (${pct}%)</span>
-                <span class="badge">AppID ${esc(appId)}</span>
-                ${jogo ? '<span class="conq-badge is-link">Vinculado</span>' : ''}
-              </div>
+      <div class="conq-dlg-top">
+        <div class="conq-dlg-id">
+          <div class="conq-dlg-thumb">${capaThumb ? `<img src="${esc(capaThumb)}" alt="" referrerpolicy="no-referrer" data-fbs="${esc(capaFbs)}" onerror="imgSteamErro(this)">` : ''}<span>${esc(nome.charAt(0).toUpperCase())}</span></div>
+          <div class="conq-dlg-titles">
+            <h2 id="conq-dlg-tit">${esc(nome)}</h2>
+            <div class="conq-dlg-sub">
+              <span class="conq-dlg-pct${pct === 100 ? ' is-100' : ''}">${ent.done}/${ent.tot} · ${pct}%</span>
+              <span>·</span>
+              <button class="conq-sub-link" type="button" data-conq-dlg-vinc="${esc(appId)}">${jogo ? 'Trocar vínculo' : 'Vincular'}</button>
+              ${jogo ? `<span>·</span><button class="conq-sub-link" type="button" data-conq-dlg-abrir="${esc(jogo.key)}">Detalhes</button>` : ''}
             </div>
           </div>
+        </div>
+        <div class="conq-dlg-head-acts">
+          <button class="btn conq-dlg-edit-btn" type="button" data-conq-dlg-editar aria-pressed="${String(conqUI.editando)}" title="${conqUI.editando ? 'Concluir edição' : 'Editar conquistas'}">${conqUI.editando ? 'Concluir' : '✎'}</button>
           <button class="x" type="button" data-fechar-conq aria-label="Fechar">✕</button>
         </div>
-        <div class="ach-det-bar"><i style="width:${pct}%"></i></div>
-        <div class="conq-dlg-acts">
-          <div class="group">
-            <button class="btn" type="button" data-conq-dlg-editar aria-pressed="${String(conqUI.editando)}">✎ ${conqUI.editando ? 'Concluir edição' : 'Modo edição'}</button>
-            <button class="btn" type="button" data-conq-dlg-vinc="${esc(appId)}">${jogo ? 'Trocar vínculo' : 'Vincular jogo'}</button>
-            ${jogo ? `<button class="link" type="button" data-conq-dlg-abrir="${esc(jogo.key)}">Abrir detalhes</button>` : ''}
-          </div>
-        </div>
       </div>
+      <div class="ach-det-bar"><i style="width:${pct}%"></i></div>
     </div>
     <div class="conq-dlg-body">
       ${conqUI.editando ? `
         <div class="conq-edit-bar">
-          <small>Modo edição livre: clique para marcar ou desmarcar qualquer conquista.</small>
+          <span>Clique nas conquistas para marcar</span>
           <div class="group">
-            <button class="btn" type="button" data-conq-lote="todas">Marcar todas</button>
-            <button class="btn" type="button" data-conq-lote="nenhuma">Desmarcar todas</button>
-            <button class="link" type="button" data-conq-lote="restaurar">Restaurar da Steam</button>
+            <button class="conq-sub-link" type="button" data-conq-lote="todas">Todas</button>
+            <span>·</span>
+            <button class="conq-sub-link" type="button" data-conq-lote="nenhuma">Nenhuma</button>
+            <span>·</span>
+            <button class="conq-sub-link" type="button" data-conq-lote="restaurar">Restaurar</button>
           </div>
         </div>` : ''}
       <div class="conq-dlg-toolbar">
@@ -12583,20 +12567,20 @@ function renderConquistasDlg(){
           const src2 = urlIconeSteam(appId, arq, 1);
           const imgTag = arq
             ? `<div class="ach-ico-wrap"><img class="ach-ico" src="${esc(src1)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(src2)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.style.display='none';}"></div>`
-            : `<div class="ach-ico-wrap"><span class="ach-ico-ph" aria-hidden="true">${trofeuSVG(20)}</span></div>`;
-          const editBtn = conqUI.editando
-            ? `<button type="button" class="ach-edit-tog" data-conq-manual="${a.idx}" aria-pressed="${String(a.done)}">${a.done ? '✓ Desbloqueada' : 'Desbloquear'}</button>`
+            : `<div class="ach-ico-wrap"><span class="ach-ico-ph" aria-hidden="true">${trofeuSVG(18)}</span></div>`;
+          const chkBtn = conqUI.editando
+            ? `<button type="button" class="ach-chk-btn" data-conq-manual="${a.idx}" aria-pressed="${String(a.done)}" aria-label="${a.done ? 'Desmarcar' : 'Marcar'}">${a.done ? '✓' : ''}</button>`
             : '';
           if (ehSecreta && !revelada) {
             return `<div class="ach-item is-secret">
               <button type="button" data-conq-revelar="${a.idx}" style="display:flex;gap:12px;align-items:center;flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer">
                 <div class="ach-ico-wrap"><span class="ach-ico-ph" aria-hidden="true">🔒</span></div>
                 <span class="ach-meta">
-                  <span class="ach-name">Conquista secreta <span class="ach-sec-tag">Secreta</span>${a.manual ? ' <span class="ach-manual-tag">Manual</span>' : ''}</span>
-                  <span class="ach-desc">Clique para revelar o nome e os requisitos</span>
+                  <span class="ach-name">Conquista secreta <span class="ach-sec-tag">Secreta</span></span>
+                  <span class="ach-desc">Clique para revelar</span>
                 </span>
               </button>
-              ${editBtn ? `<div class="ach-right">${editBtn}</div>` : ''}
+              ${chkBtn ? `<div class="ach-right">${chkBtn}</div>` : ''}
             </div>`;
           }
           if (ehSecreta && revelada) {
@@ -12604,21 +12588,31 @@ function renderConquistasDlg(){
               <button type="button" data-conq-revelar="${a.idx}" style="display:flex;gap:12px;align-items:center;flex:1;min-width:0;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0;cursor:pointer">
                 ${imgTag}
                 <span class="ach-meta">
-                  <span class="ach-name">${esc(a.nome)} <span class="ach-sec-tag">Secreta · clique para ocultar</span>${a.manual ? ' <span class="ach-manual-tag">Manual</span>' : ''}</span>
+                  <span class="ach-name">${esc(a.nome)} <span class="ach-sec-tag">Secreta</span></span>
                   <span class="ach-desc">${esc(a.desc || 'Sem descrição.')}</span>
                 </span>
               </button>
-              ${editBtn ? `<div class="ach-right">${editBtn}</div>` : ''}
+              ${chkBtn ? `<div class="ach-right">${chkBtn}</div>` : ''}
             </div>`;
+          }
+          if (conqUI.editando) {
+            return `<button type="button" class="ach-item is-editable${a.done ? ' is-done' : ''}" data-conq-manual="${a.idx}" aria-pressed="${String(a.done)}">
+              ${imgTag}
+              <span class="ach-meta">
+                <span class="ach-name">${esc(a.nome)}${a.hidden ? ' <span class="ach-sec-tag">Secreta</span>' : ''}</span>
+                <span class="ach-desc">${esc(a.desc || '')}</span>
+              </span>
+              <span class="ach-chk${a.done ? ' is-on' : ''}" aria-hidden="true">${a.done ? '✓' : ''}</span>
+            </button>`;
           }
           const dtStr = a.done && a.ts ? fmtDataUnix(a.ts) : '';
           return `<div class="ach-item${a.done ? ' is-done' : ''}">
             ${imgTag}
             <span class="ach-meta">
-              <span class="ach-name">${esc(a.nome)}${a.hidden ? ' <span class="ach-sec-tag">Secreta</span>' : ''}${a.manual ? ' <span class="ach-manual-tag">Manual</span>' : ''}</span>
+              <span class="ach-name">${esc(a.nome)}${a.hidden ? ' <span class="ach-sec-tag">Secreta</span>' : ''}</span>
               <span class="ach-desc">${esc(a.desc || (a.hidden ? 'Conquista secreta desbloqueada.' : ''))}</span>
             </span>
-            ${(editBtn || dtStr) ? `<div class="ach-right">${editBtn || `<span class="ach-date">${esc(dtStr)}</span>`}</div>` : ''}
+            ${dtStr ? `<div class="ach-right"><span class="ach-date">${esc(dtStr)}</span></div>` : ''}
           </div>`;
         }).join('') : '<p class="saude-vazio">Nenhuma conquista neste filtro.</p>'}
       </div>
