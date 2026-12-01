@@ -278,6 +278,12 @@ h1{
   background:color-mix(in srgb,var(--cat-tint,var(--jogo)) 18%,rgba(255,255,255,.06));
 }
 .tipo-pill[aria-pressed="true"] span{color:var(--ink-2)}
+.tags-rec-bar{
+  grid-column:1/-1;grid-row:5;display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+  padding-top:8px;margin-top:8px;border-top:1px solid rgba(255,255,255,.06);
+}
+.tags-rec-bar[hidden]{display:none}
+.tags-rec-lbl{font-size:.72rem;color:var(--ink-3);font-weight:600;margin-right:2px}
 .cat-short{display:none}
 .cat-full{display:inline}
 .pill{
@@ -443,6 +449,41 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
   color:var(--ink);font-size:.68rem;font-weight:600;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap;
 }
 .nota-capa .est{display:block;font-size:.7rem;line-height:1;color:var(--av);transform:translateY(-.5px)}
+.card.nota-10 .nota-capa{
+  background:linear-gradient(135deg,rgba(255,244,205,.24),rgba(14,18,28,.78) 48%,rgba(244,208,111,.24));
+  border-color:rgba(244,208,111,.48);
+  box-shadow:inset 0 1px 0 rgba(255,250,224,.45),0 0 12px -4px rgba(244,208,111,.4);
+}
+.card.nota-10 .cover::after{
+  content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:linear-gradient(115deg,transparent 28%,rgba(255,248,220,.22) 50%,transparent 72%);
+  transform:translateX(-125%);transition:transform 620ms var(--ease-out);
+}
+@media (hover:hover){.card.nota-10:hover .cover::after{transform:translateX(125%)}}
+.prio-pill{
+  display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:5px;
+  background:rgba(14,18,28,.82);border:1px solid rgba(255,255,255,.18);
+  font-size:.6rem;font-weight:700;letter-spacing:.03em;line-height:1;
+}
+.prio-pill.prio-alta{color:#ffb4a2;border-color:rgba(255,120,90,.55)}
+.prio-pill.prio-media{color:#93c5fd;border-color:rgba(96,165,250,.5)}
+.prio-pill.prio-baixa{color:#cbd5e1;border-color:rgba(148,163,184,.4)}
+.prio-chips{display:flex;flex-wrap:wrap;gap:6px}
+.prio-chip{
+  font:inherit;font-size:.76rem;font-weight:500;padding:4px 10px;border-radius:999px;
+  background:rgba(255,255,255,.05);border:1px solid var(--edge);color:var(--ink-2);cursor:pointer;
+}
+.prio-chip[aria-pressed="true"]{color:var(--ink);font-weight:600;border-color:var(--edge-3);background:rgba(255,255,255,.15)}
+.prio-chip[data-prio="alta"][aria-pressed="true"]{border-color:rgba(255,120,90,.65);background:rgba(255,120,90,.18);color:#ffd0c5}
+.prio-chip[data-prio="media"][aria-pressed="true"]{border-color:rgba(96,165,250,.65);background:rgba(96,165,250,.18);color:#dbeafe}
+.det-motivo-inp{width:100%;min-height:34px;padding:5px 10px;font-size:.83rem}
+.det-duracao{color:var(--ink-3);font-size:.78rem;font-weight:500;margin-left:4px}
+.cm-done{
+  width:100%;min-height:32px;padding:5px 10px;border-radius:999px;
+  border:1px solid color-mix(in srgb,#3fd46a 55%,transparent);
+  background:color-mix(in srgb,#3fd46a 15%,transparent);
+  color:var(--ink);font:inherit;font-size:.78rem;font-weight:600;cursor:pointer;
+}
 .card-col-btn{
   position:absolute;top:14px;right:14px;z-index:4;
   min-width:28px;height:28px;padding:0 6px;border-radius:999px;
@@ -1276,6 +1317,16 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .tema-txt{display:grid;gap:1px;min-width:0}
 .tema-txt b{font-size:.82rem;font-weight:600;color:var(--ink);line-height:1.2}
 .tema-txt small{font-size:.7rem;color:var(--ink-3);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cor-swatches{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cor-sw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;background:var(--sw);transition:transform 140ms ease,border-color 140ms ease}
+.cor-sw[aria-pressed="true"]{border-color:var(--ink);transform:scale(1.12)}
+.cor-reset{font:inherit;font-size:.75rem;padding:4px 10px;border-radius:999px;border:1px solid var(--edge);background:rgba(255,255,255,.05);color:var(--ink-2);cursor:pointer}
+.cor-reset[aria-pressed="true"]{border-color:var(--edge-3);color:var(--ink);background:rgba(255,255,255,.14)}
+.cor-picker{width:30px;height:28px;border:1px solid var(--edge);border-radius:8px;background:transparent;padding:2px;cursor:pointer}
+.dens-pills{display:flex;gap:6px;flex-wrap:wrap}
+.pref-inp-lbl{display:grid;gap:6px;font-size:.83rem;color:var(--ink-2);margin-top:12px}
+html[data-densidade="compacto"] .grid{grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:12px}
+html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:20px}
 
 /* formulário adicionar/editar + listas em modais */
 .novo-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin-top:18px}
@@ -1476,6 +1527,7 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
   .bar-top-right{margin-left:auto;display:flex;align-items:center;gap:8px}
   #atualizarDatas{margin-left:0}
   .tipo-bar{grid-column:auto;grid-row:auto;width:100%;margin-top:2px}
+  .tags-rec-bar{grid-column:auto;grid-row:auto;width:100%;margin-top:2px}
   .retro-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .retro-top{grid-template-columns:1fr}
 }
@@ -1537,6 +1589,8 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
   .count{margin:12px 2px 0;font-size:.82rem}
   .det-bg{height:210px}
   .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+  html[data-densidade="compacto"] .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  html[data-densidade="grande"] .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .cover{margin:5px}
   .body{padding:2px 7px 9px}
   .body h3{font-size:.78rem;min-height:2.4em;margin-bottom:4px}
@@ -1783,8 +1837,14 @@ html[data-tema="claro"] .badge{background:rgba(15,23,42,.06);border-color:rgba(1
 html[data-tema="claro"] .badge-dlc{background:rgba(107,91,214,.12);border-color:rgba(107,91,214,.35);color:#5342c2}
 html[data-tema="claro"] .badge-ea{background:rgba(147,51,234,.12);border-color:rgba(147,51,234,.34);color:#7e22ce}
 html[data-tema="claro"] .data-lanc.is-ea{color:#7e22ce}
-html[data-tema="claro"] .tipo-bar{border-top-color:rgba(15,23,42,.08)}
-html[data-tema="claro"] .tipo-pill{background:rgba(15,23,42,.04);border-color:var(--edge)}
+html[data-tema="claro"] .tipo-bar,
+html[data-tema="claro"] .tags-rec-bar{border-top-color:rgba(15,23,42,.08)}
+html[data-tema="claro"] .tipo-pill,
+html[data-tema="claro"] .prio-chip,
+html[data-tema="claro"] .cor-reset{background:rgba(15,23,42,.04);border-color:var(--edge)}
+html[data-tema="claro"] .prio-chip[aria-pressed="true"],
+html[data-tema="claro"] .cor-reset[aria-pressed="true"]{background:rgba(15,23,42,.1);border-color:var(--edge-3);color:var(--ink)}
+html[data-tema="claro"] .cm-done{color:#0b5d2b;background:rgba(34,197,94,.16);border-color:rgba(22,163,74,.45)}
 html[data-tema="claro"] .prog-card-bar,
 html[data-tema="claro"] .retro-bar{background:rgba(15,23,42,.09)}
 html[data-tema="claro"] .retro-kpi,
@@ -2589,7 +2649,7 @@ html[data-tema="ultra-minimal"] .det-bg img{opacity:.42}
 html[data-tema="ultra-minimal"] .det-bg::after{background:linear-gradient(180deg,rgba(23,25,31,.25) 0%,rgba(23,25,31,.86) 62%,#17191f 100%)}
 html[data-tema="ultra-minimal"] .card .body{padding:8px 2px 2px}
 html[data-tema="ultra-minimal"] .card.selecionado{outline:2px solid var(--jogo);outline-offset:3px}
-html[data-tema="ultra-minimal"] :is(.col-card,.acc,.tile,.duelo-card,.duelo-vs,.seg,.field,.capa-picker,.nota-capa,.col-chip,.card-col-btn,.flip-hint,.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-card,.soc-friend-card,.soc-rev-card,.soc-add-panel,.soc-subtabs-bar,.soc-dlg-tabs,.soc-chats-shell,.soc-chat-msgs,.soc-rec-pick,.soc-bubble,.soc-rec-card,.rec-amigo-row,.soc-req,.soc-now-item,.soc-dlg-item,.soc-comum-row,.soc-reply-bar,.soc-msg-tools,.soc-top5-slot,.pf-pick-box,.an-spoiler-box,.dlc-rel-box,.dlc-st-wrap,.soc-dlg-banner,.soc-cover-code,.csel.csel-inline .csel-list,.ea-pill,.retro-kpi,.retro-top-item,.date-clear,.det-date-clr){border-color:transparent;box-shadow:none}
+html[data-tema="ultra-minimal"] :is(.col-card,.acc,.tile,.duelo-card,.duelo-vs,.seg,.field,.capa-picker,.nota-capa,.col-chip,.card-col-btn,.flip-hint,.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-card,.soc-friend-card,.soc-rev-card,.soc-add-panel,.soc-subtabs-bar,.soc-dlg-tabs,.soc-chats-shell,.soc-chat-msgs,.soc-rec-pick,.soc-bubble,.soc-rec-card,.rec-amigo-row,.soc-req,.soc-now-item,.soc-dlg-item,.soc-comum-row,.soc-reply-bar,.soc-msg-tools,.soc-top5-slot,.pf-pick-box,.an-spoiler-box,.dlc-rel-box,.dlc-st-wrap,.soc-dlg-banner,.soc-cover-code,.csel.csel-inline .csel-list,.ea-pill,.retro-kpi,.retro-top-item,.date-clear,.det-date-clr,.prio-pill,.prio-chip,.cor-reset){border-color:transparent;box-shadow:none}
 html[data-tema="ultra-minimal"] :is(.btn,.link,.pill,.col-fpill,.tipo-pill,.tema-opt,.soc-code-pill,.soc-like-btn,.soc-reac-pill,.soc-nota-cmp,.col-stat-pill,.dlc-st-chip,.soc-top5-pill){border-color:transparent!important}
 html[data-tema="ultra-minimal"] .topbar .btn{background:transparent}
 html[data-tema="ultra-minimal"] :is(.field,.capa-picker,.seg,.soc-subtabs-bar,.soc-dlg-tabs,.acc,.tile,.col-card,.duelo-card,.duelo-vs,.soc-rev-card,.soc-friend-card,.soc-me-card,.soc-add-panel,.soc-chats-shell){background:#141519}
@@ -2673,6 +2733,7 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
         <option value="lancamento">Lançamento</option>
         <option value="conclusao">Conclusão</option>
         <option value="status">Status</option>
+        <option value="prioridade">Prioridade</option>
         <option value="adicao">Adição</option>
       </select>
       <div class="tools-right">
@@ -2701,6 +2762,7 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
       </div>
     </div>
     <div id="tipoBar" class="tipo-bar" role="group" aria-label="Filtrar por tipo" hidden></div>
+    <div id="tagsRecBar" class="tags-rec-bar" role="group" aria-label="Tags recentes" hidden></div>
   </section>
 
   <p class="count" id="count" aria-live="polite"></p>
@@ -2723,8 +2785,8 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
       <label>Nome<input id="col-nome" class="field" type="text" maxlength="60" placeholder="ex.: Zelda" autocomplete="off"></label>
       <label>Ícone (opcional, vazio usa a inicial)<input id="col-icone" class="field" type="text" maxlength="4" placeholder="ex.: 🎮" autocomplete="off"></label>
       <label>Capa personalizada (opcional, vazio usa mosaico das capas)<input id="col-imagem" class="field" type="url" placeholder="https://…" autocomplete="off"></label>
-      <label>Aparece em<select id="col-grupo" class="field">
-        <option value="jogo">Jogos</option><option value="audiovisual">Audiovisual</option><option value="livro">Leitura</option><option value="misto">Misto (várias categorias)</option>
+      <label>Tipo de coleção<select id="col-grupo" class="field">
+        <option value="franquia">Franquia</option><option value="tematica">Temática</option>
       </select></label>
     </div>
     <div class="keys-actions" style="margin-top:14px"><div class="group"><button class="btn" id="col-salvar" type="button">Salvar</button></div></div>
@@ -2827,6 +2889,24 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
           <div class="tema-sec">
             <p class="tema-lbl">Tema</p>
             <div id="pref-tema" class="tema-grid" role="group" aria-label="Tema do site"></div>
+          </div>
+          <div class="tema-sec">
+            <p class="tema-lbl">Cor de destaque</p>
+            <div class="cor-swatches">
+              <div id="pref-cor-lista" class="cor-swatches" role="group" aria-label="Cores prontas"></div>
+              <input id="pref-cor-custom" class="cor-picker" type="color" title="Escolher cor personalizada" aria-label="Escolher cor personalizada">
+            </div>
+          </div>
+          <div class="tema-sec">
+            <p class="tema-lbl">Densidade dos cards</p>
+            <div id="pref-densidade" class="dens-pills" role="group" aria-label="Densidade dos cards">
+              <button type="button" class="col-fpill" data-densidade="compacto" aria-pressed="false">Compacto</button>
+              <button type="button" class="col-fpill" data-densidade="padrao" aria-pressed="true">Padrão</button>
+              <button type="button" class="col-fpill" data-densidade="grande" aria-pressed="false">Grande</button>
+            </div>
+          </div>
+          <div class="tema-sec">
+            <label class="pref-inp-lbl" style="margin-top:0">Título da aba do navegador<input id="pref-titulo" class="field" type="text" maxlength="40" placeholder="Hub"></label>
           </div>
           <label class="switch" style="margin-top:4px"><input type="checkbox" role="switch" id="pref-meta"> Mostrar tipo e ano nos cards</label>
           <p class="hint">Fora da aba Todos, os cards mostram só o nome, a nota e a bolinha de status.</p>
@@ -3105,7 +3185,7 @@ const FILTROS_POR_CAT = {
 const VISTAS_KEY = 'hub-midias-vistas-v1';
 const PREFS_KEY = 'hub-midias-prefs-v1';
 const FILTRO_PADRAO = {grp:'todos', tipo:'todos', ord:'titulo', dir:'asc', q:'', tag:'', onde:'', ondeExact:false, notaFiltro:''};
-const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','adicao'];
+const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','prioridade','adicao'];
 const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
 const TEMAS = [
   {id:'colorido', nome:'Colorido', meta:'Fundo animado', cor:'#07090d'},
@@ -3116,8 +3196,55 @@ const TEMAS = [
   {id:'oled', nome:'OLED Black', meta:'Preto puro', cor:'#000000'},
   {id:'claro', nome:'Claro', meta:'Fundo claro neutro', cor:'#f1f4f9'}
 ];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'colorido', socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'colorido', corDestaque: '', densidade: 'padrao', tituloHub: '', tagsRecentes: [], socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
 const socialAtivo = () => !!prefs.socialAtivo;
+const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Hub';
+const tituloOrd = i => (i && i.tOrd && i.tOrd.trim()) || (i ? i.t : '');
+function aplicarCorDestaque(cor){
+  if (cor && /^#[0-9a-f]{6}$/i.test(cor)) document.documentElement.style.setProperty('--jogo', cor);
+  else document.documentElement.style.removeProperty('--jogo');
+}
+function aplicarDensidade(d){
+  const val = ['compacto', 'padrao', 'grande'].includes(d) ? d : 'padrao';
+  document.documentElement.dataset.densidade = val;
+}
+function registrarTagRecente(tag){
+  const t = String(tag || '').trim();
+  if (!t) return;
+  const atual = Array.isArray(prefs.tagsRecentes) ? prefs.tagsRecentes : [];
+  prefs.tagsRecentes = [t, ...atual.filter(x => x.toLowerCase() !== t.toLowerCase())].slice(0, 4);
+  gravarJSON(PREFS_KEY, prefs);
+}
+function tagsRecentesParaBarra(){
+  const disponiveis = new Set(ITEMS.filter(doCat).flatMap(i => i.tags || []));
+  const rec = (Array.isArray(prefs.tagsRecentes) ? prefs.tagsRecentes : []).filter(t => disponiveis.has(t));
+  if (rec.length >= 4) return rec.slice(0, 4);
+  const contagem = new Map();
+  ITEMS.filter(doCat).forEach(i => (i.tags || []).forEach(t => contagem.set(t, (contagem.get(t) || 0) + 1)));
+  const extras = [...contagem.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).map(x => x[0]).filter(t => !rec.includes(t));
+  return [...rec, ...extras].slice(0, 4);
+}
+function fmtDuracaoDias(ini, fim){
+  if (!ini || !fim || ini.length !== 10 || fim.length !== 10) return '';
+  const d1 = new Date(ini + 'T12:00:00'), d2 = new Date(fim + 'T12:00:00');
+  if (isNaN(d1) || isNaN(d2)) return '';
+  const dias = Math.round((d2 - d1) / 86400000);
+  if (dias < 0) return '';
+  if (dias === 0) return 'mesmo dia';
+  return dias === 1 ? '1 dia' : `${dias} dias`;
+}
+function concluirHoje(key){
+  const i = ITEMS.find(x => x.key === key);
+  if (!i) return;
+  const stConcl = CATS[i.c]?.concl || 'Zerado';
+  const hoje = hojeISO();
+  edicoes[key] = {...(edicoes[key] || {}), s: stConcl, k: hoje};
+  gravarEdicoes();
+  recarregarItens();
+  render();
+  if (modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
+  toast(`“${i.t}” marcado como ${stConcl.toLowerCase()} em ${fmtData(hoje)}.`);
+}
 function aplicarTema(id){
   const tObj = TEMAS.find(x => x.id === id) || TEMAS[0];
   document.documentElement.dataset.tema = tObj.id;
@@ -3216,7 +3343,7 @@ function restaurarEstadoInicial(){
       ord: ['manual','nota','lancamento','titulo'].includes(vistas.col.ord) ? vistas.col.ord : 'manual',
       q: typeof vistas.col.q === 'string' ? vistas.col.q : '',
       reordenar: false,
-      listaGrupo: ['todos','jogo','audiovisual','livro','misto'].includes(vistas.col.listaGrupo) ? vistas.col.listaGrupo : 'todos',
+      listaGrupo: ['todos','franquia','tematica'].includes(vistas.col.listaGrupo) ? vistas.col.listaGrupo : 'todos',
       listaQ: typeof vistas.col.listaQ === 'string' ? vistas.col.listaQ : '',
       listaOrd: ['manual','nome','nota','progresso','quantidade'].includes(vistas.col.listaOrd) ? vistas.col.listaOrd : 'manual',
       listaDir: vistas.col.listaDir === 'desc' ? 'desc' : 'asc',
@@ -3972,7 +4099,10 @@ function criarPeekRating(container, valorInicial, onChange){
 }
 
 function definirStatus(key, valor){
-  edicoes[key] = {...(edicoes[key] || {}), s: valor};
+  const patch = {s: valor};
+  const it = ITEMS.find(x => x.key === key);
+  if (GRUPO_DE[valor] === 'andamento' && it && !it.ini) patch.ini = hojeISO();
+  edicoes[key] = {...(edicoes[key] || {}), ...patch};
   gravarEdicoes();
   recarregarItens();
 }
@@ -4082,6 +4212,7 @@ function montarBusca(){
     if (bTag) {
       st.tag = bTag.dataset.tag;
       inp.value = '#' + st.tag;
+      registrarTagRecente(st.tag);
     } else if (bOnde) {
       st.onde = bOnde.dataset.onde;
       st.ondeExact = st.onde !== '__sem__';
@@ -4102,6 +4233,20 @@ function montarBusca(){
   document.getElementById('tipoBar')?.addEventListener('click', e => {
     const b = e.target.closest('[data-tipo-filtro]'); if (!b) return;
     st.tipo = b.dataset.tipoFiltro;
+    render();
+  });
+  document.getElementById('tagsRecBar')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-tag-rec]'); if (!b) return;
+    const tag = b.dataset.tagRec;
+    st.q = ''; st.onde = ''; st.ondeExact = false; st.notaFiltro = '';
+    if (st.tag === tag) {
+      st.tag = '';
+      inp.value = '';
+    } else {
+      st.tag = tag;
+      inp.value = '#' + tag;
+      registrarTagRecente(tag);
+    }
     render();
   });
   document.getElementById('ord').addEventListener('change', e => { st.ord = e.target.value; render(); });
@@ -4129,7 +4274,8 @@ function lista(){
   if (st.tipo && st.tipo !== 'todos') L = L.filter(i => tipoOf(i) === st.tipo);
   L = L.filter(casaBusca);
   const ordemStatus = i => { const k = (STATUS_POR_CAT[i.c] || []).indexOf(atual(i)); return k < 0 ? 99 : k; };
-  const chave = {titulo:i => i.t, nota:i => i.n, lancamento:i => i.l, conclusao:i => i.k, status:ordemStatus, adicao:i => i.adicionadoEm || 0}[st.ord];
+  const ordemPrio = i => ({alta: 1, media: 2, baixa: 3}[i.prio] || null);
+  const chave = {titulo:i => tituloOrd(i), nota:i => i.n, lancamento:i => i.l, conclusao:i => i.k, status:ordemStatus, prioridade:ordemPrio, adicao:i => i.adicionadoEm || 0}[st.ord];
   const faixaLanc = i => ehEa(i) ? 1 : (i.l ? 0 : 2);
   return L.sort((a, b) => {
     if (st.ord === 'lancamento') {
@@ -4138,11 +4284,11 @@ function lista(){
     }
     const x = chave(a), y = chave(b);
     const xv = x == null || x === '', yv = y == null || y === '';
-    if (xv && yv) return a.t.localeCompare(b.t, 'pt-BR');
+    if (xv && yv) return tituloOrd(a).localeCompare(tituloOrd(b), 'pt-BR');
     if (xv) return 1;
     if (yv) return -1;
     const c = typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'pt-BR');
-    if (c === 0) return a.t.localeCompare(b.t, 'pt-BR');
+    if (c === 0) return tituloOrd(a).localeCompare(tituloOrd(b), 'pt-BR');
     return st.dir === 'desc' ? -c : c;
   });
 }
@@ -4179,6 +4325,8 @@ function card(i){
     : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9" y1="10" x2="15" y2="10"/></svg>';
   const colBtn = !st.sel ? `<button class="card-col-btn${nCols ? ' is-in' : ''}" type="button" data-card-col="${esc(i.key)}" aria-label="${nCols ? `Em ${nCols} coleção(ões) · Gerenciar` : 'Adicionar a uma coleção'}" title="${nCols ? `Em ${nCols} coleção(ões)` : 'Adicionar a uma coleção'}">${colIcon}${nCols > 1 ? `<span>${nCols}</span>` : ''}</button>` : '';
   const eaPill = isEa ? '<span class="ea-pill" title="Em Early Access (aguardando versão 1.0)">EA</span>' : '';
+  const prioLbl = (s2 === 'Na fila' && i.prio) ? {alta:'Alta', media:'Média', baixa:'Baixa'}[i.prio] : '';
+  const prioPill = prioLbl ? `<span class="prio-pill prio-${esc(i.prio)}" title="Prioridade ${esc(prioLbl)}">${esc(prioLbl)}</span>` : '';
   const dlcs = (i.c === 'jogo' && !ehDlc(i)) ? dlcsDe(i.key) : [];
   const dlcBadge = dlcs.length
     ? `<span class="dlc-cards" title="${dlcs.length} DLC${dlcs.length > 1 ? 's' : ''} vinculada${dlcs.length > 1 ? 's' : ''}" role="img" aria-label="${dlcs.length} DLC${dlcs.length > 1 ? 's' : ''}"><svg viewBox="0 0 32 24" aria-hidden="true"><rect x="10" y="3.5" width="12" height="16.5" rx="2.4" transform="rotate(-18 16 20)" fill="rgba(22,27,42,.92)" stroke="rgba(255,255,255,.58)" stroke-width="1.35"/><rect x="10" y="3.5" width="12" height="16.5" rx="2.4" transform="rotate(18 16 20)" fill="rgba(22,27,42,.92)" stroke="rgba(255,255,255,.58)" stroke-width="1.35"/><rect x="9.5" y="3" width="13" height="17.5" rx="2.5" fill="rgba(14,18,28,.96)" stroke="rgba(255,255,255,.88)" stroke-width="1.45"/><text x="16" y="12" text-anchor="middle" dominant-baseline="central" fill="#f5f7fb" font-size="${dlcs.length > 9 ? 8.5 : 10}" font-weight="700" font-family="inherit">${dlcs.length}</text></svg></span>`
@@ -4191,9 +4339,9 @@ function card(i){
   const progHtml = progTxt
     ? `<div class="prog-card"><span>${esc(progTxt)}</span>${progPct != null ? `<span class="prog-card-bar"><i style="width:${progPct}%"></i></span>` : ''}</div>`
     : '';
-  return `<article class="card${st.selecionados.has(i.key) ? ' selecionado' : ''}" style="--tint:${c.tint}">
+  return `<article class="card${st.selecionados.has(i.key) ? ' selecionado' : ''}${Number(i.n) === 10 ? ' nota-10' : ''}" style="--tint:${c.tint}">
     <button class="open" type="button" data-key="${esc(i.key)}" aria-label="Abrir ${esc(i.t)}">
-      <div class="cover${capa ? ' has-img' : ''}">${capa ? '' : `<span class="cat-pad">${esc(c.label)}</span>`}${capaHTML(capa)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span><span class="cover-bl"><span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}${jaSaiu(i) ? ' saiu' : ''}" style="--c:${jaSaiu(i) ? '#ffffff' : (STATUS_COR[s2] || '#7b8190')}" title="${jaSaiu(i) ? 'Já saiu: atualize o status' : (isEa ? 'No aguardo · Early Access' : esc(s2))}" role="img" aria-label="${jaSaiu(i) ? 'Já saiu' : (isEa ? 'Status: No aguardo · Early Access' : 'Status: ' + esc(s2))}"></span>${eaPill}${dlcBadge}</span>${i.n != null ? `<span class="nota-capa"><span class="est">★</span>${fmtNota(i.n)}</span>` : ''}</div>
+      <div class="cover${capa ? ' has-img' : ''}">${capa ? '' : `<span class="cat-pad">${esc(c.label)}</span>`}${capaHTML(capa)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span><span class="cover-bl"><span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}${jaSaiu(i) ? ' saiu' : ''}" style="--c:${jaSaiu(i) ? '#ffffff' : (STATUS_COR[s2] || '#7b8190')}" title="${jaSaiu(i) ? 'Já saiu: atualize o status' : (isEa ? 'No aguardo · Early Access' : esc(s2))}" role="img" aria-label="${jaSaiu(i) ? 'Já saiu' : (isEa ? 'Status: No aguardo · Early Access' : 'Status: ' + esc(s2))}"></span>${eaPill}${prioPill}${dlcBadge}</span>${i.n != null ? `<span class="nota-capa"><span class="est">★</span>${fmtNota(i.n)}</span>` : ''}</div>
       <div class="body">
         <h3>${esc(i.t)}</h3>
         ${meta}
@@ -4303,7 +4451,7 @@ function renderStats(){
     if (colAberta) {
       const s = statsColecao(colAberta);
       titulo = colAberta.nome;
-      corCat = {jogo:'var(--jogo)', audiovisual:'var(--av)', livro:'var(--livro)', misto:'var(--col)'}[colAberta.grupo] || 'var(--col)';
+      corCat = 'var(--col)';
       pct = s.pct;
       media = s.media || '—';
     } else {
@@ -4384,6 +4532,15 @@ function renderControles(){
       }).join('');
     }
   }
+  const tagsRecEl = document.getElementById('tagsRecBar');
+  if (tagsRecEl) {
+    const ehCatMidia = ['jogo','audiovisual','livro'].includes(st.cat);
+    const tRecs = ehCatMidia ? tagsRecentesParaBarra() : [];
+    tagsRecEl.hidden = !tRecs.length;
+    tagsRecEl.innerHTML = tRecs.length
+      ? '<span class="tags-rec-lbl">Tags</span>' + tRecs.map(t => `<button type="button" class="tipo-pill" data-tag-rec="${esc(t)}" aria-pressed="${st.tag === t}">#${esc(t)}</button>`).join('')
+      : '';
+  }
   document.getElementById('ordemDir').textContent = st.dir === 'asc' ? '↑ Crescente' : '↓ Decrescente';
   const ad = document.getElementById('atualizarDatas');
   const noAguardo = st.grp === 'No aguardo';
@@ -4431,6 +4588,8 @@ function render(){
   colTools.hidden = !colOverviewOn;
   const tipoBarEl = document.getElementById('tipoBar');
   if (tipoBarEl) tipoBarEl.hidden = !(st.cat === 'audiovisual' || st.cat === 'livro');
+  const tagsRecBarEl = document.getElementById('tagsRecBar');
+  if (tagsRecBarEl && !['jogo','audiovisual','livro'].includes(st.cat)) tagsRecBarEl.hidden = true;
   if (sep) sep.style.display = (conclOn || socialOn || (colecoesOn && !colOverviewOn)) ? 'none' : '';
   if (socialOn) {
     stWrap.style.display = 'none';
@@ -4996,6 +5155,7 @@ function preencherSheet(key){
           <dt for="st-sel">Status</dt>
           <dd><select id="st-sel" class="field">${opts.map(o => `<option${o === atual(i) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></dd>
           <dt>Nota</dt><dd><div id="det-rating"></div></dd>
+          ${atual(i) === 'Na fila' ? `<dt>Prioridade</dt><dd><div class="prio-chips">${[['alta','Alta'],['media','Média'],['baixa','Baixa']].map(([v, l]) => `<button type="button" class="prio-chip" data-prio="${v}" aria-pressed="${i.prio === v}">${l}</button>`).join('')}</div></dd>` : ''}
           ${(() => {
             const pUn = (i.prog && i.prog.un) || progPadraoUn(i);
             const mostrarProg = grupo(i) === 'andamento' || fmtProg(i);
@@ -5008,7 +5168,9 @@ function preencherSheet(key){
           })()}
           ${baseJogo ? `<dt>Jogo base</dt><dd><button type="button" class="dlc-link-btn" data-abrir-rel="${esc(baseJogo.key)}">${esc(baseJogo.t)} →</button></dd>` : ''}
           <dt>Lançamento</dt><dd><span>${esc(fmtData(i.l))}</span>${i.l ? '<button type="button" class="det-date-clr" data-apagar-data="l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento">✕</button>' : ''}</dd>
-          <dt>Conclusão</dt><dd><span>${esc(fmtData(i.k))}</span>${i.k ? '<button type="button" class="det-date-clr" data-apagar-data="k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão">✕</button>' : ''}</dd>
+          <dt>Início</dt><dd><span>${esc(fmtData(i.ini))}</span>${i.ini ? '<button type="button" class="det-date-clr" data-apagar-data="ini" aria-label="Apagar data de início" title="Apagar data de início">✕</button>' : ''}</dd>
+          <dt>Conclusão</dt><dd><span>${esc(fmtData(i.k))}</span>${(() => { const dur = fmtDuracaoDias(i.ini, i.k); return dur ? `<span class="det-duracao">· ${esc(dur)}</span>` : ''; })()}${i.k ? '<button type="button" class="det-date-clr" data-apagar-data="k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão">✕</button>' : ''}</dd>
+          ${atual(i) === 'Abandonado' ? `<dt>Motivo</dt><dd><input id="det-motivo" class="field det-motivo-inp" type="text" maxlength="140" placeholder="Por que parou? (opcional)" value="${esc(i.motivo || '')}"></dd>` : ''}
           <dt>Onde</dt><dd>${esc(i.onde || '—')}</dd>
           <dt>Tags</dt><dd>${(i.tags || []).length ? i.tags.map(t => `<span class="badge">#${esc(t)}</span>`).join(' ') : '—'}</dd>
         </dl>
@@ -5017,9 +5179,11 @@ function preencherSheet(key){
         <label class="switch" style="margin-top:18px"><input type="checkbox" role="switch" data-travar${i.travado ? ' checked' : ''}> Bloquear atualizações automáticas deste item</label>
         <div class="keys-actions" style="margin-top:20px"><div class="group">
           <button class="btn" type="button" data-editar>Editar mídia</button>
+          ${grupo(i) !== 'concluido' ? '<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>' : ''}
           ${i.video ? `<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>` : ''}
           ${i.c === 'jogo' ? `<a class="btn" href="https://howlongtobeat.com/?q=${encodeURIComponent(i.t)}" target="_blank" rel="noopener">Ver no HowLongToBeat</a>` : ''}
           <button class="btn" type="button" data-buscar-capa>Buscar capa</button>
+          <button class="btn" type="button" data-card-midia>Baixar card</button>
           <button class="btn" type="button" data-gerenciar-cols>Coleções${(() => { const n = (colecoes || []).filter(col => Array.isArray(col.itens) && col.itens.includes(key)).length; return n ? ` (${n})` : ''; })()}</button>
           ${(socialAtivo() && grupo(i) === 'concluido') ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
           ${(socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) ? '<button class="btn" type="button" data-recomendar>Recomendar</button>' : ''}
@@ -5109,13 +5273,38 @@ function preencherSheet(key){
     toast(e.target.checked ? 'Este jogo ficou fora das atualizações automáticas.' : 'Atualizações liberadas para este jogo.');
   });
   document.querySelector('[data-buscar-capa]').addEventListener('click', () => abrirSeletorCapa(key));
+  sheet.querySelectorAll('[data-prio]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.prio;
+      const nova = i.prio === val ? null : val;
+      edicoes[key] = {...(edicoes[key] || {}), prio: nova};
+      gravarEdicoes(); recarregarItens(); render(); preencherSheet(key);
+      toast(nova ? `Prioridade ${btn.textContent.toLowerCase()}.` : 'Prioridade removida.');
+    });
+  });
+  const motInp = document.getElementById('det-motivo');
+  if (motInp) {
+    let tMot = null;
+    const salvarMot = () => {
+      clearTimeout(tMot);
+      const val = motInp.value.trim() || null;
+      edicoes[key] = {...(edicoes[key] || {}), motivo: val};
+      gravarEdicoes(); recarregarItens();
+    };
+    motInp.addEventListener('input', () => { clearTimeout(tMot); tMot = setTimeout(salvarMot, 500); });
+    motInp.addEventListener('blur', salvarMot);
+  }
+  const chBtn = sheet.querySelector('[data-concluir-hoje]');
+  if (chBtn) chBtn.addEventListener('click', () => concluirHoje(key));
+  const cmBtn = sheet.querySelector('[data-card-midia]');
+  if (cmBtn) cmBtn.addEventListener('click', () => baixarCardMidia(key));
   sheet.querySelectorAll('[data-apagar-data]').forEach(btn => {
     btn.addEventListener('click', () => {
       const campo = btn.dataset.apagarData;
-      if (campo !== 'l' && campo !== 'k') return;
+      if (campo !== 'l' && campo !== 'k' && campo !== 'ini') return;
       edicoes[key] = {...(edicoes[key] || {}), [campo]: null};
       gravarEdicoes(); recarregarItens(); render(); preencherSheet(key);
-      toast(campo === 'l' ? 'Data de lançamento apagada.' : 'Data de conclusão apagada.');
+      toast(campo === 'l' ? 'Data de lançamento apagada.' : (campo === 'ini' ? 'Data de início apagada.' : 'Data de conclusão apagada.'));
     });
   });
   sheet.querySelectorAll('[data-abrir-rel]').forEach(btn => {
@@ -5257,6 +5446,14 @@ function abrirCardMenu(key, clientX, clientY){
         <button type="button" class="cm-nota" data-cm-nota="" aria-pressed="${i.n == null}" title="Remover nota" aria-label="Remover nota">✕</button>
       </div>
     </div>
+    ${sAtual === 'Na fila' ? `
+      <div class="cm-sec">
+        <span class="cm-lbl">Prioridade</span>
+        <div class="cm-status-grid">
+          ${[['alta','Alta'],['media','Média'],['baixa','Baixa']].map(([v, l]) => `<button type="button" class="prio-chip" data-cm-prio="${v}" aria-pressed="${i.prio === v}">${l}</button>`).join('')}
+        </div>
+      </div>` : ''}
+    ${grupo(i) !== 'concluido' ? '<button type="button" class="cm-done" data-cm-concluir>✓ Concluir hoje</button>' : ''}
     <div class="cm-foot">
       <button type="button" class="link" data-cm-col>Coleções</button>
       <button type="button" class="link" data-cm-abrir>Detalhes</button>
@@ -5288,6 +5485,21 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
     edicoes[key] = {...(edicoes[key] || {}), n: val};
     gravarEdicoes(); recarregarItens(); render(); fecharCardMenu();
     toast(val != null ? `Nota: ${NOTA_TXT(val)}` : 'Nota removida.');
+    return;
+  }
+  if (e.target.closest('[data-cm-concluir]')) {
+    fecharCardMenu();
+    concluirHoje(key);
+    return;
+  }
+  const pBtn = e.target.closest('[data-cm-prio]');
+  if (pBtn) {
+    const cur = ITEMS.find(x => x.key === key)?.prio || null;
+    const val = pBtn.dataset.cmPrio;
+    const nova = cur === val ? null : val;
+    edicoes[key] = {...(edicoes[key] || {}), prio: nova};
+    gravarEdicoes(); recarregarItens(); render(); fecharCardMenu();
+    toast(nova ? `Prioridade ${pBtn.textContent.toLowerCase()}.` : 'Prioridade removida.');
     return;
   }
   if (e.target.closest('[data-cm-col]')) {
@@ -5847,18 +6059,27 @@ function abrirForm(key){
       <div class="novo-grid">
         <label class="full">Título<input id="n-t" class="field" type="text" autocomplete="off" value="${esc(i ? i.t : '')}"></label>
         <div id="n-sug" class="sugestoes full" hidden></div>
+        <label class="full">Nome para ordenação (opcional, ex.: Nome do Jogo 1)<input id="n-tord" class="field" type="text" autocomplete="off" placeholder="Vazio usa o título acima" value="${esc(i && i.tOrd ? i.tOrd : '')}"></label>
         <label>Categoria<select id="n-c" class="field">
           ${Object.entries(CATS).filter(([k]) => k !== 'todos').map(([k, c]) => `<option value="${k}"${catPadrao === k ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}
         </select></label>
         <label>Tipo<select id="n-tipo" class="field"></select></label>
         <label>Status<select id="n-s" class="field"></select></label>
         <label id="lbl-ea" class="switch an-spoiler-box ea-switch-box full" style="display:none"><span class="an-spoiler-txt"><b>Early Access</b><small>Mantém em No aguardo (aguardando a versão final 1.0)</small></span><input type="checkbox" role="switch" id="n-ea"${i && i.ea ? ' checked' : ''}></label>
+        <label id="lbl-prio" style="display:none">Prioridade na fila<select id="n-prio" class="field">
+          <option value=""${!i || !i.prio ? ' selected' : ''}>Sem prioridade</option>
+          <option value="alta"${i && i.prio === 'alta' ? ' selected' : ''}>Alta</option>
+          <option value="media"${i && i.prio === 'media' ? ' selected' : ''}>Média</option>
+          <option value="baixa"${i && i.prio === 'baixa' ? ' selected' : ''}>Baixa</option>
+        </select></label>
+        <label id="lbl-motivo" class="full" style="display:none">Motivo ao abandonar (opcional)<input id="n-motivo" class="field" type="text" maxlength="140" placeholder="Por que parou?" value="${esc(i && i.motivo ? i.motivo : '')}"></label>
         <div class="full" style="display:grid;gap:6px;font-size:.83rem;color:var(--ink-2)">
           <span>Nota</span>
           <input type="hidden" id="n-n" value="${i && i.n != null ? i.n : ''}">
           <div id="n-rating"></div>
         </div>
         <div class="date-fld"><label for="n-l">Lançamento</label><div class="date-row"><input id="n-l" class="field" type="date" value="${esc(i && i.l ? i.l : '')}"><button type="button" class="date-clear" data-limpar-data="n-l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento"${i && i.l ? '' : ' hidden'}>✕</button></div></div>
+        <div class="date-fld"><label for="n-ini">Início</label><div class="date-row"><input id="n-ini" class="field" type="date" value="${esc(i && i.ini ? i.ini : '')}"><button type="button" class="date-clear" data-limpar-data="n-ini" aria-label="Apagar data de início" title="Apagar data de início"${i && i.ini ? '' : ' hidden'}>✕</button></div></div>
         <div class="date-fld"><label for="n-k">Conclusão</label><div class="date-row"><input id="n-k" class="field" type="date" value="${esc(i && i.k ? i.k : '')}"><button type="button" class="date-clear" data-limpar-data="n-k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão"${i && i.k ? '' : ' hidden'}>✕</button></div></div>
         <label id="lbl-g" class="full">ID da IGDB (jogos, para buscar a capa)<input id="n-g" class="field" type="number" min="1" value="${i && i.g != null ? i.g : ''}"></label>
         <div id="lbl-base" class="full base-pick" style="display:none">
@@ -5927,7 +6148,7 @@ function abrirForm(key){
       btn.hidden = !(inp && inp.value);
     });
   };
-  ['n-l', 'n-k'].forEach(id => {
+  ['n-l', 'n-ini', 'n-k'].forEach(id => {
     const inp = document.getElementById(id);
     if (inp) {
       inp.addEventListener('input', atualizarBotoesData);
@@ -6090,10 +6311,14 @@ function atualizarCampoBase(i, key, inicial = false){
   }
 }
 function atualizarCampoEa(){
+  const c = document.getElementById('n-c')?.value;
+  const s = document.getElementById('n-s')?.value;
   const lbl = document.getElementById('lbl-ea');
-  if (!lbl) return;
-  const mostrar = document.getElementById('n-c')?.value === 'jogo' && document.getElementById('n-s')?.value === 'No aguardo';
-  lbl.style.display = mostrar ? '' : 'none';
+  if (lbl) lbl.style.display = (c === 'jogo' && s === 'No aguardo') ? '' : 'none';
+  const lblPrio = document.getElementById('lbl-prio');
+  if (lblPrio) lblPrio.style.display = s === 'Na fila' ? '' : 'none';
+  const lblMot = document.getElementById('lbl-motivo');
+  if (lblMot) lblMot.style.display = s === 'Abandonado' ? '' : 'none';
 }
 function atualizarCamposForm(i, key){
   const c = document.getElementById('n-c').value;
@@ -6118,10 +6343,12 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
   const c = document.getElementById('n-c').value;
   if (!t) return erro('Informe o título.');
   if (!forcarDuplicada && ITEMS.some(o => o.key !== key && o.c === c && o.t.trim().toLowerCase() === t.toLowerCase())) return erro('Já existe uma mídia com esse título nesta categoria.');
+  const tOrd = document.getElementById('n-tord')?.value.trim() || null;
   const nv = document.getElementById('n-n').value;
   const n = nv === '' ? null : parseFloat(nv);
   if (n !== null && (isNaN(n) || n < 1 || n > 10)) return erro('A nota precisa estar entre 1 e 10.');
   const l = document.getElementById('n-l').value || null;
+  const ini = document.getElementById('n-ini')?.value || null;
   const k = document.getElementById('n-k').value || null;
   if (k && l && k < l) return erro('A conclusão não pode ser antes do lançamento.');
   const capa = document.getElementById('n-capa').value.trim();
@@ -6135,13 +6362,15 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
   const baseJogo = (c === 'jogo' && tipoEscolhido === 'DLC') ? (document.getElementById('n-base')?.value || null) : null;
   const sVal = document.getElementById('n-s').value;
   const ea = (c === 'jogo' && sVal === 'No aguardo') ? !!document.getElementById('n-ea')?.checked : false;
+  const prio = sVal === 'Na fila' ? (document.getElementById('n-prio')?.value || null) : (key && edicoes[key]?.prio ? edicoes[key].prio : null);
+  const motivo = sVal === 'Abandonado' ? (document.getElementById('n-motivo')?.value.trim() || null) : (key && edicoes[key]?.motivo ? edicoes[key].motivo : null);
   const dados = {
-    t, c,
+    t, tOrd, c,
     tipo: tipoEscolhido,
     base: baseJogo,
     s: sVal,
-    ea,
-    n, l, k,
+    ea, prio, motivo,
+    n, l, ini, k,
     g: c === 'jogo' && gv ? parseInt(gv, 10) : null,
     capa: capa || null,
     tags,
@@ -6151,6 +6380,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
     notas: key && edicoes[key] && edicoes[key].notas != null ? edicoes[key].notas : null,
     prog: key ? (ITEMS.find(x => x.key === key)?.prog || null) : null
   };
+  tags.forEach(registrarTagRecente);
   let colAdicionada = null;
   if (key) {
     edicoes[key] = dados;
@@ -6228,7 +6458,7 @@ function atualizarTituloAba(){
   const socPend = (socialAtivo() && typeof socialState !== 'undefined' && fbUser)
     ? (socialState.pedidosRecebidos.length + totalChatsNaoLidos())
     : 0;
-  document.title = socPend > 0 ? `(${socPend > 9 ? '9+' : socPend}) Hub` : 'Hub';
+  document.title = socPend > 0 ? `(${socPend > 9 ? '9+' : socPend}) ${tituloHubAtual()}` : tituloHubAtual();
 }
 function tocarSomNotif(){
   try {
@@ -6523,6 +6753,8 @@ function lerConfigFirebase(txt){
 }
 function iniciarPrefs(){
   aplicarTema(prefs.tema);
+  aplicarCorDestaque(prefs.corDestaque);
+  aplicarDensidade(prefs.densidade);
   const temaEl = document.getElementById('pref-tema');
   const renderPrefsTema = () => {
     if (!temaEl) return;
@@ -6542,6 +6774,77 @@ function iniciarPrefs(){
       renderPrefsTema();
     });
   }
+  const corLista = document.getElementById('pref-cor-lista');
+  const corCustom = document.getElementById('pref-cor-custom');
+  const CORES_PRESET = [
+    ['', 'Padrão'],
+    ['#6fd0b0', 'Verde'],
+    ['#6fb4ff', 'Azul'],
+    ['#ff9e64', 'Laranja'],
+    ['#c792ea', 'Roxo'],
+    ['#f49ac1', 'Rosa'],
+    ['#f6d365', 'Dourado'],
+    ['#e06c75', 'Rubi']
+  ];
+  const renderPrefsCor = () => {
+    const atualCor = (prefs.corDestaque || '').toLowerCase();
+    if (corLista) {
+      corLista.innerHTML = CORES_PRESET.map(([hex, nome]) => {
+        if (!hex) return `<button class="cor-reset" type="button" data-cor-hex="" aria-pressed="${atualCor === ''}">${esc(nome)}</button>`;
+        return `<button class="cor-sw" type="button" data-cor-hex="${hex}" style="--sw:${hex}" title="${esc(nome)}" aria-label="${esc(nome)}" aria-pressed="${atualCor === hex}"></button>`;
+      }).join('');
+    }
+    if (corCustom) corCustom.value = /^#[0-9a-f]{6}$/i.test(atualCor) ? atualCor : '#6fd0b0';
+  };
+  if (corLista) {
+    renderPrefsCor();
+    corLista.addEventListener('click', e => {
+      const btn = e.target.closest('[data-cor-hex]');
+      if (!btn) return;
+      prefs.corDestaque = btn.dataset.corHex || '';
+      aplicarCorDestaque(prefs.corDestaque);
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsCor();
+    });
+  }
+  if (corCustom) {
+    corCustom.addEventListener('input', e => {
+      prefs.corDestaque = e.target.value;
+      aplicarCorDestaque(prefs.corDestaque);
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsCor();
+    });
+  }
+  const densEl = document.getElementById('pref-densidade');
+  const renderPrefsDens = () => {
+    if (!densEl) return;
+    const dAt = document.documentElement.dataset.densidade || 'padrao';
+    densEl.querySelectorAll('[data-densidade]').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.densidade === dAt));
+    });
+  };
+  if (densEl) {
+    renderPrefsDens();
+    densEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-densidade]');
+      if (!btn) return;
+      prefs.densidade = btn.dataset.densidade;
+      aplicarDensidade(prefs.densidade);
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsDens();
+      atualizarIndicadores();
+    });
+  }
+  const titInp = document.getElementById('pref-titulo');
+  if (titInp) {
+    titInp.value = prefs.tituloHub || '';
+    titInp.addEventListener('input', e => {
+      prefs.tituloHub = e.target.value.slice(0, 40);
+      gravarJSON(PREFS_KEY, prefs);
+      atualizarTituloAba();
+    });
+  }
+  atualizarTituloAba();
   const pm = document.getElementById('pref-meta');
   pm.checked = !!prefs.mostrarMeta;
   const pod = document.getElementById('pref-ocultar-dlcs');
@@ -7165,6 +7468,170 @@ async function baixarCardRetrospectiva(ano){
     if (btn) { btn.disabled = false; btn.textContent = 'Baixar card'; }
   }
 }
+async function baixarCardMidia(key){
+  const it = ITEMS.find(x => x.key === key);
+  if (!it) return;
+  const btn = document.querySelector('#sheet [data-card-midia]');
+  const rotuloOrig = btn ? btn.textContent : 'Gerar card';
+  if (btn) { btn.disabled = true; btn.textContent = 'Gerando…'; }
+  try {
+    const img = await carregarImgCORS(capaDe(it));
+    const W = 1080, H = 1350;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    const accent = ({jogo:'#6fd0b0', audiovisual:'#f49ac1', livro:'#7eb6ff'})[it.c] || '#6fd0b0';
+
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#090b10');
+    bg.addColorStop(0.5, '#111623');
+    bg.addColorStop(1, '#080a0f');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    if (img) {
+      ctx.save();
+      ctx.globalAlpha = 0.22;
+      if ('filter' in ctx) ctx.filter = 'blur(42px) saturate(1.25)';
+      drawCoverCanvas(ctx, img, -40, -40, W + 80, H * 0.65);
+      ctx.restore();
+      const fade = ctx.createLinearGradient(0, 0, 0, H * 0.72);
+      fade.addColorStop(0, 'rgba(9,11,16,0.35)');
+      fade.addColorStop(1, 'rgba(9,11,16,0.98)');
+      ctx.fillStyle = fade;
+      ctx.fillRect(0, 0, W, H * 0.75);
+    } else {
+      const glow = ctx.createRadialGradient(W / 2, 340, 30, W / 2, 340, 560);
+      glow.addColorStop(0, 'rgba(111, 208, 176, 0.2)');
+      glow.addColorStop(1, 'rgba(111, 208, 176, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    const cw = 390, ch = 585;
+    const cx = Math.round((W - cw) / 2), cy = 110;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 46;
+    ctx.shadowOffsetY = 20;
+    roundRectCanvas(ctx, cx, cy, cw, ch, 26);
+    ctx.fillStyle = '#151924';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    roundRectCanvas(ctx, cx, cy, cw, ch, 26);
+    ctx.clip();
+    if (img) {
+      drawCoverCanvas(ctx, img, cx, cy, cw, ch);
+    } else {
+      const fb = ctx.createLinearGradient(cx, cy, cx + cw, cy + ch);
+      fb.addColorStop(0, '#1e2536');
+      fb.addColorStop(1, '#121622');
+      ctx.fillStyle = fb;
+      ctx.fillRect(cx, cy, cw, ch);
+      ctx.fillStyle = '#f5f7fb';
+      ctx.font = '800 128px system-ui, -apple-system, Segoe UI, sans-serif';
+      const ch0 = it.t.charAt(0).toUpperCase();
+      ctx.fillText(ch0, cx + (cw - ctx.measureText(ch0).width) / 2, cy + ch / 2 + 42);
+    }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 2;
+    roundRectCanvas(ctx, cx, cy, cw, ch, 26);
+    ctx.stroke();
+
+    const pad = 84;
+    let y = cy + ch + 58;
+    const catTxt = [CATS[it.c]?.label, tipoOf(it), anoDe(it)].filter(Boolean).join(' · ').toUpperCase();
+    ctx.fillStyle = accent;
+    ctx.font = '700 22px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(truncarTextoCanvas(ctx, catTxt, W - pad * 2), W / 2, y);
+
+    y += 58;
+    ctx.fillStyle = '#f5f7fb';
+    ctx.font = '800 50px system-ui, -apple-system, Segoe UI, sans-serif';
+    const palavras = it.t.split(/\s+/);
+    const linhas = [];
+    let linha = '';
+    for (const p of palavras) {
+      const teste = linha ? linha + ' ' + p : p;
+      if (ctx.measureText(teste).width <= W - pad * 2) linha = teste;
+      else {
+        if (linha) linhas.push(linha);
+        linha = p;
+        if (linhas.length === 2) break;
+      }
+    }
+    if (linha && linhas.length < 2) linhas.push(linha);
+    if (linhas.length === 2 && palavras.join(' ') !== linhas.join(' ')) {
+      linhas[1] = truncarTextoCanvas(ctx, linhas[1] + '…', W - pad * 2);
+    }
+    linhas.forEach((ln, idx) => {
+      ctx.fillText(ln, W / 2, y + idx * 58);
+    });
+    y += (linhas.length - 1) * 58 + 56;
+
+    const statusPartes = [atual(it)];
+    if (it.p) statusPartes.push('Platinado');
+    if (it.k) statusPartes.push(fmtData(it.k));
+    const dur = fmtDuracaoDias(it.ini, it.k);
+    if (dur) statusPartes.push(dur);
+    ctx.fillStyle = '#aeb6c8';
+    ctx.font = '600 26px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText(truncarTextoCanvas(ctx, statusPartes.join(' · '), W - pad * 2), W / 2, y);
+    y += 54;
+
+    if (it.n != null) {
+      const notaStr = `★ ${fmtNota(it.n)} / 10`;
+      ctx.font = '800 38px system-ui, -apple-system, Segoe UI, sans-serif';
+      const nw = Math.max(230, ctx.measureText(notaStr).width + 64);
+      const nh = 70, nx = Math.round((W - nw) / 2), ny = y;
+      const eh10 = Math.abs(it.n - 10) < 0.001;
+      ctx.fillStyle = eh10 ? 'rgba(246, 211, 101, 0.16)' : 'rgba(255,255,255,0.07)';
+      ctx.strokeStyle = eh10 ? 'rgba(246, 211, 101, 0.55)' : 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 2;
+      roundRectCanvas(ctx, nx, ny, nw, nh, 999);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = eh10 ? '#f6d365' : '#f5f7fb';
+      ctx.fillText(notaStr, W / 2, ny + 48);
+      y += 108;
+    } else {
+      y += 28;
+    }
+
+    const obs = String(it.analise || it.d || '').trim().replace(/\s+/g, ' ');
+    if (obs && y < H - 150) {
+      ctx.fillStyle = '#8b93a6';
+      ctx.font = '500 24px system-ui, -apple-system, Segoe UI, sans-serif';
+      ctx.fillText(`“${truncarTextoCanvas(ctx, obs, W - pad * 2 - 40)}”`, W / 2, Math.min(y + 12, H - 140));
+    }
+
+    ctx.textAlign = 'left';
+    const nomePerfil = (perfil && perfil.nome && perfil.nome.trim()) ? perfil.nome.trim() : '';
+    const rodape = nomePerfil ? `${tituloHubAtual()} · ${nomePerfil}` : tituloHubAtual();
+    ctx.fillStyle = '#6f778a';
+    ctx.font = '600 22px system-ui, -apple-system, Segoe UI, sans-serif';
+    ctx.fillText(truncarTextoCanvas(ctx, rodape, W - pad * 2), pad, H - 56);
+
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('Falha ao gerar PNG');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const slug = it.t.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 42) || 'midia';
+    a.download = `card-${slug}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast('Card da mídia baixado!');
+  } catch (err) {
+    toast('Não foi possível gerar o card agora.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = rotuloOrig; }
+  }
+}
 function conclClique(e){
   if (e.target.closest('[data-retro-card]')) { baixarCardRetrospectiva(conclUI.ano); return true; }
   if (e.target.closest('[data-mes-fechar]')) { conclUI.mes = null; render(); return true; }
@@ -7245,6 +7712,7 @@ function aplicarMassaTag(){
     const it = ITEMS.find(x => x.key === key); if (!it) continue;
     edicoes[key] = {...(edicoes[key] || {}), tags: [...new Set([...(it.tags || []), t])]};
   }
+  registrarTagRecente(t);
   gravarEdicoes(); recarregarItens();
   document.getElementById('massaTag').value = '';
   render(); toast(`Tag #${t} adicionada.`);
@@ -7258,7 +7726,8 @@ function iniciarMassa(){
 }
 
 /* ---------- coleções ---------- */
-const GRUPOS_COL = [['jogo','Jogos'],['audiovisual','Audiovisual'],['livro','Leitura'],['misto','Mistas']];
+const GRUPOS_COL = [['franquia','Franquias'],['tematica','Temáticas']];
+const tipoColDe = c => (c && c.tipoCol === 'tematica') ? 'tematica' : 'franquia';
 let colUI = {aberta: null, filtro: 'todas', ord: 'manual', q: '', reordenar: false, listaGrupo: 'todos', listaQ: '', listaOrd: 'manual', listaDir: 'asc', listaReordenar: false, retraidos: []};
 let colEditando = null, colItensAtual = null;
 function statsColecao(c){
@@ -7299,12 +7768,11 @@ function renderControlesColecoes(){
     const nh = b.querySelector('.n-h');
     if (nh) nh.textContent = cnt;
   });
-  const grpCor = {jogo:'var(--jogo)', audiovisual:'var(--av)', livro:'var(--livro)', misto:'var(--col)'};
-  const gruposVisiveis = GRUPOS_COL.filter(([k]) => k !== 'misto' || colecoes.some(c => c.grupo === 'misto'));
+  const grpCor = {franquia:'var(--col)', tematica:'var(--av)'};
   const grpSel = document.getElementById('colGrupoSel');
   if (grpSel) {
-    const opts = [['todos', 'Todos', null, colecoes.length], ...gruposVisiveis.map(([k, l]) => [k, l, grpCor[k], colecoes.filter(c => c.grupo === k).length])];
-    if (colUI.listaGrupo !== 'todos' && !gruposVisiveis.some(([k]) => k === colUI.listaGrupo)) colUI.listaGrupo = 'todos';
+    const opts = [['todos', 'Todos', null, colecoes.length], ...GRUPOS_COL.map(([k, l]) => [k, l, grpCor[k], colecoes.filter(c => tipoColDe(c) === k).length])];
+    if (colUI.listaGrupo !== 'todos' && !GRUPOS_COL.some(([k]) => k === colUI.listaGrupo)) colUI.listaGrupo = 'todos';
     grpSel.innerHTML = opts.map(([k, l, cor, n]) =>
       `<option value="${esc(k)}" data-cnt="${n}"${cor ? ` data-cor="${esc(cor)}"` : ''}${k === colUI.listaGrupo ? ' selected' : ''}>${esc(l)}</option>`
     ).join('');
@@ -7341,11 +7809,11 @@ function renderColecoesLista(){
   if (!body) return;
   const q = colUI.listaQ.trim();
   const dir = colUI.listaDir === 'desc' ? -1 : 1;
-  const gruposBase = GRUPOS_COL.filter(([k]) => (k !== 'misto' || colecoes.some(c => c.grupo === 'misto')) && (colUI.listaGrupo === 'todos' || colUI.listaGrupo === k));
+  const gruposBase = GRUPOS_COL.filter(([k]) => colUI.listaGrupo === 'todos' || colUI.listaGrupo === k);
   let visiveis = 0, algumaAberta = false;
   const blocos = [];
   for (const [k, nome] of gruposBase) {
-    let entries = colecoes.filter(c => c.grupo === k).map(c => ({c, s: statsColecao(c)}));
+    let entries = colecoes.filter(c => tipoColDe(c) === k).map(c => ({c, s: statsColecao(c)}));
     if (q) entries = entries.filter(({c, s}) => casaTexto(c.nome, q) || s.itens.some(i => casaTexto(i.t, q)));
     visiveis += entries.length;
     if (q && !entries.length) continue;
@@ -7373,7 +7841,7 @@ function renderColecoesLista(){
       <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
         <div class="col-lista">${entries.map(({c, s}) => {
           const concluida = s.total > 0 && s.pct === 100;
-          const grpAccent = {jogo:'var(--jogo)', audiovisual:'var(--av)', livro:'var(--livro)', misto:'var(--col)'}[c.grupo] || 'var(--col)';
+          const grpAccent = tipoColDe(c) === 'tematica' ? 'var(--av)' : 'var(--col)';
           return `<button type="button" class="col-card${concluida ? ' is-done' : ''}" data-col="${esc(c.id)}" style="--col-accent:${grpAccent}">${bannerColecaoHTML(c, s)}<span class="col-body"><b class="col-name">${c.icone ? `<span aria-hidden="true">${esc(c.icone)}</span> ` : ''}${esc(c.nome)}</b><span class="col-row"><small>${s.total ? `${s.concl}/${s.total} concl.` : 'Vazia'}</small><span class="col-pct">${s.total ? `${s.pct}%` : '—'}</span></span><span class="col-prog"><span style="width:${s.pct}%"></span></span></span></button>`;
         }).join('') || '<p class="saude-vazio">Nenhuma coleção aqui ainda.</p>'}</div>
       </div></div></div>
@@ -7458,10 +7926,10 @@ function renderColecoes(){
   requestAnimationFrame(atualizarIndicadores);
   const aberta = colecoes.find(c => c.id === colUI.aberta);
   if (aberta) return renderColecaoAberta(aberta);
-  const gruposVisiveis = GRUPOS_COL.filter(([k]) => (k !== 'misto' || colecoes.some(c => c.grupo === 'misto')) && (colUI.listaGrupo === 'todos' || colUI.listaGrupo === k));
+  const gruposVisiveis = GRUPOS_COL.filter(([k]) => colUI.listaGrupo === 'todos' || colUI.listaGrupo === k);
   if (colUI.listaReordenar) {
     const listas = gruposVisiveis.map(([k, nome]) => {
-      const lista = colecoes.filter(c => c.grupo === k);
+      const lista = colecoes.filter(c => tipoColDe(c) === k);
       if (!lista.length) return '';
       return `<section class="col-grupo">
         <h2 class="saude-titulo">${nome} <span>${lista.length}</span></h2>
@@ -7506,12 +7974,12 @@ function renderColBody(c){
       : L.filter(i => casaTexto(i.t, q));
   }
   if (colUI.ord === 'nota') {
-    L = [...L].sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.t.localeCompare(b.t, 'pt-BR'));
+    L = [...L].sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || tituloOrd(a).localeCompare(tituloOrd(b), 'pt-BR'));
   } else if (colUI.ord === 'lancamento') {
     const faixa = i => ehEa(i) ? 1 : (i.l ? 0 : 2);
-    L = [...L].sort((a, b) => (faixa(a) - faixa(b)) || String(b.l || '').localeCompare(String(a.l || '')) || a.t.localeCompare(b.t, 'pt-BR'));
+    L = [...L].sort((a, b) => (faixa(a) - faixa(b)) || String(b.l || '').localeCompare(String(a.l || '')) || tituloOrd(a).localeCompare(tituloOrd(b), 'pt-BR'));
   } else if (colUI.ord === 'titulo') {
-    L = [...L].sort((a, b) => a.t.localeCompare(b.t, 'pt-BR'));
+    L = [...L].sort((a, b) => tituloOrd(a).localeCompare(tituloOrd(b), 'pt-BR'));
   }
   body.innerHTML = L.length
     ? `<div class="grid">${L.map(card).join('')}</div>`
@@ -7675,7 +8143,7 @@ function abrirColDlg(id){
   const c = id ? colecoes.find(x => x.id === id) : null;
   document.getElementById('col-titulo-dlg').textContent = c ? 'Renomear coleção' : 'Nova coleção';
   document.getElementById('col-nome').value = c ? c.nome : '';
-  document.getElementById('col-grupo').value = c ? c.grupo : 'jogo';
+  document.getElementById('col-grupo').value = c ? tipoColDe(c) : 'franquia';
   sincronizarSelect(document.getElementById('col-grupo'));
   document.getElementById('col-icone').value = c ? (c.icone || '') : '';
   document.getElementById('col-imagem').value = c ? (c.imagem || '') : '';
@@ -7758,7 +8226,7 @@ function iniciarColecoes(){
   dlg.addEventListener('close', () => { colMidiaPendente = null; });
   document.getElementById('col-salvar').addEventListener('click', () => {
     const nome = document.getElementById('col-nome').value.trim();
-    const grupo = document.getElementById('col-grupo').value;
+    const tipoCol = document.getElementById('col-grupo').value === 'tematica' ? 'tematica' : 'franquia';
     const icone = document.getElementById('col-icone').value.trim().slice(0, 4);
     const imagem = document.getElementById('col-imagem').value.trim();
     if (imagem && !/^https?:\/\//i.test(imagem)) return document.getElementById('col-erro').textContent = 'O link precisa começar com https://';
@@ -7766,14 +8234,14 @@ function iniciarColecoes(){
     let adicionouMidia = false;
     if (colEditando) {
       const c = colecoes.find(x => x.id === colEditando);
-      if (c) { c.nome = nome; c.grupo = grupo; c.icone = icone; c.imagem = imagem; }
+      if (c) { c.nome = nome; c.tipoCol = tipoCol; c.icone = icone; c.imagem = imagem; }
     } else {
       const itensIni = [];
       if (colMidiaPendente && ITEMS.some(x => x.key === colMidiaPendente)) {
         itensIni.push(colMidiaPendente);
         adicionouMidia = colMidiaPendente;
       }
-      colecoes.push({id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome, grupo, icone, imagem, itens: itensIni});
+      colecoes.push({id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome, tipoCol, icone, imagem, itens: itensIni});
     }
     colMidiaPendente = null;
     gravarJSON(COLECOES_KEY, colecoes);
@@ -7801,12 +8269,6 @@ function iniciarColecoes(){
     fecharDialogo(midiaDlg);
     colMidiaPendente = pend;
     abrirColDlg(null);
-    const it = ITEMS.find(x => x.key === pend);
-    if (it && CATS[it.c]) {
-      const grpSel = document.getElementById('col-grupo');
-      grpSel.value = it.c;
-      sincronizarSelect(grpSel);
-    }
   });
   const itens = document.getElementById('colItensDlg');
   itens.querySelector('[data-fechar-col-itens]').addEventListener('click', () => fecharDialogo(itens));
@@ -10148,6 +10610,77 @@ function iniciarCodigoSecreto(){
   });
 }
 
+function listaNavegacaoModal(){
+  const vis = [...new Set([...document.querySelectorAll('#grid .card[data-k]')].map(el => el.dataset.k).filter(Boolean))];
+  if (vis.length) return vis;
+  return lista().map(x => x.key);
+}
+function iniciarGestosModal(){
+  const dlg = document.getElementById('modal');
+  const sheet = document.getElementById('sheet');
+  if (!dlg || !sheet) return;
+  let sx = 0, sy = 0, dx = 0, dy = 0, modo = '', ativo = false;
+  const resetar = anim => {
+    ativo = false; modo = ''; dx = 0; dy = 0;
+    sheet.style.transition = anim ? 'transform 180ms cubic-bezier(.22,1,.36,1), opacity 180ms ease' : '';
+    sheet.style.transform = '';
+    sheet.style.opacity = '';
+    if (anim) setTimeout(() => { if (!ativo) sheet.style.transition = ''; }, 190);
+  };
+  sheet.addEventListener('touchstart', e => {
+    if (!dlg.open || e.touches.length !== 1) { ativo = false; return; }
+    if (e.target.closest('#det-flip, textarea, input, select, button, a, .csel-drop, .peek-rating, .prio-chips, .det-tags')) {
+      ativo = false; return;
+    }
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+    dx = 0; dy = 0; modo = ''; ativo = true;
+    sheet.style.transition = 'none';
+  }, {passive: true});
+  sheet.addEventListener('touchmove', e => {
+    if (!ativo || e.touches.length !== 1) return;
+    dx = e.touches[0].clientX - sx;
+    dy = e.touches[0].clientY - sy;
+    if (!modo) {
+      if (Math.hypot(dx, dy) < 12) return;
+      if (sheet.scrollTop <= 0 && dy > 0 && dy > Math.abs(dx) * 1.25) modo = 'y';
+      else if (Math.abs(dx) > Math.abs(dy) * 1.35) modo = 'x';
+      else { ativo = false; sheet.style.transition = ''; return; }
+    }
+    if (modo === 'y') {
+      const y = Math.max(0, Math.min(dy * 0.72, 240));
+      sheet.style.transform = `translate3d(0, ${y}px, 0)`;
+      sheet.style.opacity = String(Math.max(0.45, 1 - y / 340));
+    } else if (modo === 'x') {
+      const x = Math.max(-72, Math.min(72, dx * 0.42));
+      sheet.style.transform = `translate3d(${x}px, 0, 0)`;
+    }
+  }, {passive: true});
+  const finalizar = () => {
+    if (!ativo) return;
+    if (modo === 'y' && dy > 95) {
+      resetar(false);
+      fecharDialogo(dlg);
+      return;
+    }
+    if (modo === 'x' && Math.abs(dx) > 72) {
+      const keys = listaNavegacaoModal();
+      const idx = keys.indexOf(modalKey);
+      if (keys.length > 1 && idx >= 0) {
+        const prox = keys[(idx + (dx < 0 ? 1 : -1) + keys.length) % keys.length];
+        resetar(false);
+        modalKey = prox;
+        preencherSheet(prox);
+        sheet.scrollTop = 0;
+        return;
+      }
+    }
+    resetar(true);
+  };
+  sheet.addEventListener('touchend', finalizar, {passive: true});
+  sheet.addEventListener('touchcancel', () => resetar(true), {passive: true});
+}
+
 /* ---------- início ---------- */
 iniciarDialogos();
 iniciarAccordions();
@@ -10164,6 +10697,7 @@ iniciarConcluidas();
 iniciarBackup();
 iniciarMassa();
 iniciarVoltarTopo();
+iniciarGestosModal();
 iniciarDuelo();
 montarCategorias();
 montarBusca();
