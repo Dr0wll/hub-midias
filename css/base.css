@@ -337,7 +337,7 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
   background:linear-gradient(160deg,color-mix(in srgb,var(--tint) 26%,transparent),rgba(11,12,15,.85));
 }
 .card-frame{
-  flex:0 0 auto;margin:0;padding:8px 8px 7px;border-radius:0;
+  flex:0 0 auto;margin:0;padding:8px 8px 7px;border-radius:0 0 var(--r) var(--r);
   background:rgba(255,255,255,.045);display:grid;gap:7px;
 }
 .card-frame .cover{margin:0;border-radius:10px}
@@ -1512,7 +1512,7 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
   html[data-densidade="compacto"] .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
   html[data-densidade="grande"] .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .card-frame{margin:0;padding:5px 5px 5px;border-radius:0;gap:5px}
+  .card-frame{margin:0;padding:5px 5px 5px;border-radius:0 0 var(--r) var(--r);gap:5px}
   .card-frame .cover{margin:0;border-radius:8px}
   .body{padding:8px 7px;min-height:44px}
   .body h3{font-size:.78rem;margin:0}
