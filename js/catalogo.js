@@ -184,7 +184,16 @@ function montarBusca(){
   document.getElementById('novoBtn').addEventListener('click', abrirNovo);
   document.getElementById('atualizarDatas').addEventListener('click', atualizarDatas);
   document.getElementById('dueloBtn').addEventListener('click', abrirDuelo);
-  document.getElementById('abrirConfig').addEventListener('click', () => document.getElementById('config').showModal());
+  document.getElementById('abrirConfig').addEventListener('click', () => {
+    const cfg = document.getElementById('config');
+    cfg.querySelectorAll('.acc').forEach(a => {
+      a.classList.remove('is-open');
+      a.querySelector('[data-acc-toggle]')?.setAttribute('aria-expanded', 'false');
+    });
+    const sh = cfg.querySelector('.sheet');
+    if (sh) sh.scrollTop = 0;
+    cfg.showModal();
+  });
 }
 
 /* ---------- lista ---------- */
