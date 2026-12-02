@@ -439,7 +439,7 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 .card-col-btn:active{transform:scale(.92)}
 .card.is-peek .card-col-btn{opacity:1;pointer-events:auto;transform:scale(1)}
 .card-col-btn.is-in{
-  background:color-mix(in srgb,var(--col) 24%,#0b0d13);border:0;color:var(--col);
+  background:rgba(0,0,0,.86);border:0;color:#ffffff;
 }
 #socialBtn[hidden]{display:none}
 .card-menu{
@@ -1449,7 +1449,7 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .card:hover{background:#14161f;transform:translateY(-2px);border-color:transparent;box-shadow:none}
   .card:hover .cover .fg{transform:scale(1.025)}
   .card-col-btn:hover{background:rgba(24,30,46,.92);color:var(--ink)}
-  .card-col-btn.is-in:hover{background:color-mix(in srgb,var(--col) 34%,#0b0d13);color:var(--col)}
+  .card-col-btn.is-in:hover{background:rgba(24,30,46,.92);color:#ffffff}
   .col-card:hover,.col-card:focus-visible{background:#14161f;transform:translateY(-2px);border-color:transparent;box-shadow:none}
   .col-card:hover .col-banner-strip img{transform:scale(1.05)}
   .acc-head:hover{background:#181b25;border-color:transparent}
