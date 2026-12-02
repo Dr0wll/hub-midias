@@ -2734,16 +2734,16 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 @media (hover:hover){.conq-row:hover{border-color:var(--edge-2);transform:translateY(-1px)}}
 .conq-row-open{
   appearance:none;background:none;border:0;color:inherit;font:inherit;text-align:left;width:100%;
-  padding:10px 44px 10px 10px;cursor:pointer;display:grid;grid-template-columns:82px minmax(0,1fr) 44px auto;gap:16px;align-items:center;
+  padding:10px 44px 10px 10px;cursor:pointer;display:grid;grid-template-columns:184px minmax(0,1fr) 44px 266px;gap:16px;align-items:center;
 }
 .conq-row-cover{
-  position:relative;width:82px;aspect-ratio:2/3;border-radius:10px;overflow:hidden;flex:none;
+  position:relative;width:184px;aspect-ratio:460/215;border-radius:10px;overflow:hidden;flex:none;
   background:rgba(255,255,255,.04);display:grid;place-items:center;
 }
 .conq-row-cover .ini{font-family:"Unbounded",sans-serif;font-size:1.5rem;font-weight:700;color:var(--ink-3);opacity:.65}
 .conq-row-cover.has-img .ini{display:none}
 .conq-row-cover img{position:absolute;max-width:none}
-.conq-row-cover .bg{inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(14px) saturate(1.1);opacity:.48}
+.conq-row-cover .bg{inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(16px) saturate(1.15);opacity:.55}
 .conq-row-cover .fg{inset:0;width:100%;height:100%;object-fit:contain;z-index:1;transition:transform 260ms var(--ease-out)}
 @media (hover:hover){.conq-row:hover .conq-row-cover .fg{transform:scale(1.03)}}
 .conq-row-mid{min-width:0;display:grid;gap:7px;align-content:center}
@@ -2759,7 +2759,7 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 .conq-prog-bar i{display:block;height:100%;border-radius:inherit;background:var(--gold);transition:width 320ms var(--ease-out)}
 .conq-row-plat-slot{width:44px;height:44px;display:grid;place-items:center;flex:none;color:var(--gold);filter:drop-shadow(0 2px 6px color-mix(in srgb,var(--gold) 28%,transparent))}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-row-plat-slot{filter:none}
-.conq-row-icons{display:flex;align-items:center;gap:6px;flex:none}
+.conq-row-icons{width:266px;display:flex;align-items:center;justify-content:flex-start;gap:6px;flex:none}
 .conq-row-ico{width:38px;height:38px;border-radius:8px;object-fit:cover;display:block;flex:none;background:rgba(255,255,255,.05);border:1px solid var(--edge)}
 .conq-row.is-100 .conq-row-ico{border-color:color-mix(in srgb,var(--gold) 36%,var(--edge))}
 .conq-row-more{
@@ -2777,19 +2777,20 @@ html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minim
   flex:none;height:19px;padding:0 7px;border-radius:999px;display:inline-flex;align-items:center;
   font-size:.64rem;font-weight:600;background:rgba(10,13,22,.76);border:1px solid rgba(255,255,255,.18);color:#e5e7eb;
 }
-@media (max-width:780px){
-  .conq-row-open{grid-template-columns:68px minmax(0,1fr) auto;gap:10px 12px;padding:10px 38px 10px 10px}
-  .conq-row-cover{width:68px;grid-row:1 / span 2}
-  .conq-row-mid{grid-column:2}
-  .conq-row-plat-slot{grid-column:3;grid-row:1;width:32px;height:32px;align-self:center}
-  .conq-row-plat-slot:not(.is-on){display:none}
-  .conq-row-icons{grid-column:2 / -1;grid-row:2;flex-wrap:wrap;gap:5px}
+@media (max-width:860px){
+  .conq-row-open{grid-template-columns:132px minmax(0,1fr) 34px;gap:8px 12px;padding:10px 38px 10px 10px}
+  .conq-row-cover{width:132px;grid-row:1}
+  .conq-row-mid{grid-column:2;grid-row:1}
+  .conq-row-plat-slot{grid-column:3;grid-row:1;width:34px;height:34px;align-self:center}
+  .conq-row-icons{grid-column:1 / -1;grid-row:2;width:auto;flex-wrap:wrap;gap:5px}
+  .conq-row-icons:empty{display:none}
   .conq-row-ico,.conq-row-more{width:32px;height:32px;min-width:32px;border-radius:7px;font-size:.69rem}
   .conq-row-head h3{font-size:.92rem}
 }
-@media (max-width:460px){
-  .conq-row-open{grid-template-columns:58px minmax(0,1fr);padding:8px 34px 8px 8px}
-  .conq-row-cover{width:58px}
+@media (max-width:500px){
+  .conq-row-open{grid-template-columns:104px minmax(0,1fr) 30px;gap:8px 10px;padding:8px 34px 8px 8px}
+  .conq-row-cover{width:104px}
+  .conq-row-plat-slot{width:30px;height:30px}
 }
 .add-conq-form{display:flex;gap:8px;margin-top:14px}
 .add-conq-form .field{flex:1;min-width:0}
@@ -12182,6 +12183,16 @@ function urlsCapaSteam(appId, jogo){
   ];
   return [...new Set(raw.filter(Boolean))];
 }
+function urlsBannerSteam(appId, jogo){
+  const sid = encodeURIComponent(String(appId || ''));
+  const raw = [
+    `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sid}/header.jpg`,
+    `https://cdn.akamai.steamstatic.com/steam/apps/${sid}/header.jpg`,
+    jogo ? capaDe(jogo) : '',
+    `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sid}/library_600x900.jpg`
+  ];
+  return [...new Set(raw.filter(Boolean))];
+}
 function imgSteamErro(img){
   const list = (img?.dataset?.fbs || '').split('|').filter(Boolean);
   if (list.length) {
@@ -12190,9 +12201,12 @@ function imgSteamErro(img){
     img.classList.toggle('is-wide', /\/header\.jpg(?:\?|$)/i.test(next));
     img.src = next;
     const bg = img.classList.contains('fg') ? img.parentElement?.querySelector('.bg') : null;
-    if (bg) bg.src = next;
+    if (bg) { bg.style.visibility = ''; bg.src = next; }
   } else if (img) {
-    if (img.classList.contains('fg')) img.closest('.cover,.conq-row-cover')?.classList.remove('has-img');
+    if (img.classList.contains('fg')) {
+      img.parentElement?.querySelector('.bg')?.remove();
+      img.closest('.cover,.conq-row-cover')?.classList.remove('has-img');
+    }
     img.remove();
   }
 }
@@ -12526,7 +12540,7 @@ function renderConquistas(){
   }
 
   const cardsHtml = filtrados.length ? `<div class="conq-rows">${filtrados.map(({appId, ent, jogo, pct, faltam, oculto, nome}) => {
-    const capas = urlsCapaSteam(appId, jogo);
+    const capas = urlsBannerSteam(appId, jogo);
     const imgSrc = capas[0] || '';
     const imgFbs = capas.slice(1).join('|');
     const eh100 = ent.tot > 0 && ent.done >= ent.tot;
@@ -12549,13 +12563,11 @@ function renderConquistas(){
     }
     const resto = Math.max(0, ent.done - previewImgs.length);
     const platHtml = `<span class="conq-row-plat-slot${eh100 ? ' is-on' : ''}"${eh100 ? ' title="Platinado (100%)" aria-label="Platinado"' : ' aria-hidden="true"'}>${eh100 ? platinaSVG(26) : ''}</span>`;
-    const iconsHtml = previewImgs.length
-      ? `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`
-      : '';
+    const iconsHtml = `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`;
     return `<article class="conq-row${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
       <button class="conq-row-open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir conquistas de ${esc(nome)}"${temLista ? '' : ' title="Clique para carregar a lista de conquistas da Steam"'}>
         <div class="conq-row-cover${imgSrc ? ' has-img' : ''}">
-          ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" data-fbs="${esc(imgFbs)}" onerror="this.remove()"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
+          ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
           <span class="ini" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
         </div>
         <div class="conq-row-mid">
