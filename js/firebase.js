@@ -280,6 +280,7 @@ let fbAplicandoRemoto = false, fbPendente = false, fbEmVoo = 0, fbSeq = 0;
 const fbClientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let fbUser = null;
 const ACCESS_LOCK_KEY = 'hub-acesso-restrito-v1';
+const ADMIN_EMAIL_PADRAO = 'pedrofm.pessoal@gmail.com';
 let acessoCfg = null;
 let modoRestrito = false;
 try { modoRestrito = localStorage.getItem(ACCESS_LOCK_KEY) === '1'; } catch {}
@@ -524,7 +525,8 @@ function renderAcessoUI(){
   const listaEl = document.getElementById('acesso-lista');
   if (!box) return;
   if (!fbUser || !fbDb) { box.hidden = true; return; }
-  const ehAdmin = !acessoCfg || !acessoCfg.adminUid || acessoCfg.adminUid === fbUser.uid;
+  const emailAtual = String(fbUser.email || '').trim().toLowerCase();
+  const ehAdmin = !acessoCfg || !acessoCfg.adminUid || acessoCfg.adminUid === fbUser.uid || emailAtual === ADMIN_EMAIL_PADRAO;
   if (!ehAdmin) { box.hidden = true; return; }
   box.hidden = false;
   const ativo = !!(acessoCfg && acessoCfg.ativo);
@@ -624,8 +626,10 @@ async function removerEmailPermitido(email){
 }
 
 async function verificarAcessoEIniciar(user){
+  let modoConfirmado = false;
   try {
     const modoSnap = await fbDb.collection('config').doc('modo').get();
+    modoConfirmado = true;
     if (modoSnap.exists) {
       const r = !!modoSnap.data()?.restrito;
       modoRestrito = r;
@@ -633,8 +637,14 @@ async function verificarAcessoEIniciar(user){
         if (r) localStorage.setItem(ACCESS_LOCK_KEY, '1');
         else localStorage.removeItem(ACCESS_LOCK_KEY);
       } catch {}
+    } else {
+      modoRestrito = false;
+      try { localStorage.removeItem(ACCESS_LOCK_KEY); } catch {}
     }
-  } catch {}
+  } catch {
+    modoRestrito = false;
+    try { localStorage.removeItem(ACCESS_LOCK_KEY); } catch {}
+  }
 
   if (!user) {
     desligarSync();
@@ -649,6 +659,7 @@ async function verificarAcessoEIniciar(user){
     return;
   }
 
+  const emailUser = String(user.email || '').trim().toLowerCase();
   if (modoRestrito) atualizarAuthGate('verificando');
   try {
     const snap = await fbDb.collection('config').doc('acesso').get();
@@ -666,8 +677,7 @@ async function verificarAcessoEIniciar(user){
         if (modoRestrito) localStorage.setItem(ACCESS_LOCK_KEY, '1');
         else localStorage.removeItem(ACCESS_LOCK_KEY);
       } catch {}
-      const emailUser = String(user.email || '').trim().toLowerCase();
-      const ehAdmin = user.uid === acessoCfg.adminUid;
+      const ehAdmin = user.uid === acessoCfg.adminUid || emailUser === ADMIN_EMAIL_PADRAO;
       const permitido = !acessoCfg.ativo || ehAdmin || (emailUser && acessoCfg.permitidos.includes(emailUser));
       if (!permitido) {
         desligarSync();
@@ -685,9 +695,7 @@ async function verificarAcessoEIniciar(user){
     }
   } catch (err) {
     if (fbUser !== user) return;
-    if (err && err.code === 'permission-denied') {
-      modoRestrito = true;
-      try { localStorage.setItem(ACCESS_LOCK_KEY, '1'); } catch {}
+    if (err && err.code === 'permission-denied' && modoConfirmado && modoRestrito && emailUser !== ADMIN_EMAIL_PADRAO) {
       acessoCfg = {ativo: true, adminUid: '', adminEmail: '', permitidos: []};
       desligarSync();
       desligarSocial();
@@ -697,6 +705,9 @@ async function verificarAcessoEIniciar(user){
       setStatusFb(`A conta ${user.email || ''} não tem permissão para acessar este Hub.`);
       return;
     }
+    acessoCfg = null;
+    modoRestrito = false;
+    try { localStorage.removeItem(ACCESS_LOCK_KEY); } catch {}
   }
 
   atualizarAuthGate('livre');

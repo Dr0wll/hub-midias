@@ -1641,6 +1641,7 @@ body.is-locked main.wrap{visibility:hidden;pointer-events:none}
 .auth-gate-card h2{margin:0;font-family:"Unbounded",sans-serif;font-size:1.15rem;font-weight:600;color:var(--ink)}
 .auth-gate-card p{margin:0;font-size:.88rem;line-height:1.45;color:var(--ink-2)}
 .auth-gate-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.auth-gate-acts [hidden]{display:none!important}
 .acesso-box{border-top:1px solid var(--edge);margin-top:14px;padding-top:14px}
 .acesso-lista{display:grid;gap:6px;margin-top:10px}
 .acesso-item{
