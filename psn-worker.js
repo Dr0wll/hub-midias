@@ -38,7 +38,7 @@ function resolveCorsOrigin(request, env) {
 function corsHeadersFor(request, env) {
   return {
     "Access-Control-Allow-Origin": resolveCorsOrigin(request, env),
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Hub-Key",
     "Vary": "Origin",
     "Content-Type": "application/json; charset=utf-8",
@@ -53,15 +53,23 @@ function jsonResp(request, env, data, status = 200) {
   });
 }
 
-async function getAccessToken(env, forceRefresh = false) {
-  const npsso = String(env.NPSSO || "").trim();
+async function getNpsso(env) {
+  if (env.PSN_KV) {
+    const kvVal = await env.PSN_KV.get("npsso");
+    if (kvVal && String(kvVal).trim()) return String(kvVal).trim();
+  }
+  return String(env.NPSSO || "").trim();
+}
+
+async function getAccessToken(env, forceRefresh = false, overrideNpsso = "") {
+  const npsso = String(overrideNpsso || (await getNpsso(env)) || "").trim();
   if (!npsso) {
     const err = new Error("Segredo NPSSO não configurado no Worker.");
     err.status = 400;
     throw err;
   }
   const now = Date.now();
-  if (!forceRefresh && cachedToken && cachedNpsso === npsso && now < cachedTokenExp) {
+  if (!overrideNpsso && !forceRefresh && cachedToken && cachedNpsso === npsso && now < cachedTokenExp) {
     return cachedToken;
   }
 
@@ -265,7 +273,7 @@ export default {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeadersFor(request, env) });
     }
-    if (request.method !== "GET") {
+    if (request.method !== "GET" && request.method !== "POST") {
       return jsonResp(request, env, { ok: false, error: "Método não suportado." }, 405);
     }
 
@@ -281,12 +289,42 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
     try {
-      if (path === "/health") {
+      if (path === "/health" && request.method === "GET") {
+        const npssoAtual = await getNpsso(env);
+        const upd = env.PSN_KV ? await env.PSN_KV.get("npsso_updated_at") : null;
         return jsonResp(request, env, {
           ok: true,
-          hasNpsso: Boolean(String(env.NPSSO || "").trim()),
-          hasKey: Boolean(expectedKey)
+          hasNpsso: Boolean(npssoAtual),
+          hasKey: Boolean(expectedKey),
+          hasKv: Boolean(env.PSN_KV),
+          npssoUpdatedAt: upd ? Number(upd) : 0
         });
+      }
+
+      if (path === "/npsso" && request.method === "POST") {
+        if (!expectedKey) {
+          return jsonResp(request, env, { ok: false, error: "Defina o Secret HUB_KEY no Worker para proteger a troca do NPSSO." }, 400);
+        }
+        if (!env.PSN_KV) {
+          return jsonResp(request, env, { ok: false, error: "Crie um KV chamado PSN_KV nos Bindings do Worker para salvar o NPSSO pelo Hub." }, 400);
+        }
+        const body = await request.json().catch(() => null);
+        const npssoNovo = String(body?.npsso || "").trim();
+        if (!/^[A-Za-z0-9_-]{40,128}$/.test(npssoNovo)) {
+          return jsonResp(request, env, { ok: false, error: "Formato de NPSSO inválido." }, 400);
+        }
+        cachedToken = "";
+        cachedTokenExp = 0;
+        await getAccessToken(env, true, npssoNovo);
+        const updatedAt = Date.now();
+        await env.PSN_KV.put("npsso", npssoNovo);
+        await env.PSN_KV.put("npsso_updated_at", String(updatedAt));
+        cachedNpsso = npssoNovo;
+        return jsonResp(request, env, { ok: true, updatedAt });
+      }
+
+      if (request.method !== "GET") {
+        return jsonResp(request, env, { ok: false, error: "Rota POST não encontrada." }, 404);
       }
 
       if (path === "/" || path === "/titles") {

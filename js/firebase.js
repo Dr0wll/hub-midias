@@ -1,0 +1,915 @@
+/* ---------- notificações ---------- */
+const NOTIF_KEY = 'hub-midias-notif-v1';
+let notifs = lerJSON(NOTIF_KEY, []);
+let ultimoSinoN = null;
+function notificar(texto, key){
+  notifs.unshift({id: Date.now() + Math.random().toString(36).slice(2, 6), t: Date.now(), texto, key: key || null, lida: false});
+  notifs = notifs.slice(0, 200);
+  gravarJSON(NOTIF_KEY, notifs);
+  atualizarSino();
+}
+function atualizarSino(){
+  const n = notifs.filter(x => !x.lida).length;
+  const el = document.getElementById('sinoN');
+  el.textContent = n; el.hidden = !n;
+  if (n > 0 && n !== ultimoSinoN) {
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+  }
+  ultimoSinoN = n;
+}
+let msgAlertTimer = null;
+function atualizarTituloAba(){
+  const socPend = (socialAtivo() && typeof socialState !== 'undefined' && fbUser)
+    ? (socialState.pedidosRecebidos.length + totalChatsNaoLidos())
+    : 0;
+  document.title = socPend > 0 ? `(${socPend > 9 ? '9+' : socPend}) ${tituloHubAtual()}` : tituloHubAtual();
+}
+function tocarSomNotif(){
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = window.__hubAudioCtx || (window.__hubAudioCtx = new Ctx());
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const agora = ctx.currentTime;
+    [[587.33, 0], [880, 0.085]].forEach(([freq, delay]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, agora + delay);
+      gain.gain.setValueAtTime(0.0001, agora + delay);
+      gain.gain.exponentialRampToValueAtTime(0.045, agora + delay + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, agora + delay + 0.19);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(agora + delay);
+      osc.stop(agora + delay + 0.21);
+    });
+  } catch(e){}
+}
+function feedbackUI(tipo = 'tap'){
+  if (!prefs.feedbackSensorial) return;
+  try {
+    if (navigator.vibrate) {
+      const vib = tipo === 'nota10' ? [12, 24, 12, 24, 20] : (tipo === 'concluir' ? [10, 32, 16] : (tipo === 'duelo' ? 12 : 8));
+      navigator.vibrate(vib);
+    }
+  } catch(e){}
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = window.__hubAudioCtx || (window.__hubAudioCtx = new Ctx());
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const agora = ctx.currentTime;
+    const tocar = (freq, delay, dur, pico, wave = 'sine', freqFim = null) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, agora + delay);
+      if (freqFim) osc.frequency.exponentialRampToValueAtTime(freqFim, agora + delay + dur);
+      gain.gain.setValueAtTime(0.0001, agora + delay);
+      gain.gain.exponentialRampToValueAtTime(pico, agora + delay + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, agora + delay + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(agora + delay);
+      osc.stop(agora + delay + dur + 0.015);
+    };
+    if (tipo === 'concluir') {
+      [523.25, 659.25, 783.99].forEach((f, idx) => tocar(f, idx * 0.055, 0.14, 0.03, 'sine'));
+    } else if (tipo === 'nota10') {
+      [659.25, 783.99, 987.77, 1318.51].forEach((f, idx) => tocar(f, idx * 0.045, 0.16, 0.026, 'triangle'));
+    } else if (tipo === 'duelo') {
+      tocar(392, 0, 0.07, 0.024, 'sine');
+      tocar(587.33, 0.05, 0.09, 0.024, 'sine');
+    } else {
+      tocar(440, 0, 0.045, 0.02, 'sine', 520);
+    }
+  } catch(e){}
+}
+function abrirAcaoNotif(key){
+  if (!key) return;
+  if (key.startsWith('chat:')) {
+    if (!socialAtivo()) return;
+    const uid = key.slice(5);
+    if (!fbUser) return toast('Entre com Google para abrir o chat.');
+    abrirChatInline(uid);
+    return;
+  }
+  if (key === 'social:pedidos') {
+    if (!socialAtivo()) return;
+    socialState.aba = 'amigos';
+    salvarVista();
+    aplicarVistaCat('social');
+    render();
+    return;
+  }
+  if (!ITEMS.some(i => i.key === key)) return toast('Esse item não existe mais.');
+  abrir(key);
+}
+function fecharMsgAlert(){
+  clearTimeout(msgAlertTimer);
+  const el = document.getElementById('msgAlert');
+  if (!el) return;
+  el.classList.remove('on');
+  setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 240);
+}
+function mostrarAlertaMensagem({nome = 'Nova mensagem', foto = '', texto = '', key = '', btnTexto = 'Responder'} = {}){
+  if (!socialAtivo()) return;
+  const el = document.getElementById('msgAlert');
+  if (el) {
+    el.innerHTML = `${avatarHTML(nome, foto, 'sm')}<div class="msg-alert-info"><b>${esc(nome)}</b><small>${esc(texto)}</small></div><div class="msg-alert-acts">${key ? `<button class="btn" type="button" data-ma-abrir="${esc(key)}">${esc(btnTexto)}</button>` : ''}<button class="msg-alert-close" type="button" data-ma-fechar aria-label="Fechar">✕</button></div>`;
+    el.hidden = false;
+    void el.offsetWidth;
+    el.classList.add('on');
+    clearTimeout(msgAlertTimer);
+    msgAlertTimer = setTimeout(fecharMsgAlert, 5500);
+  }
+  if (navigator.vibrate) try { navigator.vibrate([35, 30, 35]); } catch(e){}
+  if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      const nat = new Notification(nome, {body: texto, tag: key || 'hub-social'});
+      nat.onclick = () => {
+        try { window.focus(); } catch(e){}
+        if (key) abrirAcaoNotif(key);
+        nat.close();
+      };
+    } catch(e){}
+  }
+}
+function renderNotifs(){
+  const ul = document.getElementById('notif-lista');
+  ul.innerHTML = notifs.length ? notifs.map(n => `<li class="notif${n.lida ? '' : ' nova'}">
+      <button type="button" class="notif-corpo" data-notif-id="${esc(n.id)}" data-abrir="${esc(n.key || '')}"${n.key ? '' : ' disabled'}>
+        <span>${esc(n.texto)}</span>
+        <small>${new Date(n.t).toLocaleString('pt-BR', {dateStyle:'short', timeStyle:'short'})}</small>
+      </button></li>`).join('') : '<li class="vazio">Nenhuma notificação ainda.</li>';
+}
+function atualizarBotaoPush(){
+  const btn = document.getElementById('notif-push-btn');
+  if (!btn) return;
+  const pode = typeof Notification !== 'undefined' && Notification.permission === 'default';
+  btn.hidden = !pode;
+}
+function solicitarPermissaoNotif(){
+  if (typeof Notification === 'undefined') return toast('Seu navegador não suporta alertas no aparelho.');
+  Notification.requestPermission().then(res => {
+    atualizarBotaoPush();
+    if (st.cat === 'social') renderSocial();
+    if (res === 'granted') toast('Alertas no aparelho ativados!');
+    else if (res === 'denied') toast('Permissão bloqueada nas configurações do navegador.');
+  }).catch(() => {});
+}
+function iniciarNotif(){
+  const dlg = document.getElementById('notif');
+  document.getElementById('sino').addEventListener('click', () => { atualizarBotaoPush(); renderNotifs(); dlg.showModal(); });
+  dlg.querySelector('[data-fechar-notif]').addEventListener('click', () => fecharDialogo(dlg));
+  document.getElementById('notif-push-btn')?.addEventListener('click', solicitarPermissaoNotif);
+  document.getElementById('notif-lidas').addEventListener('click', () => {
+    notifs.forEach(n => n.lida = true); gravarJSON(NOTIF_KEY, notifs); atualizarSino(); renderNotifs();
+  });
+  document.getElementById('notif-limpar').addEventListener('click', () => {
+    notifs = []; gravarJSON(NOTIF_KEY, notifs); atualizarSino(); renderNotifs();
+  });
+  document.getElementById('notif-lista').addEventListener('click', e => {
+    const b = e.target.closest('[data-abrir]'); if (!b || !b.dataset.abrir) return;
+    const obj = notifs.find(x => String(x.id) === String(b.dataset.notifId));
+    if (obj && !obj.lida) { obj.lida = true; gravarJSON(NOTIF_KEY, notifs); atualizarSino(); }
+    dlg.close();
+    abrirAcaoNotif(b.dataset.abrir);
+  });
+  document.getElementById('msgAlert')?.addEventListener('click', e => {
+    if (e.target.closest('[data-ma-fechar]')) { fecharMsgAlert(); return; }
+    const ab = e.target.closest('[data-ma-abrir]');
+    if (ab) {
+      const k = ab.dataset.maAbrir;
+      fecharMsgAlert();
+      abrirAcaoNotif(k);
+    }
+  });
+  atualizarSino();
+  atualizarBotaoPush();
+}
+
+/* ---------- sincronização com Firebase ---------- */
+const COLECOES_KEY = 'hub-midias-colecoes-v1';
+let colecoes = lerJSON(COLECOES_KEY, []);
+const CONQUISTAS_KEY = 'hub-midias-conquistas-v1';
+const _achsDecodeCache = new Map();
+function decodificarAchs(ent){
+  if (!ent || typeof ent !== 'object') return null;
+  if (Array.isArray(ent.achs)) return ent.achs;
+  const raw = typeof ent.achsStr === 'string' ? ent.achsStr : (typeof ent.achs === 'string' ? ent.achs : '');
+  if (!raw) return null;
+  if (_achsDecodeCache.has(raw)) return _achsDecodeCache.get(raw);
+  try {
+    const arr = JSON.parse(raw);
+    if (Array.isArray(arr)) {
+      if (_achsDecodeCache.size > 120) _achsDecodeCache.clear();
+      _achsDecodeCache.set(raw, arr);
+      return arr;
+    }
+  } catch {}
+  return null;
+}
+function sanitizarConquistasParaSync(obj){
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+  const out = {};
+  for (const [id, ent] of Object.entries(obj)) {
+    if (!ent || typeof ent !== 'object') continue;
+    const item = {
+      n: String(ent.n || ''),
+      tot: Number(ent.tot || 0),
+      done: Number(ent.done || 0),
+      ult: Number(ent.ult || 0)
+    };
+    if (ent.online) item.online = 1;
+    if (ent.psn) item.psn = 1;
+    if (ent.platina) item.platina = 1;
+    if (ent.plat) item.plat = String(ent.plat);
+    if (ent.svc) item.svc = String(ent.svc);
+    if (ent.img) item.img = String(ent.img);
+    if (typeof ent.achsStr === 'string' && ent.achsStr) item.achsStr = ent.achsStr;
+    else if (Array.isArray(ent.achs) && ent.achs.length) item.achsStr = JSON.stringify(ent.achs);
+    out[id] = item;
+  }
+  return out;
+}
+const rawConqSyncInit = lerJSON(CONQUISTAS_KEY, {});
+let conquistasSync = sanitizarConquistasParaSync(rawConqSyncInit);
+if (rawConqSyncInit && typeof rawConqSyncInit === 'object' && !Array.isArray(rawConqSyncInit) && Object.values(rawConqSyncInit).some(v => v && Array.isArray(v.achs))) {
+  try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
+}
+const CONQ_CFG_KEY = 'hub-midias-conq-cfg-v1';
+function normalizarConqCfg(v){
+  const o = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const banners = {};
+  if (o.banners && typeof o.banners === 'object' && !Array.isArray(o.banners)) {
+    for (const [k, u] of Object.entries(o.banners)) {
+      const val = typeof u === 'string' ? u.trim() : '';
+      if (/^https?:\/\//i.test(val)) banners[String(k)] = val;
+    }
+  }
+  const psnRaw = typeof o.psnWorker === 'string' ? o.psnWorker.trim().replace(/\/+$/, '') : '';
+  const psnWorker = /^https?:\/\//i.test(psnRaw) ? psnRaw : '';
+  const prioRaw = String(o.prioridade || 'steam');
+  const prioridade = (prioRaw === 'psn' || prioRaw === 'melhor') ? prioRaw : 'steam';
+  return {
+    ocultos: Array.isArray(o.ocultos) ? [...new Set(o.ocultos.map(String))] : [],
+    destravados: (o.destravados && typeof o.destravados === 'object' && !Array.isArray(o.destravados)) ? o.destravados : {},
+    travados: (o.travados && typeof o.travados === 'object' && !Array.isArray(o.travados)) ? o.travados : {},
+    banners,
+    psnWorker,
+    prioridade
+  };
+}
+let conquistasCfg = normalizarConqCfg(lerJSON(CONQ_CFG_KEY, null));
+SYNC_KEYS_LIST = [EDICOES_KEY, NOVOS_KEY, CAPAS_KEY, FONTES_KEY, PERFIL_KEY, COLECOES_KEY, CONQUISTAS_KEY, CONQ_CFG_KEY];
+const FIREBASE_CONFIG_PADRAO = {
+  apiKey: "AIzaSyCra6C1soZ_7LvDBVIeN_z-bAek8i9B-i8",
+  authDomain: "hubmidias00.firebaseapp.com",
+  projectId: "hubmidias00",
+  storageBucket: "hubmidias00.firebasestorage.app",
+  messagingSenderId: "952551334762",
+  appId: "1:952551334762:web:bb8d03ba0e44cd26267b13"
+};
+const fbCfg = FIREBASE_CONFIG_PADRAO;
+let fbAuth = null, fbDb = null, fbDocRef = null, fbUnsub = null, fbTimer = null;
+let fbAplicandoRemoto = false, fbPendente = false, fbEmVoo = 0, fbSeq = 0;
+const fbClientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+let fbUser = null;
+const ACCESS_LOCK_KEY = 'hub-acesso-restrito-v1';
+let acessoCfg = null;
+let modoRestrito = false;
+try { modoRestrito = localStorage.getItem(ACCESS_LOCK_KEY) === '1'; } catch {}
+
+function setStatusFb(msg){ const el = document.getElementById('fb-status'); if (el) el.textContent = msg; }
+function setSyncEstado(estado, rotulo){
+  const dot = document.getElementById('syncDot');
+  const btn = document.getElementById('abrirConfig');
+  if (dot) dot.dataset.state = estado;
+  if (btn) {
+    btn.title = rotulo ? 'Configurações · ' + rotulo : 'Configurações';
+    btn.setAttribute('aria-label', rotulo ? `Configurações (${rotulo})` : 'Configurações');
+  }
+}
+function agendarEnvio(){
+  if (!fbDocRef || fbAplicandoRemoto) return;
+  clearTimeout(fbTimer);
+  fbPendente = true;
+  setSyncEstado('syncing', 'Sincronizando…');
+  fbTimer = setTimeout(enviarAgora, 800);
+}
+function enviarAgora(){
+  if (!fbDocRef) return;
+  clearTimeout(fbTimer);
+  fbTimer = null;
+  fbPendente = false;
+  const meuSeq = ++fbSeq;
+  fbEmVoo++;
+  setSyncEstado('syncing', 'Sincronizando…');
+  try {
+    const dados = JSON.parse(JSON.stringify({escalaNotas: 10, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: sanitizarConquistasParaSync(conquistasSync), conquistasCfg, rev: {cli: fbClientId, seq: meuSeq}}));
+    dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
+    fbDocRef.set(dados)
+      .then(() => {
+        fbEmVoo = Math.max(0, fbEmVoo - 1);
+        if (fbPendente || fbEmVoo > 0) return;
+        const hora = new Date().toLocaleTimeString('pt-BR', {timeStyle:'short'});
+        setStatusFb('Sincronizado às ' + hora);
+        setSyncEstado('ok', 'Sincronizado às ' + hora);
+        agendarPublicacaoSocial();
+      })
+      .catch(err => {
+        fbEmVoo = Math.max(0, fbEmVoo - 1);
+        setStatusFb('Erro ao sincronizar: ' + err.message);
+        setSyncEstado('err', 'Erro ao sincronizar');
+      });
+  } catch (err) {
+    fbEmVoo = Math.max(0, fbEmVoo - 1);
+    setStatusFb('Erro ao sincronizar: ' + (err?.message || err));
+    setSyncEstado('err', 'Erro ao sincronizar');
+  }
+}
+function aplicarRemoto(d){
+  fbAplicandoRemoto = true;
+  let migrou = false;
+  try {
+    edicoes = d.edicoes || {};
+    novos = (d.novos || []).map(n => ({...n, key: n.key || (n.c + '|' + n.t)}));
+    capas = d.capas || {};
+    if (d.escalaNotas !== 10) migrou = migrarNotasObjeto(edicoes, novos);
+    if (d.fontes) { configFontes = {...configFontes, ...d.fontes}; normalizarFontes(); }
+    gravarJSON(EDICOES_KEY, edicoes);
+    gravarJSON(NOVOS_KEY, novos);
+    gravarJSON(CAPAS_KEY, capas);
+    gravarFontes();
+    if (d.perfil) perfil = {...d.perfil};
+    gravarJSON(PERFIL_KEY, perfil);
+    if (d.colecoes) { colecoes = d.colecoes; gravarJSON(COLECOES_KEY, colecoes); }
+    if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
+      conquistasSync = sanitizarConquistasParaSync(d.conquistas);
+      gravarJSON(CONQUISTAS_KEY, conquistasSync);
+    }
+    if (d.conquistasCfg) {
+      conquistasCfg = normalizarConqCfg(d.conquistasCfg);
+      gravarJSON(CONQ_CFG_KEY, conquistasCfg);
+    }
+  } finally { fbAplicandoRemoto = false; }
+  if (migrou) agendarEnvio();
+  recarregarItens();
+  montarFontes();
+  render();
+  agendarPublicacaoSocial();
+  if (document.getElementById('colItensDlg')?.open) renderColItens();
+  if (document.getElementById('midiaColDlg')?.open) renderMidiaCol();
+}
+function ligarSync(uid){
+  desligarSync();
+  fbDocRef = fbDb.collection('usuarios').doc(uid);
+  fbUnsub = fbDocRef.onSnapshot(snap => {
+    if (snap.metadata.hasPendingWrites || fbPendente || fbEmVoo > 0) { setSyncEstado('syncing', 'Sincronizando…'); return; }
+    if (!snap.exists) {
+      if (!snap.metadata.fromCache) enviarAgora();
+      else setSyncEstado(navigator.onLine ? 'ok' : 'off', navigator.onLine ? 'Sincronizado' : 'Offline (cache local)');
+      return;
+    }
+    const d = snap.data();
+    const ehEcoProprio = !!(d && d.rev && d.rev.cli === fbClientId);
+    if (!ehEcoProprio) aplicarRemoto(d);
+    if (snap.metadata.fromCache && !navigator.onLine) {
+      setStatusFb('Offline · usando cache local');
+      setSyncEstado('off', 'Offline (cache local)');
+    } else {
+      setStatusFb('Sincronizado · conectado');
+      setSyncEstado('ok', 'Sincronizado');
+    }
+  }, err => {
+    setStatusFb('Erro na sincronização: ' + err.message);
+    setSyncEstado('err', 'Erro na sincronização');
+  });
+}
+function desligarSync(){
+  clearTimeout(fbTimer); fbTimer = null;
+  fbPendente = false; fbEmVoo = 0;
+  if (fbUnsub) fbUnsub();
+  fbUnsub = null; fbDocRef = null;
+}
+function gerarRegrasFirestoreAcesso(){
+  return `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function cfgAcesso() {
+      return get(/databases/$(database)/documents/config/acesso);
+    }
+    function acessoAtivo() {
+      return exists(/databases/$(database)/documents/config/acesso)
+        && cfgAcesso().data.ativo == true;
+    }
+    function acessoPermitido() {
+      return request.auth != null && (
+        !acessoAtivo()
+        || request.auth.uid == cfgAcesso().data.adminUid
+        || (request.auth.token.email != null
+            && request.auth.token.email_verified == true
+            && (request.auth.token.email.lower() in cfgAcesso().data.permitidos))
+      );
+    }
+    match /config/modo {
+      allow read: if true;
+      allow write: if request.auth != null && (
+        !exists(/databases/$(database)/documents/config/acesso)
+        || request.auth.uid == cfgAcesso().data.adminUid
+      );
+    }
+    match /config/acesso {
+      allow read: if acessoPermitido();
+      allow create: if request.auth != null
+        && !exists(/databases/$(database)/documents/config/acesso)
+        && request.resource.data.adminUid == request.auth.uid;
+      allow update, delete: if request.auth != null
+        && request.auth.uid == resource.data.adminUid;
+    }
+    match /usuarios/{uid} {
+      allow read, write: if acessoPermitido() && request.auth.uid == uid;
+    }
+    match /perfis/{uid} {
+      allow read: if acessoPermitido();
+      allow write: if acessoPermitido() && request.auth.uid == uid;
+    }
+    match /pedidos/{id} {
+      allow get: if acessoPermitido()
+        && (resource == null || resource.data.de == request.auth.uid || resource.data.para == request.auth.uid);
+      allow list: if acessoPermitido()
+        && (resource.data.de == request.auth.uid || resource.data.para == request.auth.uid);
+      allow create: if acessoPermitido()
+        && request.resource.data.de == request.auth.uid
+        && request.resource.data.para is string
+        && request.resource.data.para != request.auth.uid
+        && request.resource.data.status == 'pendente';
+      allow update: if acessoPermitido()
+        && resource.data.para == request.auth.uid
+        && request.resource.data.de == resource.data.de
+        && request.resource.data.para == resource.data.para
+        && request.resource.data.status == 'aceito';
+      allow delete: if acessoPermitido()
+        && (resource.data.de == request.auth.uid || resource.data.para == request.auth.uid);
+    }
+    match /chats/{chatId} {
+      allow get: if acessoPermitido()
+        && chatId.split('_').size() == 2
+        && request.auth.uid in chatId.split('_');
+      allow list: if acessoPermitido()
+        && request.auth.uid in resource.data.participantes;
+      allow create, update: if acessoPermitido()
+        && chatId.split('_').size() == 2
+        && request.auth.uid in chatId.split('_')
+        && request.resource.data.participantes is list
+        && request.resource.data.participantes.size() == 2
+        && request.auth.uid in request.resource.data.participantes;
+      match /mensagens/{msgId} {
+        allow read: if acessoPermitido()
+          && chatId.split('_').size() == 2
+          && request.auth.uid in chatId.split('_');
+        allow create: if acessoPermitido()
+          && chatId.split('_').size() == 2
+          && request.auth.uid in chatId.split('_')
+          && request.resource.data.de == request.auth.uid;
+      }
+    }
+  }
+}`;
+}
+
+function atualizarAuthGate(estado, email = ''){
+  const gate = document.getElementById('authGate');
+  const tit = document.getElementById('authGateTitle');
+  const msg = document.getElementById('authGateMsg');
+  const btnIn = document.getElementById('authGateEntrar');
+  const btnOut = document.getElementById('authGateSair');
+  if (!gate) return;
+  if (estado === 'livre') {
+    gate.hidden = true;
+    document.body.classList.remove('is-locked');
+    return;
+  }
+  document.body.classList.add('is-locked');
+  gate.hidden = false;
+  if (estado === 'verificando') {
+    if (tit) tit.textContent = 'Verificando acesso…';
+    if (msg) msg.textContent = 'Checando sua permissão no Firebase…';
+    if (btnIn) btnIn.hidden = true;
+    if (btnOut) btnOut.hidden = true;
+  } else if (estado === 'negado') {
+    if (tit) tit.textContent = 'Acesso não autorizado';
+    if (msg) msg.textContent = `A conta ${email || 'atual'} não tem permissão para acessar este Hub. Peça liberação ao administrador.`;
+    if (btnIn) btnIn.hidden = true;
+    if (btnOut) btnOut.hidden = false;
+  } else {
+    if (tit) tit.textContent = 'Acesso restrito';
+    if (msg) msg.textContent = 'Entre com uma conta Google autorizada para acessar este Hub.';
+    if (btnIn) btnIn.hidden = false;
+    if (btnOut) btnOut.hidden = true;
+  }
+}
+
+function renderAcessoUI(){
+  const box = document.getElementById('acessoBox');
+  const stEl = document.getElementById('acesso-status');
+  const btnAt = document.getElementById('acesso-ativar-btn');
+  const btnDes = document.getElementById('acesso-desativar-btn');
+  const btnReg = document.getElementById('acesso-regras-btn');
+  const admWrap = document.getElementById('acesso-admin-wrap');
+  const listaEl = document.getElementById('acesso-lista');
+  if (!box) return;
+  if (!fbUser || !fbDb) { box.hidden = true; return; }
+  const ehAdmin = !acessoCfg || !acessoCfg.adminUid || acessoCfg.adminUid === fbUser.uid;
+  if (!ehAdmin) { box.hidden = true; return; }
+  box.hidden = false;
+  const ativo = !!(acessoCfg && acessoCfg.ativo);
+  if (stEl) {
+    stEl.textContent = ativo
+      ? `Acesso restrito ativo (Admin: ${acessoCfg.adminEmail || fbUser.email}). Apenas você e os e-mails abaixo entram.`
+      : 'Acesso aberto: qualquer conta Google consegue entrar. Ative abaixo para restringir só a você e quem você liberar.';
+  }
+  if (btnAt) btnAt.hidden = ativo;
+  if (btnDes) btnDes.hidden = !ativo;
+  if (btnReg) btnReg.hidden = false;
+  if (admWrap) admWrap.hidden = !ativo;
+  if (listaEl && ativo) {
+    const emails = acessoCfg?.permitidos || [];
+    listaEl.innerHTML = emails.length
+      ? emails.map(em => `<div class="acesso-item"><span>${esc(em)}</span><button class="link" type="button" data-acesso-rm="${esc(em)}">Remover</button></div>`).join('')
+      : '<p class="hint" style="margin:4px 0 0">Nenhum outro e-mail liberado ainda (apenas o admin).</p>';
+  }
+}
+
+async function salvarAcessoDoc(novoCfg){
+  if (!fbDb || !fbUser) return false;
+  await fbDb.collection('config').doc('acesso').set(novoCfg);
+  await fbDb.collection('config').doc('modo').set({restrito: !!novoCfg.ativo});
+  acessoCfg = novoCfg;
+  modoRestrito = !!novoCfg.ativo;
+  try {
+    if (modoRestrito) localStorage.setItem(ACCESS_LOCK_KEY, '1');
+    else localStorage.removeItem(ACCESS_LOCK_KEY);
+  } catch {}
+  renderAcessoUI();
+  return true;
+}
+
+async function ativarAcessoRestrito(){
+  if (!fbDb || !fbUser) return toast('Entre com sua conta Google primeiro.');
+  try {
+    const novo = {
+      ativo: true,
+      adminUid: fbUser.uid,
+      adminEmail: String(fbUser.email || '').trim().toLowerCase(),
+      permitidos: acessoCfg?.permitidos || []
+    };
+    await salvarAcessoDoc(novo);
+    toast('Acesso restrito ativado! Cole as regras no Firestore para bloquear também no servidor.');
+  } catch (err) {
+    if (err && err.code === 'permission-denied') {
+      const r = gerarRegrasFirestoreAcesso();
+      try { await navigator.clipboard.writeText(r); toast('Permissão negada no Firestore: regras copiadas! Cole no Firebase Console > Firestore > Regras e tente ativar de novo.'); return; } catch {}
+    }
+    toast(`Erro ao ativar acesso restrito: ${err?.message || 'Firestore'}`);
+  }
+}
+
+async function desativarAcessoRestrito(){
+  if (!fbDb || !fbUser || !acessoCfg) return;
+  if (!confirm('Desativar o acesso restrito? Qualquer conta Google voltará a poder entrar.')) return;
+  try {
+    await salvarAcessoDoc({...acessoCfg, ativo: false});
+    toast('Acesso restrito desativado.');
+  } catch (err) {
+    toast(`Erro: ${err?.message || 'Firestore'}`);
+  }
+}
+
+async function adicionarEmailPermitido(){
+  if (!fbDb || !fbUser || !acessoCfg) return;
+  const inp = document.getElementById('acesso-email-inp');
+  const em = String(inp?.value || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+    toast('Informe um e-mail válido.');
+    inp?.focus();
+    return;
+  }
+  if (em === acessoCfg.adminEmail || acessoCfg.permitidos.includes(em)) {
+    toast('Esse e-mail já está liberado.');
+    return;
+  }
+  try {
+    await salvarAcessoDoc({...acessoCfg, permitidos: [...acessoCfg.permitidos, em]});
+    if (inp) inp.value = '';
+    toast(`${em} liberado!`);
+  } catch (err) {
+    toast(`Erro ao liberar e-mail: ${err?.message || 'Firestore'}`);
+  }
+}
+
+async function removerEmailPermitido(email){
+  if (!fbDb || !fbUser || !acessoCfg) return;
+  const alvo = String(email || '').trim().toLowerCase();
+  try {
+    await salvarAcessoDoc({...acessoCfg, permitidos: acessoCfg.permitidos.filter(e => e !== alvo)});
+    toast(`${alvo} removido.`);
+  } catch (err) {
+    toast(`Erro ao remover: ${err?.message || 'Firestore'}`);
+  }
+}
+
+async function verificarAcessoEIniciar(user){
+  try {
+    const modoSnap = await fbDb.collection('config').doc('modo').get();
+    if (modoSnap.exists) {
+      const r = !!modoSnap.data()?.restrito;
+      modoRestrito = r;
+      try {
+        if (r) localStorage.setItem(ACCESS_LOCK_KEY, '1');
+        else localStorage.removeItem(ACCESS_LOCK_KEY);
+      } catch {}
+    }
+  } catch {}
+
+  if (!user) {
+    desligarSync();
+    desligarSocial();
+    acessoCfg = null;
+    setSyncEstado('off', 'Não conectado (local)');
+    setStatusFb('Não conectado. O site continua funcionando só neste aparelho.');
+    if (st.cat === 'social') renderSocial();
+    atualizarAuthGate(modoRestrito ? 'login' : 'livre');
+    renderAcessoUI();
+    atualizarBotaoSocial();
+    return;
+  }
+
+  if (modoRestrito) atualizarAuthGate('verificando');
+  try {
+    const snap = await fbDb.collection('config').doc('acesso').get();
+    if (fbUser !== user) return;
+    if (snap.exists) {
+      const d = snap.data() || {};
+      acessoCfg = {
+        ativo: !!d.ativo,
+        adminUid: String(d.adminUid || ''),
+        adminEmail: String(d.adminEmail || '').trim().toLowerCase(),
+        permitidos: Array.isArray(d.permitidos) ? d.permitidos.map(e => String(e || '').trim().toLowerCase()).filter(Boolean) : []
+      };
+      modoRestrito = !!acessoCfg.ativo;
+      try {
+        if (modoRestrito) localStorage.setItem(ACCESS_LOCK_KEY, '1');
+        else localStorage.removeItem(ACCESS_LOCK_KEY);
+      } catch {}
+      const emailUser = String(user.email || '').trim().toLowerCase();
+      const ehAdmin = user.uid === acessoCfg.adminUid;
+      const permitido = !acessoCfg.ativo || ehAdmin || (emailUser && acessoCfg.permitidos.includes(emailUser));
+      if (!permitido) {
+        desligarSync();
+        desligarSocial();
+        atualizarAuthGate('negado', user.email || '');
+        renderAcessoUI();
+        setSyncEstado('err', 'Acesso não autorizado');
+        setStatusFb(`A conta ${user.email || ''} não tem permissão para acessar este Hub.`);
+        return;
+      }
+    } else {
+      acessoCfg = null;
+      modoRestrito = false;
+      try { localStorage.removeItem(ACCESS_LOCK_KEY); } catch {}
+    }
+  } catch (err) {
+    if (fbUser !== user) return;
+    if (err && err.code === 'permission-denied') {
+      modoRestrito = true;
+      try { localStorage.setItem(ACCESS_LOCK_KEY, '1'); } catch {}
+      acessoCfg = {ativo: true, adminUid: '', adminEmail: '', permitidos: []};
+      desligarSync();
+      desligarSocial();
+      atualizarAuthGate('negado', user.email || '');
+      renderAcessoUI();
+      setSyncEstado('err', 'Acesso restrito');
+      setStatusFb(`A conta ${user.email || ''} não tem permissão para acessar este Hub.`);
+      return;
+    }
+  }
+
+  atualizarAuthGate('livre');
+  if (!perfil.nome && user.displayName) { perfil.nome = user.displayName; gravarJSON(PERFIL_KEY, perfil); }
+  if (!perfil.foto && user.photoURL) { perfil.foto = user.photoURL; gravarJSON(PERFIL_KEY, perfil); }
+  setSyncEstado('syncing', 'Sincronizando…');
+  setStatusFb('Conectado como ' + (user.email || 'conta Google') + '. Sincronizando…');
+  ligarSync(user.uid);
+  ligarSocial(user.uid);
+  renderAcessoUI();
+  atualizarBotaoSocial();
+}
+
+function iniciarFirebase(){
+  if (typeof firebase === 'undefined') { setSyncEstado('off', 'Offline (apenas local)'); return setStatusFb('Não foi possível carregar o Firebase. Verifique a conexão e abra pelo endereço publicado.'); }
+  if (modoRestrito) atualizarAuthGate('verificando');
+  if (!firebase.apps.length) firebase.initializeApp(fbCfg);
+  fbAuth = firebase.auth();
+  fbDb = firebase.firestore();
+  fbAuth.onAuthStateChanged(user => {
+    fbUser = user;
+    document.getElementById('fb-entrar').disabled = !!user;
+    document.getElementById('fb-sair').disabled = !user;
+    verificarAcessoEIniciar(user);
+  });
+}
+function iniciarPrefs(){
+  aplicarTema(prefs.tema);
+  aplicarCorDestaque(prefs.corDestaque);
+  aplicarDensidade(prefs.densidade);
+  const temaEl = document.getElementById('pref-tema');
+  const renderPrefsTema = () => {
+    if (!temaEl) return;
+    const atualTema = document.documentElement.dataset.tema || 'minimal';
+    temaEl.innerHTML = TEMAS.map(t =>
+      `<button class="tema-opt" type="button" data-tema-id="${esc(t.id)}" aria-pressed="${atualTema === t.id}"><span class="tema-prev tema-prev--${esc(t.id)}" aria-hidden="true"></span><span class="tema-txt"><b>${esc(t.nome)}</b><small>${esc(t.meta)}</small></span></button>`
+    ).join('');
+  };
+  if (temaEl) {
+    renderPrefsTema();
+    temaEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-tema-id]');
+      if (!btn) return;
+      prefs.tema = btn.dataset.temaId;
+      aplicarTema(prefs.tema);
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsTema();
+    });
+  }
+  const corLista = document.getElementById('pref-cor-lista');
+  const corCustom = document.getElementById('pref-cor-custom');
+  const CORES_PRESET = [
+    ['', 'Padrão'],
+    ['#6fd0b0', 'Verde'],
+    ['#6fb4ff', 'Azul'],
+    ['#ff9e64', 'Laranja'],
+    ['#c792ea', 'Roxo'],
+    ['#f49ac1', 'Rosa'],
+    ['#f6d365', 'Dourado'],
+    ['#e06c75', 'Rubi']
+  ];
+  const renderPrefsCor = () => {
+    const atualCor = (prefs.corDestaque || '').toLowerCase();
+    if (corLista) {
+      corLista.innerHTML = CORES_PRESET.map(([hex, nome]) => {
+        if (!hex) return `<button class="cor-reset" type="button" data-cor-hex="" aria-pressed="${atualCor === ''}">${esc(nome)}</button>`;
+        return `<button class="cor-sw" type="button" data-cor-hex="${hex}" style="--sw:${hex}" title="${esc(nome)}" aria-label="${esc(nome)}" aria-pressed="${atualCor === hex}"></button>`;
+      }).join('');
+    }
+    if (corCustom) corCustom.value = /^#[0-9a-f]{6}$/i.test(atualCor) ? atualCor : '#6fd0b0';
+  };
+  if (corLista) {
+    renderPrefsCor();
+    corLista.addEventListener('click', e => {
+      const btn = e.target.closest('[data-cor-hex]');
+      if (!btn) return;
+      prefs.corDestaque = btn.dataset.corHex || '';
+      aplicarCorDestaque(prefs.corDestaque);
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsCor();
+    });
+  }
+  if (corCustom) {
+    corCustom.addEventListener('input', e => {
+      prefs.corDestaque = e.target.value;
+      aplicarCorDestaque(prefs.corDestaque);
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsCor();
+    });
+  }
+  const densEl = document.getElementById('pref-densidade');
+  const renderPrefsDens = () => {
+    if (!densEl) return;
+    const dAt = document.documentElement.dataset.densidade || 'padrao';
+    densEl.querySelectorAll('[data-densidade]').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.densidade === dAt));
+    });
+  };
+  if (densEl) {
+    renderPrefsDens();
+    densEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-densidade]');
+      if (!btn) return;
+      prefs.densidade = btn.dataset.densidade;
+      aplicarDensidade(prefs.densidade);
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsDens();
+      atualizarIndicadores();
+    });
+  }
+  const titInp = document.getElementById('pref-titulo');
+  if (titInp) {
+    titInp.value = prefs.tituloHub || '';
+    titInp.addEventListener('input', e => {
+      prefs.tituloHub = e.target.value.slice(0, 40);
+      gravarJSON(PREFS_KEY, prefs);
+      atualizarTituloAba();
+    });
+  }
+  atualizarTituloAba();
+  const pm = document.getElementById('pref-meta');
+  pm.checked = !!prefs.mostrarMeta;
+  const pod = document.getElementById('pref-ocultar-dlcs');
+  const dlcStWrap = document.getElementById('pref-dlcs-status-wrap');
+  const dlcStEl = document.getElementById('pref-dlcs-status');
+  const renderPrefsDlcStatus = () => {
+    if (!dlcStWrap || !dlcStEl) return;
+    dlcStWrap.hidden = !prefs.ocultarDlcs;
+    const ativos = ocultarDlcsLista();
+    const opcoes = [['todos', 'Todos', null], ...(FILTROS_POR_CAT.jogo || []).map(([k, s]) => [k, k, STATUS_COR[s.length === 1 ? s[0] : 'Zerado']])];
+    dlcStEl.innerHTML = opcoes.map(([k, l, cor]) =>
+      `<button class="dlc-st-chip" type="button" data-dlc-grp="${esc(k)}" aria-pressed="${ativos.includes(k)}">${cor ? `<span class="dot" style="--c:${esc(cor)}"></span>` : ''}${esc(l)}</button>`
+    ).join('');
+  };
+  if (dlcStEl) {
+    dlcStEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-dlc-grp]');
+      if (!btn) return;
+      const grp = btn.dataset.dlcGrp;
+      const atualLista = [...ocultarDlcsLista()];
+      const idx = atualLista.indexOf(grp);
+      if (idx >= 0) atualLista.splice(idx, 1);
+      else atualLista.push(grp);
+      prefs.ocultarDlcsEm = atualLista;
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsDlcStatus();
+      render();
+    });
+  }
+  if (pod) {
+    pod.checked = !!prefs.ocultarDlcs;
+    renderPrefsDlcStatus();
+    pod.addEventListener('change', e => {
+      prefs.ocultarDlcs = e.target.checked;
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsDlcStatus();
+      render();
+    });
+  }
+  document.getElementById('abrirSaude').addEventListener('click', () => {
+    fecharDialogo(document.getElementById('config'));
+    st.cat = 'saude'; st.grp = 'todos';
+    render();
+  });
+  document.getElementById('abrirConcluidas').addEventListener('click', () => {
+    fecharDialogo(document.getElementById('config'));
+    st.cat = 'concluidas'; st.grp = 'todos';
+    render();
+  });
+  pm.addEventListener('change', e => {
+    prefs.mostrarMeta = e.target.checked;
+    gravarJSON(PREFS_KEY, prefs);
+    render();
+  });
+  const pfb = document.getElementById('pref-feedback');
+  if (pfb) {
+    pfb.checked = !!prefs.feedbackSensorial;
+    pfb.addEventListener('change', e => {
+      prefs.feedbackSensorial = e.target.checked;
+      gravarJSON(PREFS_KEY, prefs);
+      if (prefs.feedbackSensorial) feedbackUI('concluir');
+    });
+  }
+}
+function iniciarSync(){
+  iniciarPrefs();
+  const entrarGoogle = () => {
+    if (!fbAuth) return setStatusFb('Firebase indisponível offline.');
+    fbAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
+      .catch(err => setStatusFb('Não entrou: ' + err.message));
+  };
+  document.getElementById('fb-entrar')?.addEventListener('click', entrarGoogle);
+  document.getElementById('authGateEntrar')?.addEventListener('click', entrarGoogle);
+  document.getElementById('fb-sair')?.addEventListener('click', () => { if (fbAuth) fbAuth.signOut(); });
+  document.getElementById('authGateSair')?.addEventListener('click', () => { if (fbAuth) fbAuth.signOut(); });
+  document.getElementById('acesso-ativar-btn')?.addEventListener('click', ativarAcessoRestrito);
+  document.getElementById('acesso-desativar-btn')?.addEventListener('click', desativarAcessoRestrito);
+  document.getElementById('acesso-add-btn')?.addEventListener('click', adicionarEmailPermitido);
+  document.getElementById('acesso-email-inp')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); adicionarEmailPermitido(); }
+  });
+  document.getElementById('acesso-lista')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-acesso-rm]');
+    if (b) removerEmailPermitido(b.dataset.acessoRm);
+  });
+  document.getElementById('acesso-regras-btn')?.addEventListener('click', async () => {
+    const r = gerarRegrasFirestoreAcesso();
+    try { await navigator.clipboard.writeText(r); toast('Regras do Firestore copiadas!'); }
+    catch { prompt('Copie estas regras no Firebase Console > Firestore > Regras:', r); }
+  });
+  window.addEventListener('offline', () => { if (fbUser) setSyncEstado('off', 'Sem internet (local)'); });
+  window.addEventListener('online', () => { if (fbUser && fbDocRef) setSyncEstado('ok', 'Sincronizado'); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && fbPendente && fbDocRef) enviarAgora(); });
+  iniciarFirebase();
+}
+

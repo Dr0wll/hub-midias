@@ -1,0 +1,52 @@
+/* tema ultra minimalista (sem contornos) */
+html[data-tema="ultra-minimal"]{
+  --bg:#0d0e11;
+  --surface:#141519;
+  --surface-2:#1c1e24;
+  --ink:#eceef2;
+  --ink-2:rgba(236,238,242,.72);
+  --ink-3:rgba(236,238,242,.44);
+  --glass:#141519;
+  --glass-2:#16181d;
+  --glass-btn:#1c1e24;
+  --edge:transparent;
+  --edge-2:transparent;
+  --edge-3:transparent;
+}
+html[data-tema="ultra-minimal"] .hero{background:transparent;border-color:transparent;padding:4px 0 10px}
+html[data-tema="ultra-minimal"] .ring{background:transparent;border-color:transparent}
+html[data-tema="ultra-minimal"] .card{background:transparent;border-color:transparent;padding:0;box-shadow:none}
+html[data-tema="ultra-minimal"] .det-bg img{opacity:.42}
+html[data-tema="ultra-minimal"] .det-bg::after{background:linear-gradient(180deg,rgba(23,25,31,.25) 0%,rgba(23,25,31,.86) 62%,#17191f 100%)}
+html[data-tema="ultra-minimal"] .card .body{padding:8px 2px 2px}
+html[data-tema="ultra-minimal"] .card.selecionado{outline:2px solid var(--jogo);outline-offset:3px}
+html[data-tema="ultra-minimal"] :is(.col-card,.acc,.duelo-card,.duelo-vs,.seg,.field,.capa-picker,.nota-capa,.col-chip,.card-col-btn,.flip-hint,.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-card,.soc-friend-card,.soc-rev-card,.soc-add-panel,.soc-subtabs-bar,.soc-dlg-tabs,.soc-chats-shell,.soc-chat-msgs,.soc-rec-pick,.soc-bubble,.soc-rec-card,.rec-amigo-row,.soc-req,.soc-now-item,.soc-dlg-item,.soc-comum-row,.soc-reply-bar,.soc-msg-tools,.soc-top5-slot,.pf-pick-box,.an-spoiler-box,.dlc-rel-box,.dlc-st-wrap,.soc-dlg-banner,.soc-cover-code,.csel.csel-inline .csel-list,.ea-pill,.retro-kpi,.retro-top-item,.date-clear,.det-date-clr,.prio-pill,.prio-chip,.cor-reset){border-color:transparent;box-shadow:none}
+html[data-tema="ultra-minimal"] :is(.btn,.link,.pill,.col-fpill,.tipo-pill,.tema-opt,.soc-code-pill,.soc-like-btn,.soc-reac-pill,.soc-nota-cmp,.col-stat-pill,.dlc-st-chip,.soc-top5-pill){border-color:transparent!important}
+html[data-tema="ultra-minimal"] .topbar .btn{background:transparent}
+html[data-tema="ultra-minimal"] :is(.field,.capa-picker,.seg,.soc-subtabs-bar,.soc-dlg-tabs,.acc,.col-card,.duelo-card,.duelo-vs,.soc-rev-card,.soc-friend-card,.soc-me-card,.soc-add-panel,.soc-chats-shell){background:#141519}
+html[data-tema="ultra-minimal"] .field:focus{background:#1b1d24}
+html[data-tema="ultra-minimal"] :is(.seg-ind,.btn[aria-pressed="true"],.col-fpill[aria-pressed="true"],.soc-subtab[aria-selected="true"],.soc-dlg-tab[aria-selected="true"],.tema-opt[aria-pressed="true"],.soc-chat-item[aria-current="true"],.soc-top5-pill[aria-pressed="true"]){background:#22252e;color:var(--ink)}
+html[data-tema="ultra-minimal"] :is(.soc-chat-msgs,.soc-chats-foot){background:transparent}
+html[data-tema="ultra-minimal"] .soc-chats-side{border-right-color:rgba(255,255,255,.045)}
+html[data-tema="ultra-minimal"] :is(.soc-chats-side-h,.soc-chats-main-h,.soc-chats-foot,.soc-f-acts,.soc-rev-foot){border-color:rgba(255,255,255,.045)}
+html[data-tema="ultra-minimal"] .soc-bubble{background:#191b21}
+html[data-tema="ultra-minimal"] .soc-msg-row.is-me .soc-bubble{background:rgba(201,133,164,.16)}
+html[data-tema="ultra-minimal"] :is(.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-msg-tools,.card-menu){background:#17191f;box-shadow:0 16px 36px -14px rgba(0,0,0,.65)}
+html[data-tema="ultra-minimal"] .card-menu,
+html[data-tema="ultra-minimal"] .cm-st,
+html[data-tema="ultra-minimal"] .cm-nota{border-color:transparent}
+html[data-tema="ultra-minimal"] .cm-st,
+html[data-tema="ultra-minimal"] .cm-nota{background:#20232b}
+html[data-tema="ultra-minimal"] .dot-status,
+html[data-tema="ultra-minimal"] .dot-status.brilho{box-shadow:0 0 0 2px #0d0e11}
+html[data-tema="ultra-minimal"] .sg-dot{fill:#0d0e11}
+html[data-tema="ultra-minimal"] .switch input{border-color:transparent;background:#23262f}
+@media (hover:hover){
+  html[data-tema="ultra-minimal"] .card:hover{border-color:transparent;transform:translateY(-2px)}
+  html[data-tema="ultra-minimal"] .col-card:hover,
+  html[data-tema="ultra-minimal"] .col-card:focus-visible{border-color:transparent;transform:translateY(-2px)}
+  html[data-tema="ultra-minimal"] .topbar .btn:hover:not(:disabled){background:#1a1c22}
+  html[data-tema="ultra-minimal"] .btn:hover:not(:disabled){background:#242730;border-color:transparent}
+  html[data-tema="ultra-minimal"] :is(.link:hover:not(:disabled),.tema-opt:hover,.acc-head:hover,.csel-opt:hover,.sug button:hover){background:#1b1d24;border-color:transparent}
+}
+

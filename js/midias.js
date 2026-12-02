@@ -1,0 +1,924 @@
+/* ---------- chaves e capas ---------- */
+const KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'hub-midias-capas-v1';
+let chaves = lerJSON(KEYS_KEY, {});
+let capas = lerJSON(CAPAS_KEY, {});
+Object.keys(capas).forEach(k => { if (capas[k] === '') delete capas[k]; });
+let ocupado = false;
+
+const PROXY_PADRAO_IGDB = 'http://localhost:8787/igdb';
+const proxyIgdb = () => (chaves && chaves.proxyIgdb) || PROXY_PADRAO_IGDB;
+const TIMEOUT_FONTE = 10000;
+const FONTES_KEY = 'hub-midias-fontes-v1';
+
+async function getJSON(url, headers, signal){
+  const r = await fetch(url, {headers: headers || {}, signal});
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+/* cada fonte recebe a mídia e um sinal de cancelamento; devolve a URL da capa ou '' */
+const isoLocal = d => { const p = n => String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+const IGDB_CAMPOS = 'fields name,cover.image_id,first_release_date,version_parent,parent_game,game_type,total_rating_count;';
+async function igdbQuery(body, s){
+  const r = await fetch(proxyIgdb(), {method:'POST', signal: s,
+    headers:{'Client-ID': chaves.igdbId, 'Authorization': 'Bearer ' + chaves.igdbTok},
+    body});
+  if (!r.ok) throw new Error(`IGDB HTTP ${r.status}`);
+  return r.json();
+}
+function ranquearIgdb(lista, termo){
+  const q = normBusca(termo);
+  const pontuar = x => {
+    const t = normBusca(x.name);
+    let sc = 0;
+    if (q && t === q) sc += 1000;
+    else if (q && t.startsWith(q + ' ')) sc += 360;
+    else if (q && t.startsWith(q)) sc += 240;
+    else if (q && t.includes(q)) sc += 110;
+    if (!x.version_parent) sc += 180;
+    if (!x.parent_game) sc += 90;
+    const gt = x.game_type;
+    if (gt == null || gt === 0 || gt === 8 || gt === 9) sc += 120;
+    else if (gt >= 1 && gt <= 7) sc -= 140;
+    if (x.cover && x.cover.image_id) sc += 60;
+    sc += Math.min(80, Math.log10((x.total_rating_count || 0) + 1) * 28);
+    if (q) sc -= Math.min(60, Math.abs(t.length - q.length) * 2);
+    return sc;
+  };
+  return [...lista].sort((a, b) => pontuar(b) - pontuar(a));
+}
+async function igdbBuscarLista(termo, s){
+  const limpo = String(termo || '').replace(/["\\]/g, '').trim();
+  if (!limpo) return [];
+  const q = normBusca(limpo);
+  const prim = await igdbQuery(`search "${limpo}"; ${IGDB_CAMPOS} limit 30;`, s);
+  const mapa = new Map();
+  (prim || []).forEach(x => { if (x && x.id != null) mapa.set(x.id, x); });
+  const temExato = [...mapa.values()].some(x => normBusca(x.name) === q && !x.version_parent);
+  if (!temExato && limpo.length >= 2) {
+    try {
+      const seg = await igdbQuery(`where name ~ *"${limpo}"*; ${IGDB_CAMPOS} limit 20;`, s);
+      (seg || []).forEach(x => { if (x && x.id != null && !mapa.has(x.id)) mapa.set(x.id, x); });
+    } catch {}
+  }
+  return ranquearIgdb([...mapa.values()], limpo);
+}
+function igdbMapearItem(x){
+  const ts = x.first_release_date;
+  return {
+    t: x.name,
+    capa: x.cover && x.cover.image_id ? `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${x.cover.image_id}.jpg` : '',
+    ano: ts ? String(new Date(ts * 1000).getFullYear()) : '',
+    data: ts ? isoLocal(new Date(ts * 1000)) : '',
+    g: x.id,
+    fonte: 'IGDB'
+  };
+}
+const FONTES = {
+  tmdb: {nome:'TMDB', tipos:['Filme','Série','Anime'], precisa:'chave TMDB', ok:() => !!chaves.tmdb,
+    busca: async (i, s) => {
+      const tipo = tipoOf(i) === 'Filme' ? 'movie' : 'tv';
+      const r = await getJSON(`https://api.themoviedb.org/3/search/${tipo}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(i.t)}`, null, s);
+      const p = r.results?.[0]?.poster_path;
+      return p ? `https://image.tmdb.org/t/p/w780${p}` : '';
+    }},
+  igdb: {nome:'IGDB (via proxy)', tipos:['Jogo','DLC'], precisa:'Client ID e token da IGDB', ok:() => !!(chaves.igdbId && chaves.igdbTok),
+    busca: async (i, s) => {
+      if (i.g != null) {
+        const res = await igdbQuery(`fields cover.image_id; where id = ${i.g};`, s);
+        const img = res?.[0]?.cover?.image_id;
+        if (img) return `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${img}.jpg`;
+      }
+      const lista = await igdbBuscarLista(i.t, s);
+      const hit = lista.find(x => x.cover && x.cover.image_id);
+      return hit ? `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${hit.cover.image_id}.jpg` : '';
+    }},
+  omdb: {nome:'OMDb', tipos:['Filme','Série','Anime'], precisa:'chave OMDb (gratuita)', ok:() => !!chaves.omdb,
+    busca: async (i, s) => {
+      const tipo = tipoOf(i) === 'Filme' ? 'movie' : 'series';
+      const r = await getJSON(`https://www.omdbapi.com/?apikey=${encodeURIComponent(chaves.omdb)}&t=${encodeURIComponent(i.t)}&type=${tipo}`, null, s);
+      return r.Poster && r.Poster !== 'N/A' ? melhorarUrlCapa(r.Poster) : '';
+    }},
+  jikan: {nome:'Jikan (MyAnimeList)', tipos:['Anime','Mangá','Manhwa','Webtoon'], precisa:null, ok:() => true,
+    busca: async (i, s) => {
+      const tipo = ehMangaTipo(tipoOf(i)) ? 'manga' : 'anime';
+      const r = await getJSON(`https://api.jikan.moe/v4/${tipo}?q=${encodeURIComponent(i.t)}&limit=1`, null, s);
+      return r.data?.[0]?.images?.jpg?.large_image_url || '';
+    }},
+  anilist: {nome:'AniList', tipos:['Anime','Mangá','Manhwa','Webtoon'], precisa:null, ok:() => true,
+    busca: async (i, s) => {
+      const r = await fetch('https://graphql.anilist.co', {method:'POST', signal: s,
+        headers:{'Content-Type':'application/json','Accept':'application/json'},
+        body: JSON.stringify({query:'query($s:String,$t:MediaType){Media(search:$s,type:$t){coverImage{extraLarge large}}}',
+          variables:{s:i.t, t: ehMangaTipo(tipoOf(i)) ? 'MANGA' : 'ANIME'}})});
+      if (!r.ok) throw new Error(`AniList HTTP ${r.status}`);
+      const c = (await r.json()).data?.Media?.coverImage;
+      return (c && (c.extraLarge || c.large)) || '';
+    }},
+  openlibrary: {nome:'Open Library', tipos:['Livro','HQ','Mangá','Manhwa','Webtoon'], precisa:null, ok:() => true,
+    busca: async (i, s) => {
+      const t = encodeURIComponent(i.t);
+      for (const q of [`title=${t}`, `q=${t}`]){
+        const r = await getJSON(`https://openlibrary.org/search.json?${q}&limit=5&fields=title,cover_i`, null, s);
+        const id = r.docs?.find(d => d.cover_i)?.cover_i;
+        if (id) return `https://covers.openlibrary.org/b/id/${id}-L.jpg`;
+      }
+      return '';
+    }},
+  googlebooks: {nome:'Google Books', tipos:['Livro','HQ','Mangá','Manhwa','Webtoon'], precisa:null, ok:() => true,
+    busca: async (i, s) => {
+      const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&maxResults=1`, null, s);
+      const l = r.items?.[0]?.volumeInfo?.imageLinks;
+      const u = l?.extraLarge || l?.large || l?.medium || l?.thumbnail || l?.smallThumbnail;
+      return u ? melhorarUrlCapa(u) : '';
+    }}
+};
+FONTES.tmdb.data = async (i, s) => {
+  const tipo = tipoOf(i) === 'Filme' ? 'movie' : 'tv';
+  const r = await getJSON(`https://api.themoviedb.org/3/search/${tipo}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(i.t)}`, null, s);
+  const x = r.results?.[0];
+  return x?.release_date || x?.first_air_date || '';
+};
+FONTES.omdb.data = async (i, s) => {
+  const tipo = tipoOf(i) === 'Filme' ? 'movie' : 'series';
+  const r = await getJSON(`https://www.omdbapi.com/?apikey=${encodeURIComponent(chaves.omdb)}&t=${encodeURIComponent(i.t)}&type=${tipo}`, null, s);
+  if (!r.Released || r.Released === 'N/A') return '';
+  const d = new Date(r.Released);
+  return isNaN(d) ? '' : isoLocal(d);
+};
+FONTES.igdb.data = async (i, s) => {
+  if (i.g != null) {
+    const res = await igdbQuery(`fields first_release_date; where id = ${i.g};`, s);
+    const ts = res?.[0]?.first_release_date;
+    if (ts) return isoLocal(new Date(ts * 1000));
+  }
+  const lista = await igdbBuscarLista(i.t, s);
+  const hit = lista.find(x => x.first_release_date);
+  return hit ? isoLocal(new Date(hit.first_release_date * 1000)) : '';
+};
+FONTES.jikan.data = async (i, s) => {
+  const tipo = ehMangaTipo(tipoOf(i)) ? 'manga' : 'anime';
+  const r = await getJSON(`https://api.jikan.moe/v4/${tipo}?q=${encodeURIComponent(i.t)}&limit=1`, null, s);
+  const x = r.data?.[0];
+  return (x?.aired?.from || x?.published?.from || '').slice(0, 10);
+};
+FONTES.anilist.data = async (i, s) => {
+  const r = await fetch('https://graphql.anilist.co', {method:'POST', signal: s,
+    headers:{'Content-Type':'application/json','Accept':'application/json'},
+    body: JSON.stringify({query:'query($s:String,$t:MediaType){Media(search:$s,type:$t){startDate{year month day}}}',
+      variables:{s:i.t, t: ehMangaTipo(tipoOf(i)) ? 'MANGA' : 'ANIME'}})});
+  if (!r.ok) throw new Error(`AniList HTTP ${r.status}`);
+  const sd = (await r.json()).data?.Media?.startDate;
+  if (!sd?.year) return '';
+  const p = n => String(n).padStart(2,'0');
+  if (!sd.month) return String(sd.year);
+  if (!sd.day) return `${sd.year}-${p(sd.month)}`;
+  return `${sd.year}-${p(sd.month)}-${p(sd.day)}`;
+};
+FONTES.tmdb.sugerir = async (termo, tipo, s) => {
+  const kind = tipo === 'Filme' ? 'movie' : 'tv';
+  const r = await getJSON(`https://api.themoviedb.org/3/search/${kind}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(termo)}`, null, s);
+  return (r.results || []).slice(0, 6).map(x => ({t: x.title || x.name, capa: x.poster_path ? `https://image.tmdb.org/t/p/w780${x.poster_path}` : '', ano: (x.release_date || x.first_air_date || '').slice(0, 4), data: x.release_date || x.first_air_date || '', fonte: 'TMDB'}));
+};
+FONTES.omdb.sugerir = async (termo, tipo, s) => {
+  const kind = tipo === 'Filme' ? 'movie' : 'series';
+  const r = await getJSON(`https://www.omdbapi.com/?apikey=${encodeURIComponent(chaves.omdb)}&s=${encodeURIComponent(termo)}&type=${kind}`, null, s);
+  return (r.Search || []).slice(0, 6).map(x => ({t: x.Title, capa: x.Poster && x.Poster !== 'N/A' ? melhorarUrlCapa(x.Poster) : '', ano: x.Year || '', fonte: 'OMDb'}));
+};
+FONTES.igdb.sugerir = async (termo, tipo, s) => {
+  return (await igdbBuscarLista(termo, s)).slice(0, 12).map(igdbMapearItem);
+};
+FONTES.jikan.sugerir = async (termo, tipo, s) => {
+  const kind = ehMangaTipo(tipo) ? 'manga' : 'anime';
+  const r = await getJSON(`https://api.jikan.moe/v4/${kind}?q=${encodeURIComponent(termo)}&limit=6`, null, s);
+  return (r.data || []).map(x => ({t: x.title_english || x.title, capa: (x.images && x.images.jpg && x.images.jpg.large_image_url) || '', ano: String(((x.aired && x.aired.from) || (x.published && x.published.from) || '')).slice(0, 4), data: String(((x.aired && x.aired.from) || (x.published && x.published.from) || '')).slice(0, 10), fonte: 'Jikan'}));
+};
+FONTES.anilist.sugerir = async (termo, tipo, s) => {
+  const r = await fetch('https://graphql.anilist.co', {method: 'POST', signal: s,
+    headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+    body: JSON.stringify({query: 'query($s:String,$t:MediaType){Page(perPage:6){media(search:$s,type:$t){title{romaji english} coverImage{extraLarge large} startDate{year month day}}}}',
+      variables: {s: termo, t: ehMangaTipo(tipo) ? 'MANGA' : 'ANIME'}})});
+  if (!r.ok) throw new Error(`AniList HTTP ${r.status}`);
+  const lista = (await r.json()).data?.Page?.media || [];
+  return lista.map(m => ({t: (m.title && (m.title.english || m.title.romaji)) || '', capa: (m.coverImage && (m.coverImage.extraLarge || m.coverImage.large)) || '', ano: m.startDate && m.startDate.year ? String(m.startDate.year) : '', data: m.startDate && m.startDate.month && m.startDate.day ? `${m.startDate.year}-${String(m.startDate.month).padStart(2, '0')}-${String(m.startDate.day).padStart(2, '0')}` : '', fonte: 'AniList'}));
+};
+FONTES.openlibrary.sugerir = async (termo, tipo, s) => {
+  const r = await getJSON(`https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&limit=6&fields=title,cover_i,first_publish_year`, null, s);
+  return (r.docs || []).map(x => ({t: x.title, capa: x.cover_i ? `https://covers.openlibrary.org/b/id/${x.cover_i}-L.jpg` : '', ano: x.first_publish_year ? String(x.first_publish_year) : '', fonte: 'Open Library'}));
+};
+FONTES.googlebooks.sugerir = async (termo, tipo, s) => {
+  const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(termo)}&maxResults=6`, null, s);
+  return (r.items || []).map(x => { const v = x.volumeInfo || {}, l = v.imageLinks || {}; const u = l.extraLarge || l.large || l.medium || l.thumbnail || l.smallThumbnail || ''; return {t: v.title || '', capa: u ? melhorarUrlCapa(u) : '', ano: (v.publishedDate || '').slice(0, 4), data: (v.publishedDate || '').length === 10 ? v.publishedDate : '', fonte: 'Google Books'}; });
+};
+
+FONTES.googlebooks.data = async (i, s) => {
+  const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&maxResults=1`, null, s);
+  return r.items?.[0]?.volumeInfo?.publishedDate || '';
+};
+async function mangadexBusca(termo, limite, s){
+  const r = await getJSON(`https://api.mangadex.org/manga?title=${encodeURIComponent(termo)}&limit=${limite}&includes[]=cover_art`, null, s);
+  return (r.data || []).map(m => {
+    const at = m.attributes || {};
+    const titulo = (at.title && (at.title.en || Object.values(at.title)[0])) || '';
+    const cov = (m.relationships || []).find(x => x.type === 'cover_art');
+    const arq = cov && cov.attributes && cov.attributes.fileName;
+    return {t: titulo, capa: arq ? `https://uploads.mangadex.org/covers/${m.id}/${arq}.512.jpg` : '', ano: at.year ? String(at.year) : '', fonte: 'MangaDex'};
+  });
+}
+FONTES.mangadex = {nome: 'MangaDex', tipos: ['Mangá', 'Manhwa', 'Webtoon'], precisa: null, ok: () => true,
+  busca: async (i, s) => { const r = await mangadexBusca(i.t, 1, s); return r[0] ? r[0].capa : ''; },
+  sugerir: (termo, tipo, s) => mangadexBusca(termo, 6, s)
+};
+const FONTES_PADRAO = ['tmdb','omdb','igdb','jikan','anilist','mangadex','openlibrary','googlebooks'];
+
+let configFontes = lerJSON(FONTES_KEY, {});
+function normalizarFontes(){
+  configFontes.on = configFontes.on || {};
+  const salvas = (configFontes.ordem || []).filter(id => FONTES[id]);
+  configFontes.ordem = [...salvas, ...FONTES_PADRAO.filter(id => !salvas.includes(id))];
+}
+normalizarFontes();
+const gravarFontes = () => gravarJSON(FONTES_KEY, configFontes);
+const fontesAplicaveis = i => configFontes.ordem.filter(id =>
+  FONTES[id].tipos.includes(tipoOf(i)) && configFontes.on[id] !== false && FONTES[id].ok());
+
+let ultimoErroFonte = '';
+async function buscarEmFontes(i, ids, metodo = 'busca'){
+  for (const id of ids){
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+    try {
+      const url = await FONTES[id][metodo](i, ctrl.signal);
+      clearTimeout(timer);
+      if (url) return {url, fonte: FONTES[id].nome};
+    } catch (err) {
+      clearTimeout(timer);
+      ultimoErroFonte = `${FONTES[id].nome}: ${err.name === 'AbortError' ? 'mais de 10 s' : err.message}`;
+    }
+  }
+  return null;
+}
+
+async function sugerirMidias(termo, cat, tipo){
+  const tipoAtual = cat === 'jogo' ? 'Jogo' : tipo;
+  const ids = configFontes.ordem.filter(id => FONTES[id].sugerir && FONTES[id].tipos.includes(tipoAtual) && configFontes.on[id] !== false && FONTES[id].ok());
+  const falhas = [];
+  const porFonte = await Promise.all(ids.map(async id => {
+    const tentar = async (ultima) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+      try { return await FONTES[id].sugerir(termo, tipoAtual, ctrl.signal); }
+      catch (err) {
+        if (!ultima && /429/.test(err.message)) { clearTimeout(timer); await new Promise(r => setTimeout(r, 1500)); return tentar(true); }
+        falhas.push(`${FONTES[id].nome}: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+        return [];
+      } finally { clearTimeout(timer); }
+    };
+    return tentar(false);
+  }));
+  const vistos = new Set(), out = [];
+  porFonte.flat().forEach(r => {
+    const k = (r.t || '').toLowerCase();
+    if (!r.t || vistos.has(k)) return;
+    vistos.add(k); out.push(r);
+  });
+  return {itens: out.slice(0, 16), falhas};
+}
+
+async function buscarCapasPendentes(){
+  if (ocupado) return;
+  const btn = document.getElementById('buscarCapas'), ks = document.getElementById('kstatus');
+  const pend = ITEMS.filter(i => capas[i.key] === undefined && !i.capa && !i.travado);
+  if (!pend.length) { ks.textContent = 'Nenhuma capa pendente.'; return; }
+  ocupado = true; btn.disabled = true; ultimoErroFonte = '';
+  const cont = {ok:0, nao:0, semFonte:0};
+  let feitos = 0;
+  for (const i of pend){
+    ks.textContent = `Buscando ${feitos + 1} de ${pend.length}: ${i.t}`;
+    const ids = fontesAplicaveis(i);
+    if (!ids.length) { cont.semFonte++; continue; }
+    const achou = await buscarEmFontes(i, ids);
+    if (achou) { capas[i.key] = {u: achou.url, f: achou.fonte}; cont.ok++; }
+    else { capas[i.key] = null; cont.nao++; }
+    feitos++;
+    if (feitos % 10 === 0) { gravarJSON(CAPAS_KEY, capas); render(); }
+    await new Promise(r => setTimeout(r, 150));
+  }
+  gravarJSON(CAPAS_KEY, capas);
+  ocupado = false; btn.disabled = false; render();
+  notificar(`Busca de capas: ${cont.ok} encontrada(s), ${cont.nao} não achada(s), ${cont.semFonte} sem fonte ativa.`);
+  ks.textContent = `Encontradas: ${cont.ok}. Não achadas em nenhuma fonte: ${cont.nao}. Sem fonte ativa para a categoria: ${cont.semFonte}.` +
+    (ultimoErroFonte ? ` Último erro de fonte: ${ultimoErroFonte}.` : '');
+}
+
+/* ----- lista de fontes arrastável (to-do reorder FLIP + checkbox check) ----- */
+function linhaFonte(id){
+  const f = FONTES[id], on = configFontes.on[id] !== false;
+  const status = f.ok() ? 'pronta' : (f.precisa ? 'falta ' + f.precisa : 'sem chave');
+  return `<li class="fonte" data-id="${id}">
+    <button class="grip" type="button" aria-label="Arrastar ${esc(f.nome)}" title="Arrastar para reordenar">⋮⋮</button>
+    <label class="on chk"><input type="checkbox" data-on="${id}"${on ? ' checked' : ''}><span class="chk-box" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.2 8.4l3 3 6.6-6.8"/></svg></span><span>${esc(f.nome)}</span></label>
+    <small class="${f.ok() ? 'ok' : 'warn'}">${esc(status)}</small>
+    <span class="tipos">${f.tipos.map(t => `<span class="badge">${esc(t)}</span>`).join('')}</span>
+    <span class="setas">
+      <button type="button" class="pill" data-up="${id}" aria-label="Subir ${esc(f.nome)}">▲</button>
+      <button type="button" class="pill" data-down="${id}" aria-label="Descer ${esc(f.nome)}">▼</button>
+    </span>
+  </li>`;
+}
+function montarFontes(){
+  document.getElementById('fontes').innerHTML = configFontes.ordem.map(linhaFonte).join('');
+}
+function salvarOrdemDoDOM(){
+  configFontes.ordem = [...document.querySelectorAll('#fontes li.fonte')].map(li => li.dataset.id);
+  gravarFontes();
+}
+function animarFlipFontes(ol, mutarDOM, ignorarEl){
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) { mutarDOM(); return; }
+  const itens = [...ol.querySelectorAll('li.fonte')];
+  const antes = new Map(itens.map(li => [li, li.getBoundingClientRect().top]));
+  mutarDOM();
+  const movidos = [];
+  itens.forEach(li => {
+    if (li === ignorarEl) return;
+    const dy = (antes.get(li) || 0) - li.getBoundingClientRect().top;
+    if (Math.abs(dy) < 0.5) return;
+    clearTimeout(li._flipT);
+    li.classList.remove('flip-anim');
+    li.style.transition = 'none';
+    li.style.transform = `translateY(${dy}px)`;
+    movidos.push(li);
+  });
+  if (!movidos.length) return;
+  void ol.offsetHeight;
+  requestAnimationFrame(() => {
+    movidos.forEach(li => {
+      li.style.transition = '';
+      li.classList.add('flip-anim');
+      li.style.transform = '';
+      li._flipT = setTimeout(() => li.classList.remove('flip-anim'), 250);
+    });
+  });
+}
+function iniciarFontes(){
+  const ol = document.getElementById('fontes');
+  let arrastando = null;
+  ol.addEventListener('pointerdown', e => {
+    const g = e.target.closest('.grip'); if (!g) return;
+    e.preventDefault();
+    arrastando = g.closest('li');
+    arrastando.classList.add('drag');
+    try { g.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  ol.addEventListener('pointermove', e => {
+    if (!arrastando) return;
+    const outros = [...ol.querySelectorAll('li.fonte')].filter(li => li !== arrastando);
+    const antes = outros.find(li => { const r = li.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+    const mudou = antes ? (antes !== arrastando.nextElementSibling) : (arrastando !== ol.lastElementChild);
+    if (!mudou) return;
+    animarFlipFontes(ol, () => {
+      if (antes) ol.insertBefore(arrastando, antes); else ol.appendChild(arrastando);
+    }, arrastando);
+  });
+  const fimArrasto = () => {
+    if (!arrastando) return;
+    arrastando.classList.remove('drag'); arrastando = null;
+    salvarOrdemDoDOM();
+  };
+  ol.addEventListener('pointerup', fimArrasto);
+  ol.addEventListener('pointercancel', fimArrasto);
+  ol.addEventListener('click', e => {
+    const b = e.target.closest('[data-up],[data-down]'); if (!b) return;
+    const li = b.closest('li');
+    if (b.hasAttribute('data-up')){
+      const p = li.previousElementSibling;
+      if (p) animarFlipFontes(ol, () => ol.insertBefore(li, p));
+    } else {
+      const n = li.nextElementSibling;
+      if (n) animarFlipFontes(ol, () => ol.insertBefore(n, li));
+    }
+    salvarOrdemDoDOM();
+  });
+  ol.addEventListener('change', e => {
+    const c = e.target.closest('[data-on]'); if (!c) return;
+    configFontes.on[c.dataset.on] = c.checked;
+    gravarFontes();
+  });
+}
+
+function iniciarChaves(){
+  document.getElementById('k-tmdb').value = chaves.tmdb || '';
+  document.getElementById('k-igdb-id').value = chaves.igdbId || '';
+  document.getElementById('k-igdb-tok').value = chaves.igdbTok || '';
+  document.getElementById('k-proxy').value = chaves.proxyIgdb || '';
+  document.getElementById('k-omdb').value = chaves.omdb || '';
+  montarFontes();
+  iniciarFontes();
+  document.getElementById('salvarChaves').addEventListener('click', () => {
+    chaves = {
+      tmdb: document.getElementById('k-tmdb').value.trim(),
+      igdbId: document.getElementById('k-igdb-id').value.trim(),
+      igdbTok: document.getElementById('k-igdb-tok').value.trim(),
+      proxyIgdb: document.getElementById('k-proxy').value.trim(),
+      omdb: document.getElementById('k-omdb').value.trim()
+    };
+    gravarJSON(KEYS_KEY, chaves);
+    montarFontes();
+    document.getElementById('kstatus').textContent = 'Chaves salvas neste navegador.';
+  });
+  document.getElementById('apagarChaves').addEventListener('click', () => {
+    chaves = {}; gravarJSON(KEYS_KEY, chaves);
+    ['k-tmdb','k-igdb-id','k-igdb-tok','k-omdb','k-proxy'].forEach(id => document.getElementById(id).value = '');
+    montarFontes();
+    document.getElementById('kstatus').textContent = 'Chaves apagadas deste navegador.';
+  });
+  document.getElementById('buscarCapas').addEventListener('click', buscarCapasPendentes);
+  document.getElementById('mostrarChaves').addEventListener('click', e => {
+    const mostrar = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    document.querySelectorAll('.chave').forEach(el => el.type = mostrar ? 'text' : 'password');
+    e.currentTarget.setAttribute('aria-pressed', String(mostrar));
+    e.currentTarget.textContent = mostrar ? 'Ocultar chaves' : 'Mostrar chaves';
+  });
+  document.getElementById('buscarNaoAchadas').addEventListener('click', () => {
+    ITEMS.forEach(i => { if (capas[i.key] === null) delete capas[i.key]; });
+    gravarJSON(CAPAS_KEY, capas);
+    buscarCapasPendentes();
+  });
+  document.querySelector('[data-fechar-config]').addEventListener('click', () => fecharDialogo(document.getElementById('config')));
+}
+
+/* ---------- adicionar e editar mídia ---------- */
+function abrirNovo(){ abrirForm(null); }
+
+function abrirForm(key){
+  const i = key ? ITEMS.find(x => x.key === key) : null;
+  const colAlvo = (!i && st.cat === 'colecoes' && colUI.aberta) ? (colecoes.find(x => x.id === colUI.aberta) || null) : null;
+  const catPadrao = i ? i.c : (colAlvo && CATS[colAlvo.grupo] ? colAlvo.grupo : (['jogo','audiovisual','livro'].includes(st.cat) ? st.cat : 'jogo'));
+  const modal = document.getElementById('modal');
+  if (modal.open) modal.close();
+  const d = document.getElementById('novo');
+  d.innerHTML = `
+    <div class="sheet">
+      <div class="head">
+        <div>
+          <h2 id="n-title">${i ? 'Editar mídia' : 'Adicionar mídia'}</h2>
+          ${colAlvo ? `<p class="hint" style="margin:4px 0 0">Será adicionada à coleção “${esc(colAlvo.nome)}”.</p>` : ''}
+        </div>
+        <button class="x" type="button" data-fechar-novo aria-label="Fechar">✕</button>
+      </div>
+      <div class="novo-grid">
+        <label class="full">Título<input id="n-t" class="field" type="text" autocomplete="off" value="${esc(i ? i.t : '')}"></label>
+        <div id="n-sug" class="sugestoes full" hidden></div>
+        <label class="full">Nome para ordenação (opcional, ex.: Nome do Jogo 1)<input id="n-tord" class="field" type="text" autocomplete="off" placeholder="Vazio usa o título acima" value="${esc(i && i.tOrd ? i.tOrd : '')}"></label>
+        <label>Categoria<select id="n-c" class="field">
+          ${Object.entries(CATS).filter(([k]) => k !== 'todos').map(([k, c]) => `<option value="${k}"${catPadrao === k ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}
+        </select></label>
+        <label>Tipo<select id="n-tipo" class="field"></select></label>
+        <label>Status<select id="n-s" class="field"></select></label>
+        <label id="lbl-ea" class="switch an-spoiler-box ea-switch-box full" style="display:none"><span class="an-spoiler-txt"><b>Early Access</b><small>Mantém em No aguardo (aguardando a versão final 1.0)</small></span><input type="checkbox" role="switch" id="n-ea"${i && i.ea ? ' checked' : ''}></label>
+        <label id="lbl-prio" style="display:none">Prioridade na fila<select id="n-prio" class="field">
+          <option value=""${!i || !i.prio ? ' selected' : ''}>Sem prioridade</option>
+          <option value="alta"${i && i.prio === 'alta' ? ' selected' : ''}>Alta</option>
+          <option value="media"${i && i.prio === 'media' ? ' selected' : ''}>Média</option>
+          <option value="baixa"${i && i.prio === 'baixa' ? ' selected' : ''}>Baixa</option>
+        </select></label>
+        <label id="lbl-motivo" class="full" style="display:none">Motivo ao abandonar (opcional)<input id="n-motivo" class="field" type="text" maxlength="140" placeholder="Por que parou?" value="${esc(i && i.motivo ? i.motivo : '')}"></label>
+        <div class="full" style="display:grid;gap:6px;font-size:.83rem;color:var(--ink-2)">
+          <span>Nota</span>
+          <input type="hidden" id="n-n" value="${i && i.n != null ? i.n : ''}">
+          <div id="n-rating"></div>
+        </div>
+        <div class="date-fld"><label for="n-l">Lançamento</label><div class="date-row"><input id="n-l" class="field" type="date" value="${esc(i && i.l ? i.l : '')}"><button type="button" class="date-clear" data-limpar-data="n-l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento"${i && i.l ? '' : ' hidden'}>✕</button></div></div>
+        <div class="date-fld"><label for="n-ini">Início</label><div class="date-row"><input id="n-ini" class="field" type="date" value="${esc(i && i.ini ? i.ini : '')}"><button type="button" class="date-clear" data-limpar-data="n-ini" aria-label="Apagar data de início" title="Apagar data de início"${i && i.ini ? '' : ' hidden'}>✕</button></div></div>
+        <div class="date-fld"><label for="n-k">Conclusão</label><div class="date-row"><input id="n-k" class="field" type="date" value="${esc(i && i.k ? i.k : '')}"><button type="button" class="date-clear" data-limpar-data="n-k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão"${i && i.k ? '' : ' hidden'}>✕</button></div></div>
+        <label id="lbl-g">ID da IGDB (capa)<input id="n-g" class="field" type="number" min="1" value="${i && i.g != null ? i.g : ''}"></label>
+        <div id="lbl-steam" class="base-pick">
+          <label class="base-lbl" for="n-steamid">Steam AppID (conquistas)</label>
+          <div class="base-input-wrap">
+            <input id="n-steamid" class="field" type="text" inputmode="numeric" placeholder="Clique para buscar pelo nome ou digite o AppID" autocomplete="off" value="${esc(i ? ((typeof idsConquistaDe === 'function' ? idsConquistaDe(i).find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x))) : i.steamId) || '') : '')}">
+          </div>
+          <div id="n-steam-sug" class="sug base-sug" hidden></div>
+        </div>
+        <label id="lbl-psn">ID PlayStation / PSN (conquistas)<input id="n-psnid" class="field" type="text" placeholder="ex.: NPWR25054_00" value="${esc(i && typeof idsConquistaDe === 'function' ? idPsnLimpo(idsConquistaDe(i).find(x => ehJogoPsn(x)) || '') : '')}"></label>
+        <label id="lbl-conq-prio">Prioridade de conquistas<select id="n-conq-prio" class="field">
+          <option value=""${!i || !i.conqPrio ? ' selected' : ''}>Padrão das configurações</option>
+          <option value="steam"${i && i.conqPrio === 'steam' ? ' selected' : ''}>Steam primeiro</option>
+          <option value="psn"${i && i.conqPrio === 'psn' ? ' selected' : ''}>PlayStation primeiro</option>
+          <option value="melhor"${i && i.conqPrio === 'melhor' ? ' selected' : ''}>Maior progresso / Platinado</option>
+        </select></label>
+        <div id="lbl-base" class="full base-pick" style="display:none">
+          <span class="base-lbl">Jogo base (opcional, vincula esta DLC)</span>
+          <input type="hidden" id="n-base" value="">
+          <div class="base-input-wrap">
+            <input id="n-base-q" class="field" type="text" placeholder="Digite o nome do jogo principal…" autocomplete="off">
+            <button type="button" class="base-clear" id="n-base-clear" aria-label="Remover vínculo" title="Remover vínculo" hidden>✕</button>
+          </div>
+          <div id="n-base-sug" class="sug base-sug" hidden></div>
+        </div>
+        <label class="full">Link da capa (opcional, sobrescreve a busca automática)<input id="n-capa" class="field" type="url" placeholder="https://…" value="${esc(i && i.capa ? i.capa : '')}"></label>
+        <label>Onde (plataforma ou serviço)<input id="n-onde" class="field" type="text" placeholder="ex.: PC, Netflix" value="${esc(i && i.onde ? i.onde : '')}"></label>
+        <label class="full">Link de gameplay ou vídeo (YouTube, Twitch…)<input id="n-video" class="field" type="url" placeholder="https://…" value="${esc(i && i.video ? i.video : '')}"></label>
+        <label class="full">Tags (separadas por vírgula)<input id="n-tags" class="field" type="text" placeholder="ex.: favorito, co-op" value="${esc(i && i.tags ? i.tags.join(', ') : '')}"></label>
+      </div>
+      <p class="erro" id="n-erro" role="alert"></p>
+      <div class="keys-actions"><div class="group">
+        <button class="btn" id="n-salvar" type="button">${i ? 'Salvar alterações' : 'Adicionar'}</button>
+        <button class="hold-button hold-button--warn" id="n-forcar" type="button" hidden></button>
+      </div></div>
+    </div>`;
+  const msgDup = 'Já existe uma mídia com esse título nesta categoria.';
+  const plusSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+  const montarForcar = () => {
+    const atualBtn = document.getElementById('n-forcar');
+    if (!atualBtn) return;
+    const novoBtn = atualBtn.cloneNode(false);
+    atualBtn.replaceWith(novoBtn);
+    novoBtn.hidden = false;
+    inicializarHoldButton(novoBtn, {
+      label: i ? 'Salvar mesmo assim' : 'Adicionar mesmo assim',
+      doneLabel: i ? 'Salvo' : 'Adicionado',
+      icon: plusSvg,
+      holdTime: 1600,
+      releaseTime: 200,
+      onTap: () => toast('Segure o botão para confirmar.'),
+      onHold: () => setTimeout(() => { if (!salvarItem(key, colAlvo ? colAlvo.id : null, true)) montarForcar(); }, 320)
+    });
+  };
+  let dupAtiva = false;
+  const atualizarDuplicada = () => {
+    const t = document.getElementById('n-t').value.trim();
+    const c = document.getElementById('n-c').value;
+    const dup = !!t && ITEMS.some(o => o.key !== key && o.c === c && o.t.trim().toLowerCase() === t.toLowerCase());
+    const errEl = document.getElementById('n-erro');
+    const forcarBtn = document.getElementById('n-forcar');
+    if (dup) {
+      if (!errEl.textContent || errEl.textContent === msgDup) errEl.textContent = msgDup;
+      if (!dupAtiva || forcarBtn.hidden) montarForcar();
+      dupAtiva = true;
+    } else {
+      if (errEl.textContent === msgDup) errEl.textContent = '';
+      forcarBtn.hidden = true;
+      dupAtiva = false;
+    }
+  };
+  d.querySelector('[data-fechar-novo]').addEventListener('click', () => fecharDialogo(d));
+  document.getElementById('n-c').addEventListener('change', () => { atualizarCamposForm(i, key); buscarSugestoes(); atualizarDuplicada(); });
+  document.getElementById('n-tipo').addEventListener('change', () => { buscarSugestoes(); atualizarCampoBase(i, key); });
+  document.getElementById('n-s').addEventListener('change', () => atualizarCampoEa());
+  document.getElementById('n-t').addEventListener('input', () => { buscarSugestoes(); atualizarDuplicada(); });
+  const atualizarBotoesData = () => {
+    d.querySelectorAll('[data-limpar-data]').forEach(btn => {
+      const inp = document.getElementById(btn.dataset.limparData);
+      btn.hidden = !(inp && inp.value);
+    });
+  };
+  ['n-l', 'n-ini', 'n-k'].forEach(id => {
+    const inp = document.getElementById(id);
+    if (inp) {
+      inp.addEventListener('input', atualizarBotoesData);
+      inp.addEventListener('change', atualizarBotoesData);
+    }
+  });
+  d.querySelectorAll('[data-limpar-data]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const inp = document.getElementById(btn.dataset.limparData);
+      if (inp) inp.value = '';
+      atualizarBotoesData();
+      const errEl = document.getElementById('n-erro');
+      if (errEl && errEl.textContent === 'A conclusão não pode ser antes do lançamento.') errEl.textContent = '';
+    });
+  });
+  document.getElementById('n-sug').addEventListener('click', e => {
+    const b = e.target.closest('[data-sug]'); if (!b) return;
+    const r = ultimasSugestoes[Number(b.dataset.sug)]; if (!r) return;
+    document.getElementById('n-t').value = r.t;
+    if (r.capa) document.getElementById('n-capa').value = r.capa;
+    if (r.g != null) document.getElementById('n-g').value = r.g;
+    if (r.data && /^\d{4}-\d{2}-\d{2}$/.test(r.data) && !document.getElementById('n-l').value) document.getElementById('n-l').value = r.data;
+    document.getElementById('n-sug').hidden = true;
+    atualizarBotoesData();
+    atualizarDuplicada();
+  });
+  document.getElementById('n-salvar').addEventListener('click', () => salvarItem(key, colAlvo ? colAlvo.id : null));
+  const renderBaseSug = () => {
+    const box = document.getElementById('n-base-sug');
+    const qInp = document.getElementById('n-base-q');
+    const baseHid = document.getElementById('n-base');
+    if (!box || !qInp) return;
+    const termo = qInp.value.trim();
+    const qNorm = normBusca(termo);
+    const tDlcNorm = normBusca(document.getElementById('n-t')?.value || '');
+    const escolhida = baseHid ? baseHid.value : '';
+    let lista = ITEMS.filter(x => x.c === 'jogo' && !ehDlc(x) && x.key !== key && (!termo || casaTexto(x.t, termo)));
+    lista.sort((a, b) => {
+      if (!qNorm && tDlcNorm) {
+        const ap = tDlcNorm.startsWith(normBusca(a.t)) ? 0 : 1;
+        const bp = tDlcNorm.startsWith(normBusca(b.t)) ? 0 : 1;
+        if (ap !== bp) return ap - bp;
+      }
+      if (qNorm) {
+        const as = normBusca(a.t).startsWith(qNorm) ? 0 : 1;
+        const bs = normBusca(b.t).startsWith(qNorm) ? 0 : 1;
+        if (as !== bs) return as - bs;
+      }
+      return cmpOrd(a.t, b.t);
+    });
+    lista = lista.slice(0, 30);
+    box.innerHTML = lista.length
+      ? lista.map(x => {
+          const u = capaDe(x), sel = x.key === escolhida;
+          return `<button type="button" role="option" class="${sel ? 'is-on' : ''}" data-base-key="${esc(x.key)}"><span class="base-opt-main">${u ? `<img class="base-opt-thumb" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="base-opt-thumb base-opt-ph">${esc(x.t.charAt(0).toUpperCase())}</span>`}<span>${esc(x.t)}</span></span>${x.l ? `<small>${esc(x.l.slice(0, 4))}</small>` : ''}</button>`;
+        }).join('')
+      : '<p class="vazio">Nenhum jogo base encontrado.</p>';
+    box.hidden = false;
+  };
+  const baseQ = document.getElementById('n-base-q');
+  const baseSug = document.getElementById('n-base-sug');
+  const baseClear = document.getElementById('n-base-clear');
+  if (baseQ && baseSug && baseClear) {
+    baseQ.addEventListener('focus', renderBaseSug);
+    baseQ.addEventListener('input', () => {
+      const hid = document.getElementById('n-base');
+      const val = baseQ.value.trim();
+      const atualItem = hid.value ? ITEMS.find(x => x.key === hid.value) : null;
+      if (atualItem && normBusca(atualItem.t) !== normBusca(val)) hid.value = '';
+      baseClear.hidden = !(hid.value || val);
+      renderBaseSug();
+    });
+    baseQ.addEventListener('keydown', e => {
+      if (e.key === 'Escape') baseSug.hidden = true;
+    });
+    baseQ.addEventListener('blur', () => {
+      setTimeout(() => {
+        const hid = document.getElementById('n-base');
+        const val = baseQ.value.trim();
+        if (hid && !hid.value && val) {
+          const exato = ITEMS.find(x => x.c === 'jogo' && !ehDlc(x) && x.key !== key && normBusca(x.t) === normBusca(val));
+          if (exato) {
+            hid.value = exato.key;
+            baseQ.value = exato.t;
+            baseClear.hidden = false;
+          }
+        }
+        baseSug.hidden = true;
+      }, 140);
+    });
+    baseSug.addEventListener('pointerdown', e => e.preventDefault());
+    baseSug.addEventListener('click', e => {
+      const b = e.target.closest('[data-base-key]');
+      if (!b) return;
+      const it = ITEMS.find(x => x.key === b.dataset.baseKey);
+      if (!it) return;
+      document.getElementById('n-base').value = it.key;
+      baseQ.value = it.t;
+      baseClear.hidden = false;
+      baseSug.hidden = true;
+    });
+    baseClear.addEventListener('click', () => {
+      document.getElementById('n-base').value = '';
+      baseQ.value = '';
+      baseClear.hidden = true;
+      baseSug.hidden = true;
+      baseQ.focus();
+    });
+  }
+  const steamInp = document.getElementById('n-steamid');
+  const steamSug = document.getElementById('n-steam-sug');
+  if (steamInp && steamSug) {
+    let steamBuscaSeq = 0, ultimoTermoSteam = '', ultimosSteamRes = [];
+    const mostrarSugSteam = (items) => {
+      if (!items.length) {
+        steamSug.innerHTML = '<div class="vazio">Nenhum jogo encontrado na Steam.</div>';
+      } else {
+        steamSug.innerHTML = items.slice(0, 8).map(it =>
+          `<button type="button" data-steam-pick="${esc(it.id)}"><b>${esc(it.name)}</b> <small>AppID ${esc(it.id)}</small></button>`
+        ).join('');
+      }
+      steamSug.hidden = false;
+    };
+    const buscarSteamAutomatico = async () => {
+      const q = (document.getElementById('n-t')?.value || '').trim();
+      if (!q || typeof pesquisarJogosSteamOnline !== 'function') return;
+      if (q === ultimoTermoSteam && ultimosSteamRes.length) {
+        mostrarSugSteam(ultimosSteamRes);
+        return;
+      }
+      const seq = ++steamBuscaSeq;
+      steamSug.innerHTML = '<div class="vazio">Buscando na Steam…</div>';
+      steamSug.hidden = false;
+      try {
+        const res = await pesquisarJogosSteamOnline(q);
+        if (seq !== steamBuscaSeq) return;
+        ultimoTermoSteam = q;
+        ultimosSteamRes = Array.isArray(res) ? res : [];
+        if (document.activeElement === steamInp) mostrarSugSteam(ultimosSteamRes);
+      } catch {
+        if (seq === steamBuscaSeq) steamSug.innerHTML = '<div class="vazio">Não foi possível buscar na Steam agora.</div>';
+      }
+    };
+    steamInp.addEventListener('focus', buscarSteamAutomatico);
+    steamInp.addEventListener('click', buscarSteamAutomatico);
+    steamInp.addEventListener('input', () => { if (steamInp.value.trim()) steamSug.hidden = true; });
+    steamInp.addEventListener('blur', () => setTimeout(() => { steamSug.hidden = true; }, 150));
+    steamSug.addEventListener('pointerdown', e => e.preventDefault());
+    steamSug.addEventListener('click', e => {
+      const b = e.target.closest('[data-steam-pick]');
+      if (!b) return;
+      steamInp.value = b.dataset.steamPick;
+      steamSug.hidden = true;
+      toast(`Steam AppID ${b.dataset.steamPick} preenchido.`);
+    });
+  }
+  atualizarCamposForm(i, key);
+  atualizarCampoBase(i, key, true);
+  criarPeekRating(document.getElementById('n-rating'), i && i.n != null ? i.n : null, v => {
+    document.getElementById('n-n').value = v == null ? '' : String(v);
+  });
+  atualizarDuplicada();
+  if (!d.open) d.showModal();
+  document.getElementById('n-t').focus();
+}
+
+let ultimasSugestoes = [], reqSugestoes = 0, tSugestoes = null;
+function buscarSugestoes(){
+  clearTimeout(tSugestoes);
+  tSugestoes = setTimeout(async () => {
+    const termo = document.getElementById('n-t').value.trim();
+    const box = document.getElementById('n-sug');
+    if (termo.length < 2) { box.hidden = true; return; }
+    const meu = ++reqSugestoes;
+    box.hidden = false;
+    box.innerHTML = '<p class="hint">Buscando…</p>';
+    const {itens: lista, falhas} = await sugerirMidias(termo, document.getElementById('n-c').value, document.getElementById('n-tipo').value);
+    if (meu !== reqSugestoes) return;
+    ultimasSugestoes = lista;
+    box.innerHTML = lista.length
+      ? `<div class="sug-grid">${lista.map((r, k) => `<button type="button" class="sug-item" data-sug="${k}">${r.capa ? `<img src="${esc(r.capa)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="sug-sem">?</span>'}<b>${esc(r.t)}</b><small>${esc(r.ano)}${r.ano ? ' · ' : ''}${esc(r.fonte)}</small></button>`).join('')}</div>`
+      : '<p class="hint">Nada encontrado nas fontes ativas para esta categoria.</p>';
+    if (falhas.length) box.innerHTML += `<p class="hint">Sem resposta: ${esc(falhas.join('; '))}</p>`;
+  }, 500);
+}
+function atualizarCampoBase(i, key, inicial = false){
+  const c = document.getElementById('n-c').value;
+  const tipo = document.getElementById('n-tipo').value;
+  const lbl = document.getElementById('lbl-base');
+  const hid = document.getElementById('n-base');
+  const inp = document.getElementById('n-base-q');
+  const clr = document.getElementById('n-base-clear');
+  const box = document.getElementById('n-base-sug');
+  if (!lbl || !hid || !inp) return;
+  const mostrar = c === 'jogo' && tipo === 'DLC';
+  lbl.style.display = mostrar ? '' : 'none';
+  if (!mostrar) {
+    if (box) box.hidden = true;
+    return;
+  }
+  if (inicial) {
+    const baseAtual = (i && i.base) || '';
+    const baseItem = baseAtual ? ITEMS.find(x => x.key === baseAtual && x.c === 'jogo' && !ehDlc(x) && x.key !== key) : null;
+    hid.value = baseItem ? baseItem.key : '';
+    inp.value = baseItem ? baseItem.t : '';
+    if (clr) clr.hidden = !baseItem;
+  }
+}
+function atualizarCampoEa(){
+  const c = document.getElementById('n-c')?.value;
+  const s = document.getElementById('n-s')?.value;
+  const lbl = document.getElementById('lbl-ea');
+  if (lbl) lbl.style.display = (c === 'jogo' && s === 'No aguardo') ? '' : 'none';
+  const lblPrio = document.getElementById('lbl-prio');
+  if (lblPrio) lblPrio.style.display = s === 'Na fila' ? '' : 'none';
+  const lblMot = document.getElementById('lbl-motivo');
+  if (lblMot) lblMot.style.display = s === 'Abandonado' ? '' : 'none';
+}
+function atualizarCamposForm(i, key){
+  const c = document.getElementById('n-c').value;
+  const opts = OPCOES_TIPO[c];
+  const selTipo = document.getElementById('n-tipo');
+  const tipoAtual = (i && i.c === c && (i.tipo || (c === 'jogo' ? 'Jogo' : null))) || (opts ? opts[0] : 'Jogo');
+  selTipo.disabled = !opts;
+  selTipo.innerHTML = (opts || ['Jogo']).map(o => `<option${o === tipoAtual ? ' selected' : ''}>${esc(o)}</option>`).join('');
+  const sAtual = (i && i.c === c && i.s) || 'Na fila';
+  const sOpts = [...CATS[c].opts];
+  if (!sOpts.includes(sAtual)) sOpts.unshift(sAtual);
+  document.getElementById('n-s').innerHTML = sOpts.map(o => `<option${o === sAtual ? ' selected' : ''}>${esc(o)}</option>`).join('');
+  document.getElementById('lbl-g').style.display = c === 'jogo' ? '' : 'none';
+  ['lbl-steam', 'lbl-psn', 'lbl-conq-prio'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = c === 'jogo' ? '' : 'none';
+  });
+  atualizarCampoBase(i, key);
+  atualizarCampoEa();
+  melhorarSelects(document.getElementById('novo'));
+}
+
+function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
+  const erro = msg => { document.getElementById('n-erro').textContent = msg; return false; };
+  const t = document.getElementById('n-t').value.trim();
+  const c = document.getElementById('n-c').value;
+  if (!t) return erro('Informe o título.');
+  if (!forcarDuplicada && ITEMS.some(o => o.key !== key && o.c === c && o.t.trim().toLowerCase() === t.toLowerCase())) return erro('Já existe uma mídia com esse título nesta categoria.');
+  const tOrd = document.getElementById('n-tord')?.value.trim() || null;
+  const nv = document.getElementById('n-n').value;
+  const n = nv === '' ? null : parseFloat(nv);
+  if (n !== null && (isNaN(n) || n < 1 || n > 10)) return erro('A nota precisa estar entre 1 e 10.');
+  const l = document.getElementById('n-l').value || null;
+  const ini = document.getElementById('n-ini')?.value || null;
+  const k = document.getElementById('n-k').value || null;
+  if (k && l && k < l) return erro('A conclusão não pode ser antes do lançamento.');
+  const capa = document.getElementById('n-capa').value.trim();
+  if (capa && !/^https?:\/\//i.test(capa)) return erro('O link da capa precisa começar com http:// ou https://.');
+  const video = document.getElementById('n-video').value.trim();
+  if (video && !/^https?:\/\//i.test(video)) return erro('O link do vídeo precisa começar com https://');
+  const onde = document.getElementById('n-onde').value.trim() || null;
+  const tags = [...new Set(document.getElementById('n-tags').value.split(',').map(x => x.trim()).filter(Boolean))];
+  const gv = document.getElementById('n-g').value;
+  const steamIn = (c === 'jogo' ? (document.getElementById('n-steamid')?.value || '').replace(/\D+/g, '') : '') || '';
+  const psnRawIn = c === 'jogo' ? (document.getElementById('n-psnid')?.value || '').trim().replace(/^psn:/i, '') : '';
+  const psnIn = psnRawIn ? `psn:${psnRawIn}` : '';
+  const prevIt = key ? ITEMS.find(x => x.key === key) : null;
+  const prevIds = prevIt && typeof idsConquistaDe === 'function' ? idsConquistaDe(prevIt) : [];
+  const prevSteamFirst = prevIds.find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x))) || '';
+  const prevPsnFirst = prevIds.find(x => typeof ehJogoPsn === 'function' && ehJogoPsn(x)) || '';
+  const extrasIds = prevIds.filter(x => x !== prevSteamFirst && x !== prevPsnFirst);
+  const novosIds = c === 'jogo' ? [steamIn, psnIn, ...extrasIds].filter(Boolean) : [];
+  const conqPrioIn = c === 'jogo' ? (document.getElementById('n-conq-prio')?.value || '') : '';
+  const conqPrio = conqPrioIn || (prevIt?.conqPrio && novosIds.includes(String(prevIt.conqPrio)) ? String(prevIt.conqPrio) : null);
+  const conqPatch = typeof patchIdsConquista === 'function'
+    ? patchIdsConquista(novosIds, conqPrio)
+    : {steamId: novosIds[0] || null, conqIds: novosIds.length ? novosIds : null, conqPrio};
+  const tipoEscolhido = OPCOES_TIPO[c] ? document.getElementById('n-tipo').value : null;
+  const baseJogo = (c === 'jogo' && tipoEscolhido === 'DLC') ? (document.getElementById('n-base')?.value || null) : null;
+  const sVal = document.getElementById('n-s').value;
+  const ea = (c === 'jogo' && sVal === 'No aguardo') ? !!document.getElementById('n-ea')?.checked : false;
+  const prio = sVal === 'Na fila' ? (document.getElementById('n-prio')?.value || null) : (key && edicoes[key]?.prio ? edicoes[key].prio : null);
+  const motivo = sVal === 'Abandonado' ? (document.getElementById('n-motivo')?.value.trim() || null) : (key && edicoes[key]?.motivo ? edicoes[key].motivo : null);
+  const dados = {
+    t, tOrd, c,
+    tipo: tipoEscolhido,
+    base: baseJogo,
+    s: sVal,
+    ea, prio, motivo,
+    n, l, ini, k,
+    g: c === 'jogo' && gv ? parseInt(gv, 10) : null,
+    ...conqPatch,
+    capa: capa || null,
+    tags,
+    onde,
+    video: video || null,
+    travado: key && edicoes[key] ? !!edicoes[key].travado : false,
+    notas: key && edicoes[key] && edicoes[key].notas != null ? edicoes[key].notas : null,
+    prog: key ? (ITEMS.find(x => x.key === key)?.prog || null) : null
+  };
+  const prevTags = new Set(((prevIt?.tags) || []).map(x => x.toLowerCase()));
+  const tagsParaRegistrar = key ? tags.filter(t => !prevTags.has(t.toLowerCase())) : tags;
+  tagsParaRegistrar.forEach(registrarTagRecente);
+  let colAdicionada = null;
+  if (key) {
+    edicoes[key] = dados;
+  } else {
+    const nk = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    novos.push({key: nk, ...dados, adicionadoEm: Date.now()});
+    gravarJSON(NOVOS_KEY, novos);
+    if (colDestinoId) {
+      const col = colecoes.find(x => x.id === colDestinoId);
+      if (col && !col.itens.includes(nk)) {
+        col.itens.push(nk);
+        gravarJSON(COLECOES_KEY, colecoes);
+        colAdicionada = col.nome;
+      }
+    }
+  }
+  gravarEdicoes();
+  recarregarItens();
+  if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(true);
+  fecharDialogo(document.getElementById('novo'));
+  render();
+  feedbackUI(n === 10 && prevIt?.n !== 10 ? 'nota10' : (GRUPO_DE[sVal] === 'concluido' && (!prevIt || GRUPO_DE[prevIt.s] !== 'concluido') ? 'concluir' : 'tap'));
+  toast(key ? 'Mídia atualizada.' : (colAdicionada ? `“${t}” adicionado à coleção “${colAdicionada}”.` : `“${t}” adicionado.`));
+  return true;
+}
+
+function removerItem(key){
+  const i = ITEMS.find(x => x.key === key);
+  if (!i) return;
+  novos = novos.filter(n => n.key !== key);
+  gravarJSON(NOVOS_KEY, novos);
+  delete edicoes[key];
+  gravarEdicoes();
+  st.selecionados.delete(key);
+  let colMudou = false;
+  (colecoes || []).forEach(c => {
+    if (Array.isArray(c.itens) && c.itens.includes(key)) {
+      c.itens = c.itens.filter(k => k !== key);
+      colMudou = true;
+    }
+  });
+  if (colMudou) gravarJSON(COLECOES_KEY, colecoes);
+  recarregarItens();
+  fecharDialogo(document.getElementById('modal'));
+  render();
+  toast(`“${i.t}” excluído.`);
+}
+
