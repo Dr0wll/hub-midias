@@ -224,7 +224,7 @@ h1{
   box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 24px -14px rgba(0,0,0,.8);
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;
 }
-.ring svg{width:100%;height:100%;overflow:visible}
+.ring > svg{width:100%;height:100%;overflow:visible}
 .ring .trk{fill:none;stroke:rgba(255,255,255,.08);stroke-width:8}
 .ring .prog{
   fill:none;stroke-width:8;stroke-linecap:round;
@@ -236,11 +236,8 @@ h1{
 .ring-val small{color:var(--ink-3);font-size:.75rem;margin-top:2px;font-variant-numeric:tabular-nums}
 #mediaRing{color:var(--ink-2);font-size:.78rem;font-weight:600}
 #mediaRing.is-conq{font-size:.72rem;margin-top:2px}
-.ring-conq{display:inline-flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap}
-.ring-conq .ach-ico-svg{color:var(--gold)}
-.conq-row-plat{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,transparent);border:1px solid color-mix(in srgb,var(--gold) 38%,transparent)}
-html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-row-plat{background:rgba(255,255,255,.04);border-color:var(--edge)}
-@media (max-width:780px){.conq-row-plat{width:32px;height:32px}}
+.ring-conq{display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
+.ring-conq .ach-ico-svg{color:var(--gold);flex:none}
 
 /* toolbar + pill-nav (reactbits) */
 .toolbar{
@@ -2737,7 +2734,7 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 @media (hover:hover){.conq-row:hover{border-color:var(--edge-2);transform:translateY(-1px)}}
 .conq-row-open{
   appearance:none;background:none;border:0;color:inherit;font:inherit;text-align:left;width:100%;
-  padding:10px 44px 10px 10px;cursor:pointer;display:grid;grid-template-columns:82px minmax(0,1fr) auto;gap:16px;align-items:center;
+  padding:10px 44px 10px 10px;cursor:pointer;display:grid;grid-template-columns:82px minmax(0,1fr) 44px auto;gap:16px;align-items:center;
 }
 .conq-row-cover{
   position:relative;width:82px;aspect-ratio:2/3;border-radius:10px;overflow:hidden;flex:none;
@@ -2753,13 +2750,15 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 .conq-row-head{display:flex;align-items:center;gap:8px;min-width:0}
 .conq-row-head h3{margin:0;font-size:1rem;font-weight:600;color:var(--ink);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .conq-row-sub{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:.76rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
-.conq-row-prog{display:grid;gap:5px;max-width:440px}
+.conq-row-prog{display:grid;gap:5px}
 .conq-prog-meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.74rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
 .conq-prog-lbl{font-size:.69rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
 .conq-pct{font-weight:600;color:var(--ink-2)}
 .conq-row.is-100 .conq-pct{color:var(--gold)}
 .conq-prog-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
 .conq-prog-bar i{display:block;height:100%;border-radius:inherit;background:var(--gold);transition:width 320ms var(--ease-out)}
+.conq-row-plat-slot{width:44px;height:44px;display:grid;place-items:center;flex:none;color:var(--gold);filter:drop-shadow(0 2px 6px color-mix(in srgb,var(--gold) 28%,transparent))}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-row-plat-slot{filter:none}
 .conq-row-icons{display:flex;align-items:center;gap:6px;flex:none}
 .conq-row-ico{width:38px;height:38px;border-radius:8px;object-fit:cover;display:block;flex:none;background:rgba(255,255,255,.05);border:1px solid var(--edge)}
 .conq-row.is-100 .conq-row-ico{border-color:color-mix(in srgb,var(--gold) 36%,var(--edge))}
@@ -2779,10 +2778,12 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
   font-size:.64rem;font-weight:600;background:rgba(10,13,22,.76);border:1px solid rgba(255,255,255,.18);color:#e5e7eb;
 }
 @media (max-width:780px){
-  .conq-row-open{grid-template-columns:68px minmax(0,1fr);gap:10px 12px;padding:10px 38px 10px 10px}
+  .conq-row-open{grid-template-columns:68px minmax(0,1fr) auto;gap:10px 12px;padding:10px 38px 10px 10px}
   .conq-row-cover{width:68px;grid-row:1 / span 2}
   .conq-row-mid{grid-column:2}
-  .conq-row-icons{grid-column:2;flex-wrap:wrap;gap:5px}
+  .conq-row-plat-slot{grid-column:3;grid-row:1;width:32px;height:32px;align-self:center}
+  .conq-row-plat-slot:not(.is-on){display:none}
+  .conq-row-icons{grid-column:2 / -1;grid-row:2;flex-wrap:wrap;gap:5px}
   .conq-row-ico,.conq-row-more{width:32px;height:32px;min-width:32px;border-radius:7px;font-size:.69rem}
   .conq-row-head h3{font-size:.92rem}
 }
@@ -4789,6 +4790,7 @@ function verificarLancamentos(){
 
 const TROFEU_SVG = (sz = 14) => `<svg class="ach-ico-svg" width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 4h2a2 2 0 0 1 2 2v2a4 4 0 0 1-3.2 3.92A6.01 6.01 0 0 1 13 15.92V19h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-3.08a6.01 6.01 0 0 1-5.8-4A4 4 0 0 1 2 8V6a2 2 0 0 1 2-2h2V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1zm0 2v3.94A2 2 0 0 0 20 8V6h-2zM6 6H4v2a2 2 0 0 0 2 1.94V6z"/></svg>`;
 const trofeuSVG = TROFEU_SVG;
+const platinaSVG = (sz = 26) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.6 14.8 7 21.5l5-2.3 5 2.3-1.6-6.7" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" opacity=".82"/><circle cx="12" cy="9.5" r="6.5" fill="color-mix(in srgb,currentColor 16%,transparent)" stroke="currentColor" stroke-width="1.65"/><circle cx="12" cy="9.5" r="4.3" stroke="currentColor" stroke-width=".9" opacity=".35"/><path d="M12 6.5l.88 1.78 1.96.29-1.42 1.38.34 1.95L12 10.98l-1.76.92.34-1.95-1.42-1.38 1.96-.29L12 6.5z" fill="currentColor"/></svg>`;
 
 function card(i){
   const c = CATS[i.c], s2 = atual(i);
@@ -12546,9 +12548,9 @@ function renderConquistas(){
       previewImgs.push(`<img class="conq-row-ico" src="${esc(src1)}" alt="" title="${esc(a[0])}" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(src2)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">`);
     }
     const resto = Math.max(0, ent.done - previewImgs.length);
-    const platHtml = eh100 ? `<span class="conq-row-plat" title="Platinado" aria-label="Platinado">${trofeuSVG(17)}</span>` : '';
-    const iconsHtml = (previewImgs.length || platHtml)
-      ? `<div class="conq-row-icons">${platHtml}${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`
+    const platHtml = `<span class="conq-row-plat-slot${eh100 ? ' is-on' : ''}"${eh100 ? ' title="Platinado (100%)" aria-label="Platinado"' : ' aria-hidden="true"'}>${eh100 ? platinaSVG(26) : ''}</span>`;
+    const iconsHtml = previewImgs.length
+      ? `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`
       : '';
     return `<article class="conq-row${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
       <button class="conq-row-open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir conquistas de ${esc(nome)}"${temLista ? '' : ' title="Clique para carregar a lista de conquistas da Steam"'}>
@@ -12567,6 +12569,7 @@ function renderConquistas(){
             <div class="conq-prog-bar"><i style="width:${pct}%"></i></div>
           </div>
         </div>
+        ${platHtml}
         ${iconsHtml}
       </button>
       <button class="conq-row-menu" type="button" data-conq-menu="${esc(appId)}" aria-label="Opções de ${esc(nome)}" title="Opções">⋯</button>
