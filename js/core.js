@@ -66,7 +66,7 @@ const STATUS_POR_CAT = {
   audiovisual: ['Na fila','Assistindo','Pausado','Assistido','No aguardo','Abandonado'],
   livro: ['Na fila','Lendo','Pausado','Lido','No aguardo','Abandonado']
 };
-const STATUS_COR = {'Na fila':'#9aa1ae','Jogando':'#ffab2e','Assistindo':'#ffab2e','Lendo':'#ffab2e','Pausado':'#22d3ee','Jogado':'#3d9bff','Zerado':'#3fd46a','Platinado':'#d4a12a','Assistido':'#3fd46a','Lido':'#3fd46a','No aguardo':'#b366ff','Abandonado':'#ff4d4d'};
+const STATUS_COR = {'Na fila':'#9aa1ae','Jogando':'#ffab2e','Assistindo':'#ffab2e','Lendo':'#ffab2e','Pausado':'#22d3ee','Jogado':'#3d9bff','Zerado':'#3fd46a','Platinado':'#b9d5ff','Assistido':'#3fd46a','Lido':'#3fd46a','No aguardo':'#b366ff','Abandonado':'#ff4d4d'};
 const FILTROS_POR_CAT = {
   jogo: [['Na fila',['Na fila']],['Jogando',['Jogando']],['Pausado',['Pausado']],['Concluído',['Jogado','Zerado','Platinado']],['No aguardo',['No aguardo']],['Abandonado',['Abandonado']]],
   audiovisual: [['Na fila',['Na fila']],['Assistindo',['Assistindo']],['Pausado',['Pausado']],['Assistido',['Assistido']],['No aguardo',['No aguardo']],['Abandonado',['Abandonado']]],

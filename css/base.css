@@ -21,6 +21,7 @@
   --social:#c985a4;
   --danger:#c46b6b;
   --gold:#f5c542;
+  --plat:#b9d5ff;
   --r:16px;
   --r-sm:10px;
   --r-img:10px;
@@ -94,12 +95,12 @@ button,a,input,select,textarea{touch-action:manipulation}
   100%{transform:scale(1)}
 }
 @keyframes saiuPulse{
-  0%,100%{box-shadow:0 0 0 2px rgba(11,12,15,.88),0 0 0 3px rgba(255,255,255,.38),0 0 12px 3px rgba(255,255,255,.85)}
-  50%{box-shadow:0 0 0 2px rgba(11,12,15,.88),0 0 0 5px rgba(255,255,255,.55),0 0 18px 5px rgba(255,255,255,1)}
+  0%,100%{background-position:0% 50%;box-shadow:0 0 0 2px rgba(11,12,15,.9),inset 0 1px 1.5px rgba(255,250,224,.9),inset 0 -1px 1.5px rgba(112,68,6,.75),0 0 9px 2px rgba(212,161,42,.7)}
+  50%{background-position:100% 50%;box-shadow:0 0 0 2px rgba(11,12,15,.9),inset 0 1px 2px rgba(255,252,235,1),inset 0 -1px 1.5px rgba(128,78,8,.7),0 0 15px 3.5px rgba(245,197,66,.95)}
 }
-@keyframes ouroBrilho{
-  0%,100%{background-position:0% 50%;box-shadow:0 0 0 2px rgba(11,12,15,.9),inset 0 1px 1.5px rgba(255,250,224,.9),inset 0 -1px 1.5px rgba(112,68,6,.75),0 0 9px 1.5px rgba(212,161,42,.65)}
-  50%{background-position:100% 50%;box-shadow:0 0 0 2px rgba(11,12,15,.9),inset 0 1px 2px rgba(255,252,235,1),inset 0 -1px 1.5px rgba(128,78,8,.7),0 0 13px 2.5px rgba(242,199,88,.88)}
+@keyframes platBrilho{
+  0%,100%{background-position:0% 50%;box-shadow:0 0 0 2px rgba(11,12,15,.9),inset 0 1px 1.5px rgba(244,249,255,.95),inset 0 -1px 1.5px rgba(68,92,130,.78),0 0 9px 1.5px rgba(164,202,255,.68)}
+  50%{background-position:100% 50%;box-shadow:0 0 0 2px rgba(11,12,15,.9),inset 0 1px 2px rgba(255,255,255,1),inset 0 -1px 1.5px rgba(78,104,146,.75),0 0 13px 2.5px rgba(204,226,255,.92)}
 }
 
 /* topbar */
@@ -114,7 +115,7 @@ button,a,input,select,textarea{touch-action:manipulation}
   border-color:var(--col);color:var(--col);background:color-mix(in srgb,var(--col) 14%,var(--glass));
 }
 #conqTopBtn[aria-pressed="true"]{
-  border-color:var(--gold);color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,var(--glass));
+  border-color:var(--plat);color:var(--plat);background:color-mix(in srgb,var(--plat) 14%,var(--glass));
 }
 .btn.quadrado{width:40px;height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center}
 .btn.redondo{width:40px;height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:50%}
@@ -176,7 +177,7 @@ h1{
 #mediaRing{color:var(--ink-2);font-size:.78rem;font-weight:600}
 #mediaRing.is-conq{font-size:.72rem;margin-top:2px}
 .ring-conq{display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
-.ring-conq .ach-ico-svg{color:var(--gold);flex:none}
+.ring-conq .ach-ico-svg{color:var(--plat);flex:none}
 
 /* toolbar + pill-nav (reactbits) */
 .toolbar{
@@ -298,9 +299,9 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
   color:#ff9c9c;background:rgba(217,107,107,.1);border-color:rgba(217,107,107,.32);
 }
 .dot-chip{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:6px;flex-shrink:0}
-.dot-chip[style*="#d4a12a"]{
-  background:linear-gradient(135deg,#fff6cf 0%,#e5b642 36%,#996515 76%,#f4d06f 100%);
-  box-shadow:inset 0 .5px 1px rgba(255,250,224,.85),0 0 6px rgba(212,161,42,.55);
+.dot-chip[style*="#b9d5ff"]{
+  background:linear-gradient(135deg,#f4f9ff 0%,#b9d5ff 36%,#6e85a8 76%,#dceaff 100%);
+  box-shadow:inset 0 .5px 1px rgba(244,249,255,.92),0 0 6px rgba(164,202,255,.62);
 }
 
 /* dropdown tags / onde / nota */
@@ -355,12 +356,13 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
   background:var(--c);box-shadow:0 0 0 2px rgba(17,18,20,.92);
 }
 .dot-status.brilho{
-  background:linear-gradient(135deg,#996515 0%,#e5b642 28%,#fff6cf 50%,#c88e1e 72%,#f4d06f 100%);
+  background:linear-gradient(135deg,#6b7f9e 0%,#b7ceef 28%,#f4f9ff 50%,#7d96ba 72%,#dceaff 100%);
   background-size:220% 220%;box-shadow:0 0 0 2px rgba(17,18,20,.92);
-  animation:ouroBrilho 3.2s ease-in-out infinite;
+  animation:platBrilho 3.2s ease-in-out infinite;
 }
 .dot-status.saiu{
-  background:radial-gradient(circle at 35% 30%,#ffffff 0%,#eef4ff 72%,#cbd5e1 100%);
+  background:linear-gradient(135deg,#996515 0%,#e5b642 28%,#fff6cf 50%,#c88e1e 72%,#f4d06f 100%);
+  background-size:220% 220%;box-shadow:0 0 0 2px rgba(17,18,20,.92);
   animation:saiuPulse 2.4s ease-in-out infinite;
 }
 .ea-pill{

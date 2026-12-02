@@ -1574,9 +1574,9 @@ function renderControlesConquistas(){
       ['todas', 'Todos', null, baseVis.length],
       ['vinculados', 'Vinculados', 'var(--jogo)', baseVis.filter(x => !!x.jogo).length],
       ['semvinc', 'Sem vínculo', 'var(--ink-3)', baseVis.filter(x => !x.jogo).length],
-      ['quase', 'Quase lá (75%+)', 'var(--gold)', baseVis.filter(x => x.pct >= 75 && !x.plat).length],
+      ['quase', 'Quase lá (75%+)', 'var(--plat)', baseVis.filter(x => x.pct >= 75 && !x.plat).length],
       ['progresso', 'Em andamento', 'var(--av)', baseVis.filter(x => x.ent.done > 0 && !x.plat).length],
-      ['completos', 'Platinados', 'var(--gold)', baseVis.filter(x => x.plat).length]
+      ['completos', 'Platinados', '#b9d5ff', baseVis.filter(x => x.plat).length]
     ];
     if (qtdPsn > 0) {
       opts.push(['steam', 'Steam', 'var(--jogo)', qtdSteam]);
