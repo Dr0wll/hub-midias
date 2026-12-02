@@ -39,7 +39,7 @@
 .conq-row-cover .ini{font-family:"Unbounded",sans-serif;font-size:1.5rem;font-weight:700;color:var(--ink-3);opacity:.65}
 .conq-row-cover.has-img .ini{display:none}
 .conq-row-cover img{position:absolute;max-width:none}
-.conq-row-cover .bg{inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(16px) saturate(1.15);opacity:.55}
+.conq-row-cover .bg{inset:-12%;width:124%;height:124%;object-fit:cover;filter:blur(12px) saturate(1.02);opacity:.96}
 .conq-row-cover .fg{inset:0;width:100%;height:100%;object-fit:contain;z-index:1;transition:transform 260ms var(--ease-out)}
 @media (hover:hover){.conq-row:hover .conq-row-cover .fg{transform:scale(1.03)}}
 .conq-row-mid{min-width:0;display:grid;gap:7px;align-content:center}
@@ -132,7 +132,7 @@
 .banner-conq-prev .ini{font-family:"Unbounded",sans-serif;font-size:1.8rem;font-weight:700;color:var(--ink-3);opacity:.65}
 .banner-conq-prev.has-img .ini{display:none}
 .banner-conq-prev img{position:absolute;max-width:none}
-.banner-conq-prev .bg{inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(16px) saturate(1.15);opacity:.55}
+.banner-conq-prev .bg{inset:-12%;width:124%;height:124%;object-fit:cover;filter:blur(12px) saturate(1.02);opacity:.96}
 .banner-conq-prev .fg{inset:0;width:100%;height:100%;object-fit:contain;z-index:1}
 .banner-conq-prev:not(.has-img) img{display:none}
 dialog#conqDlg .sheet{width:min(700px,calc(100vw - 24px));position:relative;overflow:hidden;padding:0;display:flex;flex-direction:column}
