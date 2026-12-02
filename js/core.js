@@ -1,13 +1,14 @@
 var SYNC_KEYS_LIST = [];
 const CATS = {
   todos:       {label:'Todos'},
-  jogo:        {label:'Jogos',            tint:'var(--jogo)', concl:'Zerado',   opts:['Na fila','Jogando','Jogado','Zerado','Platinado','No aguardo','Abandonado']},
-  audiovisual: {label:'Audiovisual',      tint:'var(--av)',   concl:'Assistido',opts:['Na fila','Assistindo','Assistido','No aguardo','Abandonado']},
-  livro:       {label:'Leitura',          tint:'var(--livro)',concl:'Lido',     opts:['Na fila','Lendo','Lido','No aguardo','Abandonado']}
+  jogo:        {label:'Jogos',            tint:'var(--jogo)', concl:'Zerado',   opts:['Na fila','Jogando','Pausado','Jogado','Zerado','Platinado','No aguardo','Abandonado']},
+  audiovisual: {label:'Audiovisual',      tint:'var(--av)',   concl:'Assistido',opts:['Na fila','Assistindo','Pausado','Assistido','No aguardo','Abandonado']},
+  livro:       {label:'Leitura',          tint:'var(--livro)',concl:'Lido',     opts:['Na fila','Lendo','Pausado','Lido','No aguardo','Abandonado']}
 };
 const OPCOES_TIPO = {jogo:['Jogo','DLC'], audiovisual:['Filme','Série','Anime'], livro:['Livro','Mangá','HQ','Manhwa','Webtoon']};
 const GRUPO_DE = {
   'Na fila':'fila','Jogando':'andamento','Jogado':'concluido','Assistindo':'andamento','Lendo':'andamento',
+  'Pausado':'pausado',
   'Zerado':'concluido','Platinado':'concluido','Assistido':'concluido','Lido':'concluido',
   'No aguardo':'aguardo','Abandonado':'abandonado'
 };
@@ -61,15 +62,15 @@ function gravarEdicoes(){ gravarJSON(EDICOES_KEY, edicoes); }
 recarregarItens();
 const st = {cat:'jogo', grp:'todos', tipo:'todos', q:'', ord:'titulo', dir:'asc', tag:'', onde:'', ondeExact:false, notaFiltro:'', sel:false, selecionados:new Set()};
 const STATUS_POR_CAT = {
-  jogo: ['Na fila','Jogando','Jogado','Zerado','Platinado','No aguardo','Abandonado'],
-  audiovisual: ['Na fila','Assistindo','Assistido','No aguardo','Abandonado'],
-  livro: ['Na fila','Lendo','Lido','No aguardo','Abandonado']
+  jogo: ['Na fila','Jogando','Pausado','Jogado','Zerado','Platinado','No aguardo','Abandonado'],
+  audiovisual: ['Na fila','Assistindo','Pausado','Assistido','No aguardo','Abandonado'],
+  livro: ['Na fila','Lendo','Pausado','Lido','No aguardo','Abandonado']
 };
-const STATUS_COR = {'Na fila':'#9aa1ae','Jogando':'#ffab2e','Assistindo':'#ffab2e','Lendo':'#ffab2e','Jogado':'#3d9bff','Zerado':'#3fd46a','Platinado':'#d4a12a','Assistido':'#3fd46a','Lido':'#3fd46a','No aguardo':'#b366ff','Abandonado':'#ff4d4d'};
+const STATUS_COR = {'Na fila':'#9aa1ae','Jogando':'#ffab2e','Assistindo':'#ffab2e','Lendo':'#ffab2e','Pausado':'#22d3ee','Jogado':'#3d9bff','Zerado':'#3fd46a','Platinado':'#d4a12a','Assistido':'#3fd46a','Lido':'#3fd46a','No aguardo':'#b366ff','Abandonado':'#ff4d4d'};
 const FILTROS_POR_CAT = {
-  jogo: [['Na fila',['Na fila']],['Jogando',['Jogando']],['Concluído',['Jogado','Zerado','Platinado']],['No aguardo',['No aguardo']],['Abandonado',['Abandonado']]],
-  audiovisual: [['Na fila',['Na fila']],['Assistindo',['Assistindo']],['Assistido',['Assistido']],['No aguardo',['No aguardo']],['Abandonado',['Abandonado']]],
-  livro: [['Na fila',['Na fila']],['Lendo',['Lendo']],['Lido',['Lido']],['No aguardo',['No aguardo']],['Abandonado',['Abandonado']]]
+  jogo: [['Na fila',['Na fila']],['Jogando',['Jogando']],['Pausado',['Pausado']],['Concluído',['Jogado','Zerado','Platinado']],['No aguardo',['No aguardo']],['Abandonado',['Abandonado']]],
+  audiovisual: [['Na fila',['Na fila']],['Assistindo',['Assistindo']],['Pausado',['Pausado']],['Assistido',['Assistido']],['No aguardo',['No aguardo']],['Abandonado',['Abandonado']]],
+  livro: [['Na fila',['Na fila']],['Lendo',['Lendo']],['Pausado',['Pausado']],['Lido',['Lido']],['No aguardo',['No aguardo']],['Abandonado',['Abandonado']]]
 };
 const VISTAS_KEY = 'hub-midias-vistas-v1';
 const PREFS_KEY = 'hub-midias-prefs-v1';

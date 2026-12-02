@@ -256,7 +256,7 @@ function card(i){
   const dlcBadge = dlcs.length
     ? `<span class="dlc-cards" title="${dlcs.length} DLC${dlcs.length > 1 ? 's' : ''} vinculada${dlcs.length > 1 ? 's' : ''}" role="img" aria-label="${dlcs.length} DLC${dlcs.length > 1 ? 's' : ''}"><svg viewBox="0 0 32 24" aria-hidden="true"><rect x="10" y="3.5" width="12" height="16.5" rx="2.4" transform="rotate(-18 16 20)" fill="rgba(22,27,42,.92)" stroke="rgba(255,255,255,.58)" stroke-width="1.35"/><rect x="10" y="3.5" width="12" height="16.5" rx="2.4" transform="rotate(18 16 20)" fill="rgba(22,27,42,.92)" stroke="rgba(255,255,255,.58)" stroke-width="1.35"/><rect x="9.5" y="3" width="13" height="17.5" rx="2.5" fill="rgba(14,18,28,.96)" stroke="rgba(255,255,255,.88)" stroke-width="1.45"/><text x="16" y="12" text-anchor="middle" dominant-baseline="central" fill="#f5f7fb" font-size="${dlcs.length > 9 ? 8.5 : 10}" font-weight="700" font-family="inherit">${dlcs.length}</text></svg></span>`
     : '';
-  const progTxt = grupo(i) === 'andamento' ? fmtProg(i) : '';
+  const progTxt = (grupo(i) === 'andamento' || grupo(i) === 'pausado') ? fmtProg(i) : '';
   const progObj = progTxt ? i.prog : null;
   const progPct = (progObj && Number(progObj.total) > 0 && Number(progObj.atual) >= 0)
     ? Math.max(0, Math.min(100, Math.round((Number(progObj.atual) / Number(progObj.total)) * 100)))
@@ -1129,7 +1129,7 @@ function preencherSheet(key){
           ${atual(i) === 'Na fila' ? `<dt>Prioridade</dt><dd><div class="prio-chips">${[['alta','Alta'],['media','Média'],['baixa','Baixa']].map(([v, l]) => `<button type="button" class="prio-chip" data-prio="${v}" aria-pressed="${i.prio === v}">${l}</button>`).join('')}</div></dd>` : ''}
           ${(() => {
             const pUn = (i.prog && i.prog.un) || progPadraoUn(i);
-            const mostrarProg = grupo(i) === 'andamento' || fmtProg(i);
+            const mostrarProg = grupo(i) === 'andamento' || grupo(i) === 'pausado' || fmtProg(i);
             if (!mostrarProg) return '';
             const pAt = i.prog && i.prog.atual != null ? i.prog.atual : '';
             const pTot = i.prog && i.prog.total != null ? i.prog.total : '';
@@ -1141,7 +1141,7 @@ function preencherSheet(key){
           <dt>Lançamento</dt><dd><span>${esc(fmtData(i.l))}</span>${i.l ? '<button type="button" class="det-date-clr" data-apagar-data="l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento">✕</button>' : ''}</dd>
           <dt>Início</dt><dd><span>${esc(fmtData(i.ini))}</span>${i.ini ? '<button type="button" class="det-date-clr" data-apagar-data="ini" aria-label="Apagar data de início" title="Apagar data de início">✕</button>' : ''}</dd>
           <dt>Conclusão</dt><dd><span>${esc(fmtData(i.k))}</span>${(() => { const dur = fmtDuracaoDias(i.ini, i.k); return dur ? `<span class="det-duracao">· ${esc(dur)}</span>` : ''; })()}${i.k ? '<button type="button" class="det-date-clr" data-apagar-data="k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão">✕</button>' : ''}</dd>
-          ${atual(i) === 'Abandonado' ? `<dt>Motivo</dt><dd><input id="det-motivo" class="field det-motivo-inp" type="text" maxlength="140" placeholder="Por que parou? (opcional)" value="${esc(i.motivo || '')}"></dd>` : ''}
+          ${(atual(i) === 'Abandonado' || atual(i) === 'Pausado') ? `<dt>Motivo</dt><dd><input id="det-motivo" class="field det-motivo-inp" type="text" maxlength="140" placeholder="${atual(i) === 'Pausado' ? 'Onde parou / por que pausou? (opcional)' : 'Por que parou? (opcional)'}" value="${esc(i.motivo || '')}"></dd>` : ''}
           <dt>Onde</dt><dd>${esc(i.onde || '—')}</dd>
           ${(() => {
             if (i.c !== 'jogo') return '';

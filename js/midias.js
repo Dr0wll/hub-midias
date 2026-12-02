@@ -483,7 +483,7 @@ function abrirForm(key){
           <option value="media"${i && i.prio === 'media' ? ' selected' : ''}>Média</option>
           <option value="baixa"${i && i.prio === 'baixa' ? ' selected' : ''}>Baixa</option>
         </select></label>
-        <label id="lbl-motivo" class="full" style="display:none">Motivo ao abandonar (opcional)<input id="n-motivo" class="field" type="text" maxlength="140" placeholder="Por que parou?" value="${esc(i && i.motivo ? i.motivo : '')}"></label>
+        <label id="lbl-motivo" class="full" style="display:none">Motivo (opcional)<input id="n-motivo" class="field" type="text" maxlength="140" placeholder="Por que parou ou pausou?" value="${esc(i && i.motivo ? i.motivo : '')}"></label>
         <div class="full" style="display:grid;gap:6px;font-size:.83rem;color:var(--ink-2)">
           <span>Nota</span>
           <input type="hidden" id="n-n" value="${i && i.n != null ? i.n : ''}">
@@ -790,7 +790,7 @@ function atualizarCampoEa(){
   const lblPrio = document.getElementById('lbl-prio');
   if (lblPrio) lblPrio.style.display = s === 'Na fila' ? '' : 'none';
   const lblMot = document.getElementById('lbl-motivo');
-  if (lblMot) lblMot.style.display = s === 'Abandonado' ? '' : 'none';
+  if (lblMot) lblMot.style.display = (s === 'Abandonado' || s === 'Pausado') ? '' : 'none';
 }
 function atualizarCamposForm(i, key){
   const c = document.getElementById('n-c').value;
@@ -853,7 +853,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
   const sVal = document.getElementById('n-s').value;
   const ea = (c === 'jogo' && sVal === 'No aguardo') ? !!document.getElementById('n-ea')?.checked : false;
   const prio = sVal === 'Na fila' ? (document.getElementById('n-prio')?.value || null) : (key && edicoes[key]?.prio ? edicoes[key].prio : null);
-  const motivo = sVal === 'Abandonado' ? (document.getElementById('n-motivo')?.value.trim() || null) : (key && edicoes[key]?.motivo ? edicoes[key].motivo : null);
+  const motivo = (sVal === 'Abandonado' || sVal === 'Pausado') ? (document.getElementById('n-motivo')?.value.trim() || null) : (key && edicoes[key]?.motivo ? edicoes[key].motivo : null);
   const dados = {
     t, tOrd, c,
     tipo: tipoEscolhido,

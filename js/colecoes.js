@@ -235,7 +235,7 @@ function renderColBody(c){
   const itens = c.itens.map(k => ITEMS.find(i => i.key === k)).filter(Boolean);
   let L = itens.filter(i => {
     const g = grupo(i);
-    if (colUI.filtro === 'faltam') return g === 'fila' || g === 'aguardo';
+    if (colUI.filtro === 'faltam') return g === 'fila' || g === 'aguardo' || g === 'pausado';
     if (colUI.filtro === 'andamento') return g === 'andamento';
     if (colUI.filtro === 'concluido') return g === 'concluido';
     return true;
