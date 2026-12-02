@@ -80,7 +80,7 @@ const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
 const TEMAS = [
   {id:'oled', nome:'Minimalista', meta:'OLED escuro sem bordas', cor:'#000000'}
 ];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', corDestaque: '', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
 const socialAtivo = () => !!prefs.socialAtivo;
 const conquistasAtivo = () => !!prefs.conquistasAtivo;
 const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Hub';
@@ -106,65 +106,12 @@ function normalizarCoresAbas(obj){
   }
   return out;
 }
-function hexParaHsl(hex){
-  const c = String(hex || '').replace('#', '');
-  const r = parseInt(c.slice(0, 2), 16) / 255;
-  const g = parseInt(c.slice(2, 4), 16) / 255;
-  const b = parseInt(c.slice(4, 6), 16) / 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  let h = 0, s = 0;
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
-    else if (max === g) h = (b - r) / d + 2;
-    else h = (r - g) / d + 4;
-    h *= 60;
-  }
-  return {h, s, l};
-}
-function hslParaHex(h, s, l){
-  const hn = ((h % 360) + 360) % 360;
-  const sn = Math.max(0, Math.min(1, s));
-  const ln = Math.max(0, Math.min(1, l));
-  const c = (1 - Math.abs(2 * ln - 1)) * sn;
-  const x = c * (1 - Math.abs((hn / 60) % 2 - 1));
-  const m = ln - c / 2;
-  let r = 0, g = 0, b = 0;
-  if (hn < 60) [r, g, b] = [c, x, 0];
-  else if (hn < 120) [r, g, b] = [x, c, 0];
-  else if (hn < 180) [r, g, b] = [0, c, x];
-  else if (hn < 240) [r, g, b] = [0, x, c];
-  else if (hn < 300) [r, g, b] = [x, 0, c];
-  else [r, g, b] = [c, 0, x];
-  const toHex = v => Math.round((v + m) * 255).toString(16).padStart(2, '0');
-  return '#' + toHex(r) + toHex(g) + toHex(b);
-}
-function rotacionarHexMatiz(hex, deltaH, satScale = 1){
-  const {h, s, l} = hexParaHsl(hex);
-  return hslParaHex(h + deltaH, s * satScale, l);
-}
-function aplicarCorDestaque(cor, coresAbas){
+function aplicarCoresAbas(coresAbas){
   const root = document.documentElement;
-  const tokens = ['jogo', 'av', 'livro', 'col', 'plat', 'social'];
-  if (!cor || !/^#[0-9a-f]{6}$/i.test(cor)) {
-    tokens.forEach(k => root.style.removeProperty('--' + k));
-  } else {
-    const base = PALETA_BASE;
-    const hslBase = hexParaHsl(base.jogo);
-    const hslSel = hexParaHsl(cor);
-    const deltaH = hslSel.s > 0.02 ? (hslSel.h - hslBase.h) : 0;
-    const satScale = hslSel.s < 0.14 ? (hslSel.s / 0.14) : 1;
-    root.style.setProperty('--jogo', cor);
-    for (const k of ['av', 'livro', 'col', 'social']) {
-      root.style.setProperty('--' + k, rotacionarHexMatiz(base[k], deltaH, satScale));
-    }
-    root.style.removeProperty('--plat');
-  }
   const mapa = normalizarCoresAbas(coresAbas);
-  for (const [k, hex] of Object.entries(mapa)) {
-    root.style.setProperty('--' + k, hex);
+  for (const [k] of ABAS_COR) {
+    if (mapa[k]) root.style.setProperty('--' + k, mapa[k]);
+    else root.style.removeProperty('--' + k);
   }
 }
 function aplicarDensidade(d){
@@ -226,7 +173,7 @@ function aplicarTema(id){
   document.documentElement.dataset.tema = tObj.id;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.content = tObj.cor;
-  aplicarCorDestaque((perfil && typeof perfil.corDestaque === 'string') ? perfil.corDestaque : prefs.corDestaque, (perfil && perfil.coresAbas) || prefs.coresAbas);
+  aplicarCoresAbas((perfil && perfil.coresAbas) || prefs.coresAbas);
 }
 const ocultarDlcsLista = () => Array.isArray(prefs.ocultarDlcsEm) ? prefs.ocultarDlcsEm : OCULTAR_DLCS_PADRAO;
 const ocultarDlcNoFiltro = grp => !!(prefs.ocultarDlcs && ocultarDlcsLista().includes(grp));

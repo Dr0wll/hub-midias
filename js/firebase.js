@@ -345,11 +345,9 @@ function corEfetivaAba(k){
 }
 function aplicarCoresConta(){
   const mapa = obterCoresAbasAtuais();
-  const cd = (perfil && typeof perfil.corDestaque === 'string') ? perfil.corDestaque : (prefs.corDestaque || '');
   prefs.coresAbas = mapa;
-  prefs.corDestaque = cd;
   gravarJSON(PREFS_KEY, prefs);
-  aplicarCorDestaque(cd, mapa);
+  aplicarCoresAbas(mapa);
   if (typeof renderPrefsCoresAbasFn === 'function') renderPrefsCoresAbasFn();
 }
 function aplicarRemoto(d){
@@ -762,7 +760,6 @@ function iniciarPrefs(){
   const coresResetBtn = document.getElementById('pref-cores-reset');
   const renderPrefsCoresAbas = () => {
     const mapa = obterCoresAbasAtuais();
-    const cd = (perfil && typeof perfil.corDestaque === 'string') ? perfil.corDestaque : (prefs.corDestaque || '');
     if (coresGrid) {
       coresGrid.innerHTML = ABAS_COR.map(([k, nome]) => {
         const cor = corEfetivaAba(k);
@@ -770,7 +767,7 @@ function iniciarPrefs(){
         return `<div class="cor-aba-item" data-aba-item="${esc(k)}"><label class="cor-aba-pick"><span class="cor-aba-sw" style="--sw:${esc(cor)}"><input class="cor-aba-inp" type="color" data-cor-aba="${esc(k)}" value="${esc(cor)}" aria-label="Cor da aba ${esc(nome)}"></span><span class="cor-aba-nome">${esc(nome)}</span></label><button class="cor-aba-rst" type="button" data-cor-aba-rst="${esc(k)}" title="Restaurar padrão de ${esc(nome)}" aria-label="Restaurar padrão de ${esc(nome)}"${temCustom ? '' : ' hidden'}>↺</button></div>`;
       }).join('');
     }
-    if (coresResetBtn) coresResetBtn.hidden = Object.keys(mapa).length === 0 && !cd;
+    if (coresResetBtn) coresResetBtn.hidden = Object.keys(mapa).length === 0;
   };
   renderPrefsCoresAbasFn = renderPrefsCoresAbas;
   if (coresGrid) {
@@ -786,14 +783,13 @@ function iniciarPrefs(){
       else mapa[k] = val;
       perfil.coresAbas = mapa;
       prefs.coresAbas = {...mapa};
-      const cd = (perfil && typeof perfil.corDestaque === 'string') ? perfil.corDestaque : (prefs.corDestaque || '');
-      aplicarCorDestaque(cd, mapa);
+      aplicarCoresAbas(mapa);
       const card = inp.closest('.cor-aba-item');
       const sw = card?.querySelector('.cor-aba-sw');
       const rst = card?.querySelector('.cor-aba-rst');
       if (sw) sw.style.setProperty('--sw', val);
       if (rst) rst.hidden = !mapa[k];
-      if (coresResetBtn) coresResetBtn.hidden = Object.keys(mapa).length === 0 && !cd;
+      if (coresResetBtn) coresResetBtn.hidden = Object.keys(mapa).length === 0;
       gravarJSON(PREFS_KEY, prefs);
       gravarJSON(PERFIL_KEY, perfil);
     });
@@ -805,8 +801,7 @@ function iniciarPrefs(){
       delete mapa[k];
       perfil.coresAbas = mapa;
       prefs.coresAbas = {...mapa};
-      const cd = (perfil && typeof perfil.corDestaque === 'string') ? perfil.corDestaque : (prefs.corDestaque || '');
-      aplicarCorDestaque(cd, mapa);
+      aplicarCoresAbas(mapa);
       gravarJSON(PREFS_KEY, prefs);
       gravarJSON(PERFIL_KEY, perfil);
       renderPrefsCoresAbas();
@@ -815,10 +810,8 @@ function iniciarPrefs(){
   if (coresResetBtn) {
     coresResetBtn.addEventListener('click', () => {
       perfil.coresAbas = {};
-      perfil.corDestaque = '';
       prefs.coresAbas = {};
-      prefs.corDestaque = '';
-      aplicarCorDestaque('', {});
+      aplicarCoresAbas({});
       gravarJSON(PREFS_KEY, prefs);
       gravarJSON(PERFIL_KEY, perfil);
       renderPrefsCoresAbas();
