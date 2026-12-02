@@ -4895,17 +4895,27 @@ function preencherSheet(key){
             const ids = typeof idsConquistaDe === 'function' ? idsConquistaDe(i) : (i.steamId ? [i.steamId] : []);
             const steamIds = ids.filter(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x)));
             const psnIds = ids.filter(x => typeof ehJogoPsn === 'function' && ehJogoPsn(x));
-            return `${steamIds.length ? `<dt>Steam AppID</dt><dd>${esc(steamIds.join(', '))}</dd>` : ''}${psnIds.length ? `<dt>PlayStation ID</dt><dd>${esc(psnIds.map(x => typeof idPsnLimpo === 'function' ? idPsnLimpo(x) : x).join(', '))}</dd>` : ''}`;
+            const steamHtml = (steamIds.length || conquistasAtivo())
+              ? `<dt>Steam AppID</dt><dd>${steamIds.length
+                ? `<button type="button" class="conq-sub-link" data-buscar-conq-jogo="${esc(key)}" title="Buscar ou trocar Steam AppID pelo nome do jogo">${esc(steamIds.join(', '))}</button>`
+                : `<button type="button" class="conq-sub-link" data-buscar-conq-jogo="${esc(key)}">Buscar pelo nome na Steam</button>`}</dd>`
+              : '';
+            const psnHtml = psnIds.length ? `<dt>PlayStation ID</dt><dd>${esc(psnIds.map(x => typeof idPsnLimpo === 'function' ? idPsnLimpo(x) : x).join(', '))}</dd>` : '';
+            return `${steamHtml}${psnHtml}`;
           })()}
           <dt>Tags</dt><dd>${(i.tags || []).length ? i.tags.map(t => `<span class="badge">#${esc(t)}</span>`).join(' ') : '—'}</dd>
         </dl>
         ${(() => {
           if (!conquistasAtivo() || i.c !== 'jogo') return '';
           const ids = typeof idsConquistaDe === 'function' ? idsConquistaDe(i) : (i.steamId ? [i.steamId] : []);
+          const temSteamId = ids.some(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x)));
           const prioId = (typeof idPrincipalConquistaDe === 'function' ? idPrincipalConquistaDe(i) : ids[0]) || null;
           const mapaC = typeof conquistasMapa === 'function' ? conquistasMapa(true) : {};
           const ach = prioId ? (mapaC[prioId] || (typeof conquistaDe === 'function' ? conquistaDe(prioId) : null)) : null;
-          const svcBtnsHtml = ids.length > 1 ? `<div class="ach-det-svcs">${ids.map(id => {
+          const faltaSteamBtn = (ids.length && !temSteamId)
+            ? `<button class="ach-svc-pill" type="button" data-buscar-conq-jogo="${esc(key)}" title="Buscar pelo nome do jogo na Steam">+ Buscar Steam</button>`
+            : '';
+          const svcBtnsHtml = (ids.length > 1 || faltaSteamBtn) ? `<div class="ach-det-svcs">${ids.length > 1 ? ids.map(id => {
             const eId = mapaC[id];
             const psn = typeof ehJogoPsn === 'function' && ehJogoPsn(id);
             const lbl = typeof rotuloServicoConq === 'function' ? rotuloServicoConq(id, eId) : (psn ? 'PSN' : 'Steam');
@@ -4917,12 +4927,12 @@ function preencherSheet(key){
               ? `data-ver-conquistas="${esc(id)}"`
               : (psn ? `data-puxar-psn-id="${esc(id)}"` : `data-puxar-conq-id="${esc(id)}"`);
             return `<button class="ach-svc-pill${platId ? ' is-plat' : ''}" type="button" aria-pressed="${id === prioId}" ${actAttr} title="Abrir lista em ${esc(lbl)}">${id === prioId ? '★ ' : ''}${esc(lbl)}${esc(meta)}</button>`;
-          }).join('')}${(() => {
+          }).join('') : ''}${faltaSteamBtn}${ids.length > 1 ? (() => {
             const proxId = ids.find(id => id !== prioId);
             if (!proxId) return '';
             const nextLbl = typeof rotuloServicoConq === 'function' ? rotuloServicoConq(proxId, mapaC[proxId]) : 'Outro';
             return `<button class="conq-sub-link" type="button" data-det-conq-prio="${esc(proxId)}" title="Definir como serviço principal">Priorizar ${esc(nextLbl)}</button>`;
-          })()}</div>` : '';
+          })() : ''}</div>` : '';
           if (ach && ach.tot) {
             const pctAch = Math.round((ach.done / ach.tot) * 100);
             const ehPlat = typeof ehPlatinadoConq === 'function' ? ehPlatinadoConq(ach) : (pctAch === 100);
@@ -5086,8 +5096,7 @@ function preencherSheet(key){
   sheet.querySelectorAll('[data-puxar-conq-id]').forEach(btn => btn.addEventListener('click', () => { if (typeof puxarConquistasParaJogo === 'function') puxarConquistasParaJogo(btn.dataset.puxarConqId, key, btn); }));
   sheet.querySelectorAll('[data-puxar-psn-id]').forEach(btn => btn.addEventListener('click', () => { if (typeof puxarTrofeusPsnJogo === 'function') puxarTrofeusPsnJogo(btn.dataset.puxarPsnId, true); }));
   sheet.querySelectorAll('[data-det-conq-prio]').forEach(btn => btn.addEventListener('click', () => { if (typeof definirPrioridadeConqJogo === 'function') definirPrioridadeConqJogo(key, btn.dataset.detConqPrio); }));
-  const bcBtn = sheet.querySelector('[data-buscar-conq-jogo]');
-  if (bcBtn) bcBtn.addEventListener('click', () => { if (typeof abrirAddConqDlg === 'function') abrirAddConqDlg(key); });
+  sheet.querySelectorAll('[data-buscar-conq-jogo]').forEach(btn => btn.addEventListener('click', () => { if (typeof abrirAddConqDlg === 'function') abrirAddConqDlg(key); }));
   sheet.querySelectorAll('[data-apagar-data]').forEach(btn => {
     btn.addEventListener('click', () => {
       const campo = btn.dataset.apagarData;
@@ -6077,7 +6086,13 @@ function abrirForm(key){
         <div class="date-fld"><label for="n-ini">Início</label><div class="date-row"><input id="n-ini" class="field" type="date" value="${esc(i && i.ini ? i.ini : '')}"><button type="button" class="date-clear" data-limpar-data="n-ini" aria-label="Apagar data de início" title="Apagar data de início"${i && i.ini ? '' : ' hidden'}>✕</button></div></div>
         <div class="date-fld"><label for="n-k">Conclusão</label><div class="date-row"><input id="n-k" class="field" type="date" value="${esc(i && i.k ? i.k : '')}"><button type="button" class="date-clear" data-limpar-data="n-k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão"${i && i.k ? '' : ' hidden'}>✕</button></div></div>
         <label id="lbl-g">ID da IGDB (capa)<input id="n-g" class="field" type="number" min="1" value="${i && i.g != null ? i.g : ''}"></label>
-        <label id="lbl-steam">Steam AppID (conquistas)<input id="n-steamid" class="field" type="text" inputmode="numeric" placeholder="ex.: 4019220" value="${esc(i ? ((typeof idsConquistaDe === 'function' ? idsConquistaDe(i).find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x))) : i.steamId) || '') : '')}"></label>
+        <div id="lbl-steam" class="base-pick">
+          <label class="base-lbl" for="n-steamid">Steam AppID (conquistas)</label>
+          <div class="base-input-wrap">
+            <input id="n-steamid" class="field" type="text" inputmode="numeric" placeholder="Clique para buscar pelo nome ou digite o AppID" autocomplete="off" value="${esc(i ? ((typeof idsConquistaDe === 'function' ? idsConquistaDe(i).find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x))) : i.steamId) || '') : '')}">
+          </div>
+          <div id="n-steam-sug" class="sug base-sug" hidden></div>
+        </div>
         <label id="lbl-psn">ID PlayStation / PSN (conquistas)<input id="n-psnid" class="field" type="text" placeholder="ex.: NPWR25054_00" value="${esc(i && typeof idsConquistaDe === 'function' ? idPsnLimpo(idsConquistaDe(i).find(x => ehJogoPsn(x)) || '') : '')}"></label>
         <label id="lbl-conq-prio">Prioridade de conquistas<select id="n-conq-prio" class="field">
           <option value=""${!i || !i.conqPrio ? ' selected' : ''}>Padrão das configurações</option>
@@ -6259,6 +6274,53 @@ function abrirForm(key){
       baseClear.hidden = true;
       baseSug.hidden = true;
       baseQ.focus();
+    });
+  }
+  const steamInp = document.getElementById('n-steamid');
+  const steamSug = document.getElementById('n-steam-sug');
+  if (steamInp && steamSug) {
+    let steamBuscaSeq = 0, ultimoTermoSteam = '', ultimosSteamRes = [];
+    const mostrarSugSteam = (items) => {
+      if (!items.length) {
+        steamSug.innerHTML = '<div class="vazio">Nenhum jogo encontrado na Steam.</div>';
+      } else {
+        steamSug.innerHTML = items.slice(0, 8).map(it =>
+          `<button type="button" data-steam-pick="${esc(it.id)}"><b>${esc(it.name)}</b> <small>AppID ${esc(it.id)}</small></button>`
+        ).join('');
+      }
+      steamSug.hidden = false;
+    };
+    const buscarSteamAutomatico = async () => {
+      const q = (document.getElementById('n-t')?.value || '').trim();
+      if (!q || typeof pesquisarJogosSteamOnline !== 'function') return;
+      if (q === ultimoTermoSteam && ultimosSteamRes.length) {
+        mostrarSugSteam(ultimosSteamRes);
+        return;
+      }
+      const seq = ++steamBuscaSeq;
+      steamSug.innerHTML = '<div class="vazio">Buscando na Steam…</div>';
+      steamSug.hidden = false;
+      try {
+        const res = await pesquisarJogosSteamOnline(q);
+        if (seq !== steamBuscaSeq) return;
+        ultimoTermoSteam = q;
+        ultimosSteamRes = Array.isArray(res) ? res : [];
+        if (document.activeElement === steamInp) mostrarSugSteam(ultimosSteamRes);
+      } catch {
+        if (seq === steamBuscaSeq) steamSug.innerHTML = '<div class="vazio">Não foi possível buscar na Steam agora.</div>';
+      }
+    };
+    steamInp.addEventListener('focus', buscarSteamAutomatico);
+    steamInp.addEventListener('click', buscarSteamAutomatico);
+    steamInp.addEventListener('input', () => { if (steamInp.value.trim()) steamSug.hidden = true; });
+    steamInp.addEventListener('blur', () => setTimeout(() => { steamSug.hidden = true; }, 150));
+    steamSug.addEventListener('pointerdown', e => e.preventDefault());
+    steamSug.addEventListener('click', e => {
+      const b = e.target.closest('[data-steam-pick]');
+      if (!b) return;
+      steamInp.value = b.dataset.steamPick;
+      steamSug.hidden = true;
+      toast(`Steam AppID ${b.dataset.steamPick} preenchido.`);
     });
   }
   atualizarCamposForm(i, key);
@@ -11554,11 +11616,31 @@ function salvarSteamHeaderCache(){
   try { localStorage.setItem(STEAM_HEADERS_KEY, JSON.stringify(steamHeaderCache)); } catch {}
 }
 
+function steamAppIdDe(appId, jogo){
+  const sid = String(appId || '');
+  if (sid && !ehJogoPsn(sid) && /^\d+$/.test(sid)) return sid;
+  const j = jogo || (sid ? jogoPorSteamId(sid) : null);
+  if (!j) return '';
+  return idsConquistaDe(j).find(id => !ehJogoPsn(id) && /^\d+$/.test(id)) || '';
+}
+
 function urlsBannerSteam(appId, jogo){
   const sid = String(appId || '');
-  const manual = (conquistasCfg?.banners && conquistasCfg.banners[sid]) || '';
+  const steamSid = steamAppIdDe(sid, jogo);
+  const manual = (conquistasCfg?.banners && (conquistasCfg.banners[sid] || (steamSid && conquistasCfg.banners[steamSid]))) || '';
   if (ehJogoPsn(sid)) {
     const ent = conquistasMapaRaw()[sid];
+    if (steamSid) {
+      const encS = encodeURIComponent(steamSid);
+      return [...new Set([
+        manual,
+        steamHeaderCache[steamSid] || '',
+        `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${encS}/header.jpg`,
+        `https://cdn.akamai.steamstatic.com/steam/apps/${encS}/header.jpg`,
+        ent?.img || '',
+        jogo ? capaDe(jogo) : ''
+      ].filter(Boolean))];
+    }
     return [...new Set([manual, ent?.img || '', jogo ? capaDe(jogo) : ''].filter(Boolean))];
   }
   const enc = encodeURIComponent(sid);
@@ -11577,7 +11659,7 @@ function aplicarHeaderSteamNoDOM(appId, headerUrl){
   const sid = String(appId || '');
   if (!sid || !headerUrl) return;
   document.querySelectorAll('.conq-row').forEach(row => {
-    if (row.dataset.conqId !== sid) return;
+    if (row.dataset.conqId !== sid && row.dataset.steamBanner !== sid) return;
     const cover = row.querySelector('.conq-row-cover');
     if (!cover) return;
     cover.classList.add('has-img');
@@ -12495,10 +12577,11 @@ function renderConquistas(){
     const platHtml = `<span class="conq-row-plat-slot${plat ? ' is-on' : ''}"${plat ? ` title="${eh100 ? 'Platinado (100%)' : 'Platinado (troféu de Platina)'}" aria-label="Platinado"` : ' aria-hidden="true"'}>${plat ? platinaSVG(26) : ''}</span>`;
     const iconsHtml = `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`;
     const semListaTit = ehPsn ? 'Clique para carregar os troféus da PlayStation' : 'Clique para carregar a lista de conquistas da Steam';
-    return `<article class="conq-row${plat ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
+    const steamBannerId = steamAppIdDe(appId, jogo);
+    return `<article class="conq-row${plat ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}"${steamBannerId ? ` data-steam-banner="${esc(steamBannerId)}"` : ''}>
       <button class="conq-row-open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir ${ehPsn ? 'troféus' : 'conquistas'} de ${esc(nome)}"${temLista ? '' : ` title="${semListaTit}"`}>
         <div class="conq-row-cover${imgSrc ? ' has-img' : ''}">
-          ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer"${ehPsn ? '' : ` data-steam-app="${esc(appId)}"`} data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
+          ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer"${steamBannerId ? ` data-steam-app="${esc(steamBannerId)}"` : ''} data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
           <span class="ini" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
         </div>
         <div class="conq-row-mid">
