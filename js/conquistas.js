@@ -1722,7 +1722,7 @@ function renderConquistas(){
       if (!arq) continue;
       const src1 = urlIconeSteam(appId, arq, 0);
       const src2 = urlIconeSteam(appId, arq, 1);
-      previewImgs.push(`<img class="conq-row-ico" src="${esc(src1)}" alt="" title="${esc(a[0])}" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(src2)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">`);
+      previewImgs.push(`<img class="conq-row-ico" src="${esc(src1)}" alt="" title="${esc(a[0])}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fb="${esc(src2)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">`);
     }
     const resto = Math.max(0, ent.done - previewImgs.length);
     const platHtml = `<span class="conq-row-plat-slot${plat ? ' is-on' : ''}"${plat ? ` title="${eh100 ? 'Platinado (100%)' : 'Platinado (troféu de Platina)'}" aria-label="Platinado"` : ' aria-hidden="true"'}>${plat ? platinaSVG(26) : ''}</span>`;
@@ -1732,7 +1732,7 @@ function renderConquistas(){
     return `<article class="conq-row${plat ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}"${steamBannerId ? ` data-steam-banner="${esc(steamBannerId)}"` : ''}>
       <button class="conq-row-open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir ${ehPsn ? 'troféus' : 'conquistas'} de ${esc(nome)}"${temLista ? '' : ` title="${semListaTit}"`}>
         <div class="conq-row-cover${imgSrc ? ' has-img' : ''}">
-          ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer"${steamBannerId ? ` data-steam-app="${esc(steamBannerId)}"` : ''} data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
+          ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"${steamBannerId ? ` data-steam-app="${esc(steamBannerId)}"` : ''} data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
           <span class="ini" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
         </div>
         <div class="conq-row-mid">
@@ -1754,6 +1754,7 @@ function renderConquistas(){
   }).join('')}</div>` : (!bannerHtml ? `<p class="saude-vazio" style="grid-column:1/-1">${entries.length ? 'Nenhum jogo corresponde ao filtro atual.' : 'Nenhuma conquista carregada ainda.'}</p>` : '');
 
   grid.innerHTML = `${bannerHtml}${cardsHtml}`;
+  prepararFadeCapas(grid);
 }
 
 function conquistasClique(e){

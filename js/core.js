@@ -342,8 +342,18 @@ const atual = i => i.s;
 function capaHTML(capa, eager = false){
   if (!capa) return '';
   const erro = "this.parentNode.classList.remove('has-img');this.parentNode.querySelectorAll('img').forEach(x=>x.remove())";
-  const attrs = eager ? 'decoding="sync"' : 'loading="lazy"';
+  const attrs = eager ? 'decoding="sync"' : 'loading="lazy" decoding="async"';
   return `<img class="bg" src="${esc(capa)}" alt="" aria-hidden="true" ${attrs} referrerpolicy="no-referrer" onerror="${erro}"><img class="fg" src="${esc(capa)}" alt="" ${attrs} referrerpolicy="no-referrer" onerror="${erro}">`;
+}
+function prepararFadeCapas(root){
+  if (!root) return;
+  root.querySelectorAll('.cover img, .conq-row-cover img').forEach(img => {
+    if (img.complete && img.naturalWidth > 0) return;
+    img.classList.add('is-fade');
+    const fim = () => img.classList.remove('is-fade');
+    img.addEventListener('load', fim, {once: true});
+    img.addEventListener('error', fim, {once: true});
+  });
 }
 function melhorarUrlCapa(u){
   if (!u || typeof u !== 'string') return '';

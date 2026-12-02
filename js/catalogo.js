@@ -306,6 +306,7 @@ function renderGrid(){
         </div></div></div>
       </div>`;
     }).join('');
+    prepararFadeCapas(el);
     return;
   }
   document.getElementById('count').textContent =
@@ -315,6 +316,7 @@ function renderGrid(){
     : (!ITEMS.length
         ? `<div class="empty glass"><b>Seu catálogo está vazio</b>Comece adicionando sua primeira mídia ou entre com sua conta Google para sincronizar entre dispositivos.<div class="keys-actions" style="justify-content:center;margin-top:16px"><div class="group"><button class="btn primary" type="button" data-empty-novo>+ Adicionar mídia</button><button class="btn" type="button" data-empty-login>${fbCfg ? 'Entrar com Google' : 'Sincronização'}</button></div></div></div>`
         : `<div class="empty glass"><b>Nada por aqui</b>Ajuste a busca ou troque os filtros.</div>`);
+  prepararFadeCapas(el);
 }
 
 /* ---------- painéis ---------- */
