@@ -325,21 +325,22 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 .grid.view-in{animation:viewIn 200ms var(--ease-out)}
 .card{
   position:relative;background:#16171b;border:1px solid transparent;border-radius:var(--r);overflow:hidden;
+  display:flex;flex-direction:column;
   transition:transform var(--dur-med) var(--ease-out),border-color var(--dur-fast) var(--ease-out);
 }
 .card:focus-within{border-color:var(--edge-2)}
 .card.selecionado{border-color:var(--jogo);box-shadow:inset 0 0 0 2px var(--jogo),0 14px 28px -18px rgba(0,0,0,.85)}
-.open{all:unset;display:block;width:100%;cursor:pointer;border-radius:var(--r);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.open{all:unset;display:flex;flex-direction:column;flex:1 1 auto;width:100%;height:100%;cursor:pointer;border-radius:var(--r);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .cover{
   margin:8px;aspect-ratio:3/4;border-radius:var(--r-img);position:relative;
   display:grid;place-items:center;overflow:hidden;border:0;
   background:linear-gradient(160deg,color-mix(in srgb,var(--tint) 26%,transparent),rgba(11,12,15,.85));
 }
 .card-frame{
-  margin:6px 6px 9px;padding:6px;border-radius:calc(var(--r) - 4px);
-  background:rgba(255,255,255,.045);display:grid;gap:6px;
+  flex:0 0 auto;margin:0;padding:8px 8px 7px;border-radius:0;
+  background:rgba(255,255,255,.045);display:grid;gap:7px;
 }
-.card-frame .cover{margin:0;border-radius:8px}
+.card-frame .cover{margin:0;border-radius:10px}
 .cover .ini{font-family:"Unbounded",sans-serif;font-size:2.9rem;font-weight:700;color:var(--tint);opacity:.85}
 .cover.has-img .ini{display:none}
 .cover img{position:absolute;max-width:none}
@@ -417,7 +418,7 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
   color:var(--ink);font:inherit;font-size:.78rem;font-weight:600;cursor:pointer;
 }
 .card-col-btn{
-  position:absolute;top:16px;right:16px;z-index:4;
+  position:absolute;top:13px;right:13px;z-index:4;
   min-width:28px;height:28px;padding:0 6px;border-radius:999px;
   display:inline-flex;align-items:center;justify-content:center;gap:3px;
   background:rgba(17,18,20,.86);border:1px solid rgba(255,255,255,.08);
@@ -479,11 +480,15 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
   display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
 }
 .dlc-cards svg{width:27px;height:21px;display:block;overflow:visible}
-.body{padding:0 10px 10px}
-.body h3{
-  font-size:.92rem;font-weight:600;line-height:1.32;margin:0 0 6px;
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.64em;
+.body{
+  flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;
+  padding:10px;min-height:56px;
 }
+.body h3{
+  font-size:.92rem;font-weight:600;line-height:1.32;margin:0;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.body .meta{margin-top:6px}
 .meta{display:flex;gap:5px;flex-wrap:nowrap;align-items:center;height:24px;overflow:hidden}
 .badge{
   font-size:.72rem;color:var(--ink-2);padding:2px 8px;border-radius:var(--r-sm);
@@ -1507,11 +1512,11 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
   html[data-densidade="compacto"] .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
   html[data-densidade="grande"] .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .card-frame{margin:4px 4px 7px;padding:4px 4px 5px;border-radius:10px;gap:5px}
-  .card-frame .cover{margin:0;border-radius:7px}
-  .body{padding:0 7px 8px}
-  .body h3{font-size:.78rem;min-height:2.4em;margin-bottom:4px}
-  .card .meta{height:auto;flex-wrap:wrap;gap:4px}
+  .card-frame{margin:0;padding:5px 5px 5px;border-radius:0;gap:5px}
+  .card-frame .cover{margin:0;border-radius:8px}
+  .body{padding:8px 7px;min-height:44px}
+  .body h3{font-size:.78rem;margin:0}
+  .card .meta{height:auto;flex-wrap:wrap;gap:4px;margin-top:4px}
   .meta .badge{font-size:.66rem;padding:2px 6px}
   .card-bar{min-height:18px;margin:0;padding:0 2px;gap:4px}
   .card-bar-l{gap:4px}
@@ -1520,7 +1525,7 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .dlc-cards svg{width:20px;height:15px}
   .nota-capa{font-size:.62rem;height:18px;padding:0 6px}
   .nota-capa .est{font-size:.64rem}
-  .card-col-btn{top:10px;right:10px;min-width:24px;height:24px;padding:0 5px;font-size:.62rem}
+  .card-col-btn{top:9px;right:9px;min-width:24px;height:24px;padding:0 5px;font-size:.62rem}
   .card-col-btn svg{width:12px;height:12px}
   .data-lanc{font-size:.72rem}
   .prog-card{font-size:.69rem}
