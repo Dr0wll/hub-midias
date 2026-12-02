@@ -37,14 +37,13 @@ html[data-tema="oled"] .soc-msg-row.is-me .soc-bubble{background:color-mix(in sr
 html[data-tema="oled"] :is(.sug,.csel-list,.sheet,#toast,.sg-tip,.to-top,.msg-alert,.soc-msg-tools,.card-menu){background:#13151d;box-shadow:0 20px 44px -10px rgba(0,0,0,.95)}
 html[data-tema="oled"] .det-bg img{opacity:.4}
 html[data-tema="oled"] .det-bg::after{background:linear-gradient(180deg,rgba(19,21,29,.22) 0%,rgba(19,21,29,.86) 62%,#13151d 100%)}
-html[data-tema="oled"] :is(.nota-capa,.col-chip,.card-col-btn,.flip-hint){background:rgba(0,0,0,.86);border-color:transparent}
+html[data-tema="oled"] :is(.col-chip,.card-col-btn,.flip-hint){background:rgba(0,0,0,.86);border-color:transparent}
 html[data-tema="oled"] .card-menu,
 html[data-tema="oled"] .cm-st,
 html[data-tema="oled"] .cm-nota{border-color:transparent}
 html[data-tema="oled"] .cm-st,
 html[data-tema="oled"] .cm-nota{background:#1a1d27}
-html[data-tema="oled"] .dot-status,
-html[data-tema="oled"] .dot-status.brilho{box-shadow:0 0 0 2px #000000}
+html[data-tema="oled"] .dot-status{box-shadow:none}
 html[data-tema="oled"] .sg-dot{fill:#000000}
 html[data-tema="oled"] .switch input{border-color:transparent;background:#1d212b}
 @media (hover:hover){

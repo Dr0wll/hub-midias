@@ -331,7 +331,7 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 .card.selecionado{border-color:var(--jogo);box-shadow:inset 0 0 0 2px var(--jogo),0 14px 28px -18px rgba(0,0,0,.85)}
 .open{all:unset;display:block;width:100%;cursor:pointer;border-radius:var(--r);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .cover{
-  margin:8px;aspect-ratio:3/4;border-radius:var(--r-img);position:relative;
+  margin:8px 8px 6px;aspect-ratio:3/4;border-radius:var(--r-img);position:relative;
   display:grid;place-items:center;overflow:hidden;border:0;
   background:linear-gradient(160deg,color-mix(in srgb,var(--tint) 26%,transparent),rgba(11,12,15,.85));
 }
@@ -347,44 +347,39 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
   position:absolute;left:8px;top:8px;z-index:1;
   font-size:.64rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);
 }
-.cover-bl{
-  position:absolute;left:7px;bottom:7px;z-index:3;
-  display:inline-flex;align-items:center;gap:5px;pointer-events:none;
+.card-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  min-height:20px;padding:0 10px 4px;pointer-events:none;
 }
+.card-bar-l{display:inline-flex;align-items:center;gap:5px;min-width:0}
 .dot-status{
   position:relative;flex:0 0 auto;width:9px;height:9px;border-radius:50%;
-  background:var(--c);box-shadow:0 0 0 2px rgba(17,18,20,.92);
+  background:var(--c);box-shadow:none;
 }
 .dot-status.brilho{
   background:linear-gradient(135deg,#6b7f9e 0%,#b7ceef 28%,#f4f9ff 50%,#7d96ba 72%,#dceaff 100%);
-  background-size:220% 220%;box-shadow:0 0 0 2px rgba(17,18,20,.92);
+  background-size:220% 220%;box-shadow:none;
   animation:platBrilho 3.2s ease-in-out infinite;
 }
 .dot-status.saiu{
   background:linear-gradient(135deg,#996515 0%,#e5b642 28%,#fff6cf 50%,#c88e1e 72%,#f4d06f 100%);
-  background-size:220% 220%;box-shadow:0 0 0 2px rgba(17,18,20,.92);
+  background-size:220% 220%;box-shadow:none;
   animation:saiuPulse 2.4s ease-in-out infinite;
 }
 .ea-pill{
   display:inline-flex;align-items:center;justify-content:center;
-  height:18px;padding:0 5px;border-radius:5px;
-  background:rgba(14,18,28,.82);border:1px solid rgba(179,102,255,.55);
+  height:19px;padding:0 6px;border-radius:999px;
+  background:rgba(179,102,255,.15);border:0;box-shadow:none;
   color:#dfc2ff;font-size:.62rem;font-weight:700;letter-spacing:.04em;line-height:1;
-  box-shadow:0 2px 6px rgba(0,0,0,.65);
 }
 .nota-capa{
-  position:absolute;right:7px;bottom:7px;z-index:3;
+  flex:0 0 auto;
   display:inline-flex;align-items:center;justify-content:center;gap:3px;
-  height:20px;padding:0 8px;border-radius:99px;
-  background:rgba(17,18,20,.86);border:1px solid rgba(255,255,255,.08);
+  height:20px;padding:0 8px;border-radius:999px;
+  background:rgba(255,255,255,.075);border:0;
   color:var(--ink);font-size:.68rem;font-weight:600;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap;
 }
 .nota-capa .est{display:block;font-size:.7rem;line-height:1;color:var(--gold);transform:translateY(-.5px)}
-.card.nota-10 .nota-capa{
-  background:linear-gradient(135deg,rgba(255,244,205,.24),rgba(14,18,28,.78) 48%,rgba(244,208,111,.24));
-  border-color:rgba(244,208,111,.48);
-  box-shadow:inset 0 1px 0 rgba(255,250,224,.45),0 0 12px -4px rgba(244,208,111,.4);
-}
 .cover::after{
   content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
   background:linear-gradient(115deg,transparent 28%,rgba(255,248,220,.22) 50%,transparent 72%);
@@ -392,13 +387,13 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 }
 @media (hover:hover){.card:hover .cover::after,.duelo-card:hover .cover::after,.cover:hover::after{transform:translateX(125%)}}
 .prio-pill{
-  display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:5px;
-  background:rgba(14,18,28,.82);border:1px solid rgba(255,255,255,.18);
+  display:inline-flex;align-items:center;height:19px;padding:0 6px;border-radius:999px;
+  background:rgba(255,255,255,.075);border:0;
   font-size:.6rem;font-weight:700;letter-spacing:.03em;line-height:1;
 }
-.prio-pill.prio-alta{color:#ffb4a2;border-color:rgba(255,120,90,.55)}
-.prio-pill.prio-media{color:#93c5fd;border-color:rgba(96,165,250,.5)}
-.prio-pill.prio-baixa{color:#cbd5e1;border-color:rgba(148,163,184,.4)}
+.prio-pill.prio-alta{color:#ffb4a2;background:rgba(255,120,90,.16)}
+.prio-pill.prio-media{color:#93c5fd;background:rgba(96,165,250,.15)}
+.prio-pill.prio-baixa{color:#cbd5e1;background:rgba(148,163,184,.14)}
 .prio-chips{display:flex;flex-wrap:wrap;gap:6px}
 .prio-chip{
   font:inherit;font-size:.76rem;font-weight:500;padding:4px 10px;border-radius:999px;
@@ -478,7 +473,7 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
   display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
 }
 .dlc-cards svg{width:27px;height:21px;display:block;overflow:visible}
-.body{padding:4px 12px 12px}
+.body{padding:0 10px 10px}
 .body h3{
   font-size:.92rem;font-weight:600;line-height:1.32;margin:0 0 6px;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.64em;
@@ -1506,17 +1501,18 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
   html[data-densidade="compacto"] .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
   html[data-densidade="grande"] .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .cover{margin:5px}
-  .body{padding:2px 7px 9px}
+  .cover{margin:5px 5px 4px}
+  .body{padding:0 7px 8px}
   .body h3{font-size:.78rem;min-height:2.4em;margin-bottom:4px}
   .card .meta{height:auto;flex-wrap:wrap;gap:4px}
   .meta .badge{font-size:.66rem;padding:2px 6px}
-  .cover-bl{left:5px;bottom:5px;gap:4px}
+  .card-bar{min-height:18px;padding:0 7px 3px;gap:4px}
+  .card-bar-l{gap:4px}
   .dot-status{width:8px;height:8px}
-  .ea-pill{height:16px;padding:0 4px;font-size:.58rem}
-  .dlc-cards svg{width:22px;height:17px}
-  .nota-capa{font-size:.6rem;right:5px;bottom:5px;height:18px;padding:0 5px}
-  .nota-capa .est{font-size:.62rem}
+  .ea-pill,.prio-pill{height:16px;padding:0 5px;font-size:.56rem}
+  .dlc-cards svg{width:20px;height:15px}
+  .nota-capa{font-size:.62rem;height:18px;padding:0 6px}
+  .nota-capa .est{font-size:.64rem}
   .card-col-btn{top:9px;right:9px;min-width:24px;height:24px;padding:0 5px;font-size:.62rem}
   .card-col-btn svg{width:12px;height:12px}
   .data-lanc{font-size:.72rem}
