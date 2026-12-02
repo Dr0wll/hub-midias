@@ -226,12 +226,12 @@ html[data-tema="ultra-minimal"] .ach-item{border-bottom-color:rgba(255,255,255,.
   .conq-alt-svc:hover,.ach-svc-pill:hover{background:rgba(255,255,255,.1);border-color:var(--edge-2);color:var(--ink)}
 }
 html[data-tema="ultra-minimal"] :is(.conq-alt-svc,.ach-svc-pill){border-color:transparent}
-html[data-tema="minimal-teste"] .conq-row{background:#090a0e;border-color:transparent;box-shadow:none}
+html[data-tema="minimal-teste"] .conq-row{background:#0d0e13;border-color:transparent;box-shadow:none}
 html[data-tema="minimal-teste"] .conq-row-ico,
 html[data-tema="minimal-teste"] .conq-row-more{border-color:transparent}
 html[data-tema="minimal-teste"] .conq-row.is-hidden{border-color:transparent;opacity:.5}
-@media (hover:hover){html[data-tema="minimal-teste"] .conq-row:hover{background:#101218;border-color:transparent;transform:translateY(-1px)}}
+@media (hover:hover){html[data-tema="minimal-teste"] .conq-row:hover{background:#14161f;border-color:transparent;transform:translateY(-1px)}}
 html[data-tema="minimal-teste"] .conq-banner,
-html[data-tema="minimal-teste"] .ach-det-box{background:#090a0e;border-color:transparent;box-shadow:none}
+html[data-tema="minimal-teste"] .ach-det-box{background:#0d0e13;border-color:transparent;box-shadow:none}
 html[data-tema="minimal-teste"] .ach-item{border-bottom-color:rgba(255,255,255,.04)}
 html[data-tema="minimal-teste"] :is(.conq-alt-svc,.ach-svc-pill,.add-conq-item,.add-conq-img,.banner-conq-prev,.ach-ico,.ach-ico-ph){border-color:transparent}

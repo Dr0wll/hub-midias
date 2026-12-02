@@ -1229,7 +1229,7 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .tema-prev--ultra-minimal{background:#0d0e11;border-color:transparent}
 .tema-prev--ultra-minimal::after{background:#1b1d23;border-color:transparent}
 .tema-prev--minimal-teste{background:#000000;border-color:transparent}
-.tema-prev--minimal-teste::after{background:#111319;border-color:transparent}
+.tema-prev--minimal-teste::after{background:#14161e;border-color:transparent}
 .tema-opt:last-child:nth-child(odd){grid-column:1/-1}
 .tema-txt{display:grid;gap:1px;min-width:0}
 .tema-txt b{font-size:.82rem;font-weight:600;color:var(--ink);line-height:1.2}
