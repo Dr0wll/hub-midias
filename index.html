@@ -2377,6 +2377,25 @@ html[data-tema="ultra-minimal"] .conq-row.is-hidden{border-color:transparent;opa
 html[data-tema="ultra-minimal"] .conq-banner,
 html[data-tema="ultra-minimal"] .ach-det-box{background:#141519;border-color:transparent;box-shadow:none}
 html[data-tema="ultra-minimal"] .ach-item{border-bottom-color:rgba(255,255,255,.045)}
+.conq-alt-svc{
+  display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;
+  font-size:.69rem;font-weight:600;color:var(--ink-2);
+  background:rgba(255,255,255,.06);border:1px solid var(--edge);cursor:pointer;
+  transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease;
+}
+.conq-svc-bar,.ach-det-svcs{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ach-svc-pill{
+  display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:3px 9px;border-radius:999px;
+  font:500 .73rem/1.2 inherit;color:var(--ink-2);
+  background:rgba(255,255,255,.04);border:1px solid var(--edge);cursor:pointer;
+  transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;
+}
+.ach-svc-pill[aria-pressed="true"]{background:rgba(255,255,255,.11);border-color:var(--edge-2);color:var(--ink)}
+.ach-svc-pill.is-plat{color:var(--gold);border-color:color-mix(in srgb,var(--gold) 38%,var(--edge))}
+@media (hover:hover){
+  .conq-alt-svc:hover,.ach-svc-pill:hover{background:rgba(255,255,255,.1);border-color:var(--edge-2);color:var(--ink)}
+}
+html[data-tema="ultra-minimal"] :is(.conq-alt-svc,.ach-svc-pill){border-color:transparent}
 </style>
 </head>
 <body>
@@ -2717,6 +2736,13 @@ html[data-tema="ultra-minimal"] .ach-item{border-bottom-color:rgba(255,255,255,.
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
           <label class="switch" style="margin-top:0"><input type="checkbox" role="switch" id="pref-conquistas"> Ativar aba Conquistas (Steam e PlayStation)</label>
           <label class="switch" style="margin-top:10px"><input type="checkbox" role="switch" id="pref-conq-platina"> Marcar jogo vinculado como Platinado ao fazer 100% (ou Platina)</label>
+          <label style="display:grid;gap:6px;margin-top:10px">Prioridade quando o jogo tiver Steam e PlayStation
+            <select id="pref-conq-prio" class="field">
+              <option value="steam">Steam primeiro</option>
+              <option value="psn">PlayStation (PS4/PS5) primeiro</option>
+              <option value="melhor">Maior progresso / Platinado</option>
+            </select>
+          </label>
           <p class="hint" id="steam-status">Nenhuma pasta conectada.</p>
           <div class="keys-actions" style="margin-top:12px"><div class="group">
             <button class="btn" id="steam-conectar" type="button">Conectar pasta Steam</button>
@@ -4112,10 +4138,11 @@ function renderStats(){
       media = notasCol.length ? (notasCol.reduce((a, b) => a + b, 0) / notasCol.length).toFixed(1).replace('.', ',') : '—';
     }
   } else if (st.cat === 'conquistas') {
-    const mapa = typeof conquistasMapa === 'function' ? conquistasMapa() : {};
-    const vals = Object.values(mapa);
+    const lista = (typeof conquistasEntriesAgrupadas === 'function' && typeof conquistasEntriesBase === 'function')
+      ? conquistasEntriesAgrupadas(conquistasEntriesBase(false))
+      : Object.values(typeof conquistasMapa === 'function' ? conquistasMapa() : {}).map(ent => ({ent}));
     let doneTot = 0, totTot = 0;
-    vals.forEach(g => { doneTot += (g.done || 0); totTot += (g.tot || 0); });
+    lista.forEach(x => { doneTot += Number(x.ent?.done || 0); totTot += Number(x.ent?.tot || 0); });
     titulo = 'Conquistas';
     corCat = 'var(--gold)';
     pct = totTot ? Math.round(doneTot / totTot * 100) : 0;
@@ -4863,31 +4890,64 @@ function preencherSheet(key){
           <dt>Conclusão</dt><dd><span>${esc(fmtData(i.k))}</span>${(() => { const dur = fmtDuracaoDias(i.ini, i.k); return dur ? `<span class="det-duracao">· ${esc(dur)}</span>` : ''; })()}${i.k ? '<button type="button" class="det-date-clr" data-apagar-data="k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão">✕</button>' : ''}</dd>
           ${atual(i) === 'Abandonado' ? `<dt>Motivo</dt><dd><input id="det-motivo" class="field det-motivo-inp" type="text" maxlength="140" placeholder="Por que parou? (opcional)" value="${esc(i.motivo || '')}"></dd>` : ''}
           <dt>Onde</dt><dd>${esc(i.onde || '—')}</dd>
-          ${(i.c === 'jogo' && i.steamId) ? `<dt>Steam AppID</dt><dd>${esc(i.steamId)}</dd>` : ''}
+          ${(() => {
+            if (i.c !== 'jogo') return '';
+            const ids = typeof idsConquistaDe === 'function' ? idsConquistaDe(i) : (i.steamId ? [i.steamId] : []);
+            const steamIds = ids.filter(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x)));
+            const psnIds = ids.filter(x => typeof ehJogoPsn === 'function' && ehJogoPsn(x));
+            return `${steamIds.length ? `<dt>Steam AppID</dt><dd>${esc(steamIds.join(', '))}</dd>` : ''}${psnIds.length ? `<dt>PlayStation ID</dt><dd>${esc(psnIds.map(x => typeof idPsnLimpo === 'function' ? idPsnLimpo(x) : x).join(', '))}</dd>` : ''}`;
+          })()}
           <dt>Tags</dt><dd>${(i.tags || []).length ? i.tags.map(t => `<span class="badge">#${esc(t)}</span>`).join(' ') : '—'}</dd>
         </dl>
         ${(() => {
           if (!conquistasAtivo() || i.c !== 'jogo') return '';
-          const ach = (i.steamId && typeof conquistaDe === 'function') ? conquistaDe(i.steamId) : null;
+          const ids = typeof idsConquistaDe === 'function' ? idsConquistaDe(i) : (i.steamId ? [i.steamId] : []);
+          const prioId = (typeof idPrincipalConquistaDe === 'function' ? idPrincipalConquistaDe(i) : ids[0]) || null;
+          const mapaC = typeof conquistasMapa === 'function' ? conquistasMapa(true) : {};
+          const ach = prioId ? (mapaC[prioId] || (typeof conquistaDe === 'function' ? conquistaDe(prioId) : null)) : null;
+          const svcBtnsHtml = ids.length > 1 ? `<div class="ach-det-svcs">${ids.map(id => {
+            const eId = mapaC[id];
+            const psn = typeof ehJogoPsn === 'function' && ehJogoPsn(id);
+            const lbl = typeof rotuloServicoConq === 'function' ? rotuloServicoConq(id, eId) : (psn ? 'PSN' : 'Steam');
+            const temL = Array.isArray(eId?.achs) && eId.achs.length > 0;
+            const platId = typeof ehPlatinadoConq === 'function' && ehPlatinadoConq(eId);
+            const pctId = eId && eId.tot ? Math.round((eId.done / eId.tot) * 100) : null;
+            const meta = platId ? (pctId < 100 ? ` · ${pctId}% Platina` : ' · 100%') : (pctId != null ? ` · ${pctId}%` : '');
+            const actAttr = temL
+              ? `data-ver-conquistas="${esc(id)}"`
+              : (psn ? `data-puxar-psn-id="${esc(id)}"` : `data-puxar-conq-id="${esc(id)}"`);
+            return `<button class="ach-svc-pill${platId ? ' is-plat' : ''}" type="button" aria-pressed="${id === prioId}" ${actAttr} title="Abrir lista em ${esc(lbl)}">${id === prioId ? '★ ' : ''}${esc(lbl)}${esc(meta)}</button>`;
+          }).join('')}${(() => {
+            const proxId = ids.find(id => id !== prioId);
+            if (!proxId) return '';
+            const nextLbl = typeof rotuloServicoConq === 'function' ? rotuloServicoConq(proxId, mapaC[proxId]) : 'Outro';
+            return `<button class="conq-sub-link" type="button" data-det-conq-prio="${esc(proxId)}" title="Definir como serviço principal">Priorizar ${esc(nextLbl)}</button>`;
+          })()}</div>` : '';
           if (ach && ach.tot) {
             const pctAch = Math.round((ach.done / ach.tot) * 100);
+            const ehPlat = typeof ehPlatinadoConq === 'function' ? ehPlatinadoConq(ach) : (pctAch === 100);
+            const psn = typeof ehJogoPsn === 'function' && ehJogoPsn(prioId);
             const temLista = Array.isArray(ach.achs) && ach.achs.length > 0;
+            const lblPrio = typeof rotuloServicoConq === 'function' ? rotuloServicoConq(prioId, ach) : (psn ? 'PSN' : 'Steam');
+            const btnAttr = temLista ? `data-ver-conquistas="${esc(prioId)}"` : (psn ? `data-puxar-psn-id="${esc(prioId)}"` : `data-puxar-conq-id="${esc(prioId)}"`);
+            const btnTxt = temLista ? (psn ? 'Ver troféus' : 'Ver conquistas') : (psn ? 'Carregar troféus' : 'Puxar lista da Steam');
             return `<div class="ach-det-box">
-              <div class="ach-det-top${ach.done === ach.tot ? ' is-100' : ''}">
-                <b>${trofeuSVG(15)} ${ach.done}/${ach.tot} conquistas (${pctAch}%)</b>
-                ${temLista
-                  ? `<button class="btn" type="button" data-ver-conquistas="${esc(i.steamId)}">Ver conquistas</button>`
-                  : `<button class="btn" type="button" data-puxar-conq-id="${esc(i.steamId)}">Puxar lista da Steam</button>`}
+              <div class="ach-det-top${ehPlat ? ' is-100' : ''}">
+                <b>${trofeuSVG(15)} ${ids.length > 1 ? `${esc(lblPrio)} · ` : ''}${ach.done}/${ach.tot} (${pctAch}%${ehPlat && pctAch < 100 ? ' · Platina' : ''})</b>
+                <button class="btn" type="button" ${btnAttr}>${btnTxt}</button>
               </div>
               <div class="ach-det-bar"><i style="width:${pctAch}%"></i></div>
+              ${svcBtnsHtml}
             </div>`;
           }
-          if (i.steamId) {
+          if (ids.length) {
+            const psn = typeof ehJogoPsn === 'function' && ehJogoPsn(prioId);
             return `<div class="ach-det-box">
               <div class="ach-det-top">
-                <b>${trofeuSVG(15)} Steam AppID ${esc(i.steamId)}</b>
-                <button class="btn" type="button" data-puxar-conq-id="${esc(i.steamId)}">Puxar conquistas da Steam</button>
+                <b>${trofeuSVG(15)} ${psn ? `PlayStation ${esc(idPsnLimpo(prioId))}` : `Steam AppID ${esc(prioId)}`}</b>
+                <button class="btn" type="button" ${psn ? `data-puxar-psn-id="${esc(prioId)}"` : `data-puxar-conq-id="${esc(prioId)}"`}>${psn ? 'Carregar troféus PSN' : 'Puxar conquistas da Steam'}</button>
               </div>
+              ${svcBtnsHtml}
             </div>`;
           }
           return `<div class="ach-det-box">
@@ -5022,10 +5082,10 @@ function preencherSheet(key){
   if (chBtn) chBtn.addEventListener('click', () => concluirHoje(key));
   const cmBtn = sheet.querySelector('[data-card-midia]');
   if (cmBtn) cmBtn.addEventListener('click', () => baixarCardMidia(key));
-  const vcBtn = sheet.querySelector('[data-ver-conquistas]');
-  if (vcBtn) vcBtn.addEventListener('click', () => { if (typeof abrirConquistasDlg === 'function') abrirConquistasDlg(vcBtn.dataset.verConquistas); });
-  const pcBtn = sheet.querySelector('[data-puxar-conq-id]');
-  if (pcBtn) pcBtn.addEventListener('click', () => { if (typeof puxarConquistasParaJogo === 'function') puxarConquistasParaJogo(pcBtn.dataset.puxarConqId, key, pcBtn); });
+  sheet.querySelectorAll('[data-ver-conquistas]').forEach(btn => btn.addEventListener('click', () => { if (typeof abrirConquistasDlg === 'function') abrirConquistasDlg(btn.dataset.verConquistas); }));
+  sheet.querySelectorAll('[data-puxar-conq-id]').forEach(btn => btn.addEventListener('click', () => { if (typeof puxarConquistasParaJogo === 'function') puxarConquistasParaJogo(btn.dataset.puxarConqId, key, btn); }));
+  sheet.querySelectorAll('[data-puxar-psn-id]').forEach(btn => btn.addEventListener('click', () => { if (typeof puxarTrofeusPsnJogo === 'function') puxarTrofeusPsnJogo(btn.dataset.puxarPsnId, true); }));
+  sheet.querySelectorAll('[data-det-conq-prio]').forEach(btn => btn.addEventListener('click', () => { if (typeof definirPrioridadeConqJogo === 'function') definirPrioridadeConqJogo(key, btn.dataset.detConqPrio); }));
   const bcBtn = sheet.querySelector('[data-buscar-conq-jogo]');
   if (bcBtn) bcBtn.addEventListener('click', () => { if (typeof abrirAddConqDlg === 'function') abrirAddConqDlg(key); });
   sheet.querySelectorAll('[data-apagar-data]').forEach(btn => {
@@ -6017,7 +6077,14 @@ function abrirForm(key){
         <div class="date-fld"><label for="n-ini">Início</label><div class="date-row"><input id="n-ini" class="field" type="date" value="${esc(i && i.ini ? i.ini : '')}"><button type="button" class="date-clear" data-limpar-data="n-ini" aria-label="Apagar data de início" title="Apagar data de início"${i && i.ini ? '' : ' hidden'}>✕</button></div></div>
         <div class="date-fld"><label for="n-k">Conclusão</label><div class="date-row"><input id="n-k" class="field" type="date" value="${esc(i && i.k ? i.k : '')}"><button type="button" class="date-clear" data-limpar-data="n-k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão"${i && i.k ? '' : ' hidden'}>✕</button></div></div>
         <label id="lbl-g">ID da IGDB (capa)<input id="n-g" class="field" type="number" min="1" value="${i && i.g != null ? i.g : ''}"></label>
-        <label id="lbl-steam">Steam AppID (conquistas)<input id="n-steamid" class="field" type="text" inputmode="numeric" placeholder="ex.: 4019220" value="${esc(i && i.steamId ? i.steamId : '')}"></label>
+        <label id="lbl-steam">Steam AppID (conquistas)<input id="n-steamid" class="field" type="text" inputmode="numeric" placeholder="ex.: 4019220" value="${esc(i ? ((typeof idsConquistaDe === 'function' ? idsConquistaDe(i).find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x))) : i.steamId) || '') : '')}"></label>
+        <label id="lbl-psn">ID PlayStation / PSN (conquistas)<input id="n-psnid" class="field" type="text" placeholder="ex.: NPWR25054_00" value="${esc(i && typeof idsConquistaDe === 'function' ? idPsnLimpo(idsConquistaDe(i).find(x => ehJogoPsn(x)) || '') : '')}"></label>
+        <label id="lbl-conq-prio">Prioridade de conquistas<select id="n-conq-prio" class="field">
+          <option value=""${!i || !i.conqPrio ? ' selected' : ''}>Padrão das configurações</option>
+          <option value="steam"${i && i.conqPrio === 'steam' ? ' selected' : ''}>Steam primeiro</option>
+          <option value="psn"${i && i.conqPrio === 'psn' ? ' selected' : ''}>PlayStation primeiro</option>
+          <option value="melhor"${i && i.conqPrio === 'melhor' ? ' selected' : ''}>Maior progresso / Platinado</option>
+        </select></label>
         <div id="lbl-base" class="full base-pick" style="display:none">
           <span class="base-lbl">Jogo base (opcional, vincula esta DLC)</span>
           <input type="hidden" id="n-base" value="">
@@ -6268,8 +6335,10 @@ function atualizarCamposForm(i, key){
   if (!sOpts.includes(sAtual)) sOpts.unshift(sAtual);
   document.getElementById('n-s').innerHTML = sOpts.map(o => `<option${o === sAtual ? ' selected' : ''}>${esc(o)}</option>`).join('');
   document.getElementById('lbl-g').style.display = c === 'jogo' ? '' : 'none';
-  const lblSteam = document.getElementById('lbl-steam');
-  if (lblSteam) lblSteam.style.display = c === 'jogo' ? '' : 'none';
+  ['lbl-steam', 'lbl-psn', 'lbl-conq-prio'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = c === 'jogo' ? '' : 'none';
+  });
   atualizarCampoBase(i, key);
   atualizarCampoEa();
   melhorarSelects(document.getElementById('novo'));
@@ -6296,7 +6365,20 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
   const onde = document.getElementById('n-onde').value.trim() || null;
   const tags = [...new Set(document.getElementById('n-tags').value.split(',').map(x => x.trim()).filter(Boolean))];
   const gv = document.getElementById('n-g').value;
-  const steamId = (c === 'jogo' ? (document.getElementById('n-steamid')?.value || '').replace(/\D+/g, '') : '') || null;
+  const steamIn = (c === 'jogo' ? (document.getElementById('n-steamid')?.value || '').replace(/\D+/g, '') : '') || '';
+  const psnRawIn = c === 'jogo' ? (document.getElementById('n-psnid')?.value || '').trim().replace(/^psn:/i, '') : '';
+  const psnIn = psnRawIn ? `psn:${psnRawIn}` : '';
+  const prevIt = key ? ITEMS.find(x => x.key === key) : null;
+  const prevIds = prevIt && typeof idsConquistaDe === 'function' ? idsConquistaDe(prevIt) : [];
+  const prevSteamFirst = prevIds.find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x))) || '';
+  const prevPsnFirst = prevIds.find(x => typeof ehJogoPsn === 'function' && ehJogoPsn(x)) || '';
+  const extrasIds = prevIds.filter(x => x !== prevSteamFirst && x !== prevPsnFirst);
+  const novosIds = c === 'jogo' ? [steamIn, psnIn, ...extrasIds].filter(Boolean) : [];
+  const conqPrioIn = c === 'jogo' ? (document.getElementById('n-conq-prio')?.value || '') : '';
+  const conqPrio = conqPrioIn || (prevIt?.conqPrio && novosIds.includes(String(prevIt.conqPrio)) ? String(prevIt.conqPrio) : null);
+  const conqPatch = typeof patchIdsConquista === 'function'
+    ? patchIdsConquista(novosIds, conqPrio)
+    : {steamId: novosIds[0] || null, conqIds: novosIds.length ? novosIds : null, conqPrio};
   const tipoEscolhido = OPCOES_TIPO[c] ? document.getElementById('n-tipo').value : null;
   const baseJogo = (c === 'jogo' && tipoEscolhido === 'DLC') ? (document.getElementById('n-base')?.value || null) : null;
   const sVal = document.getElementById('n-s').value;
@@ -6311,7 +6393,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
     ea, prio, motivo,
     n, l, ini, k,
     g: c === 'jogo' && gv ? parseInt(gv, 10) : null,
-    steamId,
+    ...conqPatch,
     capa: capa || null,
     tags,
     onde,
@@ -6320,7 +6402,6 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
     notas: key && edicoes[key] && edicoes[key].notas != null ? edicoes[key].notas : null,
     prog: key ? (ITEMS.find(x => x.key === key)?.prog || null) : null
   };
-  const prevIt = key ? ITEMS.find(x => x.key === key) : null;
   const prevTags = new Set(((prevIt?.tags) || []).map(x => x.toLowerCase()));
   const tagsParaRegistrar = key ? tags.filter(t => !prevTags.has(t.toLowerCase())) : tags;
   tagsParaRegistrar.forEach(registrarTagRecente);
@@ -6627,12 +6708,15 @@ function normalizarConqCfg(v){
   }
   const psnRaw = typeof o.psnWorker === 'string' ? o.psnWorker.trim().replace(/\/+$/, '') : '';
   const psnWorker = /^https?:\/\//i.test(psnRaw) ? psnRaw : '';
+  const prioRaw = String(o.prioridade || 'steam');
+  const prioridade = (prioRaw === 'psn' || prioRaw === 'melhor') ? prioRaw : 'steam';
   return {
     ocultos: Array.isArray(o.ocultos) ? [...new Set(o.ocultos.map(String))] : [],
     destravados: (o.destravados && typeof o.destravados === 'object' && !Array.isArray(o.destravados)) ? o.destravados : {},
     travados: (o.travados && typeof o.travados === 'object' && !Array.isArray(o.travados)) ? o.travados : {},
     banners,
-    psnWorker
+    psnWorker,
+    prioridade
   };
 }
 let conquistasCfg = normalizarConqCfg(lerJSON(CONQ_CFG_KEY, null));
@@ -10880,10 +10964,93 @@ function extrairTextoSteam(val){
   return '';
 }
 
+function ehPlatinadoConq(ent){
+  if (!ent) return false;
+  if (ent.platina) return true;
+  if (Array.isArray(ent.achs) && ent.achs.some(a => a && a[5] && a[7] === 'platinum')) return true;
+  return ent.tot > 0 && ent.done >= ent.tot;
+}
+
+function idsConquistaDe(jogo){
+  if (!jogo) return [];
+  const raw = [];
+  if (Array.isArray(jogo.conqIds)) raw.push(...jogo.conqIds);
+  if (jogo.steamId) raw.push(jogo.steamId);
+  if (jogo.psnId) {
+    const pid = String(jogo.psnId).trim();
+    if (pid) raw.push(/^psn:/i.test(pid) ? pid : `psn:${pid}`);
+  }
+  return [...new Set(raw.map(x => String(x || '').trim()).filter(Boolean))];
+}
+
+function rotuloServicoConq(appId, ent){
+  const sid = String(appId || '');
+  return ehJogoPsn(sid) ? String(ent?.plat || 'PSN') : 'Steam';
+}
+
+function patchIdsConquista(idsList, prioOpt){
+  const ids = [...new Set((idsList || []).map(x => String(x || '').trim()).filter(Boolean))];
+  const steamFirst = ids.find(id => !ehJogoPsn(id)) || ids[0] || null;
+  const out = {steamId: steamFirst, conqIds: ids.length ? ids : null};
+  if (prioOpt !== undefined) out.conqPrio = prioOpt || null;
+  return out;
+}
+
 function jogoPorSteamId(appId){
   const sid = String(appId || '');
   if (!sid) return null;
-  return ITEMS.find(i => i.c === 'jogo' && String(i.steamId || '') === sid) || null;
+  return ITEMS.find(i => i.c === 'jogo' && idsConquistaDe(i).includes(sid)) || null;
+}
+
+function idPrincipalConquistaDe(jogo, mapaOpt){
+  const ids = idsConquistaDe(jogo);
+  if (ids.length <= 1) return ids[0] || null;
+  const mapa = mapaOpt || conquistasMapa(true);
+  if (jogo.conqPrio && ids.includes(String(jogo.conqPrio))) return String(jogo.conqPrio);
+  const modo = (jogo.conqPrio === 'steam' || jogo.conqPrio === 'psn' || jogo.conqPrio === 'melhor')
+    ? jogo.conqPrio
+    : (conquistasCfg.prioridade || 'steam');
+  let melhorId = ids[0], melhorScore = null;
+  const ehMelhor = (a, b) => {
+    for (let k = 0; k < a.length; k++) {
+      if (a[k] !== b[k]) return a[k] > b[k];
+    }
+    return false;
+  };
+  for (const id of ids) {
+    const ent = mapa[id];
+    const psn = ehJogoPsn(id);
+    const temDados = ent && ent.tot > 0 ? 1 : 0;
+    const plat = ehPlatinadoConq(ent) ? 1 : 0;
+    const pct = ent && ent.tot ? Math.round((Number(ent.done || 0) / Number(ent.tot || 1)) * 100) : 0;
+    const done = Number(ent?.done || 0);
+    const ult = Number(ent?.ult || 0);
+    let svcPref = 0;
+    if (modo === 'psn') svcPref = psn ? (/PS5/i.test(ent?.plat || '') ? 3 : 2) : 0;
+    else if (modo === 'steam') svcPref = !psn ? 3 : (/PS5/i.test(ent?.plat || '') ? 1 : 0);
+    const score = modo === 'melhor'
+      ? [temDados, plat, pct, done, ult, !psn ? 1 : 0]
+      : [svcPref, temDados, plat, pct, done, ult];
+    if (!melhorScore || ehMelhor(score, melhorScore)) {
+      melhorScore = score;
+      melhorId = id;
+    }
+  }
+  return melhorId;
+}
+
+function definirPrioridadeConqJogo(jogoKey, prioVal){
+  const j = ITEMS.find(x => x.key === jogoKey);
+  if (!j) return;
+  edicoes[jogoKey] = {...(edicoes[jogoKey] || {}), conqPrio: prioVal || null};
+  gravarEdicoes();
+  recarregarItens();
+  render();
+  if (document.getElementById('conqDlg')?.open) renderConquistasDlg();
+  if (modalKey === jogoKey && document.getElementById('modal')?.open) preencherSheet(jogoKey);
+  const ent = prioVal && !['steam', 'psn', 'melhor'].includes(prioVal) ? conquistaDe(prioVal) : null;
+  const lbl = ent ? rotuloServicoConq(prioVal, ent) : (prioVal === 'psn' ? 'PlayStation' : (prioVal === 'steam' ? 'Steam' : 'Padrão'));
+  toast(`Prioridade de “${j.t}” definida: ${lbl}.`);
 }
 
 function salvarConqCfg(dispararSync = true){
@@ -10943,7 +11110,9 @@ function aplicarOverridesJogo(appId, ent){
     }
     return copia;
   });
-  return {...ent, tot: achs.length, done, ult: ult || Number(ent.ult || 0), achs};
+  const temPlatDef = achs.some(a => a && a[7] === 'platinum');
+  const platina = temPlatDef ? (achs.some(a => a && a[5] && a[7] === 'platinum') ? 1 : 0) : (ent.platina ? 1 : 0);
+  return {...ent, tot: achs.length, done, platina, ult: ult || Number(ent.ult || 0), achs};
 }
 
 function conquistasMapa(incluirOcultos = false){
@@ -11068,7 +11237,7 @@ function reconstruirConquistasSync(dispararSync = true){
   const fonte = conquistasMapaRaw();
   if (!fonte || !Object.keys(fonte).length) return;
   const antesStr = JSON.stringify(conquistasSync || {});
-  const linkedIds = new Set(ITEMS.filter(i => i.c === 'jogo' && i.steamId).map(i => String(i.steamId)));
+  const linkedIds = new Set(ITEMS.filter(i => i.c === 'jogo').flatMap(idsConquistaDe));
   const ovIds = new Set([
     ...Object.keys(conquistasCfg.destravados || {}),
     ...Object.keys(conquistasCfg.travados || {})
@@ -11651,6 +11820,7 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
 
 const PSN_KEY_STORAGE = 'hub-psn-key-v1';
 const PSN_LAST_SYNC_KEY = 'hub-psn-last-sync-v1';
+const PSN_PLAT_MIG_KEY = 'hub-psn-plat-sync-v1';
 const PSN_AUTO_SYNC_MS = 10 * 60 * 1000;
 let psnScanInfo = {lendo: false, ultimoEm: 0, jogos: 0, erro: ''};
 
@@ -11670,13 +11840,17 @@ function sincronizarPlatinadosConquistas(silencioso = false){
   let mudaram = 0;
   const nomes = [];
   for (const jogo of ITEMS) {
-    if (jogo.c !== 'jogo' || !jogo.steamId) continue;
-    const ent = mapa[String(jogo.steamId)];
-    if (!ent) continue;
-    const concl = (ent.tot > 0 && ent.done >= ent.tot) || !!ent.platina;
-    if (!concl || atual(jogo) === 'Platinado') continue;
+    if (jogo.c !== 'jogo') continue;
+    const ids = idsConquistaDe(jogo);
+    if (!ids.length) continue;
+    const prioId = idPrincipalConquistaDe(jogo, mapa);
+    const platId = (prioId && ehPlatinadoConq(mapa[prioId]))
+      ? prioId
+      : ids.find(id => ehPlatinadoConq(mapa[id]));
+    if (!platId || atual(jogo) === 'Platinado') continue;
+    const platEnt = mapa[platId];
     const patch = {...(edicoes[jogo.key] || {}), s: 'Platinado'};
-    if (!jogo.k && !patch.k) patch.k = unixParaISO(ent.ult) || hojeISO();
+    if (!jogo.k && !patch.k) patch.k = unixParaISO(platEnt.ult) || hojeISO();
     edicoes[jogo.key] = patch;
     mudaram++;
     nomes.push(jogo.t);
@@ -11693,24 +11867,30 @@ function sincronizarPlatinadosConquistas(silencioso = false){
 }
 
 function candidatosAutoVincConquistas(){
-  const linkedIds = new Set(ITEMS.filter(i => i.c === 'jogo' && i.steamId).map(i => String(i.steamId)));
+  const linkedIds = new Set(ITEMS.filter(i => i.c === 'jogo').flatMap(idsConquistaDe));
   const jogosPorNorm = new Map();
-  ITEMS.filter(i => i.c === 'jogo' && !i.steamId).forEach(j => {
+  ITEMS.filter(i => i.c === 'jogo').forEach(j => {
     const k = normBusca(j.t);
     if (!k) return;
     jogosPorNorm.set(k, jogosPorNorm.has(k) ? null : j);
   });
-  const conqPorNorm = new Map();
+  const conqPorNormSvc = new Map();
   Object.entries(conquistasMapaRaw()).forEach(([appId, ent]) => {
-    if (!ent || !ent.n || linkedIds.has(String(appId))) return;
+    const sid = String(appId);
+    if (!ent || !ent.n || linkedIds.has(sid)) return;
     const k = normBusca(ent.n);
     if (!k) return;
-    conqPorNorm.set(k, conqPorNorm.has(k) ? null : {appId: String(appId), ent});
+    const chave = `${ehJogoPsn(sid) ? 'psn' : 'steam'}|${k}`;
+    conqPorNormSvc.set(chave, conqPorNormSvc.has(chave) ? null : {appId: sid, ent, k});
   });
   const out = [];
-  conqPorNorm.forEach((c, k) => {
-    const j = jogosPorNorm.get(k);
-    if (c && j) out.push({appId: c.appId, ent: c.ent, jogo: j});
+  conqPorNormSvc.forEach(c => {
+    if (!c) return;
+    const j = jogosPorNorm.get(c.k);
+    if (!j) return;
+    const ehPsn = ehJogoPsn(c.appId);
+    if (idsConquistaDe(j).some(x => ehJogoPsn(x) === ehPsn)) return;
+    out.push({appId: c.appId, ent: c.ent, jogo: j});
   });
   return out.sort((a, b) => cmpOrd(a.jogo.t, b.jogo.t));
 }
@@ -11721,13 +11901,15 @@ function autoVincularConquistasExatas(){
     toast('Nenhum jogo sem vínculo tem correspondência exata no catálogo.');
     return 0;
   }
-  const prev = cands.slice(0, 8).map(c => `• ${c.ent.n} → ${c.jogo.t}`);
+  const prev = cands.slice(0, 8).map(c => `• ${c.ent.n} (${rotuloServicoConq(c.appId, c.ent)}) → ${c.jogo.t}`);
   const extra = cands.length > 8 ? `\n… e mais ${cands.length - 8}` : '';
   if (!confirm(`Vincular ${cands.length} ${cands.length === 1 ? 'jogo' : 'jogos'} por nome exato?\n\n${prev.join('\n')}${extra}`)) {
     return 0;
   }
   cands.forEach(({appId, jogo}) => {
-    edicoes[jogo.key] = {...(edicoes[jogo.key] || {}), steamId: String(appId)};
+    const cur = ITEMS.find(x => x.key === jogo.key) || jogo;
+    const ids = [...idsConquistaDe(cur), String(appId)];
+    edicoes[jogo.key] = {...(edicoes[jogo.key] || {}), ...patchIdsConquista(ids)};
   });
   gravarEdicoes();
   recarregarItens();
@@ -11813,7 +11995,7 @@ async function sincronizarPSN(silencioso = false){
         svc: String(t.svc || 'trophy2')
       };
       if (t.icon) item.img = String(t.icon);
-      if (t.plat > 0 || t.platinum > 0) item.platina = 1;
+      if (t.plat > 0 || t.platinum > 0 || (Array.isArray(prev?.achs) && prev.achs.some(a => a && a[5] && a[7] === 'platinum'))) item.platina = 1;
       if (prev && Number(prev.done || 0) === item.done && Number(prev.tot || 0) === item.tot) {
         if (typeof prev.achsStr === 'string' && prev.achsStr) item.achsStr = prev.achsStr;
         else if (Array.isArray(prev.achs) && prev.achs.length) item.achsStr = JSON.stringify(prev.achs);
@@ -11829,7 +12011,10 @@ async function sincronizarPSN(silencioso = false){
     conquistasSync = sanitizarConquistasParaSync(conquistasSync);
     gravarJSON(CONQUISTAS_KEY, conquistasSync);
     agendarEnvio();
-    try { localStorage.setItem(PSN_LAST_SYNC_KEY, String(Date.now())); } catch {}
+    try {
+      localStorage.setItem(PSN_LAST_SYNC_KEY, String(Date.now()));
+      localStorage.setItem(PSN_PLAT_MIG_KEY, '1');
+    } catch {}
     const platQtd = sincronizarPlatinadosConquistas(silencioso);
     psnScanInfo = {lendo: false, ultimoEm: Date.now(), jogos: titles.length, erro: ''};
     atualizarStatusSteamUI();
@@ -12101,16 +12286,54 @@ function conquistasEntriesBase(incluirOcultos = false){
     const done = Number(ent.done || 0);
     const pct = tot ? Math.round((done / tot) * 100) : 0;
     const faltam = Math.max(0, tot - done);
-    return {appId, ent, jogo, pct, faltam, oculto: ocultosSet.has(appId), nome: jogo ? jogo.t : (ent.n || `App ${appId}`)};
+    const eh100 = tot > 0 && done >= tot;
+    const plat = ehPlatinadoConq(ent);
+    return {appId, ent, jogo, pct, faltam, eh100, plat, oculto: ocultosSet.has(appId), nome: jogo ? jogo.t : (ent.n || `App ${appId}`), outros: []};
   });
+}
+
+function conquistasEntriesAgrupadas(entries, mapaOpt){
+  const mapa = mapaOpt || conquistasMapa(true);
+  const grupos = new Map();
+  for (const e of entries) {
+    if (!e.jogo) continue;
+    const k = e.jogo.key;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(e);
+  }
+  const escolhidoPorJogo = new Map();
+  grupos.forEach((arr, k) => {
+    if (arr.length === 1) {
+      escolhidoPorJogo.set(k, {...arr[0], outros: []});
+      return;
+    }
+    const jogo = arr[0].jogo;
+    const prioId = idPrincipalConquistaDe(jogo, mapa);
+    const prim = arr.find(x => x.appId === prioId) || arr[0];
+    const outros = arr.filter(x => x.appId !== prim.appId);
+    escolhidoPorJogo.set(k, {...prim, outros});
+  });
+  const out = [];
+  const vistos = new Set();
+  for (const e of entries) {
+    if (!e.jogo) {
+      out.push({...e, outros: []});
+      continue;
+    }
+    if (vistos.has(e.jogo.key)) continue;
+    vistos.add(e.jogo.key);
+    out.push(escolhidoPorJogo.get(e.jogo.key));
+  }
+  return out;
 }
 
 function renderControlesConquistas(){
   const qtdOcultos = (conquistasCfg.ocultos || []).length;
   if (conqUI.filtro === 'ocultos' && !qtdOcultos) conqUI.filtro = 'todas';
-  const baseVis = conquistasEntriesBase(false);
-  const qtdPsn = baseVis.filter(x => ehJogoPsn(x.appId)).length;
-  const qtdSteam = baseVis.length - qtdPsn;
+  const baseVisRaw = conquistasEntriesBase(false);
+  const baseVis = conquistasEntriesAgrupadas(baseVisRaw);
+  const qtdPsn = baseVisRaw.filter(x => ehJogoPsn(x.appId)).length;
+  const qtdSteam = baseVisRaw.length - qtdPsn;
   if ((conqUI.filtro === 'psn' || conqUI.filtro === 'steam') && !qtdPsn) conqUI.filtro = 'todas';
   const fSel = document.getElementById('conqFiltroSel');
   if (fSel) {
@@ -12118,9 +12341,9 @@ function renderControlesConquistas(){
       ['todas', 'Todos', null, baseVis.length],
       ['vinculados', 'Vinculados', 'var(--jogo)', baseVis.filter(x => !!x.jogo).length],
       ['semvinc', 'Sem vínculo', 'var(--ink-3)', baseVis.filter(x => !x.jogo).length],
-      ['quase', 'Quase lá (75%+)', 'var(--gold)', baseVis.filter(x => x.pct >= 75 && x.pct < 100).length],
-      ['progresso', 'Em andamento', 'var(--av)', baseVis.filter(x => x.ent.done > 0 && x.ent.done < x.ent.tot).length],
-      ['completos', '100%', 'var(--gold)', baseVis.filter(x => x.ent.tot > 0 && x.ent.done >= x.ent.tot).length]
+      ['quase', 'Quase lá (75%+)', 'var(--gold)', baseVis.filter(x => x.pct >= 75 && !x.plat).length],
+      ['progresso', 'Em andamento', 'var(--av)', baseVis.filter(x => x.ent.done > 0 && !x.plat).length],
+      ['completos', 'Platinados', 'var(--gold)', baseVis.filter(x => x.plat).length]
     ];
     if (qtdPsn > 0) {
       opts.push(['steam', 'Steam', 'var(--jogo)', qtdSteam]);
@@ -12176,15 +12399,17 @@ function renderConquistas(){
   if (!grid) return;
   const qtdOcultos = (conquistasCfg.ocultos || []).length;
   if (conqUI.filtro === 'ocultos' && !qtdOcultos) conqUI.filtro = 'todas';
-  const entries = conquistasEntriesBase(conqUI.filtro === 'ocultos');
-  const temPsn = entries.some(x => ehJogoPsn(x.appId));
+  const entriesRaw = conquistasEntriesBase(conqUI.filtro === 'ocultos');
+  const temPsn = entriesRaw.some(x => ehJogoPsn(x.appId));
   if ((conqUI.filtro === 'psn' || conqUI.filtro === 'steam') && !temPsn) conqUI.filtro = 'todas';
+  const usarBruto = conqUI.filtro === 'steam' || conqUI.filtro === 'psn' || conqUI.filtro === 'ocultos' || conqUI.filtro === 'semvinc';
+  const entries = usarBruto ? entriesRaw : conquistasEntriesAgrupadas(entriesRaw);
   let filtrados = entries.filter(x => {
     if (conqUI.filtro === 'vinculados' && !x.jogo) return false;
     if (conqUI.filtro === 'semvinc' && x.jogo) return false;
-    if (conqUI.filtro === 'quase' && !(x.pct >= 75 && x.pct < 100)) return false;
-    if (conqUI.filtro === 'progresso' && !(x.ent.done > 0 && x.ent.done < x.ent.tot)) return false;
-    if (conqUI.filtro === 'completos' && !(x.ent.tot > 0 && x.ent.done >= x.ent.tot)) return false;
+    if (conqUI.filtro === 'quase' && !(x.pct >= 75 && !x.plat)) return false;
+    if (conqUI.filtro === 'progresso' && !(x.ent.done > 0 && !x.plat)) return false;
+    if (conqUI.filtro === 'completos' && !x.plat) return false;
     if (conqUI.filtro === 'steam' && ehJogoPsn(x.appId)) return false;
     if (conqUI.filtro === 'psn' && !ehJogoPsn(x.appId)) return false;
     if (conqUI.filtro === 'ocultos' && !x.oculto) return false;
@@ -12197,7 +12422,7 @@ function renderConquistas(){
     if (conqUI.ord === 'nome') return cmpOrd(a.nome, b.nome) * mult;
     if (conqUI.ord === 'progresso') return ((a.pct - b.pct) || (a.ent.done - b.ent.done)) * mult || cmpOrd(a.nome, b.nome);
     if (conqUI.ord === 'faltam') {
-      const aDone = a.faltam === 0 ? 1 : 0, bDone = b.faltam === 0 ? 1 : 0;
+      const aDone = a.plat ? 1 : 0, bDone = b.plat ? 1 : 0;
       if (aDone !== bDone) return (aDone - bDone) * mult;
       return ((a.faltam - b.faltam) || (b.pct - a.pct)) * mult || cmpOrd(a.nome, b.nome);
     }
@@ -12237,18 +12462,23 @@ function renderConquistas(){
     }
   }
 
-  const cardsHtml = filtrados.length ? `<div class="conq-rows">${filtrados.map(({appId, ent, jogo, pct, faltam, oculto, nome}) => {
+  const cardsHtml = filtrados.length ? `<div class="conq-rows">${filtrados.map(({appId, ent, jogo, pct, faltam, eh100, plat, oculto, nome, outros}) => {
     const ehPsn = ehJogoPsn(appId);
     const capas = urlsBannerSteam(appId, jogo);
     const imgSrc = capas[0] || '';
     const imgFbs = capas.slice(1).join('|');
-    const eh100 = ent.tot > 0 && ent.done >= ent.tot;
     const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
     const ultStr = ent.ult ? fmtDataUnix(ent.ult) : '';
     const subBits = [];
     if (ehPsn) subBits.push(`<span>${esc(ent.plat || 'PSN')}</span>`);
     if (ultStr) subBits.push(`<span>Última em ${esc(ultStr)}</span>`);
-    subBits.push(eh100 ? '<span>100% concluído</span>' : `<span>Faltam ${faltam}</span>`);
+    if (eh100) subBits.push('<span>100% concluído</span>');
+    else if (plat) subBits.push(`<span>Platinado · faltam ${faltam} (DLC)</span>`);
+    else subBits.push(`<span>Faltam ${faltam}</span>`);
+    (outros || []).forEach(o => {
+      const oLbl = rotuloServicoConq(o.appId, o.ent);
+      subBits.push(`<span class="conq-alt-svc" role="button" tabindex="0" data-conq-alt="${esc(o.appId)}" title="Ver lista em ${esc(oLbl)} (${o.pct}%${o.plat ? ' · Platina' : ''})">+${esc(oLbl)}</span>`);
+    });
     const desbloq = Array.isArray(ent.achs)
       ? ent.achs.filter(a => a && a[5]).sort((a, b) => (Number(b[6] || 0) - Number(a[6] || 0)))
       : [];
@@ -12262,10 +12492,10 @@ function renderConquistas(){
       previewImgs.push(`<img class="conq-row-ico" src="${esc(src1)}" alt="" title="${esc(a[0])}" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(src2)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">`);
     }
     const resto = Math.max(0, ent.done - previewImgs.length);
-    const platHtml = `<span class="conq-row-plat-slot${eh100 ? ' is-on' : ''}"${eh100 ? ' title="Platinado (100%)" aria-label="Platinado"' : ' aria-hidden="true"'}>${eh100 ? platinaSVG(26) : ''}</span>`;
+    const platHtml = `<span class="conq-row-plat-slot${plat ? ' is-on' : ''}"${plat ? ` title="${eh100 ? 'Platinado (100%)' : 'Platinado (troféu de Platina)'}" aria-label="Platinado"` : ' aria-hidden="true"'}>${plat ? platinaSVG(26) : ''}</span>`;
     const iconsHtml = `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`;
     const semListaTit = ehPsn ? 'Clique para carregar os troféus da PlayStation' : 'Clique para carregar a lista de conquistas da Steam';
-    return `<article class="conq-row${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
+    return `<article class="conq-row${plat ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
       <button class="conq-row-open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir ${ehPsn ? 'troféus' : 'conquistas'} de ${esc(nome)}"${temLista ? '' : ` title="${semListaTit}"`}>
         <div class="conq-row-cover${imgSrc ? ' has-img' : ''}">
           ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer"${ehPsn ? '' : ` data-steam-app="${esc(appId)}"`} data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
@@ -12322,6 +12552,13 @@ function conquistasClique(e){
     else abrirVincSteamDlg(sid);
     return true;
   }
+  const altEl = t.closest('[data-conq-alt]');
+  if (altEl) {
+    e.preventDefault();
+    e.stopPropagation();
+    abrirConquistasDlg(altEl.dataset.conqAlt);
+    return true;
+  }
   const ver = t.closest('[data-conq-ver]');
   if (ver) { abrirConquistasDlg(ver.dataset.conqVer); return true; }
   const vinc = t.closest('[data-conq-vinc]');
@@ -12347,6 +12584,16 @@ function renderConquistasDlg(){
 
   const secretasTot = achs.filter(a => !!a[4]).length;
   const ehPsn = ehJogoPsn(appId);
+  const ehPlat = ehPlatinadoConq(ent);
+  const jogoIds = jogo ? idsConquistaDe(jogo) : [];
+  const prioId = jogo ? idPrincipalConquistaDe(jogo) : appId;
+  const mapaDlg = jogoIds.length > 1 ? conquistasMapa(true) : null;
+  const svcBarHtml = jogoIds.length > 1 ? `<div class="conq-svc-bar">${jogoIds.map(id => {
+    const eId = mapaDlg[id];
+    const lbl = rotuloServicoConq(id, eId);
+    const platId = ehPlatinadoConq(eId);
+    return `<button class="ach-svc-pill${platId ? ' is-plat' : ''}" type="button" data-conq-dlg-svc="${esc(id)}" aria-pressed="${id === appId}">${id === prioId ? '★ ' : ''}${esc(lbl)}</button>`;
+  }).join('')}${appId !== prioId ? `<button class="conq-sub-link" type="button" data-conq-dlg-prio="${esc(appId)}" title="Definir como serviço principal no catálogo">Priorizar este</button>` : ''}</div>` : '';
   const psnTipoLbl = t => t === 'platinum' ? 'Platina' : (t === 'gold' ? 'Ouro' : (t === 'silver' ? 'Prata' : (t === 'bronze' ? 'Bronze' : '')));
   let lista = achs.map((a, idx) => ({
     idx, nome: a[0], desc: a[1], icon: a[2], iconGray: a[3], hidden: !!a[4], done: !!a[5], ts: Number(a[6] || 0), tipo: String(a[7] || '')
@@ -12362,7 +12609,7 @@ function renderConquistasDlg(){
   if (secretasTot) fOpts.push(['secretas', `Secretas (${secretasTot})`]);
 
   sheet.innerHTML = `
-    <div class="conq-dlg-hero${pct === 100 ? ' is-100' : ''}">
+    <div class="conq-dlg-hero${ehPlat ? ' is-100' : ''}">
       <div class="conq-dlg-top">
         <div class="conq-dlg-id">
           <div class="conq-dlg-thumb">${capaThumb ? `<img src="${esc(capaThumb)}" alt="" referrerpolicy="no-referrer" data-fbs="${esc(capaFbs)}" onerror="imgSteamErro(this)">` : ''}<span>${esc(nome.charAt(0).toUpperCase())}</span></div>
@@ -12370,7 +12617,7 @@ function renderConquistasDlg(){
             <h2 id="conq-dlg-tit">${esc(nome)}</h2>
             <div class="conq-dlg-sub">
               ${ehPsn ? `<span>${esc(ent.plat || 'PSN')}</span><span>·</span>` : ''}
-              <span class="conq-dlg-pct${pct === 100 ? ' is-100' : ''}">${ent.done}/${ent.tot} · ${pct}%</span>
+              <span class="conq-dlg-pct${ehPlat ? ' is-100' : ''}">${ent.done}/${ent.tot} · ${pct}%${ehPlat && pct < 100 ? ' · Platina' : ''}</span>
               <span>·</span>
               <button class="conq-sub-link" type="button" data-conq-dlg-vinc="${esc(appId)}">${jogo ? 'Trocar vínculo' : 'Vincular'}</button>
               ${ehPsn ? `<span>·</span><button class="conq-sub-link" type="button" data-conq-dlg-psn-sync="${esc(appId)}">Atualizar</button>` : ''}
@@ -12383,6 +12630,7 @@ function renderConquistasDlg(){
           <button class="x" type="button" data-fechar-conq aria-label="Fechar">✕</button>
         </div>
       </div>
+      ${svcBarHtml}
       <div class="ach-det-bar"><i style="width:${pct}%"></i></div>
     </div>
     <div class="conq-dlg-body">
@@ -12502,8 +12750,8 @@ function renderVincSteamLista(){
 
   const jogos = ITEMS.filter(i => i.c === 'jogo' && (!q || casaTexto(i.t, q) || (i.tOrd && casaTexto(i.tOrd, q))))
     .sort((a, b) => {
-      const am = String(a.steamId || '') === sid ? 2 : (normBusca(a.t) === normBusca(nomeSteam) ? 1 : 0);
-      const bm = String(b.steamId || '') === sid ? 2 : (normBusca(b.t) === normBusca(nomeSteam) ? 1 : 0);
+      const am = idsConquistaDe(a).includes(sid) ? 2 : (normBusca(a.t) === normBusca(nomeSteam) ? 1 : 0);
+      const bm = idsConquistaDe(b).includes(sid) ? 2 : (normBusca(b.t) === normBusca(nomeSteam) ? 1 : 0);
       if (am !== bm) return bm - am;
       return cmpOrd(tituloOrd(a), tituloOrd(b));
     })
@@ -12512,9 +12760,11 @@ function renderVincSteamLista(){
   if (!listEl) return;
   const chkSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
   listEl.innerHTML = jogos.length ? jogos.map(j => {
-    const em = String(j.steamId || '') === sid;
-    const outro = j.steamId && !em ? `AppID ${j.steamId}` : atual(j);
-    return `<button type="button" class="${em ? 'is-on' : ''}" aria-pressed="${em ? 'true' : 'false'}" data-vinc-jogo="${esc(j.key)}"><span class="col-pick-main"><span class="col-pick-chk" aria-hidden="true">${em ? chkSvg : ''}</span><span class="col-pick-tit">${esc(j.t)}</span></span><span class="col-pick-meta">${em ? '<span class="col-pick-tag">Vinculado</span>' : ''}<small>${esc(outro)}</small></span></button>`;
+    const em = idsConquistaDe(j).includes(sid);
+    const outrosIds = idsConquistaDe(j).filter(id => id !== sid);
+    const tagsSvcs = outrosIds.map(id => ehJogoPsn(id) ? 'PSN' : 'Steam');
+    const outro = outrosIds.length ? `${em ? 'Também ' : 'Já tem '}${tagsSvcs.join('+')}` : atual(j);
+    return `<button type="button" class="${em ? 'is-on' : ''}" aria-pressed="${em ? 'true' : 'false'}" data-vinc-jogo="${esc(j.key)}"><span class="col-pick-main"><span class="col-pick-chk" aria-hidden="true">${em ? chkSvg : ''}</span><span class="col-pick-tit">${esc(j.t)}</span></span><span class="col-pick-meta">${em ? '<span class="col-pick-tag">Vinculado</span>' : (outrosIds.length ? '<span class="col-pick-tag">+Somar ID</span>' : '')}<small>${esc(outro)}</small></span></button>`;
   }).join('') : '<p class="hint">Nenhum jogo encontrado no catálogo.</p>';
 }
 
@@ -12529,11 +12779,21 @@ function abrirVincSteamDlg(appId){
 
 function vincularJogoSteam(appId, jogoKey){
   const sid = String(appId || '');
-  ITEMS.filter(x => x.c === 'jogo' && String(x.steamId || '') === sid).forEach(old => {
-    edicoes[old.key] = {...(edicoes[old.key] || {}), steamId: null};
+  ITEMS.filter(x => x.c === 'jogo' && x.key !== jogoKey && idsConquistaDe(x).includes(sid)).forEach(old => {
+    const rest = idsConquistaDe(old).filter(id => id !== sid);
+    const prio = old.conqPrio === sid ? null : undefined;
+    edicoes[old.key] = {...(edicoes[old.key] || {}), ...patchIdsConquista(rest, prio)};
   });
   if (jogoKey) {
-    edicoes[jogoKey] = {...(edicoes[jogoKey] || {}), steamId: sid};
+    const cur = ITEMS.find(x => x.key === jogoKey);
+    const ids = [...idsConquistaDe(cur), sid];
+    edicoes[jogoKey] = {...(edicoes[jogoKey] || {}), ...patchIdsConquista(ids)};
+  } else {
+    ITEMS.filter(x => x.c === 'jogo' && idsConquistaDe(x).includes(sid)).forEach(cur => {
+      const rest = idsConquistaDe(cur).filter(id => id !== sid);
+      const prio = cur.conqPrio === sid ? null : undefined;
+      edicoes[cur.key] = {...(edicoes[cur.key] || {}), ...patchIdsConquista(rest, prio)};
+    });
   }
   gravarEdicoes();
   recarregarItens();
@@ -12558,9 +12818,12 @@ async function iniciarConquistasSteam(){
         await escanearPastaSteam(steamDirHandle, true);
       }
       if (prefs.conquistasAtivo && conquistasCfg.psnWorker) {
-        let ultPsn = 0;
-        try { ultPsn = Number(localStorage.getItem(PSN_LAST_SYNC_KEY) || 0); } catch {}
-        if (!ultPsn || (Date.now() - ultPsn) >= PSN_AUTO_SYNC_MS) sincronizarPSN(true);
+        let ultPsn = 0, precisaPlat = false;
+        try {
+          ultPsn = Number(localStorage.getItem(PSN_LAST_SYNC_KEY) || 0);
+          precisaPlat = !localStorage.getItem(PSN_PLAT_MIG_KEY);
+        } catch {}
+        if (!ultPsn || precisaPlat || (Date.now() - ultPsn) >= PSN_AUTO_SYNC_MS) sincronizarPSN(true);
       }
     });
   }
@@ -12574,6 +12837,18 @@ async function iniciarConquistasSteam(){
         sincronizarPlatinadosConquistas(false);
         render();
       }
+    });
+  }
+  const pPrio = document.getElementById('pref-conq-prio');
+  if (pPrio) {
+    pPrio.value = conquistasCfg.prioridade || 'steam';
+    sincronizarSelect(pPrio);
+    pPrio.addEventListener('change', e => {
+      const v = e.target.value;
+      conquistasCfg.prioridade = (v === 'psn' || v === 'melhor') ? v : 'steam';
+      salvarConqCfg(true);
+      sincronizarSelect(pPrio);
+      render();
     });
   }
   document.getElementById('steam-conectar')?.addEventListener('click', conectarPastaSteam);
@@ -12654,6 +12929,14 @@ async function iniciarConquistasSteam(){
     }
     const vBtn = e.target.closest('[data-conq-dlg-vinc]');
     if (vBtn) { abrirVincSteamDlg(vBtn.dataset.conqDlgVinc); return; }
+    const svcBtn = e.target.closest('[data-conq-dlg-svc]');
+    if (svcBtn) { abrirConquistasDlg(svcBtn.dataset.conqDlgSvc); return; }
+    const prioBtn = e.target.closest('[data-conq-dlg-prio]');
+    if (prioBtn) {
+      const jDlg = jogoPorSteamId(conqDlgUI.appId);
+      if (jDlg) definirPrioridadeConqJogo(jDlg.key, prioBtn.dataset.conqDlgPrio);
+      return;
+    }
     const psnBtn = e.target.closest('[data-conq-dlg-psn-sync]');
     if (psnBtn) { puxarTrofeusPsnJogo(psnBtn.dataset.conqDlgPsnSync, false); return; }
     const aBtn = e.target.closest('[data-conq-dlg-abrir]');
@@ -12782,9 +13065,12 @@ async function iniciarConquistasSteam(){
   if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   render();
   if (conquistasAtivo() && conquistasCfg.psnWorker) {
-    let ultPsnSync = 0;
-    try { ultPsnSync = Number(localStorage.getItem(PSN_LAST_SYNC_KEY) || 0); } catch {}
-    if (!ultPsnSync || (Date.now() - ultPsnSync) >= PSN_AUTO_SYNC_MS) {
+    let ultPsnSync = 0, precisaPlatMig = false;
+    try {
+      ultPsnSync = Number(localStorage.getItem(PSN_LAST_SYNC_KEY) || 0);
+      precisaPlatMig = !localStorage.getItem(PSN_PLAT_MIG_KEY);
+    } catch {}
+    if (!ultPsnSync || precisaPlatMig || (Date.now() - ultPsnSync) >= PSN_AUTO_SYNC_MS) {
       sincronizarPSN(true);
     }
   }
