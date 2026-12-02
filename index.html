@@ -2720,23 +2720,68 @@ html[data-tema="ultra-minimal"] .switch input{border-color:transparent;backgroun
 .conq-banner-txt b{font-size:.9rem;color:var(--ink)}
 .conq-banner-txt small{font-size:.78rem;color:var(--ink-3)}
 .conq-filtros{display:flex;flex-wrap:wrap;gap:6px}
-.conq-card.is-hidden{opacity:.56}
-.conq-hidden-pill{
-  position:absolute;top:7px;right:7px;z-index:3;height:20px;padding:0 7px;border-radius:999px;
-  display:inline-flex;align-items:center;font-size:.64rem;font-weight:600;
-  background:rgba(10,13,22,.76);border:1px solid rgba(255,255,255,.18);color:#e5e7eb;pointer-events:none;
+.conq-rows{grid-column:1/-1;display:grid;gap:10px}
+.conq-row{
+  position:relative;display:flex;align-items:stretch;border-radius:16px;border:1px solid var(--edge);
+  background:var(--glass);box-shadow:var(--chamfer);overflow:hidden;
+  transition:border-color var(--dur-fast) var(--ease-out),background-color var(--dur-fast) ease,transform var(--dur-fast) var(--ease-out),opacity var(--dur-fast) ease;
 }
-.conq-card .body h3{margin-bottom:4px}
-.conq-card-prog{display:grid;gap:5px;margin-top:6px}
-.conq-prog-meta{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:.73rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
-.conq-prog-cnt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.conq-pct{flex:none;font-weight:600;color:var(--ink-2)}
-.conq-card.is-100 .conq-pct{color:var(--gold)}
-.conq-prog-bar{height:3px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
+.conq-row.is-hidden{opacity:.56;border-style:dashed}
+@media (hover:hover){.conq-row:hover{border-color:var(--edge-2);transform:translateY(-1px)}}
+.conq-row-open{
+  appearance:none;background:none;border:0;color:inherit;font:inherit;text-align:left;width:100%;
+  padding:10px 44px 10px 10px;cursor:pointer;display:grid;grid-template-columns:82px minmax(0,1fr) auto;gap:16px;align-items:center;
+}
+.conq-row-cover{
+  position:relative;width:82px;aspect-ratio:2/3;border-radius:10px;overflow:hidden;flex:none;
+  background:rgba(255,255,255,.04);display:grid;place-items:center;
+}
+.conq-row-cover .ini{font-family:"Unbounded",sans-serif;font-size:1.5rem;font-weight:700;color:var(--ink-3);opacity:.65}
+.conq-row-cover.has-img .ini{display:none}
+.conq-row-cover img{position:absolute;max-width:none}
+.conq-row-cover .bg{inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(14px) saturate(1.1);opacity:.48}
+.conq-row-cover .fg{inset:0;width:100%;height:100%;object-fit:contain;z-index:1;transition:transform 260ms var(--ease-out)}
+@media (hover:hover){.conq-row:hover .conq-row-cover .fg{transform:scale(1.03)}}
+.conq-row-mid{min-width:0;display:grid;gap:7px;align-content:center}
+.conq-row-head{display:flex;align-items:center;gap:8px;min-width:0}
+.conq-row-head h3{margin:0;font-size:1rem;font-weight:600;color:var(--ink);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.conq-row-sub{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:.76rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.conq-row-prog{display:grid;gap:5px;max-width:440px}
+.conq-prog-meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.74rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.conq-prog-lbl{font-size:.69rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+.conq-pct{font-weight:600;color:var(--ink-2)}
+.conq-row.is-100 .conq-pct{color:var(--gold)}
+.conq-prog-bar{height:5px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
 .conq-prog-bar i{display:block;height:100%;border-radius:inherit;background:var(--gold);transition:width 320ms var(--ease-out)}
-@media (max-width:640px){
-  .conq-faltam{display:none}
-  .conq-prog-meta{font-size:.68rem}
+.conq-row-icons{display:flex;align-items:center;gap:6px;flex:none}
+.conq-row-ico{width:38px;height:38px;border-radius:8px;object-fit:cover;display:block;flex:none;background:rgba(255,255,255,.05);border:1px solid var(--edge)}
+.conq-row.is-100 .conq-row-ico{border-color:color-mix(in srgb,var(--gold) 36%,var(--edge))}
+.conq-row-more{
+  min-width:38px;height:38px;padding:0 7px;border-radius:8px;display:grid;place-items:center;flex:none;
+  font-size:.74rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink-2);
+  background:rgba(255,255,255,.05);border:1px solid var(--edge);
+}
+.conq-row-menu{
+  position:absolute;top:8px;right:8px;z-index:2;width:30px;height:30px;border-radius:8px;
+  border:1px solid transparent;background:transparent;color:var(--ink-3);font:inherit;font-size:1rem;line-height:1;
+  cursor:pointer;display:grid;place-items:center;transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease;
+}
+@media (hover:hover){.conq-row-menu:hover{background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink);border-color:var(--edge)}}
+.conq-hidden-pill{
+  flex:none;height:19px;padding:0 7px;border-radius:999px;display:inline-flex;align-items:center;
+  font-size:.64rem;font-weight:600;background:rgba(10,13,22,.76);border:1px solid rgba(255,255,255,.18);color:#e5e7eb;
+}
+@media (max-width:780px){
+  .conq-row-open{grid-template-columns:68px minmax(0,1fr);gap:10px 12px;padding:10px 38px 10px 10px}
+  .conq-row-cover{width:68px;grid-row:1 / span 2}
+  .conq-row-mid{grid-column:2}
+  .conq-row-icons{grid-column:2;flex-wrap:wrap;gap:5px}
+  .conq-row-ico,.conq-row-more{width:32px;height:32px;min-width:32px;border-radius:7px;font-size:.69rem}
+  .conq-row-head h3{font-size:.92rem}
+}
+@media (max-width:460px){
+  .conq-row-open{grid-template-columns:58px minmax(0,1fr);padding:8px 34px 8px 8px}
+  .conq-row-cover{width:58px}
 }
 .add-conq-form{display:flex;gap:8px;margin-top:14px}
 .add-conq-form .field{flex:1;min-width:0}
@@ -2818,15 +2863,22 @@ dialog#conqDlg .sheet{width:min(700px,calc(100vw - 24px));position:relative;over
   .conq-dlg-hero{padding:15px 16px 12px}
   .conq-dlg-body{padding:12px 16px 18px}
 }
+html[data-tema="claro"] .conq-row,
 html[data-tema="claro"] .conq-banner,
 html[data-tema="claro"] .ach-det-box{background:var(--glass);border-color:var(--edge)}
+html[data-tema="claro"] .conq-row-more{background:rgba(15,23,42,.05);border-color:var(--edge)}
 html[data-tema="claro"] .ach-item{background:rgba(15,23,42,.025);border-color:var(--edge)}
 html[data-tema="claro"] .ach-item.is-done{background:color-mix(in srgb,var(--gold) 10%,#ffffff);border-color:color-mix(in srgb,var(--gold) 36%,var(--edge))}
 html[data-tema="claro"] .ach-det-bar,
 html[data-tema="claro"] .conq-prog-bar{background:rgba(15,23,42,.1)}
+html[data-tema="oled"] .conq-row,
 html[data-tema="oled"] .conq-banner{background:#06070a}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"]) .conq-row{background:#16171b;border-color:var(--edge);box-shadow:none}
+html[data-tema="minimal-oled"] .conq-row{background:#060608}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-prog-bar i{background:rgba(236,238,242,.42)}
-html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-card.is-100 .conq-prog-bar i{background:var(--gold)}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-row.is-100 .conq-prog-bar i{background:var(--gold)}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-row.is-100 .conq-row-ico{border-color:var(--edge)}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-row-more{background:rgba(255,255,255,.04);border-color:var(--edge)}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-det-bar i{background:rgba(236,238,242,.48)}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-det-top.is-100 ~ .ach-det-bar i,
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-dlg-hero.is-100 .ach-det-bar i{background:var(--gold)}
@@ -2840,9 +2892,13 @@ html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minim
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-item.is-done{background:transparent;border-color:rgba(255,255,255,.06)}
 @media (hover:hover){html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-item.is-editable:hover,html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-item.is-secret:hover{background:rgba(255,255,255,.03);border-color:rgba(255,255,255,.06)}}
 html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .ach-det-box{background:rgba(255,255,255,.025);border-color:var(--edge)}
+html[data-tema="ultra-minimal"] .conq-row{background:#141519;border-color:transparent;box-shadow:none}
+html[data-tema="ultra-minimal"] .conq-row-ico,
+html[data-tema="ultra-minimal"] .conq-row-more{border-color:transparent}
+html[data-tema="ultra-minimal"] .conq-row.is-hidden{border-color:transparent;opacity:.5}
+@media (hover:hover){html[data-tema="ultra-minimal"] .conq-row:hover{background:#181a20;border-color:transparent;transform:none}}
 html[data-tema="ultra-minimal"] .conq-banner,
 html[data-tema="ultra-minimal"] .ach-det-box{background:#141519;border-color:transparent;box-shadow:none}
-html[data-tema="ultra-minimal"] .conq-card.is-hidden{opacity:.5}
 html[data-tema="ultra-minimal"] .ach-item{border-bottom-color:rgba(255,255,255,.045)}
 </style>
 </head>
@@ -12116,7 +12172,7 @@ function imgSteamErro(img){
     const bg = img.classList.contains('fg') ? img.parentElement?.querySelector('.bg') : null;
     if (bg) bg.src = next;
   } else if (img) {
-    if (img.classList.contains('fg')) img.closest('.cover')?.classList.remove('has-img');
+    if (img.classList.contains('fg')) img.closest('.cover,.conq-row-cover')?.classList.remove('has-img');
     img.remove();
   }
 }
@@ -12449,41 +12505,67 @@ function renderConquistas(){
     bannerHtml = `<div class="conq-banner"><div class="conq-banner-txt"><b>${esc(tit)}</b><small>${esc(sub)}</small></div>${btn}</div>`;
   }
 
-  const cardsHtml = filtrados.length ? filtrados.map(({appId, ent, jogo, pct, faltam, oculto, nome}) => {
+  const cardsHtml = filtrados.length ? `<div class="conq-rows">${filtrados.map(({appId, ent, jogo, pct, faltam, oculto, nome}) => {
     const capas = urlsCapaSteam(appId, jogo);
     const imgSrc = capas[0] || '';
     const imgFbs = capas.slice(1).join('|');
     const eh100 = ent.tot > 0 && ent.done >= ent.tot;
     const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
-    const faltamHtml = eh100
-      ? '<span class="conq-faltam"> · completo</span>'
-      : (faltam > 0 ? `<span class="conq-faltam"> · faltam ${faltam}</span>` : '');
-    return `<article class="card conq-card${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}" style="--tint:var(--gold)">
-      <button class="open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir conquistas de ${esc(nome)}"${temLista ? '' : ' title="Clique para carregar a lista de conquistas da Steam"'}>
-        <div class="cover${imgSrc ? ' has-img' : ''}">
+    const ultStr = ent.ult ? fmtDataUnix(ent.ult) : '';
+    const subBits = [];
+    if (ultStr) subBits.push(`<span>Última em ${esc(ultStr)}</span>`);
+    subBits.push(eh100 ? '<span>100% concluído</span>' : `<span>Faltam ${faltam}</span>`);
+    const desbloq = Array.isArray(ent.achs)
+      ? ent.achs.filter(a => a && a[5]).sort((a, b) => (Number(b[6] || 0) - Number(a[6] || 0)))
+      : [];
+    const previewImgs = [];
+    for (const a of desbloq) {
+      if (previewImgs.length >= 5) break;
+      const arq = a[2] || a[3];
+      if (!arq) continue;
+      const src1 = urlIconeSteam(appId, arq, 0);
+      const src2 = urlIconeSteam(appId, arq, 1);
+      previewImgs.push(`<img class="conq-row-ico" src="${esc(src1)}" alt="" title="${esc(a[0])}" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(src2)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">`);
+    }
+    const resto = Math.max(0, ent.done - previewImgs.length);
+    const iconsHtml = previewImgs.length
+      ? `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`
+      : '';
+    return `<article class="conq-row${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
+      <button class="conq-row-open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir conquistas de ${esc(nome)}"${temLista ? '' : ' title="Clique para carregar a lista de conquistas da Steam"'}>
+        <div class="conq-row-cover${imgSrc ? ' has-img' : ''}">
           ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" data-fbs="${esc(imgFbs)}" onerror="this.remove()"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
           <span class="ini" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
-          ${oculto ? '<span class="conq-hidden-pill">Oculto</span>' : ''}
         </div>
-        <div class="body">
-          <h3>${esc(nome)}</h3>
-          <div class="conq-card-prog">
+        <div class="conq-row-mid">
+          <div class="conq-row-head"><h3>${esc(nome)}</h3>${oculto ? '<span class="conq-hidden-pill">Oculto</span>' : ''}</div>
+          <div class="conq-row-sub">${subBits.join('<span>·</span>')}</div>
+          <div class="conq-row-prog">
             <div class="conq-prog-meta">
-              <span class="conq-prog-cnt">${ent.done}/${ent.tot}${faltamHtml}</span>
-              <b class="conq-pct">${pct}%</b>
+              <span class="conq-prog-lbl">Conquistas</span>
+              <span class="conq-pct">${ent.done}/${ent.tot} · ${pct}%</span>
             </div>
             <div class="conq-prog-bar"><i style="width:${pct}%"></i></div>
           </div>
         </div>
+        ${iconsHtml}
       </button>
+      <button class="conq-row-menu" type="button" data-conq-menu="${esc(appId)}" aria-label="Opções de ${esc(nome)}" title="Opções">⋯</button>
     </article>`;
-  }).join('') : (!bannerHtml ? `<p class="saude-vazio" style="grid-column:1/-1">${entries.length ? 'Nenhum jogo corresponde ao filtro atual.' : 'Nenhuma conquista carregada ainda.'}</p>` : '');
+  }).join('')}</div>` : (!bannerHtml ? `<p class="saude-vazio" style="grid-column:1/-1">${entries.length ? 'Nenhum jogo corresponde ao filtro atual.' : 'Nenhuma conquista carregada ainda.'}</p>` : '');
 
   grid.innerHTML = `${bannerHtml}${cardsHtml}`;
 }
 
 function conquistasClique(e){
   const t = e.target;
+  const menuBtn = t.closest('[data-conq-menu]');
+  if (menuBtn) {
+    e.stopPropagation();
+    const r = menuBtn.getBoundingClientRect();
+    abrirConqCardMenu(menuBtn.dataset.conqMenu, e.clientX || r.left, e.clientY || (r.bottom + 6));
+    return true;
+  }
   if (t.closest('[data-conq-conectar]')) { conectarPastaSteam(); return true; }
   if (t.closest('[data-conq-add]')) { abrirAddConqDlg(null); return true; }
   if (t.closest('[data-conq-atualizar]')) { escanearPastaSteam(steamDirHandle, false); return true; }
