@@ -90,7 +90,24 @@ const tituloOrd = i => (i && i.tOrd && i.tOrd.trim()) || (i ? i.t : '');
 const COLLATOR_ORD = new Intl.Collator('pt-BR', {numeric: true});
 const normOrd = s => String(s == null ? '' : s).replace(/\s*&\s*/g, ' e ').replace(/\s+/g, ' ').trim();
 const cmpOrd = (a, b) => COLLATOR_ORD.compare(normOrd(a), normOrd(b));
-const PALETA_BASE = {jogo:'#7ab8a3', av:'#c9a66b', livro:'#9e96c9', col:'#74afc9', social:'#c985a4'};
+const PALETA_BASE = {jogo:'#7ab8a3', av:'#c9a66b', livro:'#9e96c9', col:'#74afc9', plat:'#b9d5ff', social:'#c985a4'};
+const ABAS_COR = [
+  ['jogo', 'Jogos'],
+  ['av', 'Audiovisual'],
+  ['livro', 'Leitura'],
+  ['col', 'Coleções'],
+  ['plat', 'Conquistas'],
+  ['social', 'Social']
+];
+function normalizarCoresAbas(obj){
+  const out = {};
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+  for (const [k] of ABAS_COR) {
+    const v = String(obj[k] || '').trim().toLowerCase();
+    if (/^#[0-9a-f]{6}$/.test(v) && v !== PALETA_BASE[k].toLowerCase()) out[k] = v;
+  }
+  return out;
+}
 function hexParaHsl(hex){
   const c = String(hex || '').replace('#', '');
   const r = parseInt(c.slice(0, 2), 16) / 255;
@@ -130,21 +147,26 @@ function rotacionarHexMatiz(hex, deltaH, satScale = 1){
   const {h, s, l} = hexParaHsl(hex);
   return hslParaHex(h + deltaH, s * satScale, l);
 }
-function aplicarCorDestaque(cor){
+function aplicarCorDestaque(cor, coresAbas){
   const root = document.documentElement;
-  const tokens = ['jogo', 'av', 'livro', 'col', 'social'];
+  const tokens = ['jogo', 'av', 'livro', 'col', 'plat', 'social'];
   if (!cor || !/^#[0-9a-f]{6}$/i.test(cor)) {
     tokens.forEach(k => root.style.removeProperty('--' + k));
-    return;
+  } else {
+    const base = PALETA_BASE;
+    const hslBase = hexParaHsl(base.jogo);
+    const hslSel = hexParaHsl(cor);
+    const deltaH = hslSel.s > 0.02 ? (hslSel.h - hslBase.h) : 0;
+    const satScale = hslSel.s < 0.14 ? (hslSel.s / 0.14) : 1;
+    root.style.setProperty('--jogo', cor);
+    for (const k of ['av', 'livro', 'col', 'social']) {
+      root.style.setProperty('--' + k, rotacionarHexMatiz(base[k], deltaH, satScale));
+    }
+    root.style.removeProperty('--plat');
   }
-  const base = PALETA_BASE;
-  const hslBase = hexParaHsl(base.jogo);
-  const hslSel = hexParaHsl(cor);
-  const deltaH = hslSel.s > 0.02 ? (hslSel.h - hslBase.h) : 0;
-  const satScale = hslSel.s < 0.14 ? (hslSel.s / 0.14) : 1;
-  root.style.setProperty('--jogo', cor);
-  for (const k of ['av', 'livro', 'col', 'social']) {
-    root.style.setProperty('--' + k, rotacionarHexMatiz(base[k], deltaH, satScale));
+  const mapa = normalizarCoresAbas(coresAbas);
+  for (const [k, hex] of Object.entries(mapa)) {
+    root.style.setProperty('--' + k, hex);
   }
 }
 function aplicarDensidade(d){

@@ -6,7 +6,7 @@
 <title>Hub</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%230b0c0f'/%3E%3Crect x='16' y='17' width='32' height='6' fill='%23e6e8ee'/%3E%3Crect x='16' y='29' width='32' height='6' fill='%23e6e8ee'/%3E%3Crect x='16' y='41' width='20' height='6' fill='%23e6e8ee'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#111214">
-<script>(function(){try{var p=JSON.parse(localStorage.getItem('hub-midias-prefs-v1')||'{}');var c={minimal:'#111214','minimal-oled':'#000000','ultra-minimal':'#0d0e11'};var t=c[p&&p.tema]?p.tema:'minimal';document.documentElement.dataset.tema=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=c[t];}catch(e){document.documentElement.dataset.tema='minimal';}})();</script>
+<script>(function(){try{var p=JSON.parse(localStorage.getItem('hub-midias-prefs-v1')||'{}');var pf=JSON.parse(localStorage.getItem('hub-midias-perfil-v1')||'{}');var c={minimal:'#111214','minimal-oled':'#000000','ultra-minimal':'#0d0e11'};var t=c[p&&p.tema]?p.tema:'minimal';document.documentElement.dataset.tema=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=c[t];var ca=(pf&&pf.coresAbas)||(p&&p.coresAbas)||{};var ks=['jogo','av','livro','col','plat','social'];for(var i=0;i<ks.length;i++){var v=ca[ks[i]];if(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))document.documentElement.style.setProperty('--'+ks[i],v);}}catch(e){document.documentElement.dataset.tema='minimal';}})();</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.json">
@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=4">
+<link rel="stylesheet" href="css/base.css?v=5">
 <link rel="stylesheet" href="css/social.css?v=1">
 <link rel="stylesheet" href="css/temas.css?v=1">
 <link rel="stylesheet" href="css/conquistas.css?v=2">
@@ -325,11 +325,12 @@
             <div id="pref-tema" class="tema-grid" role="group" aria-label="Tema do site"></div>
           </div>
           <div class="tema-sec">
-            <p class="tema-lbl">Cor de destaque</p>
-            <div class="cor-swatches">
-              <div id="pref-cor-lista" class="cor-swatches" role="group" aria-label="Cores prontas"></div>
-              <input id="pref-cor-custom" class="cor-picker" type="color" title="Escolher cor personalizada" aria-label="Escolher cor personalizada">
+            <div class="tema-head">
+              <p class="tema-lbl">Cores das abas</p>
+              <button id="pref-cores-reset" class="cor-reset" type="button" hidden>Restaurar padrão</button>
             </div>
+            <div id="pref-cores-abas" class="cor-abas-grid" role="group" aria-label="Cor de cada aba"></div>
+            <p class="hint" style="margin-top:8px">As cores escolhidas sincronizam automaticamente com a sua conta Google.</p>
           </div>
           <div class="tema-sec">
             <p class="tema-lbl">Densidade dos cards</p>
@@ -587,10 +588,10 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js?v=3"></script>
+<script src="js/core.js?v=4"></script>
 <script src="js/catalogo.js?v=3"></script>
 <script src="js/midias.js?v=2"></script>
-<script src="js/firebase.js?v=2"></script>
+<script src="js/firebase.js?v=3"></script>
 <script src="js/concluidas.js?v=1"></script>
 <script src="js/colecoes.js?v=2"></script>
 <script src="js/social.js?v=1"></script>
