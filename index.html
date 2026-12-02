@@ -12183,18 +12183,123 @@ function urlsCapaSteam(appId, jogo){
   ];
   return [...new Set(raw.filter(Boolean))];
 }
+const STEAM_HEADERS_KEY = 'hub-steam-headers-v1';
+const rawSteamHeadersInit = lerJSON(STEAM_HEADERS_KEY, {});
+const steamHeaderCache = (rawSteamHeadersInit && typeof rawSteamHeadersInit === 'object' && !Array.isArray(rawSteamHeadersInit)) ? rawSteamHeadersInit : {};
+const steamHeaderTentados = new Set();
+const steamHeaderEmVoo = new Set();
+const steamHeaderFila = [];
+let steamHeaderAtivos = 0;
+
+function salvarSteamHeaderCache(){
+  try { localStorage.setItem(STEAM_HEADERS_KEY, JSON.stringify(steamHeaderCache)); } catch {}
+}
+
 function urlsBannerSteam(appId, jogo){
-  const sid = encodeURIComponent(String(appId || ''));
+  const sid = String(appId || '');
+  const enc = encodeURIComponent(sid);
   const raw = [
-    `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sid}/header.jpg`,
-    `https://cdn.akamai.steamstatic.com/steam/apps/${sid}/header.jpg`,
+    steamHeaderCache[sid] || '',
+    `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${enc}/header.jpg`,
+    `https://cdn.akamai.steamstatic.com/steam/apps/${enc}/header.jpg`,
     jogo ? capaDe(jogo) : '',
-    `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sid}/library_600x900.jpg`
+    `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${enc}/library_600x900.jpg`
   ];
   return [...new Set(raw.filter(Boolean))];
 }
+
+function aplicarHeaderSteamNoDOM(appId, headerUrl){
+  const sid = String(appId || '');
+  if (!sid || !headerUrl) return;
+  document.querySelectorAll('.conq-row').forEach(row => {
+    if (row.dataset.conqId !== sid) return;
+    const cover = row.querySelector('.conq-row-cover');
+    if (!cover) return;
+    cover.classList.add('has-img');
+    const ini = cover.querySelector('.ini');
+    let bg = cover.querySelector('.bg');
+    let fg = cover.querySelector('.fg');
+    if (!bg) {
+      bg = document.createElement('img');
+      bg.className = 'bg';
+      bg.alt = '';
+      bg.setAttribute('aria-hidden', 'true');
+      bg.loading = 'lazy';
+      bg.referrerPolicy = 'no-referrer';
+      bg.onerror = function(){ this.style.visibility = 'hidden'; };
+      cover.insertBefore(bg, ini || fg || null);
+    }
+    if (!fg) {
+      fg = document.createElement('img');
+      fg.className = 'fg';
+      fg.alt = '';
+      fg.loading = 'lazy';
+      fg.referrerPolicy = 'no-referrer';
+      fg.dataset.steamApp = sid;
+      fg.dataset.fbs = '';
+      fg.onerror = function(){ imgSteamErro(this); };
+      cover.insertBefore(fg, ini || null);
+    } else {
+      fg.dataset.steamApp = sid;
+      const restoFbs = (fg.dataset.fbs || '').split('|').filter(u => u && !/\/header\.jpg(?:\?|$)/i.test(u));
+      fg.dataset.fbs = restoFbs.join('|');
+    }
+    bg.style.visibility = '';
+    bg.src = headerUrl;
+    fg.classList.add('is-wide');
+    fg.src = headerUrl;
+  });
+}
+
+function processarFilaHeaderSteam(){
+  while (steamHeaderAtivos < 3 && steamHeaderFila.length) {
+    const sid = steamHeaderFila.shift();
+    if (!sid || steamHeaderCache[sid] || steamHeaderTentados.has(sid) || steamHeaderEmVoo.has(sid)) continue;
+    steamHeaderEmVoo.add(sid);
+    steamHeaderAtivos++;
+    (async () => {
+      try {
+        const apiUrl = `https://store.steampowered.com/api/appdetails?appids=${encodeURIComponent(sid)}&filters=basic`;
+        const txt = await fetchSteamViaProxy(apiUrl);
+        const dados = JSON.parse(txt);
+        const headerUrl = dados?.[sid]?.success ? String(dados[sid]?.data?.header_image || '').trim() : '';
+        if (/^https:\/\//i.test(headerUrl)) {
+          steamHeaderCache[sid] = headerUrl;
+          salvarSteamHeaderCache();
+          aplicarHeaderSteamNoDOM(sid, headerUrl);
+        }
+      } catch {}
+      finally {
+        steamHeaderTentados.add(sid);
+        steamHeaderEmVoo.delete(sid);
+        steamHeaderAtivos = Math.max(0, steamHeaderAtivos - 1);
+        processarFilaHeaderSteam();
+      }
+    })();
+  }
+}
+
+function agendarHeaderSteamAPI(appId){
+  const sid = String(appId || '').trim();
+  if (!/^\d+$/.test(sid)) return;
+  if (steamHeaderCache[sid] || steamHeaderTentados.has(sid) || steamHeaderEmVoo.has(sid)) return;
+  if (!steamHeaderFila.includes(sid)) steamHeaderFila.push(sid);
+  processarFilaHeaderSteam();
+}
+
 function imgSteamErro(img){
+  const appId = img?.dataset?.steamApp || '';
+  if (appId && steamHeaderCache[appId]) {
+    const srcAtual = img.getAttribute('src') || img.src || '';
+    if (srcAtual === steamHeaderCache[appId]) {
+      delete steamHeaderCache[appId];
+      salvarSteamHeaderCache();
+    }
+  }
   const list = (img?.dataset?.fbs || '').split('|').filter(Boolean);
+  if (appId && img.classList.contains('fg') && !list.some(u => /\/header\.jpg(?:\?|$)/i.test(u))) {
+    agendarHeaderSteamAPI(appId);
+  }
   if (list.length) {
     const next = list.shift();
     img.dataset.fbs = list.join('|');
@@ -12567,7 +12672,7 @@ function renderConquistas(){
     return `<article class="conq-row${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
       <button class="conq-row-open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir conquistas de ${esc(nome)}"${temLista ? '' : ' title="Clique para carregar a lista de conquistas da Steam"'}>
         <div class="conq-row-cover${imgSrc ? ' has-img' : ''}">
-          ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
+          ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-steam-app="${esc(appId)}" data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
           <span class="ini" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
         </div>
         <div class="conq-row-mid">
