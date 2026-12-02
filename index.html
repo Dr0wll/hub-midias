@@ -2808,6 +2808,16 @@ html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minim
 .add-conq-info b{font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .add-conq-info small{font-size:.73rem;color:var(--ink-3);font-variant-numeric:tabular-nums}
 .add-conq-cta{flex:none;font-size:.74rem;font-weight:600;color:var(--gold);white-space:nowrap}
+.banner-conq-prev{
+  position:relative;width:min(320px,100%);aspect-ratio:460/215;border-radius:10px;overflow:hidden;
+  margin-top:14px;background:rgba(255,255,255,.04);border:1px solid var(--edge);display:grid;place-items:center;
+}
+.banner-conq-prev .ini{font-family:"Unbounded",sans-serif;font-size:1.8rem;font-weight:700;color:var(--ink-3);opacity:.65}
+.banner-conq-prev.has-img .ini{display:none}
+.banner-conq-prev img{position:absolute;max-width:none}
+.banner-conq-prev .bg{inset:-8%;width:116%;height:116%;object-fit:cover;filter:blur(16px) saturate(1.15);opacity:.55}
+.banner-conq-prev .fg{inset:0;width:100%;height:100%;object-fit:contain;z-index:1}
+.banner-conq-prev:not(.has-img) img{display:none}
 dialog#conqDlg .sheet{width:min(700px,calc(100vw - 24px));position:relative;overflow:hidden;padding:0;display:flex;flex-direction:column}
 .conq-dlg-hero{padding:18px 20px 14px;border-bottom:1px solid var(--edge);display:grid;gap:12px;flex:none}
 .conq-dlg-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -3103,6 +3113,35 @@ html[data-tema="ultra-minimal"] .ach-item{border-bottom-color:rgba(255,255,255,.
     <p class="hint" id="addConqStatus" style="margin:8px 0 0" aria-live="polite"></p>
     <div id="addConqLista" class="add-conq-lista"></div>
   </div>
+</dialog>
+<dialog id="bannerConqDlg" aria-labelledby="banner-conq-tit">
+  <form id="bannerConqForm" class="sheet" method="dialog" novalidate>
+    <div class="head">
+      <div>
+        <h2 id="banner-conq-tit">Banner manual do jogo</h2>
+        <p class="hint" id="banner-conq-sub" style="margin:4px 0 0"></p>
+      </div>
+      <button class="x" type="button" data-fechar-banner-conq aria-label="Fechar">✕</button>
+    </div>
+    <div id="bannerConqPrev" class="banner-conq-prev">
+      <img id="bannerConqBg" class="bg" alt="" aria-hidden="true" referrerpolicy="no-referrer">
+      <img id="bannerConqFg" class="fg" alt="" referrerpolicy="no-referrer">
+      <span id="bannerConqIni" class="ini" aria-hidden="true"></span>
+    </div>
+    <label style="display:grid;gap:6px;margin-top:14px">
+      Link da imagem (header horizontal ou capa)
+      <input id="bannerConqUrl" class="field" type="url" placeholder="https://…" autocomplete="off">
+    </label>
+    <p class="hint" id="bannerConqHint" style="margin:8px 0 0">Cole a URL direta de uma imagem. Deixe vazio para voltar ao banner automático da Steam.</p>
+    <p class="erro" id="bannerConqErro" role="alert"></p>
+    <div class="keys-actions" style="margin-top:14px">
+      <button class="link" id="bannerConqReset" type="button" hidden>Restaurar padrão</button>
+      <div class="group">
+        <button class="btn" type="button" data-fechar-banner-conq>Cancelar</button>
+        <button class="btn" id="bannerConqSalvar" type="submit" style="border-color:color-mix(in srgb,var(--gold) 55%,transparent)">Salvar banner</button>
+      </div>
+    </div>
+  </form>
 </dialog>
 <dialog id="dueloDlg" aria-labelledby="duelo-titulo">
   <div class="sheet">
@@ -6064,6 +6103,7 @@ function abrirConqCardMenu(appId, clientX, clientY){
   const pct = ent.tot ? Math.round((ent.done / ent.tot) * 100) : 0;
   const oculto = (conquistasCfg.ocultos || []).includes(sid);
   const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
+  const temBannerManual = Boolean(conquistasCfg.banners && conquistasCfg.banners[sid]);
   m.innerHTML = `
     <div class="cm-head">
       <b title="${esc(nome)}">${esc(nome)}</b>
@@ -6072,6 +6112,7 @@ function abrirConqCardMenu(appId, clientX, clientY){
     <div class="cm-meta">AppID ${esc(sid)} · ${ent.done}/${ent.tot} (${pct}%)</div>
     <div class="cm-list">
       ${temLista ? '<button type="button" class="cm-act" data-cm-conq-ver><span>Ver conquistas</span></button>' : ''}
+      <button type="button" class="cm-act" data-cm-conq-banner><span>${temBannerManual ? 'Alterar banner manual' : 'Definir link do banner'}</span></button>
       <button type="button" class="cm-act" data-cm-conq-vinc><span>${jogo ? 'Trocar vínculo' : 'Vincular jogo'}</span></button>
       ${jogo ? `<button type="button" class="cm-act" data-cm-conq-abrir="${esc(jogo.key)}"><span>Abrir detalhes</span></button>` : ''}
       ${jogo ? '<button type="button" class="cm-act" data-cm-conq-desvinc><span>Desvincular jogo</span></button>' : ''}
@@ -6120,6 +6161,7 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
   if (!key) return;
   if (tipo === 'conq') {
     if (e.target.closest('[data-cm-conq-ver]')) { fecharCardMenu(); abrirConquistasDlg(key); return; }
+    if (e.target.closest('[data-cm-conq-banner]')) { fecharCardMenu(); abrirBannerConqDlg(key); return; }
     if (e.target.closest('[data-cm-conq-vinc]')) { fecharCardMenu(); abrirVincSteamDlg(key); return; }
     const ab = e.target.closest('[data-cm-conq-abrir]');
     if (ab) { fecharCardMenu(); abrir(ab.dataset.cmConqAbrir); return; }
@@ -7452,10 +7494,18 @@ if (rawConqSyncInit && typeof rawConqSyncInit === 'object' && !Array.isArray(raw
 const CONQ_CFG_KEY = 'hub-midias-conq-cfg-v1';
 function normalizarConqCfg(v){
   const o = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const banners = {};
+  if (o.banners && typeof o.banners === 'object' && !Array.isArray(o.banners)) {
+    for (const [k, u] of Object.entries(o.banners)) {
+      const val = typeof u === 'string' ? u.trim() : '';
+      if (/^https?:\/\//i.test(val)) banners[String(k)] = val;
+    }
+  }
   return {
     ocultos: Array.isArray(o.ocultos) ? [...new Set(o.ocultos.map(String))] : [],
     destravados: (o.destravados && typeof o.destravados === 'object' && !Array.isArray(o.destravados)) ? o.destravados : {},
-    travados: (o.travados && typeof o.travados === 'object' && !Array.isArray(o.travados)) ? o.travados : {}
+    travados: (o.travados && typeof o.travados === 'object' && !Array.isArray(o.travados)) ? o.travados : {},
+    banners
   };
 }
 let conquistasCfg = normalizarConqCfg(lerJSON(CONQ_CFG_KEY, null));
@@ -11883,6 +11933,7 @@ async function removerJogoSteam(appId){
   conquistasCfg.ocultos = (conquistasCfg.ocultos || []).filter(x => x !== sid);
   delete conquistasCfg.destravados[sid];
   delete conquistasCfg.travados[sid];
+  if (conquistasCfg.banners) delete conquistasCfg.banners[sid];
   salvarConqCfg(true);
   const conqDlg = document.getElementById('conqDlg');
   if (conqDlg?.open && conqDlgUI.appId === sid) fecharDialogo(conqDlg);
@@ -12198,7 +12249,9 @@ function salvarSteamHeaderCache(){
 function urlsBannerSteam(appId, jogo){
   const sid = String(appId || '');
   const enc = encodeURIComponent(sid);
+  const manual = (conquistasCfg?.banners && conquistasCfg.banners[sid]) || '';
   const raw = [
+    manual,
     steamHeaderCache[sid] || '',
     `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${enc}/header.jpg`,
     `https://cdn.akamai.steamstatic.com/steam/apps/${enc}/header.jpg`,
@@ -12503,6 +12556,93 @@ async function executarBuscaAddConq(){
     if (goBtn) goBtn.disabled = false;
   }
 }
+let bannerConqAppId = null;
+let bannerConqPrevSeq = 0;
+
+function atualizarPreviewBannerConq(urlRaw, appId){
+  const sid = String(appId || '');
+  const prev = document.getElementById('bannerConqPrev');
+  const bg = document.getElementById('bannerConqBg');
+  const fg = document.getElementById('bannerConqFg');
+  if (!prev || !bg || !fg) return;
+  const digitada = String(urlRaw || '').trim();
+  const jogo = sid ? jogoPorSteamId(sid) : null;
+  const manualSalvo = (conquistasCfg?.banners && conquistasCfg.banners[sid]) || '';
+  const autoUrls = sid ? urlsBannerSteam(sid, jogo).filter(u => u !== manualSalvo) : [];
+  const urls = /^https?:\/\//i.test(digitada) ? [digitada] : (!digitada ? autoUrls : []);
+  const seq = ++bannerConqPrevSeq;
+  prev.classList.remove('has-img');
+  if (!urls.length) {
+    fg.onload = null; fg.onerror = null;
+    fg.removeAttribute('src'); bg.removeAttribute('src');
+    return;
+  }
+  const tentar = idx => {
+    if (seq !== bannerConqPrevSeq) return;
+    if (idx >= urls.length) {
+      prev.classList.remove('has-img');
+      fg.removeAttribute('src'); bg.removeAttribute('src');
+      return;
+    }
+    const u = urls[idx];
+    fg.onload = () => {
+      if (seq !== bannerConqPrevSeq) return;
+      bg.style.visibility = '';
+      bg.src = u;
+      prev.classList.add('has-img');
+    };
+    fg.onerror = () => tentar(idx + 1);
+    fg.src = u;
+  };
+  tentar(0);
+}
+
+function abrirBannerConqDlg(appId){
+  const sid = String(appId || '');
+  const ent = conquistasMapa(true)[sid];
+  const dlg = document.getElementById('bannerConqDlg');
+  if (!ent || !dlg) return;
+  bannerConqAppId = sid;
+  const jogo = jogoPorSteamId(sid);
+  const nome = jogo ? jogo.t : (ent.n || `App ${sid}`);
+  const salvo = (conquistasCfg?.banners && conquistasCfg.banners[sid]) || '';
+  const sub = document.getElementById('banner-conq-sub');
+  const ini = document.getElementById('bannerConqIni');
+  const inp = document.getElementById('bannerConqUrl');
+  const errEl = document.getElementById('bannerConqErro');
+  const resetBtn = document.getElementById('bannerConqReset');
+  if (sub) sub.textContent = `${nome} · AppID ${sid}`;
+  if (ini) ini.textContent = nome.charAt(0).toUpperCase();
+  if (inp) inp.value = salvo;
+  if (errEl) errEl.textContent = '';
+  if (resetBtn) resetBtn.hidden = !salvo;
+  atualizarPreviewBannerConq(salvo, sid);
+  if (!dlg.open) dlg.showModal();
+  setTimeout(() => { inp?.focus(); inp?.select(); }, 60);
+}
+
+function definirBannerConqManual(appId, urlRaw){
+  const sid = String(appId || '');
+  const url = String(urlRaw || '').trim();
+  const errEl = document.getElementById('bannerConqErro');
+  if (url && !/^https?:\/\//i.test(url)) {
+    if (errEl) errEl.textContent = 'Informe um link válido começando com https:// ou http://.';
+    return false;
+  }
+  if (!conquistasCfg.banners || typeof conquistasCfg.banners !== 'object' || Array.isArray(conquistasCfg.banners)) {
+    conquistasCfg.banners = {};
+  }
+  if (url) conquistasCfg.banners[sid] = url;
+  else delete conquistasCfg.banners[sid];
+  salvarConqCfg(true);
+  const dlg = document.getElementById('bannerConqDlg');
+  if (dlg?.open) fecharDialogo(dlg);
+  render();
+  feedbackUI('tap');
+  toast(url ? 'Banner manual salvo.' : 'Banner automático restaurado.');
+  return true;
+}
+
 function abrirAddConqDlg(jogoKey = null){
   addConqCtx = {jogoKey: jogoKey || null, buscando: false, importando: false};
   const j = jogoKey ? ITEMS.find(x => x.key === jogoKey) : null;
@@ -13077,6 +13217,25 @@ async function iniciarConquistasSteam(){
     } finally {
       addConqCtx.importando = false;
     }
+  });
+
+  const bannerDlg = document.getElementById('bannerConqDlg');
+  bannerDlg?.querySelectorAll('[data-fechar-banner-conq]').forEach(btn => {
+    btn.addEventListener('click', () => fecharDialogo(bannerDlg));
+  });
+  document.getElementById('bannerConqUrl')?.addEventListener('input', e => {
+    const errEl = document.getElementById('bannerConqErro');
+    if (errEl) errEl.textContent = '';
+    atualizarPreviewBannerConq(e.target.value, bannerConqAppId);
+  });
+  document.getElementById('bannerConqReset')?.addEventListener('click', () => {
+    if (bannerConqAppId) definirBannerConqManual(bannerConqAppId, '');
+  });
+  document.getElementById('bannerConqForm')?.addEventListener('submit', e => {
+    e.preventDefault();
+    if (!bannerConqAppId) return;
+    const url = document.getElementById('bannerConqUrl')?.value || '';
+    definirBannerConqManual(bannerConqAppId, url);
   });
 
   const cacheLocal = await idbLerSteam('localData');
