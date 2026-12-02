@@ -80,7 +80,8 @@ const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
 const TEMAS = [
   {id:'minimal', nome:'Minimalista', meta:'Fosco, sem brilhos', cor:'#111214'},
   {id:'minimal-oled', nome:'Minimalista OLED', meta:'Preto puro, sem brilhos', cor:'#000000'},
-  {id:'ultra-minimal', nome:'Ultra minimalista', meta:'Sem contornos, essencial', cor:'#0d0e11'}
+  {id:'ultra-minimal', nome:'Ultra minimalista', meta:'Sem contornos, essencial', cor:'#0d0e11'},
+  {id:'minimal-teste', nome:'Minimalista Teste', meta:'OLED escuro sem bordas brancas', cor:'#000000'}
 ];
 let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'minimal', corDestaque: '', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
 const socialAtivo = () => !!prefs.socialAtivo;
@@ -228,7 +229,7 @@ function aplicarTema(id){
   document.documentElement.dataset.tema = tObj.id;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.content = tObj.cor;
-  aplicarCorDestaque(prefs.corDestaque);
+  aplicarCorDestaque((perfil && typeof perfil.corDestaque === 'string') ? perfil.corDestaque : prefs.corDestaque, (perfil && perfil.coresAbas) || prefs.coresAbas);
 }
 const ocultarDlcsLista = () => Array.isArray(prefs.ocultarDlcsEm) ? prefs.ocultarDlcsEm : OCULTAR_DLCS_PADRAO;
 const ocultarDlcNoFiltro = grp => !!(prefs.ocultarDlcs && ocultarDlcsLista().includes(grp));
