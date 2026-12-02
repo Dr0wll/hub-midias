@@ -467,65 +467,93 @@ function abrirForm(key){
         </div>
         <button class="x" type="button" data-fechar-novo aria-label="Fechar">✕</button>
       </div>
-      <div class="novo-grid">
-        <label class="full">Título<input id="n-t" class="field" type="text" autocomplete="off" value="${esc(i ? i.t : '')}"></label>
-        <div id="n-sug" class="sugestoes full" hidden></div>
-        <label class="full">Nome para ordenação (opcional, ex.: Nome do Jogo 1)<input id="n-tord" class="field" type="text" autocomplete="off" placeholder="Vazio usa o título acima" value="${esc(i && i.tOrd ? i.tOrd : '')}"></label>
-        <label>Categoria<select id="n-c" class="field">
-          ${Object.entries(CATS).filter(([k]) => k !== 'todos').map(([k, c]) => `<option value="${k}"${catPadrao === k ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}
-        </select></label>
-        <label>Tipo<select id="n-tipo" class="field"></select></label>
-        <label>Status<select id="n-s" class="field"></select></label>
-        <label id="lbl-ea" class="switch an-spoiler-box ea-switch-box full" style="display:none"><span class="an-spoiler-txt"><b>Early Access</b><small>Mantém em No aguardo (aguardando a versão final 1.0)</small></span><input type="checkbox" role="switch" id="n-ea"${i && i.ea ? ' checked' : ''}></label>
-        <label id="lbl-prio" style="display:none">Prioridade na fila<select id="n-prio" class="field">
-          <option value=""${!i || !i.prio ? ' selected' : ''}>Sem prioridade</option>
-          <option value="alta"${i && i.prio === 'alta' ? ' selected' : ''}>Alta</option>
-          <option value="media"${i && i.prio === 'media' ? ' selected' : ''}>Média</option>
-          <option value="baixa"${i && i.prio === 'baixa' ? ' selected' : ''}>Baixa</option>
-        </select></label>
-        <label id="lbl-motivo" class="full" style="display:none">Motivo (opcional)<input id="n-motivo" class="field" type="text" maxlength="140" placeholder="Por que parou ou pausou?" value="${esc(i && i.motivo ? i.motivo : '')}"></label>
-        <div class="full" style="display:grid;gap:6px;font-size:.83rem;color:var(--ink-2)">
-          <span>Nota</span>
-          <input type="hidden" id="n-n" value="${i && i.n != null ? i.n : ''}">
-          <div id="n-rating"></div>
-        </div>
-        <div class="date-fld"><label for="n-l">Lançamento</label><div class="date-row"><input id="n-l" class="field" type="date" value="${esc(i && i.l ? i.l : '')}"><button type="button" class="date-clear" data-limpar-data="n-l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento"${i && i.l ? '' : ' hidden'}>✕</button></div></div>
-        <div class="date-fld"><label for="n-ini">Início</label><div class="date-row"><input id="n-ini" class="field" type="date" value="${esc(i && i.ini ? i.ini : '')}"><button type="button" class="date-clear" data-limpar-data="n-ini" aria-label="Apagar data de início" title="Apagar data de início"${i && i.ini ? '' : ' hidden'}>✕</button></div></div>
-        <div class="date-fld"><label for="n-k">Conclusão</label><div class="date-row"><input id="n-k" class="field" type="date" value="${esc(i && i.k ? i.k : '')}"><button type="button" class="date-clear" data-limpar-data="n-k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão"${i && i.k ? '' : ' hidden'}>✕</button></div></div>
-        <label id="lbl-g">ID da IGDB (capa)<input id="n-g" class="field" type="number" min="1" value="${i && i.g != null ? i.g : ''}"></label>
-        <div id="lbl-steam" class="base-pick">
-          <label class="base-lbl" for="n-steamid">Steam AppID (conquistas)</label>
-          <div class="base-input-wrap">
-            <input id="n-steamid" class="field" type="text" inputmode="numeric" placeholder="Clique para buscar pelo nome ou digite o AppID" autocomplete="off" value="${esc(i ? ((typeof idsConquistaDe === 'function' ? idsConquistaDe(i).find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x))) : i.steamId) || '') : '')}">
+      <div class="novo-form">
+        <section class="form-sec">
+          <h3 class="form-sec-tit">Identificação</h3>
+          <div class="novo-grid">
+            <label class="full">Título<input id="n-t" class="field" type="text" autocomplete="off" value="${esc(i ? i.t : '')}"></label>
+            <div id="n-sug" class="sugestoes full" hidden></div>
+            <label class="full">Nome para ordenação<input id="n-tord" class="field" type="text" autocomplete="off" placeholder="Opcional — ex.: Nome do Jogo 1 (vazio usa o título)" value="${esc(i && i.tOrd ? i.tOrd : '')}"></label>
+            <label>Categoria<select id="n-c" class="field">
+              ${Object.entries(CATS).filter(([k]) => k !== 'todos').map(([k, c]) => `<option value="${k}"${catPadrao === k ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}
+            </select></label>
+            <label>Tipo<select id="n-tipo" class="field"></select></label>
+            <div id="lbl-base" class="full base-pick" style="display:none">
+              <span class="base-lbl">Jogo base (opcional, vincula esta DLC)</span>
+              <input type="hidden" id="n-base" value="">
+              <div class="base-input-wrap">
+                <input id="n-base-q" class="field" type="text" placeholder="Digite o nome do jogo principal…" autocomplete="off">
+                <button type="button" class="base-clear" id="n-base-clear" aria-label="Remover vínculo" title="Remover vínculo" hidden>✕</button>
+              </div>
+              <div id="n-base-sug" class="sug base-sug" hidden></div>
+            </div>
           </div>
-          <div id="n-steam-sug" class="sug base-sug" hidden></div>
-        </div>
-        <label id="lbl-psn">ID PlayStation / PSN (conquistas)<input id="n-psnid" class="field" type="text" placeholder="ex.: NPWR25054_00" value="${esc(i && typeof idsConquistaDe === 'function' ? idPsnLimpo(idsConquistaDe(i).find(x => ehJogoPsn(x)) || '') : '')}"></label>
-        <label id="lbl-conq-prio">Prioridade de conquistas<select id="n-conq-prio" class="field">
-          <option value=""${!i || !i.conqPrio ? ' selected' : ''}>Padrão das configurações</option>
-          <option value="steam"${i && i.conqPrio === 'steam' ? ' selected' : ''}>Steam primeiro</option>
-          <option value="psn"${i && i.conqPrio === 'psn' ? ' selected' : ''}>PlayStation primeiro</option>
-          <option value="melhor"${i && i.conqPrio === 'melhor' ? ' selected' : ''}>Maior progresso / Platinado</option>
-        </select></label>
-        <div id="lbl-base" class="full base-pick" style="display:none">
-          <span class="base-lbl">Jogo base (opcional, vincula esta DLC)</span>
-          <input type="hidden" id="n-base" value="">
-          <div class="base-input-wrap">
-            <input id="n-base-q" class="field" type="text" placeholder="Digite o nome do jogo principal…" autocomplete="off">
-            <button type="button" class="base-clear" id="n-base-clear" aria-label="Remover vínculo" title="Remover vínculo" hidden>✕</button>
+        </section>
+
+        <section class="form-sec">
+          <h3 class="form-sec-tit">Acompanhamento</h3>
+          <div class="novo-grid">
+            <label>Status<select id="n-s" class="field"></select></label>
+            <label>Onde (plataforma ou serviço)<input id="n-onde" class="field" type="text" placeholder="ex.: PC, Netflix" value="${esc(i && i.onde ? i.onde : '')}"></label>
+            <label id="lbl-ea" class="switch an-spoiler-box ea-switch-box full" style="display:none"><span class="an-spoiler-txt"><b>Early Access</b><small>Mantém em No aguardo (aguardando a versão final 1.0)</small></span><input type="checkbox" role="switch" id="n-ea"${i && i.ea ? ' checked' : ''}></label>
+            <label id="lbl-prio" class="full" style="display:none">Prioridade na fila<select id="n-prio" class="field">
+              <option value=""${!i || !i.prio ? ' selected' : ''}>Sem prioridade</option>
+              <option value="alta"${i && i.prio === 'alta' ? ' selected' : ''}>Alta</option>
+              <option value="media"${i && i.prio === 'media' ? ' selected' : ''}>Média</option>
+              <option value="baixa"${i && i.prio === 'baixa' ? ' selected' : ''}>Baixa</option>
+            </select></label>
+            <label id="lbl-motivo" class="full" style="display:none">Motivo (opcional)<input id="n-motivo" class="field" type="text" maxlength="140" placeholder="Por que parou ou pausou?" value="${esc(i && i.motivo ? i.motivo : '')}"></label>
+            <div class="full form-nota-wrap">
+              <span>Nota</span>
+              <input type="hidden" id="n-n" value="${i && i.n != null ? i.n : ''}">
+              <div id="n-rating"></div>
+            </div>
+            <div class="novo-dates-3 full">
+              <div class="date-fld"><label for="n-l">Lançamento</label><div class="date-row"><input id="n-l" class="field" type="date" value="${esc(i && i.l ? i.l : '')}"><button type="button" class="date-clear" data-limpar-data="n-l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento"${i && i.l ? '' : ' hidden'}>✕</button></div></div>
+              <div class="date-fld"><label for="n-ini">Início</label><div class="date-row"><input id="n-ini" class="field" type="date" value="${esc(i && i.ini ? i.ini : '')}"><button type="button" class="date-clear" data-limpar-data="n-ini" aria-label="Apagar data de início" title="Apagar data de início"${i && i.ini ? '' : ' hidden'}>✕</button></div></div>
+              <div class="date-fld"><label for="n-k">Conclusão</label><div class="date-row"><input id="n-k" class="field" type="date" value="${esc(i && i.k ? i.k : '')}"><button type="button" class="date-clear" data-limpar-data="n-k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão"${i && i.k ? '' : ' hidden'}>✕</button></div></div>
+            </div>
           </div>
-          <div id="n-base-sug" class="sug base-sug" hidden></div>
-        </div>
-        <label class="full">Link da capa (opcional, sobrescreve a busca automática)<input id="n-capa" class="field" type="url" placeholder="https://…" value="${esc(i && i.capa ? i.capa : '')}"></label>
-        <label>Onde (plataforma ou serviço)<input id="n-onde" class="field" type="text" placeholder="ex.: PC, Netflix" value="${esc(i && i.onde ? i.onde : '')}"></label>
-        <label class="full">Link de gameplay ou vídeo (YouTube, Twitch…)<input id="n-video" class="field" type="url" placeholder="https://…" value="${esc(i && i.video ? i.video : '')}"></label>
-        <label class="full">Tags (separadas por vírgula)<input id="n-tags" class="field" type="text" placeholder="ex.: favorito, co-op" value="${esc(i && i.tags ? i.tags.join(', ') : '')}"></label>
+        </section>
+
+        <section class="form-sec">
+          <h3 class="form-sec-tit">Organização &amp; Mídia</h3>
+          <div class="novo-grid">
+            <label class="full">Tags (separadas por vírgula)<input id="n-tags" class="field" type="text" placeholder="ex.: favorito, co-op" value="${esc(i && i.tags ? i.tags.join(', ') : '')}"></label>
+            <label class="full">Link de gameplay ou vídeo (YouTube, Twitch…)<input id="n-video" class="field" type="url" placeholder="https://…" value="${esc(i && i.video ? i.video : '')}"></label>
+            <label class="full">Link da capa (opcional, sobrescreve a busca automática)<input id="n-capa" class="field" type="url" placeholder="https://…" value="${esc(i && i.capa ? i.capa : '')}"></label>
+          </div>
+        </section>
+
+        <section class="form-sec" id="sec-jogo-ids">
+          <h3 class="form-sec-tit">Integrações &amp; Conquistas</h3>
+          <div class="novo-grid">
+            <div id="lbl-steam" class="base-pick">
+              <label class="base-lbl" for="n-steamid">Steam AppID (conquistas)</label>
+              <div class="base-input-wrap">
+                <input id="n-steamid" class="field" type="text" inputmode="numeric" placeholder="Buscar pelo nome ou digite o AppID" autocomplete="off" value="${esc(i ? ((typeof idsConquistaDe === 'function' ? idsConquistaDe(i).find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x))) : i.steamId) || '') : '')}">
+              </div>
+              <div id="n-steam-sug" class="sug base-sug" hidden></div>
+            </div>
+            <label id="lbl-psn">ID PlayStation / PSN (conquistas)<input id="n-psnid" class="field" type="text" placeholder="ex.: NPWR25054_00" value="${esc(i && typeof idsConquistaDe === 'function' ? idPsnLimpo(idsConquistaDe(i).find(x => ehJogoPsn(x)) || '') : '')}"></label>
+            <label id="lbl-g">ID da IGDB (capa)<input id="n-g" class="field" type="number" min="1" value="${i && i.g != null ? i.g : ''}"></label>
+            <label id="lbl-conq-prio">Prioridade de conquistas<select id="n-conq-prio" class="field">
+              <option value=""${!i || !i.conqPrio ? ' selected' : ''}>Padrão das configurações</option>
+              <option value="steam"${i && i.conqPrio === 'steam' ? ' selected' : ''}>Steam primeiro</option>
+              <option value="psn"${i && i.conqPrio === 'psn' ? ' selected' : ''}>PlayStation primeiro</option>
+              <option value="melhor"${i && i.conqPrio === 'melhor' ? ' selected' : ''}>Maior progresso / Platinado</option>
+            </select></label>
+          </div>
+        </section>
       </div>
       <p class="erro" id="n-erro" role="alert"></p>
-      <div class="keys-actions"><div class="group">
-        <button class="btn" id="n-salvar" type="button">${i ? 'Salvar alterações' : 'Adicionar'}</button>
-        <button class="hold-button hold-button--warn" id="n-forcar" type="button" hidden></button>
-      </div></div>
+      <div class="keys-actions form-foot">
+        <button class="link" type="button" data-fechar-novo>Cancelar</button>
+        <div class="group">
+          <button class="hold-button hold-button--warn" id="n-forcar" type="button" hidden></button>
+          <button class="btn btn-primary" id="n-salvar" type="button">${i ? 'Salvar alterações' : 'Adicionar'}</button>
+        </div>
+      </div>
     </div>`;
   const msgDup = 'Já existe uma mídia com esse título nesta categoria.';
   const plusSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
@@ -562,7 +590,7 @@ function abrirForm(key){
       dupAtiva = false;
     }
   };
-  d.querySelector('[data-fechar-novo]').addEventListener('click', () => fecharDialogo(d));
+  d.querySelectorAll('[data-fechar-novo]').forEach(b => b.addEventListener('click', () => fecharDialogo(d)));
   document.getElementById('n-c').addEventListener('change', () => { atualizarCamposForm(i, key); buscarSugestoes(); atualizarDuplicada(); });
   document.getElementById('n-tipo').addEventListener('change', () => { buscarSugestoes(); atualizarCampoBase(i, key); });
   document.getElementById('n-s').addEventListener('change', () => atualizarCampoEa());
@@ -803,6 +831,8 @@ function atualizarCamposForm(i, key){
   const sOpts = [...CATS[c].opts];
   if (!sOpts.includes(sAtual)) sOpts.unshift(sAtual);
   document.getElementById('n-s').innerHTML = sOpts.map(o => `<option${o === sAtual ? ' selected' : ''}>${esc(o)}</option>`).join('');
+  const secJogo = document.getElementById('sec-jogo-ids');
+  if (secJogo) secJogo.style.display = c === 'jogo' ? '' : 'none';
   document.getElementById('lbl-g').style.display = c === 'jogo' ? '' : 'none';
   ['lbl-steam', 'lbl-psn', 'lbl-conq-prio'].forEach(id => {
     const el = document.getElementById(id);

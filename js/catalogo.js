@@ -1125,11 +1125,16 @@ function preencherSheet(key){
           </div>
           <button class="x" type="button" data-fechar aria-label="Fechar">✕</button>
         </div>
-        <dl>
-          <dt for="st-sel">Status</dt>
-          <dd><select id="st-sel" class="field">${opts.map(o => `<option${o === atual(i) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></dd>
-          <dt>Nota</dt><dd><div id="det-rating"></div></dd>
-          ${atual(i) === 'Na fila' ? `<dt>Prioridade</dt><dd><div class="prio-chips">${[['alta','Alta'],['media','Média'],['baixa','Baixa']].map(([v, l]) => `<button type="button" class="prio-chip" data-prio="${v}" aria-pressed="${i.prio === v}">${l}</button>`).join('')}</div></dd>` : ''}
+        <div class="det-card det-track">
+          <div class="det-row">
+            <label class="det-lbl" for="st-sel">Status</label>
+            <div class="det-val"><select id="st-sel" class="field">${opts.map(o => `<option${o === atual(i) ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>
+          </div>
+          <div class="det-row">
+            <span class="det-lbl">Nota</span>
+            <div class="det-val"><div id="det-rating"></div></div>
+          </div>
+          ${atual(i) === 'Na fila' ? `<div class="det-row"><span class="det-lbl">Prioridade</span><div class="det-val"><div class="prio-chips">${[['alta','Alta'],['media','Média'],['baixa','Baixa']].map(([v, l]) => `<button type="button" class="prio-chip" data-prio="${v}" aria-pressed="${i.prio === v}">${l}</button>`).join('')}</div></div></div>` : ''}
           ${(() => {
             const pUn = (i.prog && i.prog.un) || progPadraoUn(i);
             const mostrarProg = grupo(i) === 'andamento' || grupo(i) === 'pausado' || fmtProg(i);
@@ -1138,29 +1143,48 @@ function preencherSheet(key){
             const pTot = i.prog && i.prog.total != null ? i.prog.total : '';
             const pTemp = i.prog && i.prog.temp != null ? i.prog.temp : '';
             const unRot = {ep:'Ep.', cap:'Cap.', pag:'Pág.', ed:'Ed.', min:'Min.', h:'Horas'}[pUn] || 'Atual';
-            return `<dt>Progresso</dt><dd><div class="det-prog">${pUn === 'ep' ? `<label class="det-prog-fld">Temp.<input id="dp-temp" class="field det-prog-inp" type="number" min="1" step="1" placeholder="1" value="${esc(pTemp)}"></label>` : ''}<label class="det-prog-fld">${unRot}<input id="dp-atual" class="field det-prog-inp" type="number" min="0" step="${pUn === 'h' ? '0.5' : '1'}" placeholder="0" value="${esc(pAt)}"></label><span class="det-prog-sep">/</span><input id="dp-total" class="field det-prog-inp" type="number" min="0" step="${pUn === 'h' ? '0.5' : '1'}" placeholder="total" aria-label="Total" value="${esc(pTot)}"><button type="button" class="btn det-prog-btn" data-dp-step="-1" aria-label="Diminuir progresso">−1</button><button type="button" class="btn det-prog-btn" data-dp-step="1" aria-label="Avançar progresso">+1</button></div></dd>`;
+            return `<div class="det-row"><span class="det-lbl">Progresso</span><div class="det-val"><div class="det-prog">${pUn === 'ep' ? `<label class="det-prog-fld">Temp.<input id="dp-temp" class="field det-prog-inp" type="number" min="1" step="1" placeholder="1" value="${esc(pTemp)}"></label>` : ''}<label class="det-prog-fld">${unRot}<input id="dp-atual" class="field det-prog-inp" type="number" min="0" step="${pUn === 'h' ? '0.5' : '1'}" placeholder="0" value="${esc(pAt)}"></label><span class="det-prog-sep">/</span><input id="dp-total" class="field det-prog-inp" type="number" min="0" step="${pUn === 'h' ? '0.5' : '1'}" placeholder="total" aria-label="Total" value="${esc(pTot)}"><button type="button" class="btn det-prog-btn" data-dp-step="-1" aria-label="Diminuir progresso">−1</button><button type="button" class="btn det-prog-btn" data-dp-step="1" aria-label="Avançar progresso">+1</button></div></div></div>`;
           })()}
-          ${baseJogo ? `<dt>Jogo base</dt><dd><button type="button" class="dlc-link-btn" data-abrir-rel="${esc(baseJogo.key)}">${esc(baseJogo.t)} →</button></dd>` : ''}
-          <dt>Lançamento</dt><dd><span>${esc(fmtData(i.l))}</span>${i.l ? '<button type="button" class="det-date-clr" data-apagar-data="l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento">✕</button>' : ''}</dd>
-          <dt>Início</dt><dd><span>${esc(fmtData(i.ini))}</span>${i.ini ? '<button type="button" class="det-date-clr" data-apagar-data="ini" aria-label="Apagar data de início" title="Apagar data de início">✕</button>' : ''}</dd>
-          <dt>Conclusão</dt><dd><span>${esc(fmtData(i.k))}</span>${(() => { const dur = fmtDuracaoDias(i.ini, i.k); return dur ? `<span class="det-duracao">· ${esc(dur)}</span>` : ''; })()}${i.k ? '<button type="button" class="det-date-clr" data-apagar-data="k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão">✕</button>' : ''}</dd>
-          ${(atual(i) === 'Abandonado' || atual(i) === 'Pausado') ? `<dt>Motivo</dt><dd><input id="det-motivo" class="field det-motivo-inp" type="text" maxlength="140" placeholder="${atual(i) === 'Pausado' ? 'Onde parou / por que pausou? (opcional)' : 'Por que parou? (opcional)'}" value="${esc(i.motivo || '')}"></dd>` : ''}
-          <dt>Onde</dt><dd>${esc(i.onde || '—')}</dd>
-          ${(() => {
-            if (i.c !== 'jogo') return '';
+          ${(atual(i) === 'Abandonado' || atual(i) === 'Pausado') ? `<div class="det-row"><label class="det-lbl" for="det-motivo">Motivo</label><div class="det-val"><input id="det-motivo" class="field det-motivo-inp" type="text" maxlength="140" placeholder="${atual(i) === 'Pausado' ? 'Onde parou / por que pausou? (opcional)' : 'Por que parou? (opcional)'}" value="${esc(i.motivo || '')}"></div></div>` : ''}
+          ${(i.c === 'jogo' && atual(i) === 'No aguardo') ? `<label class="switch an-spoiler-box ea-switch-box det-ea-inline"><span class="an-spoiler-txt"><b>Early Access</b><small>Mantém em No aguardo (aguardando a versão final 1.0)</small></span><input type="checkbox" role="switch" data-ea${i.ea ? ' checked' : ''}></label>` : ''}
+        </div>
+        <div class="det-dates-grid">
+          <div class="det-date-tile">
+            <span class="det-date-lbl">Lançamento</span>
+            <div class="det-date-val"><span>${esc(fmtData(i.l))}</span>${i.l ? '<button type="button" class="det-date-clr" data-apagar-data="l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento">✕</button>' : ''}</div>
+          </div>
+          <div class="det-date-tile">
+            <span class="det-date-lbl">Início</span>
+            <div class="det-date-val"><span>${esc(fmtData(i.ini))}</span>${i.ini ? '<button type="button" class="det-date-clr" data-apagar-data="ini" aria-label="Apagar data de início" title="Apagar data de início">✕</button>' : ''}</div>
+          </div>
+          <div class="det-date-tile">
+            <span class="det-date-lbl">Conclusão</span>
+            <div class="det-date-val"><span>${esc(fmtData(i.k))}</span>${i.k ? '<button type="button" class="det-date-clr" data-apagar-data="k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão">✕</button>' : ''}</div>
+            ${(() => { const dur = fmtDuracaoDias(i.ini, i.k); return dur ? `<small class="det-duracao">${esc(dur)}</small>` : ''; })()}
+          </div>
+        </div>
+        ${(() => {
+          const metaRows = [];
+          if (baseJogo) metaRows.push(`<div class="det-meta-row"><span class="det-lbl">Jogo base</span><div class="det-val"><button type="button" class="dlc-link-btn" data-abrir-rel="${esc(baseJogo.key)}">${esc(baseJogo.t)} →</button></div></div>`);
+          if (i.onde) metaRows.push(`<div class="det-meta-row"><span class="det-lbl">Onde</span><div class="det-val"><span>${esc(i.onde)}</span></div></div>`);
+          if (i.c === 'jogo') {
             const ids = typeof idsConquistaDe === 'function' ? idsConquistaDe(i) : (i.steamId ? [i.steamId] : []);
             const steamIds = ids.filter(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x)));
             const psnIds = ids.filter(x => typeof ehJogoPsn === 'function' && ehJogoPsn(x));
-            const steamHtml = (steamIds.length || conquistasAtivo())
-              ? `<dt>Steam AppID</dt><dd>${steamIds.length
+            if (steamIds.length || conquistasAtivo()) {
+              metaRows.push(`<div class="det-meta-row"><span class="det-lbl">Steam AppID</span><div class="det-val">${steamIds.length
                 ? `<button type="button" class="conq-sub-link" data-buscar-conq-jogo="${esc(key)}" title="Buscar ou trocar Steam AppID pelo nome do jogo">${esc(steamIds.join(', '))}</button>`
-                : `<button type="button" class="conq-sub-link" data-buscar-conq-jogo="${esc(key)}">Buscar pelo nome na Steam</button>`}</dd>`
-              : '';
-            const psnHtml = psnIds.length ? `<dt>PlayStation ID</dt><dd>${esc(psnIds.map(x => typeof idPsnLimpo === 'function' ? idPsnLimpo(x) : x).join(', '))}</dd>` : '';
-            return `${steamHtml}${psnHtml}`;
-          })()}
-          <dt>Tags</dt><dd>${(i.tags || []).length ? i.tags.map(t => `<span class="badge">#${esc(t)}</span>`).join(' ') : '—'}</dd>
-        </dl>
+                : `<button type="button" class="conq-sub-link" data-buscar-conq-jogo="${esc(key)}">Buscar pelo nome na Steam</button>`}</div></div>`);
+            }
+            if (psnIds.length) {
+              metaRows.push(`<div class="det-meta-row"><span class="det-lbl">PlayStation ID</span><div class="det-val"><span>${esc(psnIds.map(x => typeof idPsnLimpo === 'function' ? idPsnLimpo(x) : x).join(', '))}</span></div></div>`);
+            }
+          }
+          if ((i.tags || []).length) {
+            metaRows.push(`<div class="det-meta-row"><span class="det-lbl">Tags</span><div class="det-val">${i.tags.map(t => `<span class="badge">#${esc(t)}</span>`).join('')}</div></div>`);
+          }
+          return metaRows.length ? `<div class="det-card det-meta">${metaRows.join('')}</div>` : '';
+        })()}
         ${(() => {
           if (!conquistasAtivo() || i.c !== 'jogo') return '';
           const ids = typeof idsConquistaDe === 'function' ? idsConquistaDe(i) : (i.steamId ? [i.steamId] : []);
@@ -1224,22 +1248,29 @@ function preencherSheet(key){
           </div>`;
         })()}
         ${dlcsHtml}
-        ${(i.c === 'jogo' && atual(i) === 'No aguardo') ? `<label class="switch an-spoiler-box ea-switch-box" style="margin-top:16px"><span class="an-spoiler-txt"><b>Early Access</b><small>Mantém em No aguardo (aguardando a versão final 1.0)</small></span><input type="checkbox" role="switch" data-ea${i.ea ? ' checked' : ''}></label>` : ''}
-        <label class="switch" style="margin-top:18px"><input type="checkbox" role="switch" data-travar${i.travado ? ' checked' : ''}> Bloquear atualizações automáticas deste item</label>
-        <div class="keys-actions" style="margin-top:20px"><div class="group">
-          <button class="btn" type="button" data-editar>Editar mídia</button>
-          ${grupo(i) !== 'concluido' ? '<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>' : ''}
-          ${i.video ? `<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>` : ''}
-          ${i.c === 'jogo' ? `<a class="btn" href="https://howlongtobeat.com/?q=${encodeURIComponent(i.t)}" target="_blank" rel="noopener">Ver no HowLongToBeat</a>` : ''}
-          <button class="btn" type="button" data-buscar-capa>Buscar capa</button>
-          <button class="btn" type="button" data-card-midia>Baixar card</button>
-          <button class="btn" type="button" data-gerenciar-cols>Coleções${(() => { const n = (colecoes || []).filter(col => Array.isArray(col.itens) && col.itens.includes(key)).length; return n ? ` (${n})` : ''; })()}</button>
-          ${(socialAtivo() && grupo(i) === 'concluido') ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
-          ${(socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) ? '<button class="btn" type="button" data-recomendar>Recomendar</button>' : ''}
-          ${capa ? '<button class="link" type="button" data-remover-capa>Remover capa</button>' : ''}
-          <button class="hold-button" type="button" data-remover></button>
-        </div></div>
-        <div id="det-capas" class="capa-picker" hidden></div>
+        <div class="det-acts">
+          <div class="det-acts-main">
+            <button class="btn" type="button" data-editar>Editar mídia</button>
+            ${grupo(i) !== 'concluido' ? '<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>' : ''}
+            <button class="btn" type="button" data-gerenciar-cols>Coleções${(() => { const n = (colecoes || []).filter(col => Array.isArray(col.itens) && col.itens.includes(key)).length; return n ? ` (${n})` : ''; })()}</button>
+            ${i.c === 'jogo' ? `<a class="btn" href="https://howlongtobeat.com/?q=${encodeURIComponent(i.t)}" target="_blank" rel="noopener">Ver no HowLongToBeat</a>` : ''}
+            ${i.video ? `<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>` : ''}
+            <button class="btn" type="button" data-card-midia>Baixar card</button>
+            ${(socialAtivo() && grupo(i) === 'concluido') ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
+            ${(socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) ? '<button class="btn" type="button" data-recomendar>Recomendar</button>' : ''}
+          </div>
+          <div class="det-acts-sec">
+            <label class="switch"><input type="checkbox" role="switch" data-travar${i.travado ? ' checked' : ''}> Bloquear atualizações automáticas</label>
+            <div class="det-acts-capa">
+              <button class="btn" type="button" data-buscar-capa>Buscar capa</button>
+              ${capa ? '<button class="link" type="button" data-remover-capa>Remover capa</button>' : ''}
+            </div>
+          </div>
+          <div id="det-capas" class="capa-picker" hidden></div>
+          <div class="det-acts-danger">
+            <button class="hold-button" type="button" data-remover></button>
+          </div>
+        </div>
       </div>
     </div>`;
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
