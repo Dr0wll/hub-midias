@@ -1256,7 +1256,6 @@ function preencherSheet(key){
             </div>
           </div>`;
         })()}
-        ${dlcsHtml}
         <div class="det-acts">
           <div class="det-acts-main">
             <button class="btn" type="button" data-editar>Editar mídia</button>
@@ -1281,6 +1280,7 @@ function preencherSheet(key){
           </div>
         </div>
       </div>
+      ${dlcsHtml}
     </div>`;
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
   document.querySelector('[data-editar]').addEventListener('click', () => abrirForm(key));
