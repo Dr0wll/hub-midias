@@ -601,7 +601,6 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 .retro-bloco{padding:20px 22px;display:grid;gap:14px;min-width:0}
 .retro-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .retro-head h3{margin:0;font-size:1rem;font-weight:600;color:var(--ink)}
-.retro-share-btn{min-height:34px;padding:6px 13px;font-size:.8rem}
 .retro-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .retro-kpi{
   display:grid;gap:4px;padding:12px 13px;border-radius:14px;
@@ -633,8 +632,6 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 /* coleções + accordion (transitions.dev) + saúde */
 .colecoes{grid-column:1/-1;display:grid;gap:16px}
 .col-topo{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
-.col-sub{color:var(--ink-3);font-size:.88rem;font-weight:500}
-.col-titulo{margin:0;font-family:"Unbounded",sans-serif;font-weight:500;font-size:1.3rem}
 .col-acoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .col-grupo{display:grid;gap:10px}
 .col-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:16px}

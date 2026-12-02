@@ -1262,7 +1262,6 @@ function preencherSheet(key){
             ${grupo(i) !== 'concluido' ? '<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>' : ''}
             <button class="btn" type="button" data-gerenciar-cols>Coleções${(() => { const n = (colecoes || []).filter(col => Array.isArray(col.itens) && col.itens.includes(key)).length; return n ? ` (${n})` : ''; })()}</button>
             ${i.video ? `<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>` : ''}
-            <button class="btn" type="button" data-card-midia>Baixar card</button>
             ${(socialAtivo() && grupo(i) === 'concluido') ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
             ${(socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) ? '<button class="btn" type="button" data-recomendar>Recomendar</button>' : ''}
           </div>
@@ -1385,8 +1384,6 @@ function preencherSheet(key){
   }
   const chBtn = sheet.querySelector('[data-concluir-hoje]');
   if (chBtn) chBtn.addEventListener('click', () => concluirHoje(key));
-  const cmBtn = sheet.querySelector('[data-card-midia]');
-  if (cmBtn) cmBtn.addEventListener('click', () => baixarCardMidia(key));
   sheet.querySelectorAll('[data-ver-conquistas]').forEach(btn => btn.addEventListener('click', () => { if (typeof abrirConquistasDlg === 'function') abrirConquistasDlg(btn.dataset.verConquistas); }));
   sheet.querySelectorAll('[data-puxar-conq-id]').forEach(btn => btn.addEventListener('click', () => { if (typeof puxarConquistasParaJogo === 'function') puxarConquistasParaJogo(btn.dataset.puxarConqId, key, btn); }));
   sheet.querySelectorAll('[data-puxar-psn-id]').forEach(btn => btn.addEventListener('click', () => { if (typeof puxarTrofeusPsnJogo === 'function') puxarTrofeusPsnJogo(btn.dataset.puxarPsnId, true); }));
@@ -1452,7 +1449,7 @@ function abrir(key, origemEl){
     const dst = flipCard.getBoundingClientRect();
     if (src.width > 0 && dst.width > 0 && src.bottom > 0 && src.top < window.innerHeight) {
       const clone = origemEl.cloneNode(true);
-      clone.querySelectorAll('.dot-status, .dlc-cards, .nota-capa, .cat-pad').forEach(el => el.remove());
+      clone.querySelectorAll('.cat-pad').forEach(el => el.remove());
       clone.querySelectorAll('img').forEach(img => { img.loading = 'eager'; img.decoding = 'sync'; });
       const ghost = document.createElement('div');
       ghost.className = 'morph-ghost';

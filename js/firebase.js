@@ -753,7 +753,7 @@ function iniciarFirebase(){
   });
 }
 function iniciarPrefs(){
-  aplicarTema('oled');
+  aplicarTema();
   aplicarCoresConta();
   aplicarDensidade(prefs.densidade);
   const coresGrid = document.getElementById('pref-cores-abas');

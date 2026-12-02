@@ -1340,7 +1340,7 @@ function renderSocial(){
   if (!el) return;
   const focadoAdd = document.activeElement?.id === 'soc-add-in';
   if (!fbUser) {
-    el.innerHTML = `<div class="social-view"><div class="glass facet soc-card soc-empty">
+    el.innerHTML = `<div class="social-view"><div class="glass soc-card soc-empty">
       <b>Conecte sua conta para ver seus amigos</b>
       <p>Entre com Google para criar seu perfil, ganhar um código de amigo, montar seu Top 5, publicar reviews e conversar em tempo real.</p>
       <div class="keys-actions" style="justify-content:center;margin-top:6px"><div class="group">
@@ -1406,7 +1406,7 @@ function renderSocial(){
   if (aba === 'perfil') {
     if (!document.getElementById('amigoDlg')?.open) desligarChatAmigo();
     corpoAbaHTML = `
-      <section class="glass facet soc-card soc-me-card">
+      <section class="glass soc-card soc-me-card">
         <div class="soc-cover-banner">
           ${meuBanner ? `<img src="${esc(meuBanner)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
           <button class="soc-code-pill soc-cover-code" type="button" data-soc-copiar="${esc(cod)}" title="Clique para copiar seu código de amigo"><span>Código</span><b>${esc(cod)}</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
@@ -1438,25 +1438,25 @@ function renderSocial(){
         <h3 class="soc-req-title" style="margin:0">Minhas reviews (${minhasRevs.length})</h3>
         <button class="btn soc-toggle-add" type="button" data-soc-rev-novo aria-expanded="${socialState.revNovoAberto}">${socialState.revNovoAberto ? 'Fechar' : '+ Escrever review'}</button>
       </div>
-      ${socialState.revNovoAberto ? `<section class="glass facet soc-add-panel">
+      ${socialState.revNovoAberto ? `<section class="glass soc-add-panel">
         <div class="soc-card-h"><h3>Escolher mídia concluída para avaliar</h3></div>
         <input id="soc-rev-q" class="field" type="search" placeholder="Buscar mídia concluída…" value="${esc(socialState.revNovoQ)}">
         <div id="soc-rev-pick-list" class="soc-rev-pick-list"></div>
       </section>` : ''}
       ${minhasRevs.length
         ? `<div class="soc-revs">${minhasRevs.map((r, idx) => reviewCardHTML(r, idx, 'rev-add', false)).join('')}</div>`
-        : `<div class="glass facet soc-card soc-empty"><b>Nenhuma review publicada ainda</b><p>Escreva sua opinião sobre mídias que você já concluiu para aparecer no seu perfil.</p><div class="keys-actions" style="justify-content:center;margin-top:6px"><div class="group"><button class="btn" type="button" data-soc-rev-novo>+ Escrever review</button></div></div></div>`}`;
+        : `<div class="glass soc-card soc-empty"><b>Nenhuma review publicada ainda</b><p>Escreva sua opinião sobre mídias que você já concluiu para aparecer no seu perfil.</p><div class="keys-actions" style="justify-content:center;margin-top:6px"><div class="group"><button class="btn" type="button" data-soc-rev-novo>+ Escrever review</button></div></div></div>`}`;
   } else if (aba === 'chats') {
     if (!socialState.amigosUids.length) {
       if (!document.getElementById('amigoDlg')?.open) desligarChatAmigo();
-      corpoAbaHTML = `<div class="glass facet soc-card soc-empty"><b>Adicione um amigo para começar a conversar</b><p>Seus chats e recomendações de mídia aparecem aqui em tempo real.</p><div class="keys-actions" style="justify-content:center;margin-top:6px"><div class="group"><button class="btn" type="button" data-soc-tab="amigos">Ir para Amigos</button></div></div></div>`;
+      corpoAbaHTML = `<div class="glass soc-card soc-empty"><b>Adicione um amigo para começar a conversar</b><p>Seus chats e recomendações de mídia aparecem aqui em tempo real.</p><div class="keys-actions" style="justify-content:center;margin-top:6px"><div class="group"><button class="btn" type="button" data-soc-tab="amigos">Ir para Amigos</button></div></div></div>`;
     } else {
       if (!socialState.chatAtivoUid || !socialState.amigosUids.includes(socialState.chatAtivoUid)) {
         socialState.chatAtivoUid = amigosOrdenadosChat()[0] || socialState.amigosUids[0];
       }
       ativoChatUid = socialState.chatAtivoUid;
       const pAtivo = socialState.perfis.get(ativoChatUid) || {uid: ativoChatUid, nome: 'Amigo'};
-      corpoAbaHTML = `<section class="glass facet soc-card soc-chats-shell${socialState.chatMobileAberto ? ' is-open' : ''}">
+      corpoAbaHTML = `<section class="glass soc-card soc-chats-shell${socialState.chatMobileAberto ? ' is-open' : ''}">
         <aside class="soc-chats-side" aria-label="Conversas">
           <div class="soc-chats-side-h"><span>Conversas</span><span class="soc-stats-line">${socialState.amigosUids.length}</span></div>
           <div id="soc-chat-list" class="soc-chats-list"></div>
@@ -1519,14 +1519,14 @@ function renderSocial(){
           <button class="btn soc-toggle-add" type="button" data-soc-rev-novo aria-expanded="${socialState.revNovoAberto}">${socialState.revNovoAberto ? 'Fechar' : '+ Escrever review'}</button>
         </div>
       </div>
-      ${socialState.revNovoAberto ? `<section class="glass facet soc-add-panel">
+      ${socialState.revNovoAberto ? `<section class="glass soc-add-panel">
         <div class="soc-card-h"><h3>Escolher mídia concluída para avaliar</h3></div>
         <input id="soc-rev-q" class="field" type="search" placeholder="Buscar mídia concluída…" value="${esc(socialState.revNovoQ)}">
         <div id="soc-rev-pick-list" class="soc-rev-pick-list"></div>
       </section>` : ''}
       ${socialState.revFeed.length
         ? `<div class="soc-revs">${socialState.revFeed.map((r, idx) => reviewCardHTML(r, idx, 'rev-add', true)).join('')}</div>`
-        : `<div class="glass facet soc-card soc-empty"><b>Nenhuma review para este filtro</b><p>Publique suas impressões sobre mídias concluídas ou veja as reviews dos seus amigos aqui.</p><div class="keys-actions" style="justify-content:center;margin-top:6px"><div class="group"><button class="btn" type="button" data-soc-rev-novo>+ Escrever review</button></div></div></div>`}`;
+        : `<div class="glass soc-card soc-empty"><b>Nenhuma review para este filtro</b><p>Publique suas impressões sobre mídias concluídas ou veja as reviews dos seus amigos aqui.</p><div class="keys-actions" style="justify-content:center;margin-top:6px"><div class="group"><button class="btn" type="button" data-soc-rev-novo>+ Escrever review</button></div></div></div>`}`;
   } else {
     if (!document.getElementById('amigoDlg')?.open) desligarChatAmigo();
     const reqRecHTML = socialState.pedidosRecebidos.map(r => {
@@ -1591,7 +1591,7 @@ function renderSocial(){
         </div>
       </div>
 
-      ${mostrarAdd ? `<section class="glass facet soc-add-panel">
+      ${mostrarAdd ? `<section class="glass soc-add-panel">
         <div class="soc-card-h"><h3>Adicionar amigo</h3></div>
         <form id="soc-add-form" class="soc-add-row">
           <label class="sr" for="soc-add-in">Código ou @apelido do amigo</label>
@@ -1605,7 +1605,7 @@ function renderSocial(){
 
       ${socialState.amigosUids.length
         ? `<div class="soc-friends">${amigosCards}</div>`
-        : `<div class="glass facet soc-card soc-empty"><b>Nenhum amigo adicionado ainda</b><p>Compartilhe seu código <b>${esc(cod)}</b> com seus amigos ou digite o código / @apelido deles acima.</p></div>`}`;
+        : `<div class="glass soc-card soc-empty"><b>Nenhum amigo adicionado ainda</b><p>Compartilhe seu código <b>${esc(cod)}</b> com seus amigos ou digite o código / @apelido deles acima.</p></div>`}`;
   }
 
   el.innerHTML = `<div class="social-view">
@@ -2243,7 +2243,7 @@ function iniciarGestosModal(){
   };
   sheet.addEventListener('touchstart', e => {
     if (!dlg.open || e.touches.length !== 1) { ativo = false; return; }
-    if (e.target.closest('#det-flip, textarea, input, select, button, a, .csel-drop, .peek-rating, .prio-chips, .det-tags')) {
+    if (e.target.closest('#det-flip, textarea, input, select, button, a, .csel-drop, .peek-rating, .prio-chips')) {
       ativo = false; return;
     }
     sx = e.touches[0].clientX;

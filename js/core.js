@@ -77,9 +77,6 @@ const PREFS_KEY = 'hub-midias-prefs-v1';
 const FILTRO_PADRAO = {grp:'todos', tipo:'todos', ord:'titulo', dir:'asc', q:'', tag:'', onde:'', ondeExact:false, notaFiltro:''};
 const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','prioridade','adicao'];
 const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
-const TEMAS = [
-  {id:'oled', nome:'Minimalista', meta:'OLED escuro sem bordas', cor:'#000000'}
-];
 let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
 const socialAtivo = () => !!prefs.socialAtivo;
 const conquistasAtivo = () => !!prefs.conquistasAtivo;
@@ -168,11 +165,10 @@ function concluirHoje(key){
   feedbackUI('concluir');
   toast(`“${i.t}” marcado como ${stConcl.toLowerCase()} em ${fmtData(hoje)}.`);
 }
-function aplicarTema(id){
-  const tObj = TEMAS[0];
-  document.documentElement.dataset.tema = tObj.id;
+function aplicarTema(){
+  document.documentElement.dataset.tema = 'oled';
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.content = tObj.cor;
+  if (metaTheme) metaTheme.content = '#000000';
   aplicarCoresAbas((perfil && perfil.coresAbas) || prefs.coresAbas);
 }
 const ocultarDlcsLista = () => Array.isArray(prefs.ocultarDlcsEm) ? prefs.ocultarDlcsEm : OCULTAR_DLCS_PADRAO;
