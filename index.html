@@ -235,6 +235,12 @@ h1{
 .ring-val b{font-family:"Unbounded",sans-serif;font-size:1.08rem;font-weight:700;line-height:1;letter-spacing:-.04em;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ring-val small{color:var(--ink-3);font-size:.75rem;margin-top:2px;font-variant-numeric:tabular-nums}
 #mediaRing{color:var(--ink-2);font-size:.78rem;font-weight:600}
+#mediaRing.is-conq{font-size:.6rem;margin-top:3px;max-width:70px;overflow:hidden}
+.ring-conq{display:inline-flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap}
+.ring-conq .ach-ico-svg{color:var(--gold)}
+.conq-row-plat{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,transparent);border:1px solid color-mix(in srgb,var(--gold) 38%,transparent)}
+html:is([data-tema="minimal"],[data-tema="minimal-oled"],[data-tema="ultra-minimal"]) .conq-row-plat{background:rgba(255,255,255,.04);border-color:var(--edge)}
+@media (max-width:780px){.conq-row-plat{width:32px;height:32px}}
 
 /* toolbar + pill-nav (reactbits) */
 .toolbar{
@@ -4949,7 +4955,7 @@ function renderStats(){
     titulo = 'Conquistas';
     corCat = 'var(--gold)';
     pct = totTot ? Math.round(doneTot / totTot * 100) : 0;
-    ringSub = totTot ? `🏆 ${doneTot}/${totTot}` : '';
+    ringSub = totTot ? `<span class="ring-conq">${trofeuSVG(10)}<span>${doneTot}/${totTot}</span></span>` : '';
   } else if (st.cat === 'social') {
     const total = ITEMS.length;
     const concl = ITEMS.filter(i => grupo(i) === 'concluido').length;
@@ -4973,7 +4979,10 @@ function renderStats(){
   renderTextType(document.getElementById('tituloCat'), titulo);
   document.getElementById('hero').style.setProperty('--cat-tint', corCat);
   document.getElementById('pct').textContent = pct + '%';
-  document.getElementById('mediaRing').textContent = ringSub !== null ? ringSub : (media === '—' ? '' : `★ ${media}`);
+  const mr = document.getElementById('mediaRing');
+  mr.classList.toggle('is-conq', st.cat === 'conquistas');
+  if (st.cat === 'conquistas' && ringSub) mr.innerHTML = ringSub;
+  else mr.textContent = ringSub !== null ? ringSub : (media === '—' ? '' : `★ ${media}`);
 
   const C = 2 * Math.PI * 52, prog = document.getElementById('prog');
   prog.style.strokeDasharray = C;
@@ -12019,6 +12028,12 @@ async function processarArquivosSteam(arquivos, silencioso = false){
         prevAchs.forEach(a => { if (a && a[0]) prevByNome.set(String(a[0]).toLowerCase(), a); });
         const achs = [];
         let done = 0, ult = 0;
+        let totalBits = 0;
+        for (const stDef0 of Object.values(statsDef)) {
+          if (stDef0 && typeof stDef0 === 'object' && (stDef0.type === 'ACHIEVEMENTS' || stDef0.type === 4) && stDef0.bits && typeof stDef0.bits === 'object') {
+            totalBits += Object.values(stDef0.bits).filter(b => b && typeof b === 'object').length;
+          }
+        }
         for (const [sk, stDef] of Object.entries(statsDef)) {
           if (!stDef || typeof stDef !== 'object') continue;
           if ((stDef.type === 'ACHIEVEMENTS' || stDef.type === 4) && stDef.bits && typeof stDef.bits === 'object') {
@@ -12042,7 +12057,7 @@ async function processarArquivosSteam(arquivos, silencioso = false){
               const antIdx = achs.length;
               const ant = (prevAchs[antIdx] && String(prevAchs[antIdx][0] || '').toLowerCase() === nome.toLowerCase())
                 ? prevAchs[antIdx]
-                : prevByNome.get(nome.toLowerCase());
+                : (prevByNome.get(nome.toLowerCase()) || (prevAchs.length === totalBits ? prevAchs[antIdx] : null));
               if (!earned && ant && ant[5]) {
                 earned = true;
                 ts = Number(ant[6] || 0);
@@ -12286,7 +12301,7 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
   const achs = parsed.achs.map((a, idx) => {
     const ant = (prevAchs[idx] && String(prevAchs[idx][0] || '').toLowerCase() === a[0].toLowerCase())
       ? prevAchs[idx]
-      : prevByNome.get(a[0].toLowerCase());
+      : (prevByNome.get(a[0].toLowerCase()) || (prevAchs.length === parsed.achs.length ? prevAchs[idx] : null));
     if (ant && ant[5]) {
       a[5] = 1;
       a[6] = Number(ant[6] || 0);
@@ -12528,8 +12543,9 @@ function renderConquistas(){
       previewImgs.push(`<img class="conq-row-ico" src="${esc(src1)}" alt="" title="${esc(a[0])}" loading="lazy" referrerpolicy="no-referrer" data-fb="${esc(src2)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">`);
     }
     const resto = Math.max(0, ent.done - previewImgs.length);
-    const iconsHtml = previewImgs.length
-      ? `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`
+    const platHtml = eh100 ? `<span class="conq-row-plat" title="Platinado" aria-label="Platinado">${trofeuSVG(17)}</span>` : '';
+    const iconsHtml = (previewImgs.length || platHtml)
+      ? `<div class="conq-row-icons">${platHtml}${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`
       : '';
     return `<article class="conq-row${eh100 ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}">
       <button class="conq-row-open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir conquistas de ${esc(nome)}"${temLista ? '' : ' title="Clique para carregar a lista de conquistas da Steam"'}>
