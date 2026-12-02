@@ -122,6 +122,7 @@ function atualizarSugestoes(){
 }
 function montarBusca(){
   const inp = document.getElementById('q');
+  let tBusca = 0;
   inp.addEventListener('input', () => {
     const val = inp.value;
     st.tag = ''; st.onde = ''; st.ondeExact = false; st.notaFiltro = ''; st.q = '';
@@ -132,7 +133,9 @@ function montarBusca(){
     } else if (val.startsWith('*')) st.notaFiltro = val.slice(1).trim();
     else st.q = val;
     atualizarSugestoes();
-    render();
+    clearTimeout(tBusca);
+    if (!val) render();
+    else tBusca = setTimeout(render, 100);
   });
   inp.addEventListener('keydown', e => {
     if (e.key === 'Escape') document.getElementById('tagsSug').hidden = true;
@@ -214,10 +217,6 @@ function lista(){
   });
 }
 
-function estrelas(n){
-  const pct = Math.max(0, Math.min(10, n)) / 10 * 100;
-  return `<span class="stars" aria-hidden="true"><span class="stars-on" style="width:${pct}%">★★★★★</span>★★★★★</span>`;
-}
 const hojeISO = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const jaSaiu = i => atual(i) === 'No aguardo' && !ehEa(i) && !!i.l && i.l.length === 10 && i.l <= hojeISO();
 const SAIU_KEY = 'hub-midias-saiu-v1';
@@ -243,7 +242,6 @@ function card(i){
   const mostraMeta = st.cat === 'todos' || prefs.mostrarMeta;
   const badges = mostraMeta ? `<span class="badge">${esc(tipoOf(i))}</span>${i.l ? `<span class="badge ghost">${esc(i.l.slice(0,4))}</span>` : ''}` : '';
   const meta = (badges || cadeado) ? `<div class="meta">${badges}${cadeado}</div>` : '';
-  const nota = i.n != null ? `<div class="nota-linha">${estrelas(i.n)}<span class="nota-num">${fmtNota(i.n)}</span></div>` : '<div class="nota-linha"></div>';
   const nCols = (colecoes || []).reduce((acc, col) => acc + (Array.isArray(col.itens) && col.itens.includes(i.key) ? 1 : 0), 0);
   const colIcon = nCols
     ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3a2 2 0 0 0-2 2v16l8-4 8 4V5a2 2 0 0 0-2-2H6z"/></svg>'
@@ -1102,10 +1100,10 @@ function preencherSheet(key){
   const minhasDlcs = (i.c === 'jogo' && !ehDlc(i)) ? dlcsDe(key) : [];
   const dlcsHtml = minhasDlcs.length ? `<div class="dlc-rel-box"><div class="dlc-rel-head">DLCs &amp; Expansões<span>${minhasDlcs.length}</span></div><div class="dlc-rel-list">${minhasDlcs.map(d => {
     const dc = capaDe(d), ds = atual(d);
-    return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
+    return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
   }).join('')}</div></div>` : '';
   sheet.innerHTML = `
-    ${capa ? `<div class="det-bg" aria-hidden="true"><img src="${esc(capa)}" alt="" referrerpolicy="no-referrer"></div>` : ''}
+    ${capa ? `<div class="det-bg" aria-hidden="true"><img src="${esc(capa)}" alt="" decoding="async" referrerpolicy="no-referrer"></div>` : ''}
     <div class="det">
       <div class="flip-card" id="det-flip">
         <div class="flip-inner">
@@ -1409,12 +1407,13 @@ function abrir(key, origemEl){
   const flipCard = sheet ? sheet.querySelector('#det-flip') : null;
   m.classList.remove('is-closing', 'morph-open', 'morph-close');
   if (!m.open) m.showModal();
+  if (sheet) sheet.scrollTop = 0;
   if (!reduced && origemEl && origemEl.isConnected && flipCard && sheet) {
     const src = origemEl.getBoundingClientRect();
     const dst = flipCard.getBoundingClientRect();
     if (src.width > 0 && dst.width > 0 && src.bottom > 0 && src.top < window.innerHeight) {
       const clone = origemEl.cloneNode(true);
-      clone.querySelectorAll('.cover-bl, .dot-status, .dlc-cards, .nota-capa, .cat-pad').forEach(el => el.remove());
+      clone.querySelectorAll('.dot-status, .dlc-cards, .nota-capa, .cat-pad').forEach(el => el.remove());
       clone.querySelectorAll('img').forEach(img => { img.loading = 'eager'; img.decoding = 'sync'; });
       const ghost = document.createElement('div');
       ghost.className = 'morph-ghost';

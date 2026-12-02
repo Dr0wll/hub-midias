@@ -1969,6 +1969,10 @@ function abrirConquistasDlg(appId){
   renderConquistasDlg();
   const dlg = document.getElementById('conqDlg');
   if (dlg && !dlg.open) dlg.showModal();
+  const body = dlg?.querySelector('.conq-dlg-body');
+  if (body) body.scrollTop = 0;
+  const sh = dlg?.querySelector('.sheet');
+  if (sh) sh.scrollTop = 0;
 }
 
 function renderVincSteamLista(){
@@ -2100,10 +2104,13 @@ async function iniciarConquistasSteam(){
     renderControlesConquistas();
     renderConquistas();
   });
+  let tConqBusca = 0;
   document.getElementById('conqListaBusca')?.addEventListener('input', e => {
     conqUI.q = e.target.value;
     renderControlesConquistas();
-    renderConquistas();
+    clearTimeout(tConqBusca);
+    if (!conqUI.q) renderConquistas();
+    else tConqBusca = setTimeout(renderConquistas, 100);
   });
   document.getElementById('conqListaOrd')?.addEventListener('change', e => {
     conqUI.ord = e.target.value || 'recentes';

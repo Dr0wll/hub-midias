@@ -15,15 +15,15 @@ function statsColecao(c){
   return {itens, total, concl, pct, mediaNum, media, capas: capasCol};
 }
 function mosaicColecaoHTML(c, s){
-  if (c.imagem) return `<span class="col-mosaic col-m1"><img src="${esc(c.imagem)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
-  if (s.capas.length) return `<span class="col-mosaic col-m${s.capas.length}">${s.capas.map(u => `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('')}</span>`;
+  if (c.imagem) return `<span class="col-mosaic col-m1"><img src="${esc(c.imagem)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
+  if (s.capas.length) return `<span class="col-mosaic col-m${s.capas.length}">${s.capas.map(u => `<img src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`).join('')}</span>`;
   return `<span class="col-mosaic col-empty">${esc(c.icone || c.nome.charAt(0).toUpperCase())}</span>`;
 }
 function bannerColecaoHTML(c, s){
   const capasBanner = c.imagem ? [c.imagem] : s.capas;
-  const bg = capasBanner.length ? `<img class="col-banner-bg" src="${esc(capasBanner[0])}" alt="" aria-hidden="true" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+  const bg = capasBanner.length ? `<img class="col-banner-bg" src="${esc(capasBanner[0])}" alt="" aria-hidden="true" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
   const strip = capasBanner.length
-    ? `<div class="col-banner-strip col-s${capasBanner.length}">${capasBanner.map(u => `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`).join('')}</div>`
+    ? `<div class="col-banner-strip col-s${capasBanner.length}">${capasBanner.map(u => `<img src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`).join('')}</div>`
     : `<div class="col-banner-empty">${esc(c.icone || c.nome.charAt(0).toUpperCase())}</div>`;
   const chkSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
   const concluida = s.total > 0 && s.pct === 100;
@@ -339,7 +339,7 @@ function renderColecaoAberta(c){
         const u = capaDe(i);
         return `<li class="fonte" data-key="${esc(i.key)}">
           <button class="grip" type="button" aria-label="Arrastar ${esc(i.t)}" title="Arrastar">⋮⋮</button>
-          ${u ? `<img class="col-ord-thumb" src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="col-ord-thumb"></span>'}
+          ${u ? `<img class="col-ord-thumb" src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<span class="col-ord-thumb"></span>'}
           <span class="col-ord-info"><b>${esc(i.t)}</b><small>${esc(tipoOf(i))} · ${esc(atual(i))}</small></span>
           <span class="setas">
             <button type="button" class="pill" data-up aria-label="Subir">▲</button>
@@ -556,11 +556,15 @@ function iniciarColecoes(){
     salvarVista();
     render();
   });
+  let tColBusca = 0;
   document.getElementById('colListaBusca').addEventListener('input', e => {
     colUI.listaQ = e.target.value;
     salvarVista();
     renderControlesColecoes();
-    if (!colUI.listaReordenar) renderColecoesLista();
+    clearTimeout(tColBusca);
+    if (colUI.listaReordenar) return;
+    if (!colUI.listaQ) renderColecoesLista();
+    else tColBusca = setTimeout(renderColecoesLista, 100);
   });
   document.getElementById('colListaOrd').addEventListener('change', e => {
     colUI.listaOrd = e.target.value;

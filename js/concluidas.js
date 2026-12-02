@@ -198,7 +198,7 @@ function renderConcluidas(){
                 const cp = capaDe(it);
                 return `<button type="button" class="retro-top-item" data-key="${esc(it.key)}">
                   <span class="retro-top-rank">#${idx + 1}</span>
-                  ${cp ? `<img class="retro-top-thumb" src="${esc(cp)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="retro-top-thumb retro-top-ph">${esc(it.t.charAt(0).toUpperCase())}</span>`}
+                  ${cp ? `<img class="retro-top-thumb" src="${esc(cp)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="retro-top-thumb retro-top-ph">${esc(it.t.charAt(0).toUpperCase())}</span>`}
                   <span class="retro-top-info"><b>${esc(it.t)}</b><small>${esc(tipoOf(it) || CATS[it.c]?.label || '')}</small></span>
                   <span class="retro-top-nota">★ ${fmtNota(it.n)}</span>
                 </button>`;
