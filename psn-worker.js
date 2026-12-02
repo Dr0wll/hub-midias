@@ -1,0 +1,319 @@
+/**
+ * Cloudflare Worker para sincronizar troféus da PlayStation Network (PSN) no Hub de Mídias.
+ * Implantação rápida pelo navegador (Cloudflare Dashboard -> Workers & Pages -> Create Worker).
+ *
+ * Variáveis / Secrets no Worker:
+ *   - NPSSO (Secret, obrigatório): token de 64 caracteres obtido em https://ca.account.sony.com/api/v1/ssocookie
+ *   - HUB_KEY (Secret, opcional): senha extra enviada no header X-Hub-Key pelo Hub
+ *   - ALLOWED_ORIGIN (Variable, opcional): origens extras separadas por vírgula
+ */
+
+const SONY_AUTHZ = "https://ca.account.sony.com/api/authz/v3/oauth/authorize";
+const SONY_TOKEN = "https://ca.account.sony.com/api/authz/v3/oauth/token";
+const SONY_TROPHY_BASE = "https://m.np.playstation.com/api/trophy/v1";
+const CLIENT_ID = "09515159-7237-4370-9b40-3806e67c0891";
+const REDIRECT_URI = "com.scee.psxandroid.scecompcall://redirect";
+const BASIC_AUTH = "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A=";
+
+let cachedToken = "";
+let cachedTokenExp = 0;
+let cachedNpsso = "";
+
+function resolveCorsOrigin(request, env) {
+  const origin = request.headers.get("Origin") || "";
+  const extras = String(env.ALLOWED_ORIGIN || "")
+    .split(",")
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (
+    origin === "https://dr0wll.github.io" ||
+    /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i.test(origin) ||
+    extras.includes(origin)
+  ) {
+    return origin;
+  }
+  return "https://dr0wll.github.io";
+}
+
+function corsHeadersFor(request, env) {
+  return {
+    "Access-Control-Allow-Origin": resolveCorsOrigin(request, env),
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Hub-Key",
+    "Vary": "Origin",
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store"
+  };
+}
+
+function jsonResp(request, env, data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: corsHeadersFor(request, env)
+  });
+}
+
+async function getAccessToken(env, forceRefresh = false) {
+  const npsso = String(env.NPSSO || "").trim();
+  if (!npsso) {
+    const err = new Error("Segredo NPSSO não configurado no Worker.");
+    err.status = 400;
+    throw err;
+  }
+  const now = Date.now();
+  if (!forceRefresh && cachedToken && cachedNpsso === npsso && now < cachedTokenExp) {
+    return cachedToken;
+  }
+
+  const params = new URLSearchParams({
+    access_type: "offline",
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT_URI,
+    response_type: "code",
+    scope: "psn:mobile.v2.core psn:clientapp"
+  });
+
+  const authRes = await fetch(`${SONY_AUTHZ}?${params.toString()}`, {
+    method: "GET",
+    headers: { Cookie: `npsso=${npsso}` },
+    redirect: "manual"
+  });
+
+  const loc = authRes.headers.get("location") || "";
+  let code = "";
+  if (loc) {
+    try {
+      code = new URL(loc, "https://ca.account.sony.com").searchParams.get("code") || "";
+    } catch {}
+  }
+  if (!code) {
+    const err = new Error(
+      "Token NPSSO expirado ou inválido. Gere um novo em ca.account.sony.com/api/v1/ssocookie."
+    );
+    err.status = 401;
+    throw err;
+  }
+
+  const tokBody = new URLSearchParams({
+    code,
+    redirect_uri: REDIRECT_URI,
+    grant_type: "authorization_code",
+    token_format: "jwt"
+  });
+
+  const tokRes = await fetch(SONY_TOKEN, {
+    method: "POST",
+    headers: {
+      Authorization: BASIC_AUTH,
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: tokBody.toString()
+  });
+
+  if (!tokRes.ok) {
+    const err = new Error(`Falha OAuth da Sony (HTTP ${tokRes.status}).`);
+    err.status = 401;
+    throw err;
+  }
+
+  const tokJson = await tokRes.json();
+  if (!tokJson || !tokJson.access_token) {
+    const err = new Error("Resposta OAuth da Sony sem access_token.");
+    err.status = 401;
+    throw err;
+  }
+
+  const ttlSec = Math.max(60, Math.min(Number(tokJson.expires_in || 3600) - 180, 3000));
+  cachedToken = tokJson.access_token;
+  cachedTokenExp = Date.now() + ttlSec * 1000;
+  cachedNpsso = npsso;
+  return cachedToken;
+}
+
+async function psnFetchJson(path, env) {
+  let token = await getAccessToken(env, false);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(`${SONY_TROPHY_BASE}${path}`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8"
+      }
+    });
+    if (res.status === 401 && attempt === 0) {
+      cachedToken = "";
+      cachedTokenExp = 0;
+      token = await getAccessToken(env, true);
+      continue;
+    }
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      const err = new Error(`Erro da API PSN (HTTP ${res.status})${txt ? ": " + txt.slice(0, 140) : ""}`);
+      err.status = res.status >= 400 && res.status < 600 ? res.status : 502;
+      throw err;
+    }
+    return await res.json();
+  }
+  const err = new Error("Não foi possível autenticar na API da Sony.");
+  err.status = 401;
+  throw err;
+}
+
+function sumTrophyCounts(obj) {
+  if (!obj || typeof obj !== "object") return 0;
+  return (
+    Number(obj.bronze || 0) +
+    Number(obj.silver || 0) +
+    Number(obj.gold || 0) +
+    Number(obj.platinum || 0)
+  );
+}
+
+async function fetchAllTitles(env) {
+  const all = [];
+  let offset = 0;
+  const limit = 800;
+
+  while (offset !== null && all.length < 4000) {
+    const data = await psnFetchJson(`/users/me/trophyTitles?limit=${limit}&offset=${offset}`, env);
+    const list = Array.isArray(data?.trophyTitles) ? data.trophyTitles : [];
+    for (const t of list) {
+      if (!t || !t.npCommunicationId) continue;
+      const platform = String(t.trophyTitlePlatform || "PSN").trim();
+      const svc =
+        t.npServiceName === "trophy" || t.npServiceName === "trophy2"
+          ? t.npServiceName
+          : /PS5/i.test(platform)
+          ? "trophy2"
+          : "trophy";
+      const tot = sumTrophyCounts(t.definedTrophies);
+      const done = sumTrophyCounts(t.earnedTrophies);
+      const ultMs = Date.parse(t.lastUpdatedDateTime || "");
+      all.push({
+        id: String(t.npCommunicationId),
+        svc,
+        name: String(t.trophyTitleName || t.npCommunicationId).trim(),
+        platform,
+        icon: String(t.trophyTitleIconUrl || "").trim(),
+        done,
+        tot,
+        plat: Number(t.earnedTrophies?.platinum || 0) > 0 ? 1 : 0,
+        progress: Number(t.progress || (tot ? Math.round((done / tot) * 100) : 0)),
+        ult: Number.isFinite(ultMs) && ultMs > 0 ? Math.floor(ultMs / 1000) : 0
+      });
+    }
+    const next = data?.nextOffset;
+    if (typeof next === "number" && next > offset && list.length > 0) {
+      offset = next;
+    } else {
+      offset = null;
+    }
+  }
+  return all;
+}
+
+async function fetchTitleTrophies(id, svc, env) {
+  const cleanId = encodeURIComponent(id);
+  const cleanSvc = encodeURIComponent(svc);
+  const qs = `npServiceName=${cleanSvc}&limit=1000`;
+
+  const [defsData, userData] = await Promise.all([
+    psnFetchJson(`/npCommunicationIds/${cleanId}/trophyGroups/all/trophies?${qs}`, env),
+    psnFetchJson(`/users/me/npCommunicationIds/${cleanId}/trophyGroups/all/trophies?${qs}`, env)
+  ]);
+
+  const defs = Array.isArray(defsData?.trophies) ? defsData.trophies : [];
+  const userList = Array.isArray(userData?.trophies) ? userData.trophies : [];
+  const userMap = new Map();
+  for (const u of userList) {
+    if (u && u.trophyId !== undefined && u.trophyId !== null) {
+      userMap.set(String(u.trophyId), u);
+    }
+  }
+
+  let done = 0;
+  let ult = 0;
+  const achs = defs.map(d => {
+    const u = userMap.get(String(d.trophyId)) || {};
+    const earned = u.earned ? 1 : 0;
+    const earnedMs = earned && u.earnedDateTime ? Date.parse(u.earnedDateTime) : NaN;
+    const earnedTs = Number.isFinite(earnedMs) && earnedMs > 0 ? Math.floor(earnedMs / 1000) : 0;
+    if (earned) {
+      done++;
+      if (earnedTs > ult) ult = earnedTs;
+    }
+    const ico = String(d.trophyIconUrl || "").trim();
+    const nome = String(d.trophyName || (d.trophyHidden ? "Troféu oculto" : `Troféu #${d.trophyId}`)).trim();
+    const desc = String(d.trophyDetail || "").trim();
+    const tipo = String(d.trophyType || "").toLowerCase();
+    return [nome, desc, ico, ico, d.trophyHidden ? 1 : 0, earned, earnedTs, tipo];
+  });
+
+  return {
+    id,
+    svc,
+    done,
+    tot: achs.length,
+    plat: achs.some(a => a[5] && a[7] === 'platinum') ? 1 : 0,
+    ult,
+    achs
+  };
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeadersFor(request, env) });
+    }
+    if (request.method !== "GET") {
+      return jsonResp(request, env, { ok: false, error: "Método não suportado." }, 405);
+    }
+
+    const expectedKey = String(env.HUB_KEY || "").trim();
+    if (expectedKey) {
+      const gotKey = request.headers.get("X-Hub-Key") || "";
+      if (gotKey !== expectedKey) {
+        return jsonResp(request, env, { ok: false, error: "Chave X-Hub-Key inválida." }, 401);
+      }
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+
+    try {
+      if (path === "/health") {
+        return jsonResp(request, env, {
+          ok: true,
+          hasNpsso: Boolean(String(env.NPSSO || "").trim()),
+          hasKey: Boolean(expectedKey)
+        });
+      }
+
+      if (path === "/" || path === "/titles") {
+        const titles = await fetchAllTitles(env);
+        return jsonResp(request, env, { ok: true, total: titles.length, titles });
+      }
+
+      if (path === "/trophies") {
+        const id = String(url.searchParams.get("id") || "").trim();
+        const svcRaw = String(url.searchParams.get("svc") || "trophy2").trim();
+        const svc = svcRaw === "trophy" ? "trophy" : svcRaw === "trophy2" ? "trophy2" : "";
+        if (!/^[A-Za-z0-9_-]{4,40}$/.test(id) || !svc) {
+          return jsonResp(request, env, { ok: false, error: "Parâmetros id ou svc inválidos." }, 400);
+        }
+        const res = await fetchTitleTrophies(id, svc, env);
+        return jsonResp(request, env, { ok: true, ...res });
+      }
+
+      return jsonResp(request, env, { ok: false, error: "Rota não encontrada." }, 404);
+    } catch (err) {
+      const status = Number(err?.status) || 500;
+      return jsonResp(
+        request,
+        env,
+        { ok: false, error: err?.message || "Erro interno no Worker PSN." },
+        status
+      );
+    }
+  }
+};
