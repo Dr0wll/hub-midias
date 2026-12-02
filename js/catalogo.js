@@ -1261,7 +1261,6 @@ function preencherSheet(key){
             <button class="btn" type="button" data-editar>Editar mídia</button>
             ${grupo(i) !== 'concluido' ? '<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>' : ''}
             <button class="btn" type="button" data-gerenciar-cols>Coleções${(() => { const n = (colecoes || []).filter(col => Array.isArray(col.itens) && col.itens.includes(key)).length; return n ? ` (${n})` : ''; })()}</button>
-            ${i.c === 'jogo' ? `<a class="btn" href="https://howlongtobeat.com/?q=${encodeURIComponent(i.t)}" target="_blank" rel="noopener">Ver no HowLongToBeat</a>` : ''}
             ${i.video ? `<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>` : ''}
             <button class="btn" type="button" data-card-midia>Baixar card</button>
             ${(socialAtivo() && grupo(i) === 'concluido') ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
