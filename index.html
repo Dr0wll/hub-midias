@@ -235,7 +235,7 @@ h1{
 .ring-val b{font-family:"Unbounded",sans-serif;font-size:1.08rem;font-weight:700;line-height:1;letter-spacing:-.04em;white-space:nowrap;font-variant-numeric:tabular-nums}
 .ring-val small{color:var(--ink-3);font-size:.75rem;margin-top:2px;font-variant-numeric:tabular-nums}
 #mediaRing{color:var(--ink-2);font-size:.78rem;font-weight:600}
-#mediaRing.is-conq{font-size:.6rem;margin-top:3px;max-width:70px;overflow:hidden}
+#mediaRing.is-conq{font-size:.72rem;margin-top:2px}
 .ring-conq{display:inline-flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap}
 .ring-conq .ach-ico-svg{color:var(--gold)}
 .conq-row-plat{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,transparent);border:1px solid color-mix(in srgb,var(--gold) 38%,transparent)}
@@ -1580,6 +1580,7 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .ring .trk,.ring .prog{stroke-width:9}
   .ring-val b{font-size:.78rem;white-space:nowrap}
   #mediaRing{font-size:.64rem}
+  #mediaRing.is-conq{font-size:.58rem}
   .toolbar{padding:9px;margin-top:12px;gap:7px}
   .bar-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;width:100%;min-width:0}
   #cats{grid-column:1/-1;grid-row:1}
@@ -4927,7 +4928,7 @@ function renderTextType(el, texto){
 }
 
 function renderStats(){
-  let titulo = '', corCat = 'var(--jogo)', pct = 0, media = '—', ringSub = null;
+  let titulo = '', corCat = 'var(--jogo)', pct = 0, media = '—', ringSub = null, ringTitle = '';
   if (st.cat === 'colecoes') {
     const colAberta = colecoes.find(c => c.id === colUI.aberta);
     if (colAberta) {
@@ -4955,7 +4956,8 @@ function renderStats(){
     titulo = 'Conquistas';
     corCat = 'var(--gold)';
     pct = totTot ? Math.round(doneTot / totTot * 100) : 0;
-    ringSub = totTot ? `<span class="ring-conq">${trofeuSVG(10)}<span>${doneTot}/${totTot}</span></span>` : '';
+    ringSub = totTot ? `<span class="ring-conq">${trofeuSVG(11)}<span>${doneTot.toLocaleString('pt-BR')}</span></span>` : '';
+    ringTitle = totTot ? `${doneTot.toLocaleString('pt-BR')} de ${totTot.toLocaleString('pt-BR')} conquistas` : '';
   } else if (st.cat === 'social') {
     const total = ITEMS.length;
     const concl = ITEMS.filter(i => grupo(i) === 'concluido').length;
@@ -4981,6 +4983,7 @@ function renderStats(){
   document.getElementById('pct').textContent = pct + '%';
   const mr = document.getElementById('mediaRing');
   mr.classList.toggle('is-conq', st.cat === 'conquistas');
+  mr.title = ringTitle || '';
   if (st.cat === 'conquistas' && ringSub) mr.innerHTML = ringSub;
   else mr.textContent = ringSub !== null ? ringSub : (media === '—' ? '' : `★ ${media}`);
 
