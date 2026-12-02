@@ -755,28 +755,9 @@ function iniciarFirebase(){
   });
 }
 function iniciarPrefs(){
-  aplicarTema(prefs.tema);
+  aplicarTema('oled');
   aplicarCoresConta();
   aplicarDensidade(prefs.densidade);
-  const temaEl = document.getElementById('pref-tema');
-  const renderPrefsTema = () => {
-    if (!temaEl) return;
-    const atualTema = document.documentElement.dataset.tema || 'minimal';
-    temaEl.innerHTML = TEMAS.map(t =>
-      `<button class="tema-opt" type="button" data-tema-id="${esc(t.id)}" aria-pressed="${atualTema === t.id}"><span class="tema-prev tema-prev--${esc(t.id)}" aria-hidden="true"></span><span class="tema-txt"><b>${esc(t.nome)}</b><small>${esc(t.meta)}</small></span></button>`
-    ).join('');
-  };
-  if (temaEl) {
-    renderPrefsTema();
-    temaEl.addEventListener('click', e => {
-      const btn = e.target.closest('[data-tema-id]');
-      if (!btn) return;
-      prefs.tema = btn.dataset.temaId;
-      aplicarTema(prefs.tema);
-      gravarJSON(PREFS_KEY, prefs);
-      renderPrefsTema();
-    });
-  }
   const coresGrid = document.getElementById('pref-cores-abas');
   const coresResetBtn = document.getElementById('pref-cores-reset');
   const renderPrefsCoresAbas = () => {

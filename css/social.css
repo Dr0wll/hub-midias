@@ -98,11 +98,6 @@
   .soc-friends{grid-template-columns:1fr;gap:10px}
   .soc-add-row{flex-direction:column;align-items:stretch}
 }
-html[data-tema="minimal-oled"] .soc-friend-card{background:#060608}
-html[data-tema="minimal-oled"] .soc-code-pill,
-html[data-tema="minimal-oled"] .soc-req,
-html[data-tema="minimal-oled"] .soc-now-item,
-html[data-tema="minimal-oled"] .soc-dlg-item{background:#000000}
 
 /* botão de perfil social na barra superior + chat e recomendações */
 .social-btn{padding:2px;position:relative}
@@ -188,11 +183,6 @@ html[data-tema="minimal-oled"] .soc-dlg-item{background:#000000}
   .soc-chat-bar .field{flex:1 1 100%}
   .soc-chat-bar .btn{flex:1 1 auto}
 }
-html[data-tema="minimal-oled"] .soc-chat-msgs,
-html[data-tema="minimal-oled"] .soc-rec-pick{background:#000000}
-html[data-tema="minimal-oled"] .soc-bubble,
-html[data-tema="minimal-oled"] .soc-rec-card,
-html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
 
 /* alertas flutuantes, perfil (banner/top5), abas sociais, chats inline e reviews */
 .msg-alert{
@@ -457,16 +447,4 @@ html[data-tema="minimal-oled"] .rec-amigo-row{background:#09090c}
   .pf-banner-row{flex-direction:column;align-items:stretch}
   .soc-comum-row{flex-direction:column;align-items:stretch}
 }
-html[data-tema="minimal-oled"] .det-bg::after{background:linear-gradient(180deg,rgba(0,0,0,.22) 0%,rgba(0,0,0,.8) 62%,#000000 100%)}
-html[data-tema="minimal-oled"] .soc-rev-card,
-html[data-tema="minimal-oled"] .pf-pick-box,
-html[data-tema="minimal-oled"] .an-spoiler-box,
-html[data-tema="minimal-oled"] .soc-comum-row,
-html[data-tema="minimal-oled"] .retro-kpi,
-html[data-tema="minimal-oled"] .retro-top-item{background:#09090c}
-html[data-tema="minimal-oled"] .soc-subtabs-bar,
-html[data-tema="minimal-oled"] .soc-msg-tools,
-html[data-tema="minimal-oled"] .soc-top5-pill{background:#07080c}
-html[data-tema="minimal-oled"] .soc-chats-foot,
-html[data-tema="minimal-oled"] .soc-reply-bar{background:#050608}
 

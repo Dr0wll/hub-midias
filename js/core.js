@@ -78,12 +78,9 @@ const FILTRO_PADRAO = {grp:'todos', tipo:'todos', ord:'titulo', dir:'asc', q:'',
 const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','prioridade','adicao'];
 const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
 const TEMAS = [
-  {id:'minimal', nome:'Minimalista', meta:'Fosco, sem brilhos', cor:'#111214'},
-  {id:'minimal-oled', nome:'Minimalista OLED', meta:'Preto puro, sem brilhos', cor:'#000000'},
-  {id:'ultra-minimal', nome:'Ultra minimalista', meta:'Sem contornos, essencial', cor:'#0d0e11'},
-  {id:'minimal-teste', nome:'Minimalista Teste', meta:'OLED escuro sem bordas brancas', cor:'#000000'}
+  {id:'oled', nome:'Minimalista', meta:'OLED escuro sem bordas', cor:'#000000'}
 ];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'minimal', corDestaque: '', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', corDestaque: '', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
 const socialAtivo = () => !!prefs.socialAtivo;
 const conquistasAtivo = () => !!prefs.conquistasAtivo;
 const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Hub';
@@ -225,7 +222,7 @@ function concluirHoje(key){
   toast(`“${i.t}” marcado como ${stConcl.toLowerCase()} em ${fmtData(hoje)}.`);
 }
 function aplicarTema(id){
-  const tObj = TEMAS.find(x => x.id === id) || TEMAS[0];
+  const tObj = TEMAS[0];
   document.documentElement.dataset.tema = tObj.id;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.content = tObj.cor;

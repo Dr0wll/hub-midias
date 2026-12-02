@@ -1205,35 +1205,6 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 }
 .tema-sec{margin:2px 0 14px;padding-bottom:14px;border-bottom:1px solid var(--edge)}
 .tema-lbl{margin:0 0 8px;font-size:.83rem;font-weight:600;color:var(--ink)}
-.tema-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.tema-opt{
-  display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;text-align:left;
-  border-radius:13px;border:1px solid var(--edge);background:rgba(255,255,255,.045);
-  color:var(--ink-2);font:inherit;cursor:pointer;
-  transition:border-color var(--dur-fast) ease,background-color var(--dur-fast) ease,transform var(--dur-fast) ease;
-}
-.tema-opt:active{transform:scale(.98)}
-.tema-opt[aria-pressed="true"]{
-  border-color:color-mix(in srgb,var(--jogo) 62%,transparent);color:var(--ink);
-  background:color-mix(in srgb,var(--jogo) 15%,transparent);
-}
-.tema-prev{
-  width:34px;height:26px;flex:none;border-radius:7px;position:relative;overflow:hidden;
-  border:1px solid rgba(255,255,255,.22);display:grid;place-items:center;
-}
-.tema-prev::after{content:"";width:18px;height:8px;border-radius:3px;border:1px solid rgba(255,255,255,.28)}
-.tema-prev--minimal{background:#111214;border-color:rgba(255,255,255,.12)}
-.tema-prev--minimal::after{background:#1a1c21;border-color:rgba(255,255,255,.08)}
-.tema-prev--minimal-oled{background:#000000;border-color:rgba(255,255,255,.14)}
-.tema-prev--minimal-oled::after{background:#09090c;border-color:rgba(255,255,255,.09)}
-.tema-prev--ultra-minimal{background:#0d0e11;border-color:transparent}
-.tema-prev--ultra-minimal::after{background:#1b1d23;border-color:transparent}
-.tema-prev--minimal-teste{background:#000000;border-color:transparent}
-.tema-prev--minimal-teste::after{background:#14161e;border-color:transparent}
-.tema-opt:last-child:nth-child(odd){grid-column:1/-1}
-.tema-txt{display:grid;gap:1px;min-width:0}
-.tema-txt b{font-size:.82rem;font-weight:600;color:var(--ink);line-height:1.2}
-.tema-txt small{font-size:.7rem;color:var(--ink-3);line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tema-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
 .tema-head .tema-lbl{margin:0}
 .cor-swatches{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -1436,7 +1407,7 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .card-col-btn.is-in:hover{background:color-mix(in srgb,var(--col) 34%,rgba(10,14,24,.94));border-color:var(--col);color:var(--col)}
   .col-card:hover,.col-card:focus-visible{transform:translateY(-2px);border-color:var(--edge-2);box-shadow:none}
   .col-card:hover .col-banner-strip img{transform:scale(1.05)}
-  .acc-head:hover,.tema-opt:hover{background:rgba(255,255,255,.05);border-color:var(--edge-2)}
+  .acc-head:hover{background:rgba(255,255,255,.05);border-color:var(--edge-2)}
   .sheet .x:hover{background:rgba(255,255,255,.15);color:var(--ink)}
   .sug-item:hover,.sug-item:focus-visible{border-color:var(--edge-2);background:rgba(255,255,255,.09)}
   .fav-lista button:hover,.fav-lista button:focus-visible{background:rgba(255,255,255,.09);border-color:var(--edge-2);color:var(--ink)}
@@ -1619,43 +1590,6 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   *,*::before,*::after{transition:none!important;animation:none!important}
 }
 
-/* tema minimalista oled */
-html[data-tema="minimal-oled"]{
-  --bg:#000000;
-  --surface:#070709;
-  --surface-2:#111216;
-  --glass:#070709;
-  --glass-2:#070709;
-  --glass-btn:#111216;
-  --edge:rgba(255,255,255,.07);
-  --edge-2:rgba(255,255,255,.12);
-  --edge-3:rgba(255,255,255,.2);
-}
-html[data-tema="minimal-oled"] .card{background:#060608}
-html[data-tema="minimal-oled"] .seg,
-html[data-tema="minimal-oled"] .field,
-html[data-tema="minimal-oled"] .capa-picker,
-html[data-tema="minimal-oled"] .csel.csel-inline .csel-list{background:#000000}
-html[data-tema="minimal-oled"] .seg-ind{background:#16171c}
-html[data-tema="minimal-oled"] .btn[aria-pressed="true"]{background:#1b1d24}
-html[data-tema="minimal-oled"] .sug,
-html[data-tema="minimal-oled"] .csel-list,
-html[data-tema="minimal-oled"] .sheet,
-html[data-tema="minimal-oled"] #toast,
-html[data-tema="minimal-oled"] .sg-tip,
-html[data-tema="minimal-oled"] .card-menu,
-html[data-tema="minimal-oled"] .to-top{background:#0b0c0f}
-html[data-tema="minimal-oled"] .nota-capa,
-html[data-tema="minimal-oled"] .col-chip,
-html[data-tema="minimal-oled"] .card-col-btn,
-html[data-tema="minimal-oled"] .flip-hint{background:rgba(0,0,0,.88)}
-html[data-tema="minimal-oled"] .dot-status,
-html[data-tema="minimal-oled"] .dot-status.brilho{box-shadow:0 0 0 2px #000000}
-html[data-tema="minimal-oled"] .sg-dot{fill:#000000}
-@media (hover:hover){
-  html[data-tema="minimal-oled"] .btn:hover:not(:disabled){background:#1a1c22}
-}
-
 /* controle de acesso */
 body.is-locked main.wrap{visibility:hidden;pointer-events:none}
 .auth-gate{
@@ -1680,5 +1614,4 @@ body.is-locked main.wrap{visibility:hidden;pointer-events:none}
 }
 .acesso-item span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acesso-item .link{min-height:28px;padding:2px 9px;font-size:.74rem}
-html[data-tema="ultra-minimal"] :is(.auth-gate-card,.acesso-item){border-color:transparent}
 
