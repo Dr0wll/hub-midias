@@ -1099,19 +1099,25 @@ function autoVincularConquistasExatas(){
 }
 
 function headersPsnWorker(){
-  let k = '';
-  try { k = localStorage.getItem(PSN_KEY_STORAGE) || ''; } catch {}
-  return k.trim() ? {'X-Hub-Key': k.trim()} : {};
+  let k = String(conquistasCfg.psnKey || '').trim();
+  if (!k) { try { k = (localStorage.getItem(PSN_KEY_STORAGE) || '').trim(); } catch {} }
+  return k ? {'X-Hub-Key': k} : {};
 }
 
 function atualizarStatusPsnUI(){
   const el = document.getElementById('psn-status');
   const urlInp = document.getElementById('psn-worker-url');
+  const keyInp = document.getElementById('psn-worker-key');
   const clearBtn = document.getElementById('psn-clear-btn');
   const syncBtn = document.getElementById('psn-sync-btn');
   const workerUrl = conquistasCfg.psnWorker || '';
   const qtdPsn = Object.keys(conquistasMapaRaw()).filter(ehJogoPsn).length;
   if (urlInp && !urlInp.matches(':focus')) urlInp.value = workerUrl;
+  if (keyInp && !keyInp.matches(':focus')) {
+    let kVal = String(conquistasCfg.psnKey || '').trim();
+    if (!kVal) { try { kVal = (localStorage.getItem(PSN_KEY_STORAGE) || '').trim(); } catch {} }
+    keyInp.value = kVal;
+  }
   if (clearBtn) clearBtn.hidden = !workerUrl;
   if (syncBtn) {
     syncBtn.disabled = !!psnScanInfo.lendo;
@@ -1232,6 +1238,7 @@ async function atualizarNpssoPSN(){
   const kRaw = String(kInp?.value || '').trim();
   let mudouCfg = false;
   if (workerUrl !== conquistasCfg.psnWorker) { conquistasCfg.psnWorker = workerUrl; mudouCfg = true; }
+  if (kRaw && kRaw !== conquistasCfg.psnKey) { conquistasCfg.psnKey = kRaw; mudouCfg = true; }
   try {
     if (kRaw) localStorage.setItem(PSN_KEY_STORAGE, kRaw);
   } catch {}
@@ -1444,6 +1451,7 @@ async function carregarListasConquistasPendentes(silenciosoSeVazio = false){
 
 function desconectarPSN(){
   conquistasCfg.psnWorker = '';
+  conquistasCfg.psnKey = '';
   try {
     localStorage.removeItem(PSN_KEY_STORAGE);
     localStorage.removeItem(PSN_LAST_SYNC_KEY);
@@ -2294,7 +2302,9 @@ async function iniciarConquistasSteam(){
   });
   const psnKeyInp = document.getElementById('psn-worker-key');
   if (psnKeyInp) {
-    try { psnKeyInp.value = localStorage.getItem(PSN_KEY_STORAGE) || ''; } catch {}
+    let kInit = String(conquistasCfg.psnKey || '').trim();
+    if (!kInit) { try { kInit = (localStorage.getItem(PSN_KEY_STORAGE) || '').trim(); } catch {} }
+    psnKeyInp.value = kInit;
   }
   document.getElementById('psn-sync-btn')?.addEventListener('click', () => {
     const uRaw = (document.getElementById('psn-worker-url')?.value || '').trim().replace(/\/+$/, '');
@@ -2305,6 +2315,7 @@ async function iniciarConquistasSteam(){
       return;
     }
     conquistasCfg.psnWorker = uRaw;
+    conquistasCfg.psnKey = kRaw;
     try {
       if (kRaw) localStorage.setItem(PSN_KEY_STORAGE, kRaw);
       else localStorage.removeItem(PSN_KEY_STORAGE);

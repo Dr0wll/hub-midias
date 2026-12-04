@@ -327,7 +327,7 @@ function conclClique(e){
   return false;
 }
 function exportarBackup(){
-  const dados = {versao: 1, escalaNotas: 10, exportado: new Date().toISOString(), edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conquistasSync, conquistasCfg};
+  const dados = {versao: 1, escalaNotas: 10, exportado: new Date().toISOString(), edicoes, novos, capas, chaves, fontes: configFontes, perfil, colecoes, conquistas: conquistasSync, conquistasCfg};
   const blob = new Blob([JSON.stringify(dados, null, 2)], {type: 'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -347,6 +347,10 @@ function importarBackup(file){
     novos = Array.isArray(d.novos) ? d.novos.map(n => ({...n, key: n.key || (n.c + '|' + n.t)})) : [];
     capas = d.capas || {};
     if (d.escalaNotas !== 10) migrarNotasObjeto(edicoes, novos);
+    if (d.chaves && typeof d.chaves === 'object' && !Array.isArray(d.chaves)) {
+      chaves = typeof normalizarChaves === 'function' ? normalizarChaves(d.chaves) : d.chaves;
+      gravarJSON(KEYS_KEY, chaves);
+    }
     if (d.fontes) { configFontes = {...configFontes, ...d.fontes}; normalizarFontes(); }
     if (d.perfil) perfil = d.perfil;
     if (Array.isArray(d.colecoes)) { colecoes = d.colecoes; gravarJSON(COLECOES_KEY, colecoes); }
@@ -356,11 +360,18 @@ function importarBackup(file){
     }
     if (d.conquistasCfg) {
       conquistasCfg = normalizarConqCfg(d.conquistasCfg);
+      try {
+        if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
+        else localStorage.removeItem('hub-psn-key-v1');
+      } catch {}
       gravarJSON(CONQ_CFG_KEY, conquistasCfg);
     }
     gravarEdicoes(); gravarJSON(NOVOS_KEY, novos); gravarJSON(CAPAS_KEY, capas);
     gravarFontes(); gravarJSON(PERFIL_KEY, perfil);
-    recarregarItens(); montarFontes(); render();
+    recarregarItens(); montarFontes();
+    if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
+    if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();
+    render();
     toast('Backup importado.');
   };
   r.readAsText(file);

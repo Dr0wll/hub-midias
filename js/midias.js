@@ -407,12 +407,22 @@ function iniciarFontes(){
   });
 }
 
+function preencherCamposChaves(){
+  const mapa = [
+    ['k-tmdb', chaves?.tmdb || ''],
+    ['k-igdb-id', chaves?.igdbId || ''],
+    ['k-igdb-tok', chaves?.igdbTok || ''],
+    ['k-proxy', chaves?.proxyIgdb || ''],
+    ['k-omdb', chaves?.omdb || '']
+  ];
+  for (const [id, val] of mapa) {
+    const el = document.getElementById(id);
+    if (el && !el.matches(':focus')) el.value = val;
+  }
+}
+
 function iniciarChaves(){
-  document.getElementById('k-tmdb').value = chaves.tmdb || '';
-  document.getElementById('k-igdb-id').value = chaves.igdbId || '';
-  document.getElementById('k-igdb-tok').value = chaves.igdbTok || '';
-  document.getElementById('k-proxy').value = chaves.proxyIgdb || '';
-  document.getElementById('k-omdb').value = chaves.omdb || '';
+  preencherCamposChaves();
   montarFontes();
   iniciarFontes();
   document.getElementById('salvarChaves').addEventListener('click', () => {
@@ -425,13 +435,17 @@ function iniciarChaves(){
     };
     gravarJSON(KEYS_KEY, chaves);
     montarFontes();
-    document.getElementById('kstatus').textContent = 'Chaves salvas neste navegador.';
+    document.getElementById('kstatus').textContent = (typeof fbUser !== 'undefined' && fbUser)
+      ? 'Chaves salvas e sincronizadas na sua conta.'
+      : 'Chaves salvas neste navegador.';
   });
   document.getElementById('apagarChaves').addEventListener('click', () => {
     chaves = {}; gravarJSON(KEYS_KEY, chaves);
     ['k-tmdb','k-igdb-id','k-igdb-tok','k-omdb','k-proxy'].forEach(id => document.getElementById(id).value = '');
     montarFontes();
-    document.getElementById('kstatus').textContent = 'Chaves apagadas deste navegador.';
+    document.getElementById('kstatus').textContent = (typeof fbUser !== 'undefined' && fbUser)
+      ? 'Chaves apagadas da sua conta.'
+      : 'Chaves apagadas deste navegador.';
   });
   document.getElementById('buscarCapas').addEventListener('click', buscarCapasPendentes);
   document.getElementById('mostrarChaves').addEventListener('click', e => {

@@ -242,6 +242,15 @@ if (rawConqSyncInit && typeof rawConqSyncInit === 'object' && !Array.isArray(raw
   try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
 }
 const CONQ_CFG_KEY = 'hub-midias-conq-cfg-v1';
+function normalizarChaves(v){
+  const o = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const out = {};
+  for (const k of ['tmdb', 'igdbId', 'igdbTok', 'proxyIgdb', 'omdb']) {
+    const val = typeof o[k] === 'string' ? o[k].trim() : '';
+    if (val) out[k] = val;
+  }
+  return out;
+}
 function normalizarConqCfg(v){
   const o = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
   const banners = {};
@@ -253,6 +262,7 @@ function normalizarConqCfg(v){
   }
   const psnRaw = typeof o.psnWorker === 'string' ? o.psnWorker.trim().replace(/\/+$/, '') : '';
   const psnWorker = /^https?:\/\//i.test(psnRaw) ? psnRaw : '';
+  const psnKey = typeof o.psnKey === 'string' ? o.psnKey.trim() : '';
   const prioRaw = String(o.prioridade || 'steam');
   const prioridade = (prioRaw === 'psn' || prioRaw === 'melhor') ? prioRaw : 'steam';
   return {
@@ -261,11 +271,21 @@ function normalizarConqCfg(v){
     travados: (o.travados && typeof o.travados === 'object' && !Array.isArray(o.travados)) ? o.travados : {},
     banners,
     psnWorker,
+    psnKey,
     prioridade
   };
 }
 let conquistasCfg = normalizarConqCfg(lerJSON(CONQ_CFG_KEY, null));
-SYNC_KEYS_LIST = [EDICOES_KEY, NOVOS_KEY, CAPAS_KEY, FONTES_KEY, PERFIL_KEY, COLECOES_KEY, CONQUISTAS_KEY, CONQ_CFG_KEY];
+if (!conquistasCfg.psnKey) {
+  try {
+    const kLoc = (localStorage.getItem('hub-psn-key-v1') || '').trim();
+    if (kLoc) {
+      conquistasCfg.psnKey = kLoc;
+      gravarJSON(CONQ_CFG_KEY, conquistasCfg);
+    }
+  } catch {}
+}
+SYNC_KEYS_LIST = [EDICOES_KEY, NOVOS_KEY, CAPAS_KEY, KEYS_KEY, FONTES_KEY, PERFIL_KEY, COLECOES_KEY, CONQUISTAS_KEY, CONQ_CFG_KEY];
 const FIREBASE_CONFIG_PADRAO = {
   apiKey: "AIzaSyCra6C1soZ_7LvDBVIeN_z-bAek8i9B-i8",
   authDomain: "hubmidias00.firebaseapp.com",
@@ -311,7 +331,7 @@ function enviarAgora(){
   fbEmVoo++;
   setSyncEstado('syncing', 'Sincronizando…');
   try {
-    const dados = JSON.parse(JSON.stringify({escalaNotas: 10, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: sanitizarConquistasParaSync(conquistasSync), conquistasCfg, rev: {cli: fbClientId, seq: meuSeq}}));
+    const dados = JSON.parse(JSON.stringify({escalaNotas: 10, edicoes, novos, capas, chaves: normalizarChaves(chaves), fontes: configFontes, perfil, colecoes, conquistas: sanitizarConquistasParaSync(conquistasSync), conquistasCfg, rev: {cli: fbClientId, seq: meuSeq}}));
     dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
     fbDocRef.set(dados)
       .then(() => {
@@ -358,6 +378,12 @@ function aplicarRemoto(d){
     novos = (d.novos || []).map(n => ({...n, key: n.key || (n.c + '|' + n.t)}));
     capas = d.capas || {};
     if (d.escalaNotas !== 10) migrou = migrarNotasObjeto(edicoes, novos);
+    if (d.chaves && typeof d.chaves === 'object' && !Array.isArray(d.chaves)) {
+      chaves = normalizarChaves(d.chaves);
+      gravarJSON(KEYS_KEY, chaves);
+    } else if (Object.keys(normalizarChaves(chaves)).length > 0) {
+      migrou = true;
+    }
     if (d.fontes) { configFontes = {...configFontes, ...d.fontes}; normalizarFontes(); }
     gravarJSON(EDICOES_KEY, edicoes);
     gravarJSON(NOVOS_KEY, novos);
@@ -372,13 +398,28 @@ function aplicarRemoto(d){
       gravarJSON(CONQUISTAS_KEY, conquistasSync);
     }
     if (d.conquistasCfg) {
+      let psnKeyLocal = conquistasCfg.psnKey || '';
+      if (!psnKeyLocal) {
+        try { psnKeyLocal = (localStorage.getItem('hub-psn-key-v1') || '').trim(); } catch {}
+      }
       conquistasCfg = normalizarConqCfg(d.conquistasCfg);
+      if (!('psnKey' in d.conquistasCfg) && psnKeyLocal) {
+        conquistasCfg.psnKey = psnKeyLocal;
+        migrou = true;
+      }
+      try {
+        if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
+        else localStorage.removeItem('hub-psn-key-v1');
+      } catch {}
       gravarJSON(CONQ_CFG_KEY, conquistasCfg);
     }
   } finally { fbAplicandoRemoto = false; }
   if (migrou) agendarEnvio();
   recarregarItens();
   montarFontes();
+  if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
+  if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();
+  if (typeof atualizarStatusSteamUI === 'function') atualizarStatusSteamUI();
   render();
   agendarPublicacaoSocial();
   if (document.getElementById('colItensDlg')?.open) renderColItens();
