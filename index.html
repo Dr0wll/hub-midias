@@ -155,8 +155,12 @@
       <label>Nome<input id="col-nome" class="field" type="text" maxlength="60" placeholder="ex.: Zelda" autocomplete="off"></label>
       <label>Ícone (opcional, vazio usa a inicial)<input id="col-icone" class="field" type="text" maxlength="4" placeholder="ex.: 🎮" autocomplete="off"></label>
       <label>Capa personalizada (opcional, vazio usa mosaico das capas)<input id="col-imagem" class="field" type="url" placeholder="https://…" autocomplete="off"></label>
-      <label>Tipo de coleção<select id="col-grupo" class="field">
-        <option value="franquia">Franquia</option><option value="tematica">Temática</option>
+      <label>Categoria da coleção<select id="col-grupo" class="field">
+        <option value="">Automático (pelas mídias)</option>
+        <option value="jogo">Jogos</option>
+        <option value="audiovisual">Audiovisual</option>
+        <option value="livro">Leitura</option>
+        <option value="mista">Mistas</option>
       </select></label>
       <label>Descrição / nota (opcional)<textarea id="col-desc" class="field" rows="3" maxlength="280" placeholder="ex.: Ordem recomendada para jogar, ou foco desta coleção…"></textarea></label>
     </div>
@@ -584,12 +588,12 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js?v=9"></script>
-<script src="js/catalogo.js?v=12"></script>
-<script src="js/midias.js?v=5"></script>
+<script src="js/core.js?v=10"></script>
+<script src="js/catalogo.js?v=13"></script>
+<script src="js/midias.js?v=6"></script>
 <script src="js/firebase.js?v=7"></script>
 <script src="js/concluidas.js?v=4"></script>
-<script src="js/colecoes.js?v=4"></script>
+<script src="js/colecoes.js?v=5"></script>
 <script src="js/social.js?v=2"></script>
 <script src="js/conquistas.js?v=6"></script>
 <script src="js/app.js?v=1"></script>

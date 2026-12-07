@@ -884,11 +884,7 @@ function abrirFormLote(colIdPadrao = null){
               ${colsOrd.map(c => `<option value="${esc(c.id)}"${colAlvo && colAlvo.id === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}
             </select></label>
             <div id="l-col-nova-wrap" class="full novo-grid" style="display:none">
-              <label>Nome da nova coleção<input id="l-col-nova" class="field" type="text" maxlength="60" placeholder="ex.: Metal Gear"></label>
-              <label>Grupo<select id="l-col-tipo" class="field">
-                <option value="franquia">Franquia</option>
-                <option value="tematica">Temática</option>
-              </select></label>
+              <label class="full">Nome da nova coleção<input id="l-col-nova" class="field" type="text" maxlength="60" placeholder="ex.: Metal Gear"></label>
             </div>
             <label class="switch full"><input type="checkbox" role="switch" id="l-capas" checked> Buscar capas automaticamente ao adicionar</label>
           </div>
@@ -971,10 +967,9 @@ function abrirFormLote(colIdPadrao = null){
     if (colSel === '__nova__') {
       const nomeCol = document.getElementById('l-col-nova').value.trim();
       if (!nomeCol) return err('Informe o nome da nova coleção.');
-      const tipoCol = document.getElementById('l-col-tipo').value === 'tematica' ? 'tematica' : 'franquia';
       colDestino = colecoes.find(x => x.nome.trim().toLowerCase() === nomeCol.toLowerCase()) || null;
       if (!colDestino) {
-        colDestino = {id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome: nomeCol, tipoCol, icone: '', imagem: '', desc: '', itens: []};
+        colDestino = {id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome: nomeCol, grupo: c, icone: '', imagem: '', desc: '', itens: []};
         colecoes.push(colDestino);
       }
     } else if (colSel) {

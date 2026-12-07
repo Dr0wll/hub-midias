@@ -1616,7 +1616,7 @@ function abrirColCardMenu(colId, clientX, clientY){
   cardMenuTipo = 'col';
   cardMenuKey = c.id;
   const s = statsColecao(c);
-  const tipo = tipoColDe(c);
+  const grp = grupoColDe(c);
   const abertaAqui = st.cat === 'colecoes' && colUI.aberta === c.id;
   const tit = `${c.icone ? c.icone + ' ' : ''}${c.nome}`;
   const resumo = `${s.total} ${s.total === 1 ? 'mídia' : 'mídias'}${s.total ? ` · ${s.concl}/${s.total} (${s.pct}%)` : ''}`;
@@ -1627,10 +1627,10 @@ function abrirColCardMenu(colId, clientX, clientY){
     </div>
     <div class="cm-meta">${esc(resumo)}</div>
     <div class="cm-sec">
-      <span class="cm-lbl">Tipo</span>
+      <span class="cm-lbl">Categoria</span>
       <div class="cm-status-grid">
-        ${[['franquia','Franquia'],['tematica','Temática']].map(([v, l]) =>
-          `<button type="button" class="cm-st" data-cm-col-tipo="${v}" aria-pressed="${tipo === v}">${l}</button>`
+        ${GRUPOS_COL.map(([v, l]) =>
+          `<button type="button" class="cm-st" data-cm-col-grupo="${v}" aria-pressed="${grp === v}">${esc(l)}</button>`
         ).join('')}
       </div>
     </div>
@@ -1663,15 +1663,18 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
   if (tipo === 'col') {
     const c = colecoes.find(x => x.id === key);
     if (!c) { fecharCardMenu(); return; }
-    const tBtn = e.target.closest('[data-cm-col-tipo]');
+    const tBtn = e.target.closest('[data-cm-col-grupo]');
     if (tBtn) {
-      const nv = tBtn.dataset.cmColTipo === 'tematica' ? 'tematica' : 'franquia';
-      c.tipoCol = nv;
+      const nv = tBtn.dataset.cmColGrupo;
+      if (!['jogo','audiovisual','livro','mista'].includes(nv)) { fecharCardMenu(); return; }
+      c.grupo = nv;
+      delete c.tipoCol;
       gravarJSON(COLECOES_KEY, colecoes);
       fecharCardMenu();
       render();
       feedbackUI('tap');
-      toast(`Tipo: ${nv === 'tematica' ? 'Temática' : 'Franquia'}.`);
+      const lbl = GRUPOS_COL.find(x => x[0] === nv)?.[1] || nv;
+      toast(`Categoria: ${lbl}.`);
       return;
     }
     if (e.target.closest('[data-cm-col-abrir]')) {

@@ -1,6 +1,14 @@
 /* ---------- coleções ---------- */
-const GRUPOS_COL = [['franquia','Franquias'],['tematica','Temáticas']];
-const tipoColDe = c => (c && c.tipoCol === 'tematica') ? 'tematica' : 'franquia';
+const GRUPOS_COL = [['jogo','Jogos'],['audiovisual','Audiovisual'],['livro','Leitura'],['mista','Mistas']];
+const GRUPOS_COL_COR = {jogo:'var(--jogo)', audiovisual:'var(--av)', livro:'var(--livro)', mista:'var(--col)'};
+function grupoColDe(c){
+  if (c && ['jogo','audiovisual','livro','mista'].includes(c.grupo)) return c.grupo;
+  const itens = (c && Array.isArray(c.itens)) ? c.itens.map(k => ITEMS.find(i => i.key === k)).filter(Boolean) : [];
+  const cats = [...new Set(itens.map(i => i.c).filter(k => k === 'jogo' || k === 'audiovisual' || k === 'livro'))];
+  if (cats.length === 1) return cats[0];
+  if (cats.length > 1) return 'mista';
+  return 'jogo';
+}
 let colUI = {aberta: null, filtro: 'todas', ord: 'manual', q: '', reordenar: false, listaGrupo: 'todos', listaQ: '', listaOrd: 'manual', listaDir: 'asc', listaReordenar: false, retraidos: []};
 let colEditando = null, colItensAtual = null;
 function statsColecao(c){
@@ -41,10 +49,11 @@ function renderControlesColecoes(){
     const nh = b.querySelector('.n-h');
     if (nh) nh.textContent = cnt;
   });
-  const grpCor = {franquia:'var(--col)', tematica:'var(--av)'};
   const grpSel = document.getElementById('colGrupoSel');
   if (grpSel) {
-    const opts = [['todos', 'Todos', null, colecoes.length], ...GRUPOS_COL.map(([k, l]) => [k, l, grpCor[k], colecoes.filter(c => tipoColDe(c) === k).length])];
+    const temMista = colecoes.some(c => grupoColDe(c) === 'mista') || colUI.listaGrupo === 'mista';
+    const grpsMenu = GRUPOS_COL.filter(([k]) => k !== 'mista' || temMista);
+    const opts = [['todos', 'Todos', null, colecoes.length], ...grpsMenu.map(([k, l]) => [k, l, GRUPOS_COL_COR[k], colecoes.filter(c => grupoColDe(c) === k).length])];
     if (colUI.listaGrupo !== 'todos' && !GRUPOS_COL.some(([k]) => k === colUI.listaGrupo)) colUI.listaGrupo = 'todos';
     grpSel.innerHTML = opts.map(([k, l, cor, n]) =>
       `<option value="${esc(k)}" data-cnt="${n}"${cor ? ` data-cor="${esc(cor)}"` : ''}${k === colUI.listaGrupo ? ' selected' : ''}>${esc(l)}</option>`
@@ -86,10 +95,10 @@ function renderColecoesLista(){
   let visiveis = 0, algumaAberta = false;
   const blocos = [];
   for (const [k, nome] of gruposBase) {
-    let entries = colecoes.filter(c => tipoColDe(c) === k).map(c => ({c, s: statsColecao(c)}));
+    let entries = colecoes.filter(c => grupoColDe(c) === k).map(c => ({c, s: statsColecao(c)}));
     if (q) entries = entries.filter(({c, s}) => casaTexto(c.nome, q) || (c.desc && casaTexto(c.desc, q)) || s.itens.some(i => casaTexto(i.t, q)));
     visiveis += entries.length;
-    if (q && !entries.length) continue;
+    if (!entries.length && (q || colUI.listaGrupo === 'todos')) continue;
     if (colUI.listaOrd === 'nome') {
       entries.sort((a, b) => dir * cmpOrd(a.c.nome, b.c.nome));
     } else if (colUI.listaOrd === 'nota') {
@@ -114,7 +123,7 @@ function renderColecoesLista(){
       <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
         <div class="col-lista">${entries.map(({c, s}) => {
           const concluida = s.total > 0 && s.pct === 100;
-          const grpAccent = tipoColDe(c) === 'tematica' ? 'var(--av)' : 'var(--col)';
+          const grpAccent = GRUPOS_COL_COR[k] || 'var(--col)';
           return `<button type="button" class="col-card${concluida ? ' is-done' : ''}" data-col="${esc(c.id)}" style="--col-accent:${grpAccent}">${bannerColecaoHTML(c, s)}<span class="col-body"><b class="col-name">${c.icone ? `<span aria-hidden="true">${esc(c.icone)}</span> ` : ''}${esc(c.nome)}</b><span class="col-row"><small>${s.total ? `${s.concl}/${s.total} concl.` : 'Vazia'}</small><span class="col-pct">${s.total ? `${s.pct}%` : '—'}</span></span><span class="col-prog"><span style="width:${s.pct}%"></span></span></span></button>`;
         }).join('') || '<p class="saude-vazio">Nenhuma coleção aqui ainda.</p>'}</div>
       </div></div></div>
@@ -202,7 +211,7 @@ function renderColecoes(){
   const gruposVisiveis = GRUPOS_COL.filter(([k]) => colUI.listaGrupo === 'todos' || colUI.listaGrupo === k);
   if (colUI.listaReordenar) {
     const listas = gruposVisiveis.map(([k, nome]) => {
-      const lista = colecoes.filter(c => tipoColDe(c) === k);
+      const lista = colecoes.filter(c => grupoColDe(c) === k);
       if (!lista.length) return '';
       return `<section class="col-grupo">
         <h2 class="saude-titulo">${nome} <span>${lista.length}</span></h2>
@@ -419,7 +428,7 @@ function abrirColDlg(id){
   const c = id ? colecoes.find(x => x.id === id) : null;
   document.getElementById('col-titulo-dlg').textContent = c ? 'Editar coleção' : 'Nova coleção';
   document.getElementById('col-nome').value = c ? c.nome : '';
-  document.getElementById('col-grupo').value = c ? tipoColDe(c) : 'franquia';
+  document.getElementById('col-grupo').value = (c && ['jogo','audiovisual','livro','mista'].includes(c.grupo)) ? c.grupo : '';
   sincronizarSelect(document.getElementById('col-grupo'));
   document.getElementById('col-icone').value = c ? (c.icone || '') : '';
   document.getElementById('col-imagem').value = c ? (c.imagem || '') : '';
@@ -469,10 +478,10 @@ function renderMidiaCol(){
   const buscaWrap = document.getElementById('midiaColBuscaWrap');
   if (buscaWrap) buscaWrap.hidden = (colecoes || []).length <= 5;
   const q = (document.getElementById('midiaColBusca')?.value || '').trim();
-  const grupoPeso = g => (i && g === i.c) ? 0 : (g === 'misto' ? 1 : 2);
+  const grupoPeso = g => (i && g === i.c) ? 0 : (g === 'mista' ? 1 : 2);
   const lista = [...(colecoes || [])]
     .filter(c => !q || casaTexto(c.nome, q))
-    .sort((a, b) => grupoPeso(a.grupo) - grupoPeso(b.grupo));
+    .sort((a, b) => grupoPeso(grupoColDe(a)) - grupoPeso(grupoColDe(b)));
   const listaEl = document.getElementById('midiaColLista');
   const scrollTop = listaEl.scrollTop;
   const chkSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
@@ -504,7 +513,8 @@ function iniciarColecoes(){
   dlg.addEventListener('close', () => { colMidiaPendente = null; });
   document.getElementById('col-salvar').addEventListener('click', () => {
     const nome = document.getElementById('col-nome').value.trim();
-    const tipoCol = document.getElementById('col-grupo').value === 'tematica' ? 'tematica' : 'franquia';
+    const grpVal = document.getElementById('col-grupo').value;
+    const grupoCol = ['jogo','audiovisual','livro','mista'].includes(grpVal) ? grpVal : '';
     const icone = document.getElementById('col-icone').value.trim().slice(0, 4);
     const imagem = document.getElementById('col-imagem').value.trim();
     const desc = (document.getElementById('col-desc')?.value || '').trim().slice(0, 280);
@@ -513,14 +523,14 @@ function iniciarColecoes(){
     let adicionouMidia = false;
     if (colEditando) {
       const c = colecoes.find(x => x.id === colEditando);
-      if (c) { c.nome = nome; c.tipoCol = tipoCol; c.icone = icone; c.imagem = imagem; c.desc = desc; }
+      if (c) { c.nome = nome; if (grupoCol) c.grupo = grupoCol; else delete c.grupo; delete c.tipoCol; c.icone = icone; c.imagem = imagem; c.desc = desc; }
     } else {
       const itensIni = [];
       if (colMidiaPendente && ITEMS.some(x => x.key === colMidiaPendente)) {
         itensIni.push(colMidiaPendente);
         adicionouMidia = colMidiaPendente;
       }
-      colecoes.push({id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome, tipoCol, icone, imagem, desc, itens: itensIni});
+      colecoes.push({id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome, ...(grupoCol ? {grupo: grupoCol} : {}), icone, imagem, desc, itens: itensIni});
     }
     colMidiaPendente = null;
     gravarJSON(COLECOES_KEY, colecoes);

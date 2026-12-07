@@ -263,7 +263,7 @@ function restaurarEstadoInicial(){
       ord: ['manual','nota','lancamento','titulo'].includes(vistas.col.ord) ? vistas.col.ord : 'manual',
       q: typeof vistas.col.q === 'string' ? vistas.col.q : '',
       reordenar: false,
-      listaGrupo: ['todos','franquia','tematica'].includes(vistas.col.listaGrupo) ? vistas.col.listaGrupo : 'todos',
+      listaGrupo: ['todos','jogo','audiovisual','livro','mista'].includes(vistas.col.listaGrupo) ? vistas.col.listaGrupo : 'todos',
       listaQ: typeof vistas.col.listaQ === 'string' ? vistas.col.listaQ : '',
       listaOrd: ['manual','nome','nota','progresso','quantidade'].includes(vistas.col.listaOrd) ? vistas.col.listaOrd : 'manual',
       listaDir: vistas.col.listaDir === 'desc' ? 'desc' : 'asc',
