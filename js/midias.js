@@ -479,7 +479,10 @@ function abrirForm(key){
           <h2 id="n-title">${i ? 'Editar mídia' : 'Adicionar mídia'}</h2>
           ${colAlvo ? `<p class="hint" style="margin:4px 0 0">Será adicionada à coleção “${esc(colAlvo.nome)}”.</p>` : ''}
         </div>
-        <button class="x" type="button" data-fechar-novo aria-label="Fechar">✕</button>
+        <div class="lote-head-acts">
+          ${!i ? '<button class="btn lote-switch-btn" type="button" data-abrir-lote>Adicionar vários</button>' : ''}
+          <button class="x" type="button" data-fechar-novo aria-label="Fechar">✕</button>
+        </div>
       </div>
       <div class="novo-form">
         <section class="form-sec">
@@ -605,6 +608,7 @@ function abrirForm(key){
     }
   };
   d.querySelectorAll('[data-fechar-novo]').forEach(b => b.addEventListener('click', () => fecharDialogo(d)));
+  d.querySelector('[data-abrir-lote]')?.addEventListener('click', () => abrirFormLote(colAlvo ? colAlvo.id : null));
   document.getElementById('n-c').addEventListener('change', () => { atualizarCamposForm(i, key); buscarSugestoes(); atualizarDuplicada(); });
   document.getElementById('n-tipo').addEventListener('change', () => { buscarSugestoes(); atualizarCampoBase(i, key); });
   document.getElementById('n-s').addEventListener('change', () => atualizarCampoEa());
@@ -779,7 +783,294 @@ function abrirForm(key){
   });
   atualizarDuplicada();
   if (!d.open) d.showModal();
+  const sh = d.querySelector('.sheet');
+  if (sh) sh.scrollTop = 0;
   document.getElementById('n-t').focus();
+}
+
+function normDataLote(s){
+  const v = String(s || '').trim();
+  if (!v) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  if (/^\d{4}$/.test(v)) return `${v}-01-01`;
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v);
+  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+  return null;
+}
+
+function parseLinhaLote(linha){
+  const cru = String(linha || '').trim();
+  if (!cru || cru.startsWith('//')) return null;
+  const limpo = cru.replace(/^(?:[-•*]|\d+[.)])\s+/, '').trim();
+  if (!limpo) return null;
+  const partes = limpo.split('|').map(p => p.trim());
+  const t = partes[0];
+  if (!t) return null;
+  if (partes.length === 1) return {t, l: null, onde: null, notas: null};
+  if (partes.length === 2) {
+    const dt = normDataLote(partes[1]);
+    return dt
+      ? {t, l: dt, onde: null, notas: null}
+      : {t, l: null, onde: null, notas: partes[1] || null};
+  }
+  if (partes.length === 3) {
+    const dt = normDataLote(partes[1]);
+    return dt
+      ? {t, l: dt, onde: null, notas: partes[2] || null}
+      : {t, l: null, onde: partes[1] || null, notas: partes[2] || null};
+  }
+  const dt = normDataLote(partes[1]);
+  const onde = (dt ? partes[2] : partes[1]) || null;
+  const notas = partes.slice(3).join(' | ').trim() || null;
+  return {t, l: dt, onde, notas};
+}
+
+async function buscarCapasLote(keys){
+  if (!Array.isArray(keys) || !keys.length) return;
+  const pends = keys.map(k => ITEMS.find(x => x.key === k)).filter(i => i && capas[i.key] === undefined && !i.capa && !i.travado);
+  if (!pends.length) return;
+  let achadas = 0, feitas = 0;
+  for (const it of pends) {
+    const ids = fontesAplicaveis(it);
+    if (ids.length) {
+      const achou = await buscarEmFontes(it, ids);
+      if (achou) { capas[it.key] = {u: achou.url, f: achou.fonte}; achadas++; }
+      else capas[it.key] = null;
+    }
+    feitas++;
+    if (feitas % 4 === 0) {
+      gravarJSON(CAPAS_KEY, capas);
+      render();
+    }
+    if (feitas < pends.length) await new Promise(r => setTimeout(r, 150));
+  }
+  gravarJSON(CAPAS_KEY, capas);
+  render();
+  toast(achadas ? `${achadas} capa${achadas === 1 ? '' : 's'} encontrada${achadas === 1 ? '' : 's'} para os novos itens.` : 'Nenhuma capa encontrada automaticamente nas fontes ativas.');
+}
+
+function abrirFormLote(colIdPadrao = null){
+  const colAtual = (!colIdPadrao && st.cat === 'colecoes' && colUI.aberta) ? colUI.aberta : colIdPadrao;
+  const colAlvo = colAtual ? (colecoes.find(x => x.id === colAtual) || null) : null;
+  const catPadrao = (colAlvo && CATS[colAlvo.grupo]) ? colAlvo.grupo : (['jogo','audiovisual','livro'].includes(st.cat) ? st.cat : 'jogo');
+  const modal = document.getElementById('modal');
+  if (modal && modal.open) modal.close();
+  const d = document.getElementById('novo');
+  const colsOrd = [...(colecoes || [])].sort((a, b) => cmpOrd(a.nome, b.nome));
+  d.innerHTML = `
+    <div class="sheet">
+      <div class="head">
+        <div>
+          <h2 id="n-title">Adicionar vários</h2>
+          <p class="hint" style="margin:4px 0 0">Crie vários itens de uma vez com anotações, onde jogar e coleção.</p>
+        </div>
+        <div class="lote-head-acts">
+          <button class="btn lote-switch-btn" type="button" data-voltar-unitario>1 item</button>
+          <button class="x" type="button" data-fechar-novo aria-label="Fechar">✕</button>
+        </div>
+      </div>
+      <div class="novo-form">
+        <section class="form-sec">
+          <h3 class="form-sec-tit">Configuração padrão</h3>
+          <div class="novo-grid">
+            <label>Categoria<select id="l-c" class="field">
+              ${Object.entries(CATS).filter(([k]) => k !== 'todos').map(([k, c]) => `<option value="${k}"${catPadrao === k ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}
+            </select></label>
+            <label>Tipo<select id="l-tipo" class="field"></select></label>
+            <label>Status<select id="l-s" class="field"></select></label>
+            <label>Coleção (opcional)<select id="l-col" class="field">
+              <option value="">Nenhuma</option>
+              <option value="__nova__">+ Criar nova coleção…</option>
+              ${colsOrd.map(c => `<option value="${esc(c.id)}"${colAlvo && colAlvo.id === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}
+            </select></label>
+            <div id="l-col-nova-wrap" class="full novo-grid" style="display:none">
+              <label>Nome da nova coleção<input id="l-col-nova" class="field" type="text" maxlength="60" placeholder="ex.: Metal Gear"></label>
+              <label>Grupo<select id="l-col-tipo" class="field">
+                <option value="franquia">Franquia</option>
+                <option value="tematica">Temática</option>
+              </select></label>
+            </div>
+            <label class="switch full"><input type="checkbox" role="switch" id="l-capas" checked> Buscar capas automaticamente ao adicionar</label>
+          </div>
+        </section>
+
+        <section class="form-sec">
+          <h3 class="form-sec-tit">Lista (um item por linha)</h3>
+          <textarea id="l-lista" class="field lote-ta" rows="10" placeholder="Formatos aceitos por linha:&#10;Título&#10;Título | Anotação&#10;Título | Onde | Anotação&#10;Título | AAAA-MM-DD | Onde | Anotação"></textarea>
+          <p class="lote-prev" id="l-prev">Cole um título por linha para ver a prévia.</p>
+        </section>
+      </div>
+      <p class="erro" id="l-erro" role="alert"></p>
+      <div class="keys-actions form-foot">
+        <button class="link" type="button" data-fechar-novo>Cancelar</button>
+        <div class="group">
+          <button class="btn btn-primary" id="l-salvar" type="button">Adicionar todos</button>
+        </div>
+      </div>
+    </div>`;
+
+  const syncTiposEStatus = () => {
+    const c = document.getElementById('l-c').value;
+    const opts = OPCOES_TIPO[c];
+    const selTipo = document.getElementById('l-tipo');
+    selTipo.disabled = !opts;
+    selTipo.innerHTML = (opts || ['Jogo']).map((o, idx) => `<option${idx === 0 ? ' selected' : ''}>${esc(o)}</option>`).join('');
+    const sOpts = [...CATS[c].opts];
+    document.getElementById('l-s').innerHTML = sOpts.map(o => `<option${o === 'Na fila' ? ' selected' : ''}>${esc(o)}</option>`).join('');
+    melhorarSelects(d);
+  };
+  const syncColNova = () => {
+    const wrap = document.getElementById('l-col-nova-wrap');
+    if (wrap) wrap.style.display = document.getElementById('l-col').value === '__nova__' ? '' : 'none';
+  };
+  const lerItens = () => {
+    const raw = document.getElementById('l-lista').value || '';
+    return raw.split(/\r?\n/).map(parseLinhaLote).filter(Boolean);
+  };
+  const atualizarPrevia = () => {
+    const prev = document.getElementById('l-prev');
+    if (!prev) return;
+    const itens = lerItens();
+    if (!itens.length) {
+      prev.textContent = 'Cole um título por linha para ver a prévia.';
+      return;
+    }
+    const c = document.getElementById('l-c').value;
+    const existentes = new Set(ITEMS.filter(x => x.c === c).map(x => x.t.trim().toLowerCase()));
+    const vistos = new Set();
+    let novosQtd = 0, existQtd = 0, comNotas = 0;
+    for (const it of itens) {
+      const kNorm = it.t.trim().toLowerCase();
+      if (it.notas) comNotas++;
+      if (existentes.has(kNorm) || vistos.has(kNorm)) existQtd++;
+      else { vistos.add(kNorm); novosQtd++; }
+    }
+    const partes = [];
+    if (novosQtd) partes.push(`${novosQtd} novo${novosQtd === 1 ? '' : 's'}`);
+    if (existQtd) partes.push(`${existQtd} já no catálogo`);
+    if (comNotas) partes.push(`${comNotas} com anotação`);
+    prev.textContent = `${itens.length} ${itens.length === 1 ? 'linha' : 'linhas'} (${partes.join(' · ')})`;
+  };
+
+  d.querySelectorAll('[data-fechar-novo]').forEach(b => b.addEventListener('click', () => fecharDialogo(d)));
+  d.querySelector('[data-voltar-unitario]')?.addEventListener('click', () => abrirForm(null));
+  document.getElementById('l-c').addEventListener('change', () => { syncTiposEStatus(); atualizarPrevia(); });
+  document.getElementById('l-col').addEventListener('change', syncColNova);
+  document.getElementById('l-lista').addEventListener('input', atualizarPrevia);
+
+  document.getElementById('l-salvar').addEventListener('click', () => {
+    const errEl = document.getElementById('l-erro');
+    const err = m => { if (errEl) errEl.textContent = m; return false; };
+    const itens = lerItens();
+    if (!itens.length) return err('Cole pelo menos 1 item na lista.');
+    const c = document.getElementById('l-c').value;
+    const tipo = OPCOES_TIPO[c] ? document.getElementById('l-tipo').value : null;
+    const s = document.getElementById('l-s').value;
+    const colSel = document.getElementById('l-col').value;
+    let colDestino = null;
+    if (colSel === '__nova__') {
+      const nomeCol = document.getElementById('l-col-nova').value.trim();
+      if (!nomeCol) return err('Informe o nome da nova coleção.');
+      const tipoCol = document.getElementById('l-col-tipo').value === 'tematica' ? 'tematica' : 'franquia';
+      colDestino = colecoes.find(x => x.nome.trim().toLowerCase() === nomeCol.toLowerCase()) || null;
+      if (!colDestino) {
+        colDestino = {id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome: nomeCol, tipoCol, icone: '', imagem: '', desc: '', itens: []};
+        colecoes.push(colDestino);
+      }
+    } else if (colSel) {
+      colDestino = colecoes.find(x => x.id === colSel) || null;
+    }
+
+    const baseTs = Date.now();
+    const novasKeys = [];
+    let adicionados = 0, atualizados = 0, naCol = 0;
+    const porTitulo = new Map();
+    ITEMS.filter(x => x.c === c).forEach(x => porTitulo.set(x.t.trim().toLowerCase(), x));
+
+    itens.forEach((it, idx) => {
+      const kNorm = it.t.trim().toLowerCase();
+      const exist = porTitulo.get(kNorm);
+      let keyAlvo = null;
+      if (exist) {
+        keyAlvo = exist.key;
+        const patch = {};
+        if (it.notas && (!exist.notas || !String(exist.notas).trim())) patch.notas = it.notas;
+        if (it.onde && !exist.onde) patch.onde = it.onde;
+        if (it.l && !exist.l) patch.l = it.l;
+        if (Object.keys(patch).length) {
+          edicoes[exist.key] = {...(edicoes[exist.key] || {}), ...patch};
+          atualizados++;
+        }
+      } else {
+        const nk = 'n' + (baseTs + idx).toString(36) + idx.toString(36) + Math.random().toString(36).slice(2, 5);
+        const novoObj = {
+          key: nk,
+          t: it.t,
+          tOrd: null,
+          c,
+          tipo,
+          base: null,
+          s,
+          ea: false,
+          prio: null,
+          motivo: null,
+          n: null,
+          l: it.l,
+          ini: null,
+          k: null,
+          g: null,
+          steamId: null,
+          conqIds: null,
+          conqPrio: null,
+          capa: null,
+          tags: [],
+          onde: it.onde,
+          video: null,
+          travado: false,
+          notas: it.notas,
+          prog: null,
+          adicionadoEm: baseTs + idx
+        };
+        novos.push(novoObj);
+        porTitulo.set(kNorm, novoObj);
+        keyAlvo = nk;
+        novasKeys.push(nk);
+        adicionados++;
+      }
+      if (colDestino && keyAlvo) {
+        if (!Array.isArray(colDestino.itens)) colDestino.itens = [];
+        if (!colDestino.itens.includes(keyAlvo)) {
+          colDestino.itens.push(keyAlvo);
+          naCol++;
+        }
+      }
+    });
+
+    if (adicionados) gravarJSON(NOVOS_KEY, novos);
+    if (atualizados) gravarEdicoes();
+    if (colDestino) gravarJSON(COLECOES_KEY, colecoes);
+    recarregarItens();
+    if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(true);
+    const buscarCapas = !!document.getElementById('l-capas')?.checked;
+    fecharDialogo(d);
+    render();
+    feedbackUI('tap');
+
+    const msgs = [];
+    if (adicionados) msgs.push(`${adicionados} adicionado${adicionados === 1 ? '' : 's'}`);
+    if (atualizados) msgs.push(`${atualizados} atualizado${atualizados === 1 ? '' : 's'}`);
+    if (colDestino && naCol) msgs.push(`${naCol} em “${colDestino.nome}”`);
+    toast(msgs.length ? msgs.join(' · ') + '.' : 'Nenhuma alteração necessária.');
+
+    if (buscarCapas && novasKeys.length) buscarCapasLote(novasKeys);
+  });
+
+  syncTiposEStatus();
+  syncColNova();
+  if (!d.open) d.showModal();
+  const sh = d.querySelector('.sheet');
+  if (sh) sh.scrollTop = 0;
+  document.getElementById('l-lista').focus();
 }
 
 let ultimasSugestoes = [], reqSugestoes = 0, tSugestoes = null;

@@ -1290,6 +1290,10 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
 .novo-dates-3 .field{padding:8px 10px;font-size:.83rem}
 .novo-dates-3 .date-clear{width:30px;height:30px;font-size:.75rem}
 .form-foot{margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.06)}
+.lote-head-acts{display:flex;align-items:center;gap:8px;flex:none}
+.lote-switch-btn{min-height:34px;padding:5px 12px;font-size:.78rem}
+.lote-ta{width:100%;min-height:200px;resize:vertical;font-size:.86rem;line-height:1.5;border-radius:14px;padding:12px 14px}
+.lote-prev{margin:0;font-size:.78rem;color:var(--ink-3)}
 .date-fld{display:grid;gap:6px;font-size:.83rem;color:var(--ink-2)}
 .date-fld label{font-size:inherit;color:inherit}
 .date-row{display:flex;align-items:center;gap:6px;min-width:0}

@@ -318,6 +318,7 @@ function renderColecaoAberta(c){
     <div class="col-topo">
       <button class="btn" type="button" data-col-voltar>← Coleções</button>
       <div class="col-acoes">
+        <button class="btn" type="button" data-col-lote>+ Adicionar vários</button>
         <button class="btn" type="button" data-col-editar>Gerenciar mídias</button>
         <button class="btn" type="button" data-col-reordenar aria-pressed="${String(colUI.reordenar)}">${colUI.reordenar ? 'Concluir ordem' : 'Reordenar'}</button>
         <button class="link" type="button" data-col-renomear>Editar</button>
@@ -372,6 +373,7 @@ function colecoesClique(e){
   const t = e.target;
   if (t.closest('[data-col-nova]')) { abrirColDlg(null); return true; }
   if (t.closest('[data-col-voltar]')) { Object.assign(colUI, {aberta: null, filtro: 'todas', ord: 'manual', q: '', reordenar: false, listaReordenar: false}); render(); return true; }
+  if (t.closest('[data-col-lote]')) { if (typeof abrirFormLote === 'function') abrirFormLote(colUI.aberta); return true; }
   if (t.closest('[data-col-editar]')) { abrirColItensDlg(colUI.aberta); return true; }
   if (t.closest('[data-col-reordenar]')) { colUI.reordenar = !colUI.reordenar; render(); return true; }
   const fp = t.closest('[data-col-filtro]');
