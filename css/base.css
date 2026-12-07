@@ -1054,8 +1054,25 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .flip-card.is-flipped .flip-front{pointer-events:none;z-index:1}
 .flip-card.is-flipped .flip-back{pointer-events:auto;z-index:2}
 .flip-back-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.82rem;font-weight:600;color:var(--ink-2)}
+.flip-back-acts{display:inline-flex;align-items:center;gap:6px}
 .flip-back-btn{min-height:30px;padding:4px 10px;font-size:.76rem;border-radius:999px}
 .flip-ta{flex:1 1 auto;width:100%;min-height:0;resize:none;font-size:.84rem;padding:8px 10px}
+.flip-ta[hidden],.flip-view[hidden]{display:none}
+.flip-view{
+  flex:1 1 auto;min-height:0;overflow:auto;padding:10px 12px;border-radius:14px;
+  background:#040507;color:var(--ink-2);font-size:.84rem;line-height:1.55;cursor:text;word-break:break-word;
+}
+.flip-view strong{color:var(--ink);font-weight:700}
+.flip-view em{color:var(--ink);font-style:italic}
+.flip-view s{opacity:.65}
+.flip-view code{
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.78em;
+  padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.09);color:var(--ink);
+}
+.flip-view a{color:var(--modal-tint,var(--jogo));text-decoration:underline;text-underline-offset:2px}
+.flip-view ul{margin:6px 0;padding-left:18px;display:grid;gap:4px}
+.flip-empty{margin:0;color:var(--ink-3);font-size:.82rem}
+.flip-empty small{display:block;margin-top:6px;font-size:.73rem;opacity:.8}
 .capa-picker{
   margin-top:16px;padding:14px;border-radius:var(--r);
   background:#040507;border:0;display:grid;gap:12px;

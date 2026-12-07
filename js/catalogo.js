@@ -1097,6 +1097,48 @@ function inicializarHoldButton(btn, opts = {}){
   document.addEventListener('visibilitychange', onVis);
 }
 
+function renderNotasMD(texto){
+  const cru = String(texto || '').replace(/\r\n?/g, '\n');
+  if (!cru.trim()) {
+    return '<p class="flip-empty">Toque para adicionar anotações…<br><small>Aceita **negrito**, *itálico*, ~~riscado~~, `código` e listas.</small></p>';
+  }
+  const codes = [];
+  const comPlaceholders = cru.replace(/`([^`\n]+)`/g, (_, c) => {
+    codes.push(c);
+    return `\u0000CODE${codes.length - 1}\u0000`;
+  });
+  const formatarLinha = ln => {
+    let s = esc(ln);
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, rot, url) => `<a href="${url}" target="_blank" rel="noopener">${rot}</a>`);
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (_, pre, url) => `${pre}<a href="${url}" target="_blank" rel="noopener">${url}</a>`);
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/~~([^~\n]+)~~/g, '<s>$1</s>');
+    s = s.replace(/(^|[^\w*])\*([^*\n]+)\*(?=[^\w*]|$)/g, '$1<em>$2</em>');
+    s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => `<code>${esc(codes[Number(idx)] || '')}</code>`);
+    return s;
+  };
+  const linhas = comPlaceholders.split('\n');
+  const out = [];
+  let emLista = false;
+  for (let i = 0; i < linhas.length; i++) {
+    const m = /^\s*[-•*]\s+(.+)$/.exec(linhas[i]);
+    if (m) {
+      if (!emLista) { out.push('<ul>'); emLista = true; }
+      out.push(`<li>${formatarLinha(m[1])}</li>`);
+    } else {
+      if (emLista) { out.push('</ul>'); emLista = false; }
+      if (!linhas[i].trim()) {
+        if (out.length && out[out.length - 1] !== '<br>') out.push('<br>');
+      } else {
+        if (out.length && out[out.length - 1] !== '</ul>' && out[out.length - 1] !== '<br>') out.push('<br>');
+        out.push(formatarLinha(linhas[i]));
+      }
+    }
+  }
+  if (emLista) out.push('</ul>');
+  return out.join('');
+}
+
 function preencherSheet(key){
   const i = ITEMS.find(x => x.key === key);
   const c = CATS[i.c];
@@ -1121,8 +1163,15 @@ function preencherSheet(key){
             <span class="flip-hint">${i.notas && i.notas.trim() ? '<span class="has-notes"></span>' : ''}Virar · Anotações</span>
           </div>
           <div class="flip-face flip-back">
-            <div class="flip-back-head"><span>Anotações</span><button type="button" class="btn flip-back-btn" data-flip-toggle>↺ Capa</button></div>
-            <textarea id="notas-item" class="field flip-ta" placeholder="Anotações sobre esta mídia…">${esc(i.notas || '')}</textarea>
+            <div class="flip-back-head">
+              <span>Anotações</span>
+              <div class="flip-back-acts">
+                <button type="button" class="btn flip-back-btn" data-notas-editar aria-label="Editar anotações" title="Editar anotações">✎</button>
+                <button type="button" class="btn flip-back-btn" data-flip-toggle>↺ Capa</button>
+              </div>
+            </div>
+            <div id="notas-view" class="flip-view" tabindex="0" role="button" aria-label="Editar anotações">${renderNotasMD(i.notas || '')}</div>
+            <textarea id="notas-item" class="field flip-ta" placeholder="Anotações… (aceita **negrito**, *itálico*, &#96;código&#96;)" hidden>${esc(i.notas || '')}</textarea>
           </div>
         </div>
       </div>
@@ -1284,16 +1333,49 @@ function preencherSheet(key){
   document.querySelector('[data-editar]').addEventListener('click', () => abrirForm(key));
   const flipCard = document.getElementById('det-flip');
   const flipFront = flipCard.querySelector('.flip-front');
+  const flipHint = flipFront.querySelector('.flip-hint');
+  const notasView = document.getElementById('notas-view');
   const ta = document.getElementById('notas-item');
+  const btnNotasEdit = flipCard.querySelector('[data-notas-editar]');
+  let editandoNotas = false;
+  const setModoNotas = (editar, focar = true) => {
+    editandoNotas = !!editar;
+    if (editandoNotas) {
+      notasView.hidden = true;
+      ta.hidden = false;
+      btnNotasEdit.textContent = '✓';
+      btnNotasEdit.title = 'Concluir edição';
+      btnNotasEdit.setAttribute('aria-label', 'Concluir edição');
+      if (focar) setTimeout(() => ta.focus(), 60);
+    } else {
+      notasView.innerHTML = renderNotasMD(ta.value);
+      ta.hidden = true;
+      notasView.hidden = false;
+      btnNotasEdit.textContent = '✎';
+      btnNotasEdit.title = 'Editar anotações';
+      btnNotasEdit.setAttribute('aria-label', 'Editar anotações');
+    }
+  };
+  const atualizarDotNotas = () => {
+    if (!flipHint) return;
+    const tem = !!ta.value.trim();
+    const dot = flipHint.querySelector('.has-notes');
+    if (tem && !dot) flipHint.insertAdjacentHTML('afterbegin', '<span class="has-notes"></span>');
+    else if (!tem && dot) dot.remove();
+  };
   const toggleFlip = (forcar) => {
     const on = typeof forcar === 'boolean' ? forcar : !flipCard.classList.contains('is-flipped');
     flipCard.classList.toggle('is-flipped', on);
-    if (on) setTimeout(() => ta.focus(), 260);
-    else ta.blur();
+    if (on) setModoNotas(!ta.value.trim(), true);
+    else {
+      salvarNotas();
+      ta.blur();
+      setModoNotas(false, false);
+    }
   };
   let flipStartX = null;
   flipCard.addEventListener('pointerdown', e => {
-    if (e.target.closest('textarea, button')) { flipStartX = null; return; }
+    if (e.target.closest('textarea, button, a, .flip-view')) { flipStartX = null; return; }
     flipStartX = e.clientX;
   });
   flipCard.addEventListener('pointerup', e => {
@@ -1310,14 +1392,37 @@ function preencherSheet(key){
     e.stopPropagation();
     toggleFlip(false);
   });
+  btnNotasEdit.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (editandoNotas) {
+      salvarNotas();
+      setModoNotas(false, false);
+    } else {
+      setModoNotas(true, true);
+    }
+  });
+  notasView.addEventListener('click', e => {
+    if (e.target.closest('a')) return;
+    const sel = window.getSelection && window.getSelection().toString();
+    if (sel) return;
+    setModoNotas(true, true);
+  });
   let tNotas = null;
   const salvarNotas = () => {
     clearTimeout(tNotas);
     edicoes[key] = {...(edicoes[key] || {}), notas: ta.value};
     gravarEdicoes(); recarregarItens();
+    atualizarDotNotas();
   };
   ta.addEventListener('input', () => { clearTimeout(tNotas); tNotas = setTimeout(salvarNotas, 600); });
-  ta.addEventListener('blur', salvarNotas);
+  ta.addEventListener('blur', e => {
+    salvarNotas();
+    if (e.relatedTarget === btnNotasEdit) return;
+    setTimeout(() => {
+      if (document.activeElement !== ta && editandoNotas && ta.value.trim()) setModoNotas(false, false);
+    }, 100);
+  });
   criarPeekRating(document.getElementById('det-rating'), i.n, v => {
     edicoes[key] = {...(edicoes[key] || {}), n: v};
     gravarEdicoes(); recarregarItens(); render();
