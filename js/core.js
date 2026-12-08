@@ -265,7 +265,7 @@ function restaurarEstadoInicial(){
       reordenar: false,
       listaGrupo: ['todos','jogo','audiovisual','livro','mista'].includes(vistas.col.listaGrupo) ? vistas.col.listaGrupo : 'todos',
       listaQ: typeof vistas.col.listaQ === 'string' ? vistas.col.listaQ : '',
-      listaOrd: ['manual','nome','nota','progresso','quantidade'].includes(vistas.col.listaOrd) ? vistas.col.listaOrd : 'manual',
+      listaOrd: ['manual','prioridade','nome','nota','progresso','quantidade'].includes(vistas.col.listaOrd) ? vistas.col.listaOrd : 'manual',
       listaDir: vistas.col.listaDir === 'desc' ? 'desc' : 'asc',
       listaReordenar: false,
       retraidos: Array.isArray(vistas.col.retraidos) ? vistas.col.retraidos.filter(x => typeof x === 'string') : []

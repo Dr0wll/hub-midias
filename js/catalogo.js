@@ -1739,6 +1739,14 @@ function abrirColCardMenu(colId, clientX, clientY){
         ).join('')}
       </div>
     </div>
+    <div class="cm-sec">
+      <span class="cm-lbl">Prioridade</span>
+      <div class="cm-status-grid">
+        ${[['alta','Alta'],['media','Média'],['baixa','Baixa']].map(([v, l]) =>
+          `<button type="button" class="prio-chip" data-prio="${v}" data-cm-col-prio="${v}" aria-pressed="${c.prio === v}">${l}</button>`
+        ).join('')}
+      </div>
+    </div>
     <div class="cm-list">
       ${!abertaAqui ? '<button type="button" class="cm-act" data-cm-col-abrir><span>Abrir coleção</span></button>' : ''}
       <button type="button" class="cm-act" data-cm-col-itens><span>Gerenciar mídias</span></button>
@@ -1780,6 +1788,18 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
       feedbackUI('tap');
       const lbl = GRUPOS_COL.find(x => x[0] === nv)?.[1] || nv;
       toast(`Categoria: ${lbl}.`);
+      return;
+    }
+    const pColBtn = e.target.closest('[data-cm-col-prio]');
+    if (pColBtn) {
+      const nv = pColBtn.dataset.cmColPrio;
+      if (!['alta','media','baixa'].includes(nv)) { fecharCardMenu(); return; }
+      if (c.prio === nv) delete c.prio; else c.prio = nv;
+      gravarJSON(COLECOES_KEY, colecoes);
+      fecharCardMenu();
+      render();
+      feedbackUI('tap');
+      toast(c.prio ? `Prioridade ${pColBtn.textContent.toLowerCase()}.` : 'Prioridade removida.');
       return;
     }
     if (e.target.closest('[data-cm-col-abrir]')) {

@@ -679,6 +679,14 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 .col-chip-cnt{position:absolute;top:9px;left:9px;z-index:3}
 .col-banner-badges{position:absolute;top:9px;right:9px;z-index:3;display:inline-flex;align-items:center;gap:5px}
 .col-chip-ok{width:22px;padding:0;background:color-mix(in srgb,var(--jogo) 20%,#0b0e16);border-color:color-mix(in srgb,var(--jogo) 65%,transparent);color:var(--jogo)}
+.col-chip-prio.prio-alta{background:rgba(52,16,12,.92);color:#ffb4a2}
+.col-chip-prio.prio-media{background:rgba(14,32,58,.92);color:#93c5fd}
+.col-chip-prio.prio-baixa{background:rgba(24,30,42,.92);color:#cbd5e1}
+.col-prio-field{display:grid;gap:6px}
+.col-prio-lbl{font-size:.82rem;color:var(--ink-2)}
+.col-prio-inline{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap}
+.col-prio-inline-lbl{font-size:.76rem;color:var(--ink-3);margin-right:2px}
+.col-prio-inline .prio-chip{font-size:.73rem;padding:3px 9px}
 .col-body{display:grid;gap:7px;padding:11px 14px 14px;width:100%}
 .col-name{
   font-size:.95rem;font-weight:600;line-height:1.28;color:var(--ink);
@@ -1651,6 +1659,7 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .col-card small,.col-pct{font-size:.7rem}
   .col-acc .acc-body{padding:4px 10px 12px}
   .col-filtros .csel,.col-filtros .col-busca{width:100%;flex:1 1 100%}
+  .col-prio-inline{margin-left:0;width:100%}
   #toast{bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 24px)}
   dialog#dueloDlg{width:calc(100vw - 16px)}
   .duelo-arena{grid-template-columns:1fr 1fr;gap:10px;position:relative}

@@ -1,6 +1,9 @@
 /* ---------- coleções ---------- */
 const GRUPOS_COL = [['jogo','Jogos'],['audiovisual','Audiovisual'],['livro','Leitura'],['mista','Mistas']];
 const GRUPOS_COL_COR = {jogo:'var(--jogo)', audiovisual:'var(--av)', livro:'var(--livro)', mista:'var(--col)'};
+const PRIO_COL_OPTS = [['alta','Alta'],['media','Média'],['baixa','Baixa']];
+const PRIO_COL_LBL = {alta:'Alta', media:'Média', baixa:'Baixa'};
+const PRIO_COL_ORD = {alta:1, media:2, baixa:3};
 function grupoColDe(c){
   if (c && ['jogo','audiovisual','livro','mista'].includes(c.grupo)) return c.grupo;
   const itens = (c && Array.isArray(c.itens)) ? c.itens.map(k => ITEMS.find(i => i.key === k)).filter(Boolean) : [];
@@ -35,8 +38,9 @@ function bannerColecaoHTML(c, s){
     : `<div class="col-banner-empty">${esc(c.icone || c.nome.charAt(0).toUpperCase())}</div>`;
   const chkSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
   const concluida = s.total > 0 && s.pct === 100;
-  const badges = (s.media || concluida)
-    ? `<span class="col-banner-badges">${s.media ? `<span class="col-chip"><span class="est">★</span>${esc(s.media)}</span>` : ''}${concluida ? `<span class="col-chip col-chip-ok" aria-label="Concluída" title="100% concluída">${chkSvg}</span>` : ''}</span>`
+  const prioLbl = c && PRIO_COL_LBL[c.prio] ? PRIO_COL_LBL[c.prio] : '';
+  const badges = (prioLbl || s.media || concluida)
+    ? `<span class="col-banner-badges">${prioLbl ? `<span class="col-chip col-chip-prio prio-${esc(c.prio)}" title="Prioridade ${esc(prioLbl)}">${esc(prioLbl)}</span>` : ''}${s.media ? `<span class="col-chip"><span class="est">★</span>${esc(s.media)}</span>` : ''}${concluida ? `<span class="col-chip col-chip-ok" aria-label="Concluída" title="100% concluída">${chkSvg}</span>` : ''}</span>`
     : '';
   return `<div class="col-banner">${bg}${strip}<span class="col-chip col-chip-cnt">${s.total} ${s.total === 1 ? 'item' : 'itens'}</span>${badges}</div>`;
 }
@@ -99,7 +103,16 @@ function renderColecoesLista(){
     if (q) entries = entries.filter(({c, s}) => casaTexto(c.nome, q) || (c.desc && casaTexto(c.desc, q)) || s.itens.some(i => casaTexto(i.t, q)));
     visiveis += entries.length;
     if (!entries.length && (q || colUI.listaGrupo === 'todos')) continue;
-    if (colUI.listaOrd === 'nome') {
+    if (colUI.listaOrd === 'prioridade') {
+      entries.sort((a, b) => {
+        const pa = PRIO_COL_ORD[a.c.prio] || null;
+        const pb = PRIO_COL_ORD[b.c.prio] || null;
+        if (pa == null && pb == null) return cmpOrd(a.c.nome, b.c.nome);
+        if (pa == null) return 1;
+        if (pb == null) return -1;
+        return dir * (pa - pb) || cmpOrd(a.c.nome, b.c.nome);
+      });
+    } else if (colUI.listaOrd === 'nome') {
       entries.sort((a, b) => dir * cmpOrd(a.c.nome, b.c.nome));
     } else if (colUI.listaOrd === 'nota') {
       entries.sort((a, b) => {
@@ -339,6 +352,10 @@ function renderColecaoAberta(c){
         <span class="col-stat-pill"><b>${s.total}</b> ${s.total === 1 ? 'mídia' : 'mídias'}</span>
         <span class="col-stat-pill"><span class="dot-chip" style="--c:#3fd46a"></span><b>${s.concl}</b> concluída${s.concl === 1 ? '' : 's'} · ${s.pct}%</span>
         ${s.media ? `<span class="col-stat-pill">★ <b>${esc(s.media)}</b> média</span>` : ''}
+        <div class="col-prio-inline" role="group" aria-label="Prioridade da coleção">
+          <span class="col-prio-inline-lbl">Prioridade</span>
+          ${PRIO_COL_OPTS.map(([v, l]) => `<button type="button" class="prio-chip" data-prio="${v}" data-col-set-prio="${v}" aria-pressed="${String(c.prio === v)}">${l}</button>`).join('')}
+        </div>
       </div>
       <div class="col-prog"><span style="width:${s.pct}%"></span></div>
       ${c.desc && c.desc.trim() ? `<p class="col-desc">${esc(c.desc.trim())}</p>` : ''}
@@ -385,6 +402,19 @@ function colecoesClique(e){
   if (t.closest('[data-col-lote]')) { if (typeof abrirFormLote === 'function') abrirFormLote(colUI.aberta); return true; }
   if (t.closest('[data-col-editar]')) { abrirColItensDlg(colUI.aberta); return true; }
   if (t.closest('[data-col-reordenar]')) { colUI.reordenar = !colUI.reordenar; render(); return true; }
+  const pBtn = t.closest('[data-col-set-prio]');
+  if (pBtn) {
+    const c = colecoes.find(x => x.id === colUI.aberta);
+    if (c) {
+      const val = pBtn.dataset.colSetPrio;
+      if (c.prio === val) delete c.prio; else c.prio = val;
+      gravarJSON(COLECOES_KEY, colecoes);
+      renderColecaoAberta(c);
+      feedbackUI('tap');
+      toast(c.prio ? `Prioridade ${PRIO_COL_LBL[c.prio].toLowerCase()}.` : 'Prioridade removida.');
+    }
+    return true;
+  }
   const fp = t.closest('[data-col-filtro]');
   if (fp) {
     colUI.filtro = fp.dataset.colFiltro;
@@ -430,6 +460,8 @@ function abrirColDlg(id){
   document.getElementById('col-nome').value = c ? c.nome : '';
   document.getElementById('col-grupo').value = (c && ['jogo','audiovisual','livro','mista'].includes(c.grupo)) ? c.grupo : '';
   sincronizarSelect(document.getElementById('col-grupo'));
+  const prioAtual = (c && PRIO_COL_LBL[c.prio]) ? c.prio : '';
+  document.querySelectorAll('#col-prio-chips [data-prio]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.prio === prioAtual)));
   document.getElementById('col-icone').value = c ? (c.icone || '') : '';
   document.getElementById('col-imagem').value = c ? (c.imagem || '') : '';
   const descEl = document.getElementById('col-desc');
@@ -511,10 +543,17 @@ function iniciarColecoes(){
   const dlg = document.getElementById('colDlg');
   dlg.querySelector('[data-fechar-col]').addEventListener('click', () => fecharDialogo(dlg));
   dlg.addEventListener('close', () => { colMidiaPendente = null; });
+  document.getElementById('col-prio-chips')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-prio]'); if (!b) return;
+    const on = b.getAttribute('aria-pressed') === 'true';
+    document.querySelectorAll('#col-prio-chips [data-prio]').forEach(x => x.setAttribute('aria-pressed', 'false'));
+    if (!on) b.setAttribute('aria-pressed', 'true');
+  });
   document.getElementById('col-salvar').addEventListener('click', () => {
     const nome = document.getElementById('col-nome').value.trim();
     const grpVal = document.getElementById('col-grupo').value;
     const grupoCol = ['jogo','audiovisual','livro','mista'].includes(grpVal) ? grpVal : '';
+    const prioVal = dlg.querySelector('#col-prio-chips [aria-pressed="true"]')?.dataset.prio || '';
     const icone = document.getElementById('col-icone').value.trim().slice(0, 4);
     const imagem = document.getElementById('col-imagem').value.trim();
     const desc = (document.getElementById('col-desc')?.value || '').trim().slice(0, 280);
@@ -523,14 +562,14 @@ function iniciarColecoes(){
     let adicionouMidia = false;
     if (colEditando) {
       const c = colecoes.find(x => x.id === colEditando);
-      if (c) { c.nome = nome; if (grupoCol) c.grupo = grupoCol; else delete c.grupo; delete c.tipoCol; c.icone = icone; c.imagem = imagem; c.desc = desc; }
+      if (c) { c.nome = nome; if (grupoCol) c.grupo = grupoCol; else delete c.grupo; if (prioVal) c.prio = prioVal; else delete c.prio; delete c.tipoCol; c.icone = icone; c.imagem = imagem; c.desc = desc; }
     } else {
       const itensIni = [];
       if (colMidiaPendente && ITEMS.some(x => x.key === colMidiaPendente)) {
         itensIni.push(colMidiaPendente);
         adicionouMidia = colMidiaPendente;
       }
-      colecoes.push({id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome, ...(grupoCol ? {grupo: grupoCol} : {}), icone, imagem, desc, itens: itensIni});
+      colecoes.push({id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome, ...(grupoCol ? {grupo: grupoCol} : {}), ...(prioVal ? {prio: prioVal} : {}), icone, imagem, desc, itens: itensIni});
     }
     colMidiaPendente = null;
     gravarJSON(COLECOES_KEY, colecoes);
