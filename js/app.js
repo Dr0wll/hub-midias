@@ -20,7 +20,6 @@ montarBusca();
 melhorarSelects(document);
 restaurarEstadoInicial();
 iniciarConquistasSteam();
-if (typeof iniciarDesktop === 'function') iniciarDesktop();
 render();
 window.addEventListener('resize', atualizarIndicadores);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(atualizarIndicadores);

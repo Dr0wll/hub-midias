@@ -177,7 +177,6 @@ function montarBusca(){
   document.getElementById('ordemDir').addEventListener('click', () => { st.dir = st.dir === 'asc' ? 'desc' : 'asc'; render(); });
   document.getElementById('limparFiltros').addEventListener('click', () => {
     Object.assign(st, {...FILTRO_PADRAO});
-    if (typeof deskState !== 'undefined') deskState.filtroInstalados = false;
     sincronizarCamposToolbar();
     salvarVista();
     render();
@@ -206,9 +205,6 @@ function lista(){
     if (f) L = L.filter(i => f[1].includes(atual(i)));
   }
   if (st.tipo && st.tipo !== 'todos') L = L.filter(i => tipoOf(i) === st.tipo);
-  if (typeof hubDesktopAtivo === 'function' && hubDesktopAtivo() && st.cat === 'jogo' && typeof deskState !== 'undefined' && deskState.filtroInstalados && typeof hubDesktopInfoJogo === 'function') {
-    L = L.filter(i => hubDesktopInfoJogo(i).pronto);
-  }
   L = L.filter(casaBusca);
   const ordemStatus = i => { const k = (STATUS_POR_CAT[i.c] || []).indexOf(atual(i)); return k < 0 ? 99 : k; };
   const ordemPrio = i => ({alta: 1, media: 2, baixa: 3}[i.prio] || null);
@@ -264,10 +260,6 @@ function card(i){
   const prioLbl = (s2 === 'Na fila' && i.prio) ? {alta:'Alta', media:'Média', baixa:'Baixa'}[i.prio] : '';
   const prioPill = prioLbl ? `<span class="prio-pill prio-${esc(i.prio)}" title="Prioridade ${esc(prioLbl)}">${esc(prioLbl)}</span>` : '';
   const dlcs = (i.c === 'jogo' && !ehDlc(i)) ? dlcsDe(i.key) : [];
-  const dInfo = (typeof hubDesktopAtivo === 'function' && hubDesktopAtivo() && i.c === 'jogo' && typeof hubDesktopInfoJogo === 'function') ? hubDesktopInfoJogo(i) : null;
-  const deskPill = dInfo && (dInfo.pronto || dInfo.jogando)
-    ? `<span class="desk-inst-pill${dInfo.jogando ? ' is-playing' : ''}" title="${esc(dInfo.jogando ? 'Jogando agora' : (dInfo.label + ' · Instalado'))}" aria-label="${dInfo.jogando ? 'Jogando agora' : 'Instalado'}">▶</span>`
-    : '';
   const dlcBadge = dlcs.length
     ? `<span class="dlc-cards" title="${dlcs.length} DLC${dlcs.length > 1 ? 's' : ''} vinculada${dlcs.length > 1 ? 's' : ''}" role="img" aria-label="${dlcs.length} DLC${dlcs.length > 1 ? 's' : ''}"><svg viewBox="0 0 32 24" aria-hidden="true"><rect x="10" y="3.5" width="12" height="16.5" rx="2.4" transform="rotate(-18 16 20)" fill="rgba(22,27,42,.92)" stroke="rgba(255,255,255,.58)" stroke-width="1.35"/><rect x="10" y="3.5" width="12" height="16.5" rx="2.4" transform="rotate(18 16 20)" fill="rgba(22,27,42,.92)" stroke="rgba(255,255,255,.58)" stroke-width="1.35"/><rect x="9.5" y="3" width="13" height="17.5" rx="2.5" fill="rgba(14,18,28,.96)" stroke="rgba(255,255,255,.88)" stroke-width="1.45"/><text x="16" y="12" text-anchor="middle" dominant-baseline="central" fill="#f5f7fb" font-size="${dlcs.length > 9 ? 8.5 : 10}" font-weight="700" font-family="inherit">${dlcs.length}</text></svg></span>`
     : '';
@@ -283,7 +275,7 @@ function card(i){
     <button class="open" type="button" data-key="${esc(i.key)}" aria-label="Abrir ${esc(i.t)}">
       <div class="card-frame">
         <div class="cover${capa ? ' has-img' : ''}">${capa ? '' : `<span class="cat-pad">${esc(c.label)}</span>`}${capaHTML(capa)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>
-        <div class="card-bar"><span class="card-bar-l"><span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}${jaSaiu(i) ? ' saiu' : ''}" style="--c:${jaSaiu(i) ? '#f5c542' : (STATUS_COR[s2] || '#7b8190')}" title="${jaSaiu(i) ? 'Já saiu: atualize o status' : (isEa ? 'No aguardo · Early Access' : esc(s2))}" role="img" aria-label="${jaSaiu(i) ? 'Já saiu' : (isEa ? 'Status: No aguardo · Early Access' : 'Status: ' + esc(s2))}"></span>${deskPill}${eaPill}${prioPill}${dlcBadge}</span>${i.n != null ? `<span class="nota-capa"><span class="est">★</span>${fmtNota(i.n)}</span>` : ''}</div>
+        <div class="card-bar"><span class="card-bar-l"><span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}${jaSaiu(i) ? ' saiu' : ''}" style="--c:${jaSaiu(i) ? '#f5c542' : (STATUS_COR[s2] || '#7b8190')}" title="${jaSaiu(i) ? 'Já saiu: atualize o status' : (isEa ? 'No aguardo · Early Access' : esc(s2))}" role="img" aria-label="${jaSaiu(i) ? 'Já saiu' : (isEa ? 'Status: No aguardo · Early Access' : 'Status: ' + esc(s2))}"></span>${eaPill}${prioPill}${dlcBadge}</span>${i.n != null ? `<span class="nota-capa"><span class="est">★</span>${fmtNota(i.n)}</span>` : ''}</div>
       </div>
       <div class="body">
         <h3>${esc(i.t)}</h3>
@@ -500,18 +492,7 @@ function renderControles(){
   const noAguardo = st.grp === 'No aguardo';
   ad.hidden = !noAguardo;
   ad.disabled = !noAguardo;
-  const deskInstBtn = document.getElementById('deskInstBtn');
-  const temDeskFiltro = typeof hubDesktopAtivo === 'function' && hubDesktopAtivo() && st.cat === 'jogo' && typeof deskState !== 'undefined' && !!deskState.filtroInstalados;
-  if (deskInstBtn) {
-    const showInst = typeof hubDesktopAtivo === 'function' && hubDesktopAtivo() && st.cat === 'jogo';
-    deskInstBtn.hidden = !showInst;
-    if (showInst && typeof hubDesktopInfoJogo === 'function') {
-      const nInst = catItens.filter(i => !ehDlc(i) && hubDesktopInfoJogo(i).pronto).length;
-      deskInstBtn.textContent = nInst ? `Instalados (${nInst})` : 'Instalados';
-      deskInstBtn.setAttribute('aria-pressed', String(!!deskState.filtroInstalados));
-    }
-  }
-  document.getElementById('limparFiltros').disabled = !(st.grp !== 'todos' || st.tipo !== 'todos' || st.q || st.tag || st.onde || st.notaFiltro || st.ord !== 'titulo' || st.dir !== 'asc' || temDeskFiltro);
+  document.getElementById('limparFiltros').disabled = !(st.grp !== 'todos' || st.tipo !== 'todos' || st.q || st.tag || st.onde || st.notaFiltro || st.ord !== 'titulo' || st.dir !== 'asc');
   requestAnimationFrame(atualizarIndicadores);
 }
 
@@ -1202,7 +1183,6 @@ function preencherSheet(key){
           </div>
           <button class="x" type="button" data-fechar aria-label="Fechar">✕</button>
         </div>
-        ${typeof hubDesktopLaunchBarHTML === 'function' ? hubDesktopLaunchBarHTML(i) : ''}
         <div class="det-card det-track">
           <div class="det-row">
             <label class="det-lbl" for="st-sel">Status</label>
@@ -1509,10 +1489,6 @@ function preencherSheet(key){
   }
   const chBtn = sheet.querySelector('[data-concluir-hoje]');
   if (chBtn) chBtn.addEventListener('click', () => concluirHoje(key));
-  sheet.querySelector('[data-desk-play]')?.addEventListener('click', () => { if (typeof hubDesktopLancar === 'function') hubDesktopLancar(key); });
-  sheet.querySelector('[data-desk-stop]')?.addEventListener('click', () => { if (typeof hubDesktopPararRastreio === 'function') hubDesktopPararRastreio(); });
-  sheet.querySelector('[data-desk-folder]')?.addEventListener('click', () => { if (typeof hubDesktopAbrirPasta === 'function') hubDesktopAbrirPasta(key); });
-  sheet.querySelectorAll('[data-desk-cfg]').forEach(btn => btn.addEventListener('click', () => { if (typeof hubDesktopAbrirConfigJogo === 'function') hubDesktopAbrirConfigJogo(key); }));
   sheet.querySelectorAll('[data-ver-conquistas]').forEach(btn => btn.addEventListener('click', () => { if (typeof abrirConquistasDlg === 'function') abrirConquistasDlg(btn.dataset.verConquistas); }));
   sheet.querySelectorAll('[data-puxar-conq-id]').forEach(btn => btn.addEventListener('click', () => { if (typeof puxarConquistasParaJogo === 'function') puxarConquistasParaJogo(btn.dataset.puxarConqId, key, btn); }));
   sheet.querySelectorAll('[data-puxar-psn-id]').forEach(btn => btn.addEventListener('click', () => { if (typeof puxarTrofeusPsnJogo === 'function') puxarTrofeusPsnJogo(btn.dataset.puxarPsnId, true); }));
@@ -1663,17 +1639,11 @@ function abrirCardMenu(key, clientX, clientY){
   const tagsItem = new Set((i.tags || []).map(x => x.toLowerCase()));
   const colAberta = st.cat === 'colecoes' && colUI.aberta ? colecoes.find(x => x.id === colUI.aberta) : null;
   const naColAberta = !!(colAberta && Array.isArray(colAberta.itens) && colAberta.itens.includes(key));
-  const dInfoMenu = (typeof hubDesktopAtivo === 'function' && hubDesktopAtivo() && i.c === 'jogo' && typeof hubDesktopInfoJogo === 'function') ? hubDesktopInfoJogo(i) : null;
   m.innerHTML = `
     <div class="cm-head">
       <b title="${esc(i.t)}">${esc(i.t)}</b>
       <button type="button" class="cm-x" data-cm-fechar aria-label="Fechar">✕</button>
     </div>
-    ${dInfoMenu ? `<div class="cm-list" style="margin-bottom:8px">
-      ${dInfoMenu.jogando ? '<button type="button" class="cm-done" data-cm-desk-stop>● Parar rastreio</button>' : (dInfoMenu.pronto ? '<button type="button" class="cm-done" data-cm-desk-play>▶ Jogar</button>' : '')}
-      ${dInfoMenu.pronto ? '<button type="button" class="cm-act" data-cm-desk-folder><span>📂 Abrir pasta</span></button>' : ''}
-      <button type="button" class="cm-act" data-cm-desk-cfg><span>⚙ Configurar launcher</span></button>
-    </div>` : ''}
     <div class="cm-sec">
       <span class="cm-lbl">Status</span>
       <div class="cm-status-grid">
@@ -1945,26 +1915,6 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
   if (e.target.closest('[data-cm-abrir]')) {
     fecharCardMenu();
     abrir(key);
-    return;
-  }
-  if (e.target.closest('[data-cm-desk-play]')) {
-    fecharCardMenu();
-    if (typeof hubDesktopLancar === 'function') hubDesktopLancar(key);
-    return;
-  }
-  if (e.target.closest('[data-cm-desk-stop]')) {
-    fecharCardMenu();
-    if (typeof hubDesktopPararRastreio === 'function') hubDesktopPararRastreio();
-    return;
-  }
-  if (e.target.closest('[data-cm-desk-folder]')) {
-    fecharCardMenu();
-    if (typeof hubDesktopAbrirPasta === 'function') hubDesktopAbrirPasta(key);
-    return;
-  }
-  if (e.target.closest('[data-cm-desk-cfg]')) {
-    fecharCardMenu();
-    if (typeof hubDesktopAbrirConfigJogo === 'function') hubDesktopAbrirConfigJogo(key);
   }
 });
 function alvoCardMenu(target){
