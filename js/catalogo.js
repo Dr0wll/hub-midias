@@ -234,7 +234,7 @@ function card(i){
     ? `<div class="prog-card"><span>${esc(progTxt)}</span>${progPct != null ? `<span class="prog-card-bar"><i style="width:${progPct}%"></i></span>` : ''}</div>`
     : '';
   return `<article class="card${st.selecionados.has(i.key) ? ' selecionado' : ''}${Number(i.n) === 10 ? ' nota-10' : ''}" style="--tint:${c.tint}">
-    <button class="open" type="button" data-key="${esc(i.key)}" aria-label="Abrir ${esc(i.t)}">
+    <button class="open" type="button" data-key="${esc(i.key)}" aria-label="Abrir ${esc(i.t)}" title="${esc(i.t)}">
       <div class="card-frame">
         <div class="cover${capa ? ' has-img' : ''}">${capa ? '' : `<span class="cat-pad">${esc(c.label)}</span>`}${capaHTML(capa)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>
         <div class="card-bar"><span class="card-bar-l"><span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}${jaSaiu(i) ? ' saiu' : ''}" style="--c:${jaSaiu(i) ? '#f5c542' : (STATUS_COR[s2] || '#7b8190')}" title="${jaSaiu(i) ? 'Já saiu: atualize o status' : (isEa ? 'No aguardo · Early Access' : esc(s2))}" role="img" aria-label="${jaSaiu(i) ? 'Já saiu' : (isEa ? 'Status: No aguardo · Early Access' : 'Status: ' + esc(s2))}"></span>${eaPill}${prioPill}${dlcBadge}</span>${i.n != null ? `<span class="nota-capa"><span class="est">★</span>${fmtNota(i.n)}</span>` : ''}</div>
@@ -473,6 +473,7 @@ function render(){
   const conqFiltroWrap = conqFiltroSel ? (conqFiltroSel.closest('.csel') || conqFiltroSel) : null;
   const ad = document.getElementById('atualizarDatas');
   const dlBtn = document.getElementById('dueloBtn');
+  const tnWrap = document.getElementById('toggleNomesWrap');
   const conqAddBtn = document.getElementById('conqAddBtn');
   const conqSyncBtn = document.getElementById('conqSyncBtn');
   catTools.hidden = conclOn || socialOn || conqOn;
@@ -488,6 +489,7 @@ function render(){
     if (conqFiltroWrap) conqFiltroWrap.style.display = '';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
+    if (tnWrap) tnWrap.hidden = true;
     if (conqAddBtn) conqAddBtn.hidden = false;
     if (conqSyncBtn) conqSyncBtn.hidden = ehMob && !conquistasCfg.psnWorker;
     document.getElementById('massa').hidden = true;
@@ -507,6 +509,7 @@ function render(){
     stWrap.style.display = 'none';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
+    if (tnWrap) tnWrap.hidden = true;
     document.getElementById('massa').hidden = true;
     document.getElementById('count').style.display = 'none';
     renderControles();
@@ -520,6 +523,7 @@ function render(){
     stWrap.style.display = 'none';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
+    if (tnWrap) tnWrap.hidden = true;
     document.getElementById('massa').hidden = true;
     document.getElementById('count').style.display = 'none';
     document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
@@ -531,6 +535,7 @@ function render(){
   }
   stWrap.style.display = '';
   if (dlBtn) dlBtn.hidden = st.cat === 'saude';
+  if (tnWrap) tnWrap.hidden = st.cat === 'saude';
   document.getElementById('count').style.display = '';
   renderControles();
   renderStats();
@@ -779,8 +784,10 @@ function removerCapa(key){
   recarregarItens();
   delete capas[key];
   gravarJSON(CAPAS_KEY, capas);
+  const capaInp = document.getElementById('n-capa');
+  if (capaInp) capaInp.value = '';
   render();
-  preencherSheet(key);
+  if (modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
   toast('Capa removida. Use "Buscar capa" para tentar de novo.');
 }
 
@@ -790,7 +797,7 @@ function aplicarFundoManual(key, url){
   edicoes[key] = {...(edicoes[key] || {}), fundo: url};
   gravarEdicoes();
   recarregarItens();
-  preencherSheet(key);
+  if (modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
   toast('Plano de fundo atualizado.');
 }
 function removerFundo(key){
@@ -801,7 +808,7 @@ function removerFundo(key){
     gravarJSON(FUNDOS_KEY, fundosCache);
   }
   recarregarItens();
-  preencherSheet(key);
+  if (modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
   toast('Plano de fundo personalizado removido.');
 }
 async function abrirSeletorFundo(key){
@@ -898,8 +905,12 @@ function aplicarCapaManual(key, url, fonte){
   recarregarItens();
   capas[key] = {u: url, f: fonte || 'Manual'};
   gravarJSON(CAPAS_KEY, capas);
+  const capaInp = document.getElementById('n-capa');
+  if (capaInp) capaInp.value = url;
+  const capaBox = document.getElementById('det-capas');
+  if (capaBox) capaBox.hidden = true;
   render();
-  preencherSheet(key);
+  if (modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
   toast('Capa atualizada.');
 }
 async function abrirSeletorCapa(key){
@@ -1154,7 +1165,7 @@ function preencherSheet(key){
   sheet.style.setProperty('--modal-tint', c.tint);
   const baseJogo = (ehDlc(i) && i.base) ? ITEMS.find(x => x.key === i.base) : null;
   const minhasDlcs = (i.c === 'jogo' && !ehDlc(i)) ? dlcsDe(key) : [];
-  const dlcsHtml = (!modalEditando && minhasDlcs.length) ? `<div class="dlc-rel-box"><div class="dlc-rel-head">DLCs &amp; Expansões<span>${minhasDlcs.length}</span></div><div class="dlc-rel-list">${minhasDlcs.map(d => {
+  const dlcsHtml = minhasDlcs.length ? `<div class="dlc-rel-box"><div class="dlc-rel-head">DLCs &amp; Expansões<span>${minhasDlcs.length}</span></div><div class="dlc-rel-list">${minhasDlcs.map(d => {
     const dc = capaDe(d), ds = atual(d);
     return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
   }).join('')}</div></div>` : '';
@@ -1175,7 +1186,7 @@ function preencherSheet(key){
   (i.tags || []).forEach(t => chips.push(`<span class="det-chip det-chip-tag">#${esc(t)}</span>`));
 
   const conqHtml = (() => {
-    if (modalEditando || !conquistasAtivo() || i.c !== 'jogo') return '';
+    if (!conquistasAtivo() || i.c !== 'jogo') return '';
     const ids = typeof idsConquistaDe === 'function' ? idsConquistaDe(i) : (i.steamId ? [i.steamId] : []);
     const temSteamId = ids.some(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x)));
     const prioId = (typeof idPrincipalConquistaDe === 'function' ? idPrincipalConquistaDe(i) : ids[0]) || null;
@@ -1275,7 +1286,7 @@ function preencherSheet(key){
     </div>`;
   })();
 
-  const splitHtml = (!modalEditando && (dlcsHtml || conqHtml))
+  const splitHtml = (dlcsHtml || conqHtml)
     ? `<div class="det-split${(dlcsHtml && conqHtml) ? ' is-pair' : ''}">${dlcsHtml}${conqHtml}</div>`
     : '';
 
@@ -1326,7 +1337,7 @@ function preencherSheet(key){
           <div class="det-chips">${chips.join('')}</div>
           ${((sAtual === 'Pausado' || sAtual === 'Abandonado') && i.motivo) ? `<p class="det-motivo-view">“${esc(i.motivo)}”</p>` : ''}
           <div class="det-acts-main">
-            <button class="btn det-edit-toggle" type="button" data-toggle-edit aria-expanded="${String(modalEditando)}">${modalEditando ? '✕ Fechar edição' : '✎ Editar mídia'}</button>
+            <button class="btn det-edit-toggle" type="button" data-editar>✎ Editar mídia</button>
             ${grupo(i) !== 'concluido' ? '<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>' : ''}
             ${i.video ? `<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>` : ''}
             ${(socialAtivo() && grupo(i) === 'concluido') ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
@@ -1336,7 +1347,6 @@ function preencherSheet(key){
       </div>
       <div class="det-below">
         <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
-        <div id="det-edit-panel" class="det-edit-panel"${modalEditando ? '' : ' hidden'}></div>
         ${splitHtml}
       </div>
     </div>`;
@@ -1401,28 +1411,7 @@ function preencherSheet(key){
   }
   if (typeof buscarFundoAuto === 'function') buscarFundoAuto(i);
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
-  const editPanel = document.getElementById('det-edit-panel');
-  const montarSeEditando = () => {
-    if (!editPanel || typeof montarEditorInline !== 'function') return;
-    montarEditorInline(editPanel, key, {
-      onCancel: () => {
-        modalEditando = false;
-        preencherSheet(key);
-      },
-      onSaved: () => {
-        modalEditando = false;
-        preencherSheet(key);
-      }
-    });
-  };
-  if (modalEditando) montarSeEditando();
-  sheet.querySelector('[data-toggle-edit]')?.addEventListener('click', () => {
-    modalEditando = !modalEditando;
-    preencherSheet(key);
-    if (modalEditando) {
-      requestAnimationFrame(() => document.getElementById('det-edit-panel')?.scrollIntoView({behavior: 'smooth', block: 'nearest'}));
-    }
-  });
+  sheet.querySelector('[data-editar]')?.addEventListener('click', () => abrirForm(key));
   const flipCard = document.getElementById('det-flip');
   const flipFront = flipCard.querySelector('.flip-front');
   const flipHint = flipFront.querySelector('.flip-hint');
@@ -1528,7 +1517,6 @@ function preencherSheet(key){
       const relKey = btn.dataset.abrirRel;
       if (!ITEMS.some(x => x.key === relKey)) return;
       modalKey = relKey;
-      modalEditando = false;
       preencherSheet(relKey);
     });
   });
@@ -1538,11 +1526,10 @@ function preencherSheet(key){
   if (recBtn) recBtn.addEventListener('click', () => abrirRecDlg(key));
 }
 
-function abrir(key, origemEl, opts = {}){
+function abrir(key, origemEl){
   limparGhostModal();
   modalKey = key;
   modalOrigemEl = origemEl || null;
-  modalEditando = !!(opts && opts.editar);
   preencherSheet(key);
   const m = document.getElementById('modal');
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1797,7 +1784,7 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
   }
   if (e.target.closest('[data-cm-editar]')) {
     fecharCardMenu();
-    abrir(key, null, {editar: true});
+    abrirForm(key);
     return;
   }
   if (e.target.closest('[data-cm-abrir]')) {

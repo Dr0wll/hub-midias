@@ -196,7 +196,27 @@ h1{
 .bar-top>.csel{grid-column:2;grid-row:1;width:100%;min-width:0}
 .bar-top-right{grid-column:3;grid-row:1;display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
 #atualizarDatas{margin-left:0;min-width:148px}
-#atualizarDatas[hidden],#dueloBtn[hidden],#colNovaBtn[hidden],#conqAddBtn[hidden],#conqSyncBtn[hidden]{display:none!important}
+#atualizarDatas[hidden],#dueloBtn[hidden],#colNovaBtn[hidden],#conqAddBtn[hidden],#conqSyncBtn[hidden],#toggleNomesWrap[hidden]{display:none!important}
+.mini-nome-tog{
+  display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 10px 0 11px;
+  border-radius:999px;background:rgba(255,255,255,.045);
+  color:var(--ink-3);font-size:.74rem;font-weight:600;letter-spacing:.01em;
+  cursor:pointer;user-select:none;white-space:nowrap;flex-shrink:0;
+  transition:background-color var(--dur-fast) ease,color var(--dur-fast) ease;
+}
+.mini-nome-tog:has(input:checked){color:var(--ink-2);background:rgba(255,255,255,.08)}
+.mini-nome-tog:has(input:checked) span{text-decoration:line-through;opacity:.68}
+.mini-nome-tog input{
+  appearance:none;width:28px;height:16px;border-radius:999px;margin:0;flex:none;
+  background:#1d212b;border:0;position:relative;cursor:pointer;
+  transition:background-color var(--dur-fast) ease;
+}
+.mini-nome-tog input::after{
+  content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
+  background:var(--ink-2);transition:transform var(--dur-med) var(--ease-spring),background-color var(--dur-fast) ease;
+}
+.mini-nome-tog input:checked{background:var(--jogo)}
+.mini-nome-tog input:checked::after{transform:translateX(12px);background:#07080e}
 #colNovaBtn,#conqAddBtn{white-space:nowrap}
 #dueloBtn,#conqSyncBtn{flex-shrink:0;border-radius:50%}
 #dueloBtn svg{display:block;transition:transform var(--dur-fast) var(--ease-out)}
@@ -503,6 +523,14 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
   font-size:.92rem;font-weight:600;line-height:1.32;margin:0;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 }
+html[data-sem-nomes="1"] .card{contain-intrinsic-size:auto 258px}
+html[data-sem-nomes="1"] .card .body h3{display:none}
+html[data-sem-nomes="1"] .card .body{min-height:0;padding:6px 8px 8px}
+html[data-sem-nomes="1"] .card .body:not(:has(.meta,.prog-card,.data-lanc)){display:none}
+html[data-sem-nomes="1"] .card:not(:has(.meta,.prog-card,.data-lanc)) .card-frame{border-radius:var(--r)}
+html[data-sem-nomes="1"] .card .body .data-lanc,
+html[data-sem-nomes="1"] .card .body .prog-card,
+html[data-sem-nomes="1"] .card .body .meta{margin-top:0}
 .body .meta{margin-top:6px}
 .meta{display:flex;gap:5px;flex-wrap:nowrap;align-items:center;height:24px;overflow:hidden}
 .badge{
@@ -827,7 +855,7 @@ dialog{
   width:min(620px,calc(100vw - 32px));max-width:none;margin:auto;overflow:visible;
 }
 dialog#modal{width:min(1140px,calc(100vw - 32px))}
-dialog#novo{width:min(660px,calc(100vw - 32px))}
+dialog#novo{width:min(900px,calc(100vw - 32px))}
 dialog#dueloDlg{width:min(720px,calc(100vw - 32px))}
 dialog#codigoDlg{width:min(380px,calc(100vw - 32px))}
 .cod-form{display:grid;gap:10px;margin-top:14px}
@@ -1635,7 +1663,10 @@ html[data-densidade="compacto"] .grid{grid-template-columns:repeat(auto-fill,min
 html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:20px}
 
 /* formulário adicionar/editar + listas em modais */
+dialog#novo .sheet{padding:18px 20px;max-height:92vh;max-height:92dvh}
 .novo-form{display:grid;gap:12px;margin-top:16px}
+.novo-form-2col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;margin-top:12px}
+.form-col{display:grid;gap:12px;min-width:0}
 .form-sec{background:rgba(255,255,255,.028);border-radius:16px;padding:14px 16px;display:grid;gap:12px}
 .form-sec-tit{margin:0;font-size:.7rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
 .novo-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin-top:18px}
@@ -1648,6 +1679,18 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
 .novo-dates-3 .field{padding:8px 10px;font-size:.83rem}
 .novo-dates-3 .date-clear{width:30px;height:30px;font-size:.75rem}
 .form-foot{margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.06)}
+dialog#novo .form-sec{padding:11px 13px;gap:9px;border-radius:14px}
+dialog#novo .novo-grid{gap:8px 10px}
+dialog#novo .novo-grid label:not(.switch){gap:4px;font-size:.78rem}
+dialog#novo .field{min-height:34px;padding:6px 10px;font-size:.82rem}
+dialog#novo .csel-trigger{min-height:34px;padding:6px 10px;font-size:.82rem}
+dialog#novo .pr-star{height:26px}
+dialog#novo .pr-star svg{width:15px;height:15px}
+dialog#novo .novo-dates-3{gap:6px}
+dialog#novo .novo-dates-3 .field{padding:5px 7px;font-size:.76rem}
+dialog#novo .novo-dates-3 .date-clear{width:24px;height:24px;font-size:.66rem}
+dialog#novo .det-acts-sec{padding:9px 11px;gap:8px}
+dialog#novo .form-foot{margin-top:10px;padding-top:10px}
 .lote-head-acts{display:flex;align-items:center;gap:8px;flex:none}
 .lote-switch-btn{min-height:34px;padding:5px 12px;font-size:.78rem}
 .lote-ta{width:100%;min-height:200px;resize:vertical;font-size:.86rem;line-height:1.5;border-radius:14px;padding:12px 14px}
@@ -1866,6 +1909,7 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .det-badges-row,.det-chips,.det-acts-main{justify-content:center}
   .det-stage-info h2{font-size:1.38rem}
   .det-edit-panel{padding:14px;text-align:left}
+  .novo-form-2col{grid-template-columns:1fr}
   .det-split.is-pair{grid-template-columns:1fr}
   .det-split .dlc-rel-box,.det-split .ach-det-box{min-height:0}
 }
@@ -1889,7 +1933,11 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .bar-top>.csel{grid-column:1;grid-row:2;width:100%;min-width:0}
   .bar-top>.csel:not(.csel-inline) .csel-drop{left:0;right:0;width:auto;max-width:none}
   .bar-top-right{display:flex;grid-column:2;grid-row:2;justify-self:end;align-items:center;gap:6px;flex-wrap:nowrap}
+  .bar-top:has(#atualizarDatas:not([hidden])){grid-template-columns:minmax(0,1fr) auto auto}
   .bar-top:has(#atualizarDatas:not([hidden])) .bar-top-right{display:contents}
+  .mini-nome-tog{height:34px;padding:0 8px 0 9px;font-size:.7rem;gap:5px}
+  .bar-top:has(#atualizarDatas:not([hidden])) #toggleNomesWrap{grid-column:2;grid-row:2}
+  .bar-top:has(#atualizarDatas:not([hidden])) #dueloBtn{grid-column:3;grid-row:2}
   #dueloBtn,#colNovaBtn,#conqAddBtn{grid-column:auto;grid-row:auto;width:36px;height:36px;padding:0;border-radius:50%;flex:none}
   #dueloBtn svg{width:15px;height:15px}
   .col-nova-lbl{display:none}

@@ -948,6 +948,20 @@ function iniciarPrefs(){
     gravarJSON(PREFS_KEY, prefs);
     render();
   });
+  const aplicarOcultarNomes = () => {
+    if (prefs.ocultarNomes) document.documentElement.dataset.semNomes = '1';
+    else delete document.documentElement.dataset.semNomes;
+  };
+  aplicarOcultarNomes();
+  const tn = document.getElementById('toggleNomes');
+  if (tn) {
+    tn.checked = !!prefs.ocultarNomes;
+    tn.addEventListener('change', e => {
+      prefs.ocultarNomes = e.target.checked;
+      gravarJSON(PREFS_KEY, prefs);
+      aplicarOcultarNomes();
+    });
+  }
   const pfb = document.getElementById('pref-feedback');
   if (pfb) {
     pfb.checked = !!prefs.feedbackSensorial;

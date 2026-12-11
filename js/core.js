@@ -401,7 +401,7 @@ function toast(msg){
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2600);
 }
 
-let modalOrigemEl = null, modalHiddenEl = null, modalKey = null, modalEditando = false;
+let modalOrigemEl = null, modalHiddenEl = null, modalKey = null;
 function restaurarOrigemModal(){
   if (modalHiddenEl) {
     modalHiddenEl.style.visibility = '';
@@ -520,7 +520,7 @@ function iniciarDialogos(){
       if (aberto) { fecharSelects(); return; }
       fecharDialogo(dlg);
     });
-    if (dlg.id === 'modal') dlg.addEventListener('close', () => { modalEditando = false; limparGhostModal(); });
+    if (dlg.id === 'modal') dlg.addEventListener('close', () => limparGhostModal());
     if (dlg.id === 'novo') dlg.addEventListener('close', () => { dlg.innerHTML = ''; });
   });
 }
