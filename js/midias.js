@@ -461,7 +461,7 @@ async function buscarFundoAuto(i){
     const hit = itens[0]?.u || null;
     fundosCache[i.key] = hit;
     gravarJSON(FUNDOS_KEY, fundosCache);
-    if (hit && typeof modalKey !== 'undefined' && modalKey === i.key && document.getElementById('modal')?.open) {
+    if (hit && typeof modalKey !== 'undefined' && modalKey === i.key && modalAberto()) {
       const hero = document.querySelector('#sheet .det-hero');
       const img = hero?.querySelector('.det-hero-img');
       if (hero && img) {
@@ -743,7 +743,7 @@ function abrirForm(key){
     catPadrao,
     dialogEl: d,
     onSaved: () => {
-      if (key && modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
+      if (key && modalKey === key && modalAberto()) preencherSheet(key);
     }
   });
   d.querySelectorAll('[data-fechar-novo]').forEach(b => b.addEventListener('click', () => fecharDialogo(d)));
@@ -1505,6 +1505,8 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
     fundo: key && edicoes[key] && edicoes[key].fundo ? edicoes[key].fundo : null,
     fundoPos: key && edicoes[key] && edicoes[key].fundoPos != null ? edicoes[key].fundoPos : null,
     fundoFlip: key && edicoes[key] && edicoes[key].fundoFlip ? true : null,
+    tempoSeg: key && edicoes[key] && Number(edicoes[key].tempoSeg) > 0 ? Math.round(Number(edicoes[key].tempoSeg)) : null,
+    ultimoJogado: key && edicoes[key] && Number(edicoes[key].ultimoJogado) > 0 ? Number(edicoes[key].ultimoJogado) : null,
     prog: progSalvar
   };
   const prevTags = new Set(((prevIt?.tags) || []).map(x => x.toLowerCase()));

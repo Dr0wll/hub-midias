@@ -197,7 +197,7 @@ function definirPrioridadeConqJogo(jogoKey, prioVal){
   recarregarItens();
   render();
   if (document.getElementById('conqDlg')?.open) renderConquistasDlg();
-  if (modalKey === jogoKey && document.getElementById('modal')?.open) preencherSheet(jogoKey);
+  if (modalKey === jogoKey && modalAberto()) preencherSheet(jogoKey);
   const ent = prioVal && !['steam', 'psn', 'melhor'].includes(prioVal) ? conquistaDe(prioVal) : null;
   const lbl = ent ? rotuloServicoConq(prioVal, ent) : (prioVal === 'psn' ? 'PlayStation' : (prioVal === 'steam' ? 'Steam' : 'Padrão'));
   toast(`Prioridade de “${j.t}” definida: ${lbl}.`);
@@ -307,7 +307,7 @@ function toggleConquistaManual(appId, idx){
   renderConquistasDlg();
   render();
   if (document.getElementById('conqDlg')?.open) renderConquistasDlg();
-  if (modalKey && document.getElementById('modal')?.open) preencherSheet(modalKey);
+  if (modalKey && modalAberto()) preencherSheet(modalKey);
 }
 
 function definirTodasConquistasManual(appId, modo){
@@ -334,7 +334,7 @@ function definirTodasConquistasManual(appId, modo){
   feedbackUI(modo === 'todas' ? 'concluir' : 'tap');
   renderConquistasDlg();
   render();
-  if (modalKey && document.getElementById('modal')?.open) preencherSheet(modalKey);
+  if (modalKey && modalAberto()) preencherSheet(modalKey);
   if (!platQtd) toast(modo === 'todas' ? 'Todas marcadas como desbloqueadas.' : (modo === 'nenhuma' ? 'Todas bloqueadas manualmente.' : 'Estado restaurado da Steam.'));
 }
 
@@ -349,7 +349,7 @@ function toggleOcultarJogoSteam(appId){
   salvarConqCfg(true);
   feedbackUI('tap');
   render();
-  if (modalKey && document.getElementById('modal')?.open) preencherSheet(modalKey);
+  if (modalKey && modalAberto()) preencherSheet(modalKey);
   toast(ocultou ? 'Jogo ocultado das conquistas.' : 'Jogo restaurado na aba Conquistas.');
 }
 
@@ -374,7 +374,7 @@ async function removerJogoSteam(appId){
   const conqDlg = document.getElementById('conqDlg');
   if (conqDlg?.open && conqDlgUI.appId === sid) fecharDialogo(conqDlg);
   render();
-  if (modalKey && document.getElementById('modal')?.open) preencherSheet(modalKey);
+  if (modalKey && modalAberto()) preencherSheet(modalKey);
   toast(`“${nome}” removido das conquistas.`);
 }
 
@@ -991,7 +991,7 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
   }
   atualizarStatusSteamUI();
   atualizarStatusPsnUI();
-  if (modalKey && document.getElementById('modal')?.open) preencherSheet(modalKey);
+  if (modalKey && modalAberto()) preencherSheet(modalKey);
   return {ok: true, appId: sid, nome: nomeFinal, tot: achs.length, done};
 }
 
@@ -2192,7 +2192,7 @@ function vincularJogoSteam(appId, jogoKey){
   sincronizarPlatinadosConquistas(false);
   render();
   if (document.getElementById('conqDlg')?.open) renderConquistasDlg();
-  if (modalKey && document.getElementById('modal')?.open) preencherSheet(modalKey);
+  if (modalKey && modalAberto()) preencherSheet(modalKey);
 }
 
 async function iniciarConquistasSteam(){

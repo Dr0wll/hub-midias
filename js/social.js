@@ -1991,7 +1991,7 @@ function iniciarSocial(){
     };
     gravarJSON(PERFIL_KEY, perfil);
     fecharDialogo(anDlg);
-    if (document.getElementById('modal')?.open && modalKey === key) preencherSheet(key);
+    if (modalAberto() && modalKey === key) preencherSheet(key);
     if (st.cat === 'social') renderSocial();
     await publicarPerfilSocial();
     toast('Review publicada!');
@@ -2002,7 +2002,7 @@ function iniciarSocial(){
     delete perfil.analises[key];
     gravarJSON(PERFIL_KEY, perfil);
     fecharDialogo(anDlg);
-    if (document.getElementById('modal')?.open && modalKey === key) preencherSheet(key);
+    if (modalAberto() && modalKey === key) preencherSheet(key);
     if (st.cat === 'social') renderSocial();
     await publicarPerfilSocial();
     toast('Review removida.');

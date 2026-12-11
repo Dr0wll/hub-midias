@@ -1,0 +1,223 @@
+.app-shell{display:contents}
+
+html[data-desktop="1"],
+html[data-desktop="1"] body{
+  height:100%;
+  overflow:hidden;
+  background:#06070a;
+}
+html[data-desktop="1"] .app-shell{
+  display:grid;
+  grid-template-columns:390px minmax(0,1fr);
+  height:100vh;
+  height:100dvh;
+  width:100%;
+  overflow:hidden;
+  background:#06070a;
+}
+html[data-desktop="1"][data-desk-full="1"] .app-shell{
+  grid-template-columns:minmax(0,1fr);
+}
+html[data-desktop="1"][data-desk-full="1"] .desk-pane{
+  display:none;
+}
+
+/* Barra lateral esquerda */
+html[data-desktop="1"] .wrap{
+  margin:0;
+  max-width:none;
+  width:100%;
+  height:100%;
+  overflow-y:auto;
+  overflow-x:hidden;
+  padding:14px 14px 36px;
+  background:#090a0f;
+  border-right:1px solid rgba(255,255,255,.06);
+  scrollbar-gutter:stable;
+}
+html[data-desktop="1"][data-desk-full="1"] .wrap{
+  max-width:1380px;
+  margin:0 auto;
+  padding:20px 28px 64px;
+  background:transparent;
+  border-right:0;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) #hero{
+  display:none;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .topbar{
+  margin-bottom:10px;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .toolbar{
+  padding:10px;
+  gap:8px;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .bar-top{
+  gap:8px;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .seg{
+  flex-wrap:wrap;
+  width:100%;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .seg button{
+  padding:6px 10px;
+  font-size:.78rem;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .toolbar .larg{
+  min-width:0;
+  flex:1 1 130px;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .busca-wrap{
+  flex:1 1 100%;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .tools{
+  gap:8px;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .tools-right{
+  width:100%;
+  justify-content:space-between;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .count{
+  margin:10px 2px 8px;
+  font-size:.76rem;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .card{
+  border-radius:12px;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .card.is-desk-active{
+  outline:2px solid color-mix(in srgb,var(--tint,var(--jogo)) 82%,#ffffff);
+  outline-offset:1px;
+  background:#151824;
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .card.is-desk-playing .dot-status{
+  background:#3fd46a!important;
+  box-shadow:0 0 0 3px rgba(63,212,106,.28),0 0 10px rgba(63,212,106,.85);
+}
+html[data-desktop="1"]:not([data-desk-full="1"]) .body h3{
+  font-size:.79rem;
+}
+
+/* Painel direito (Hero da mídia selecionada) */
+html[data-desktop="1"] .desk-pane{
+  display:block;
+  height:100%;
+  overflow-y:auto;
+  overflow-x:hidden;
+  background:#11131a;
+  position:relative;
+}
+html[data-desktop="1"] #deskPane #sheet{
+  max-height:none;
+  overflow:visible;
+  border-radius:0;
+  background:#11131a;
+  box-shadow:none;
+  min-height:100%;
+}
+html[data-desktop="1"] #deskPane .det-hero{
+  height:min(68vh,700px);
+}
+html[data-desktop="1"] #deskPane .det-hero-x{
+  display:none!important;
+}
+html[data-desktop="1"] #deskPane .det-body{
+  max-width:1420px;
+  margin:0 auto;
+  padding:0 36px 40px;
+}
+.desk-empty-sheet{
+  display:grid;
+  place-items:center;
+  min-height:100%;
+  padding:40px;
+  text-align:center;
+}
+.desk-empty-msg{
+  display:grid;
+  gap:8px;
+  max-width:420px;
+}
+.desk-empty-msg h2{
+  margin:0;
+  font-family:"Unbounded",sans-serif;
+  font-size:1.25rem;
+}
+
+/* Botões ▶ Iniciar, ⚙, cronômetro e chip de horas */
+.det-chip-tempo{
+  color:var(--ink);
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+.btn-desk-play{
+  background:color-mix(in srgb,var(--modal-tint,var(--jogo)) 34%,#14201a)!important;
+  border:1px solid color-mix(in srgb,var(--modal-tint,var(--jogo)) 62%,transparent)!important;
+  color:#ffffff!important;
+  font-weight:700!important;
+  padding:7px 18px!important;
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-variant-numeric:tabular-nums;
+}
+.btn-desk-play:hover:not(:disabled){
+  background:color-mix(in srgb,var(--modal-tint,var(--jogo)) 50%,#192821)!important;
+}
+.btn-desk-play.is-playing{
+  background:rgba(36,161,84,.24)!important;
+  border-color:rgba(63,212,106,.65)!important;
+  color:#d9ffe7!important;
+}
+.btn-desk-stop{
+  background:rgba(217,107,107,.16)!important;
+  border:1px solid rgba(217,107,107,.42)!important;
+  color:#ffc2c2!important;
+}
+.btn-desk-cfg{
+  min-width:38px;
+  padding:7px 11px!important;
+  justify-content:center;
+  color:var(--ink-2);
+}
+.btn-desk-read{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+}
+.desk-live-dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:#3fd46a;
+  box-shadow:0 0 8px rgba(63,212,106,.9);
+  animation:deskPulse 1.4s ease-in-out infinite;
+}
+@keyframes deskPulse{
+  0%,100%{opacity:1;transform:scale(1)}
+  50%{opacity:.45;transform:scale(.82)}
+}
+
+/* Modal de configuração de executável & tempo */
+dialog#execDlg{width:min(560px,calc(100vw - 32px))}
+.exec-body{display:grid;gap:14px;margin-top:14px}
+.exec-sec{display:grid;gap:8px}
+.exec-lbl{font-size:.8rem;font-weight:600;color:var(--ink-2)}
+.exec-fields{display:grid;gap:10px}
+.exec-inp-lbl{display:grid;gap:6px;font-size:.8rem;color:var(--ink-2)}
+.exec-steam-info{
+  padding:12px 14px;border-radius:12px;
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);
+}
+.exec-time-row{display:flex;align-items:center;gap:10px}
+.exec-time-box{display:inline-flex;align-items:center;gap:6px;color:var(--ink-2);font-size:.86rem}
+.exec-time-box input{width:88px;text-align:center;font-variant-numeric:tabular-nums}
+
+@media (max-width:980px){
+  html[data-desktop="1"] .app-shell{
+    grid-template-columns:300px minmax(0,1fr);
+  }
+}
