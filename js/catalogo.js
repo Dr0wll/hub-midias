@@ -1175,18 +1175,30 @@ function preencherSheet(key){
   const prioMap = {alta:'Alta', media:'Média', baixa:'Baixa'};
   const progTxt = fmtProg(i);
   const dur = fmtDuracaoDias(i.ini, i.k);
-  const chips = [
+  const titleSideChips = [
     `<span class="det-chip det-chip-status"><span class="dot-chip" style="--c:${corSt}"></span>${esc(sAtual)}</span>`
   ];
-  if (i.n != null) chips.push(`<span class="det-chip det-chip-nota">★ ${fmtNota(i.n)}</span>`);
-  if (sAtual === 'Na fila' && i.prio && prioMap[i.prio]) chips.push(`<span class="det-chip det-chip-prio prio-${esc(i.prio)}">Prioridade ${esc(prioMap[i.prio])}</span>`);
-  if (progTxt) chips.push(`<span class="det-chip">${esc(progTxt)}</span>`);
-  if (i.l) chips.push(`<span class="det-chip">${esc(fmtData(i.l))}</span>`);
-  if (i.k) chips.push(`<span class="det-chip">Concluído em ${esc(fmtData(i.k))}${dur ? ` · ${esc(dur)}` : ''}</span>`);
-  else if (i.ini) chips.push(`<span class="det-chip">Iniciado em ${esc(fmtData(i.ini))}</span>`);
-  if (i.onde) chips.push(`<span class="det-chip">${esc(i.onde)}</span>`);
-  if (i.travado) chips.push(`<span class="det-chip" title="Bloqueado contra atualizações automáticas">🔒</span>`);
-  (i.tags || []).forEach(t => chips.push(`<span class="det-chip det-chip-tag">#${esc(t)}</span>`));
+  if (i.n != null) titleSideChips.push(`<span class="det-chip det-chip-nota">★ ${fmtNota(i.n)}</span>`);
+
+  const footDates = [];
+  if (i.l) footDates.push(`<span class="det-info-item"><small>Lançamento</small><b>${esc(fmtData(i.l))}</b></span>`);
+  if (i.ini) footDates.push(`<span class="det-info-item"><small>Início</small><b>${esc(fmtData(i.ini))}</b></span>`);
+  if (i.k) footDates.push(`<span class="det-info-item"><small>Conclusão</small><b>${esc(fmtData(i.k))}${dur ? ` · ${esc(dur)}` : ''}</b></span>`);
+
+  const footExtras = [];
+  if (sAtual === 'Na fila' && i.prio && prioMap[i.prio]) footExtras.push(`<span class="det-info-item"><small>Prioridade</small><b>${esc(prioMap[i.prio])}</b></span>`);
+  if (progTxt) footExtras.push(`<span class="det-info-item"><small>Progresso</small><b>${esc(progTxt)}</b></span>`);
+  if (i.onde) footExtras.push(`<span class="det-info-item"><small>Onde</small><b>${esc(i.onde)}</b></span>`);
+  if (i.travado) footExtras.push(`<span class="det-info-item" title="Bloqueado contra atualizações automáticas"><b>🔒 Travado</b></span>`);
+  (i.tags || []).forEach(t => footExtras.push(`<span class="det-info-tag">#${esc(t)}</span>`));
+
+  const infoFootHtml = (footDates.length || footExtras.length) ? `<div class="det-info-foot">${footDates.length ? `<div class="det-info-group">${footDates.join('')}</div>` : ''}${footExtras.length ? `<div class="det-info-extras">${footExtras.join('')}</div>` : ''}</div>` : '';
+
+  const actsBtns = [];
+  if (grupo(i) !== 'concluido') actsBtns.push('<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>');
+  if (i.video) actsBtns.push(`<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>`);
+  if (socialAtivo() && grupo(i) === 'concluido') actsBtns.push(`<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>`);
+  if (socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) actsBtns.push('<button class="btn" type="button" data-recomendar>Recomendar</button>');
 
   const conqHtml = (() => {
     if (!conquistasAtivo() || i.c !== 'jogo') return '';
@@ -1296,6 +1308,9 @@ function preencherSheet(key){
   sheet.innerHTML = `
     <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}">
       ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
+      <div class="det-hero-left">
+        <button class="det-hero-btn" type="button" data-editar title="Editar mídia">✎ Editar mídia</button>
+      </div>
       <div class="det-hero-top">
         ${fundo.url ? '<button class="det-hero-btn" type="button" data-pos-fundo aria-pressed="false" title="Ajustar posição vertical do fundo">↕ Posição</button>' : ''}
         <button class="det-hero-btn" type="button" data-buscar-fundo title="Alterar plano de fundo">🖼 Fundo</button>
@@ -1336,21 +1351,18 @@ function preencherSheet(key){
             ${ehEa(i) ? '<span class="badge badge-ea">Early Access</span>' : ''}
             ${baseJogo ? `<button type="button" class="dlc-link-btn" data-abrir-rel="${esc(baseJogo.key)}">DLC de ${esc(baseJogo.t)} →</button>` : ''}
           </div>
-          <h2 id="m-title">${esc(i.t)}</h2>
-          <div class="det-chips">${chips.join('')}</div>
-          ${((sAtual === 'Pausado' || sAtual === 'Abandonado') && i.motivo) ? `<p class="det-motivo-view">“${esc(i.motivo)}”</p>` : ''}
-          <div class="det-acts-main">
-            <button class="btn det-edit-toggle" type="button" data-editar>✎ Editar mídia</button>
-            ${grupo(i) !== 'concluido' ? '<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>' : ''}
-            ${i.video ? `<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>` : ''}
-            ${(socialAtivo() && grupo(i) === 'concluido') ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
-            ${(socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) ? '<button class="btn" type="button" data-recomendar>Recomendar</button>' : ''}
+          <div class="det-title-row">
+            <h2 id="m-title">${esc(i.t)}</h2>
+            <div class="det-title-side">${titleSideChips.join('')}</div>
           </div>
+          ${((sAtual === 'Pausado' || sAtual === 'Abandonado') && i.motivo) ? `<p class="det-motivo-view">“${esc(i.motivo)}”</p>` : ''}
+          ${actsBtns.length ? `<div class="det-acts-main">${actsBtns.join('')}</div>` : ''}
         </div>
       </div>
       <div class="det-below">
         <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
         ${splitHtml}
+        ${infoFootHtml}
       </div>
     </div>`;
   const heroBox = sheet.querySelector('.det-hero');
