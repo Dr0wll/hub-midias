@@ -801,7 +801,7 @@ function aplicarFundoManual(key, url){
   toast('Plano de fundo atualizado.');
 }
 function removerFundo(key){
-  edicoes[key] = {...(edicoes[key] || {}), fundo: null};
+  edicoes[key] = {...(edicoes[key] || {}), fundo: null, fundoPos: null};
   gravarEdicoes();
   if (typeof fundosCache !== 'undefined') {
     delete fundosCache[key];
@@ -1154,6 +1154,7 @@ function preencherSheet(key){
   const opts = [...new Set([...c.opts, atual(i)])];
   const capa = capaDe(i);
   const fundo = typeof fundoDe === 'function' ? fundoDe(i) : {url: capa, blur: true, fallback: '', coverFallback: ''};
+  const fundoPos = (i.fundoPos != null && !isNaN(Number(i.fundoPos))) ? Math.max(0, Math.min(100, Math.round(Number(i.fundoPos)))) : 26;
   const sheet = document.getElementById('sheet');
   sheet.className = 'sheet';
   sheet.style.setProperty('--modal-tint', c.tint);
@@ -1168,11 +1169,19 @@ function preencherSheet(key){
   sheet.innerHTML = `
     ${seqStripHtml}
     <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}">
-      ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
+      ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
       <div class="det-hero-top">
+        ${fundo.url ? '<button class="det-hero-btn" type="button" data-pos-fundo aria-pressed="false" title="Ajustar posição vertical do fundo">↕ Posição</button>' : ''}
         <button class="det-hero-btn" type="button" data-buscar-fundo title="Alterar plano de fundo">🖼 Fundo</button>
         <button class="x det-hero-x" type="button" data-fechar aria-label="Fechar">✕</button>
       </div>
+      ${fundo.url ? `<div class="det-hero-posbar" id="det-hero-posbar" hidden>
+        <span class="det-hero-pos-hint">Arraste o fundo</span>
+        <input type="range" id="det-hero-pos-rng" min="0" max="100" step="1" value="${fundoPos}" aria-label="Posição vertical do fundo">
+        <span class="det-hero-pos-val" id="det-hero-pos-val">${fundoPos}%</span>
+        <button type="button" class="det-hero-btn" data-pos-reset>Padrão</button>
+        <button type="button" class="det-hero-btn is-save" data-pos-ok>✓ Salvar</button>
+      </div>` : ''}
     </div>
     <div class="det-body">
     <div class="det">
@@ -1361,6 +1370,54 @@ function preencherSheet(key){
       else if (cfb) { heroImg.dataset.cfb = ''; heroBox.classList.add('is-blur'); heroImg.src = cfb; }
       else { heroImg.remove(); heroBox.classList.add('is-empty'); }
     });
+    const posBtn = heroBox.querySelector('[data-pos-fundo]');
+    const posBar = document.getElementById('det-hero-posbar');
+    const posRng = document.getElementById('det-hero-pos-rng');
+    const posVal = document.getElementById('det-hero-pos-val');
+    let posAtual = fundoPos;
+    const aplicarPosPreview = p => {
+      posAtual = Math.max(0, Math.min(100, Math.round(Number(p) || 0)));
+      heroImg.style.objectPosition = `center ${posAtual}%`;
+      if (posRng) posRng.value = String(posAtual);
+      if (posVal) posVal.textContent = `${posAtual}%`;
+    };
+    const setModoPos = (on, restaurar = true) => {
+      heroBox.classList.toggle('is-repositioning', !!on);
+      if (posBar) posBar.hidden = !on;
+      if (posBtn) posBtn.setAttribute('aria-pressed', String(!!on));
+      if (!on && restaurar) aplicarPosPreview(fundoPos);
+    };
+    if (posBtn) posBtn.addEventListener('click', () => setModoPos(!heroBox.classList.contains('is-repositioning'), true));
+    if (posRng) posRng.addEventListener('input', () => aplicarPosPreview(posRng.value));
+    heroBox.querySelector('[data-pos-reset]')?.addEventListener('click', () => aplicarPosPreview(26));
+    heroBox.querySelector('[data-pos-ok]')?.addEventListener('click', () => {
+      edicoes[key] = {...(edicoes[key] || {}), fundoPos: posAtual === 26 ? null : posAtual};
+      gravarEdicoes();
+      recarregarItens();
+      setModoPos(false, false);
+      toast('Posição do fundo salva.');
+    });
+    let dragPos = null;
+    heroBox.addEventListener('pointerdown', e => {
+      if (!heroBox.classList.contains('is-repositioning')) return;
+      if (e.target.closest('button, input, .det-hero-posbar, .det-hero-top')) return;
+      e.preventDefault();
+      dragPos = {y: e.clientY, start: posAtual, pid: e.pointerId};
+      try { heroBox.setPointerCapture(e.pointerId); } catch {}
+    });
+    heroBox.addEventListener('pointermove', e => {
+      if (!dragPos) return;
+      const dy = e.clientY - dragPos.y;
+      const h = Math.max(120, heroBox.clientHeight || 440);
+      aplicarPosPreview(dragPos.start - (dy / h) * 100);
+    });
+    const endDragPos = e => {
+      if (!dragPos) return;
+      try { if (dragPos.pid != null) heroBox.releasePointerCapture(dragPos.pid); } catch {}
+      dragPos = null;
+    };
+    heroBox.addEventListener('pointerup', endDragPos);
+    heroBox.addEventListener('pointercancel', endDragPos);
   }
   sheet.querySelectorAll('[data-seq-tab]').forEach(btn => {
     btn.addEventListener('click', () => {

@@ -1343,6 +1343,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
     travado: key && edicoes[key] ? !!edicoes[key].travado : false,
     notas: key && edicoes[key] && edicoes[key].notas != null ? edicoes[key].notas : null,
     fundo: key && edicoes[key] && edicoes[key].fundo ? edicoes[key].fundo : null,
+    fundoPos: key && edicoes[key] && edicoes[key].fundoPos != null ? edicoes[key].fundoPos : null,
     prog: key ? (ITEMS.find(x => x.key === key)?.prog || null) : null
   };
   const prevTags = new Set(((prevIt?.tags) || []).map(x => x.toLowerCase()));
