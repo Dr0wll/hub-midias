@@ -1772,48 +1772,6 @@ function abrirConqCardMenu(appId, clientX, clientY){
     </div>`;
   posicionarCardMenu(m, clientX, clientY);
 }
-function abrirColCardMenu(colId, clientX, clientY){
-  const c = colecoes.find(x => x.id === colId);
-  const m = document.getElementById('cardMenu');
-  if (!c || !m) return;
-  cardMenuTipo = 'col';
-  cardMenuKey = c.id;
-  const s = statsColecao(c);
-  const grp = grupoColDe(c);
-  const abertaAqui = st.cat === 'colecoes' && colUI.aberta === c.id;
-  const tit = `${c.icone ? c.icone + ' ' : ''}${c.nome}`;
-  const resumo = `${s.total} ${s.total === 1 ? 'mídia' : 'mídias'}${s.total ? ` · ${s.concl}/${s.total} (${s.pct}%)` : ''}`;
-  m.innerHTML = `
-    <div class="cm-head">
-      <b title="${esc(tit)}">${esc(tit)}</b>
-      <button type="button" class="cm-x" data-cm-fechar aria-label="Fechar">✕</button>
-    </div>
-    <div class="cm-meta">${esc(resumo)}</div>
-    <div class="cm-sec">
-      <span class="cm-lbl">Categoria</span>
-      <div class="cm-status-grid">
-        ${GRUPOS_COL.map(([v, l]) =>
-          `<button type="button" class="cm-st" data-cm-col-grupo="${v}" aria-pressed="${grp === v}">${esc(l)}</button>`
-        ).join('')}
-      </div>
-    </div>
-    <div class="cm-sec">
-      <span class="cm-lbl">Prioridade</span>
-      <div class="cm-status-grid">
-        ${[['alta','Alta'],['media','Média'],['baixa','Baixa']].map(([v, l]) =>
-          `<button type="button" class="prio-chip" data-prio="${v}" data-cm-col-prio="${v}" aria-pressed="${c.prio === v}">${l}</button>`
-        ).join('')}
-      </div>
-    </div>
-    <div class="cm-list">
-      ${!abertaAqui ? '<button type="button" class="cm-act" data-cm-col-abrir><span>Abrir coleção</span></button>' : ''}
-      <button type="button" class="cm-act" data-cm-col-itens><span>Gerenciar mídias</span></button>
-      <button type="button" class="cm-act" data-cm-col-editar><span>Editar coleção</span></button>
-      <button type="button" class="cm-act" data-cm-col-reordenar><span>${abertaAqui && colUI.reordenar ? 'Concluir ordem' : 'Reordenar mídias'}</span></button>
-      <button type="button" class="cm-act is-danger" data-cm-col-excluir><span>Excluir coleção</span></button>
-    </div>`;
-  posicionarCardMenu(m, clientX, clientY);
-}
 document.getElementById('cardMenu')?.addEventListener('click', e => {
   const key = cardMenuKey, tipo = cardMenuTipo;
   if (e.target.closest('[data-cm-fechar]')) { fecharCardMenu(); return; }
@@ -1829,67 +1787,6 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
     }
     if (e.target.closest('[data-cm-conq-ocultar]')) { fecharCardMenu(); toggleOcultarJogoSteam(key); return; }
     if (e.target.closest('[data-cm-conq-remover]')) { fecharCardMenu(); removerJogoSteam(key); }
-    return;
-  }
-  if (tipo === 'col') {
-    const c = colecoes.find(x => x.id === key);
-    if (!c) { fecharCardMenu(); return; }
-    const tBtn = e.target.closest('[data-cm-col-grupo]');
-    if (tBtn) {
-      const nv = tBtn.dataset.cmColGrupo;
-      if (!['jogo','audiovisual','livro','mista'].includes(nv)) { fecharCardMenu(); return; }
-      c.grupo = nv;
-      delete c.tipoCol;
-      gravarJSON(COLECOES_KEY, colecoes);
-      fecharCardMenu();
-      render();
-      feedbackUI('tap');
-      const lbl = GRUPOS_COL.find(x => x[0] === nv)?.[1] || nv;
-      toast(`Categoria: ${lbl}.`);
-      return;
-    }
-    const pColBtn = e.target.closest('[data-cm-col-prio]');
-    if (pColBtn) {
-      const nv = pColBtn.dataset.cmColPrio;
-      if (!['alta','media','baixa'].includes(nv)) { fecharCardMenu(); return; }
-      if (c.prio === nv) delete c.prio; else c.prio = nv;
-      gravarJSON(COLECOES_KEY, colecoes);
-      fecharCardMenu();
-      render();
-      feedbackUI('tap');
-      toast(c.prio ? `Prioridade ${pColBtn.textContent.toLowerCase()}.` : 'Prioridade removida.');
-      return;
-    }
-    if (e.target.closest('[data-cm-col-abrir]')) {
-      fecharCardMenu();
-      st.cat = 'colecoes';
-      Object.assign(colUI, {aberta: c.id, filtro: 'todas', ord: 'manual', q: '', reordenar: false, listaReordenar: false});
-      montarCategorias();
-      render();
-      return;
-    }
-    if (e.target.closest('[data-cm-col-itens]')) { fecharCardMenu(); abrirColItensDlg(c.id); return; }
-    if (e.target.closest('[data-cm-col-editar]')) { fecharCardMenu(); abrirColDlg(c.id); return; }
-    if (e.target.closest('[data-cm-col-reordenar]')) {
-      fecharCardMenu();
-      const estavaAqui = st.cat === 'colecoes' && colUI.aberta === c.id;
-      st.cat = 'colecoes';
-      if (estavaAqui) colUI.reordenar = !colUI.reordenar;
-      else Object.assign(colUI, {aberta: c.id, filtro: 'todas', ord: 'manual', q: '', reordenar: true, listaReordenar: false});
-      montarCategorias();
-      render();
-      return;
-    }
-    if (e.target.closest('[data-cm-col-excluir]')) {
-      fecharCardMenu();
-      if (confirm(`Excluir a coleção “${c.nome}”? As mídias continuam no catálogo.`)) {
-        colecoes = colecoes.filter(x => x.id !== c.id);
-        gravarJSON(COLECOES_KEY, colecoes);
-        if (colUI.aberta === c.id) Object.assign(colUI, {aberta: null, filtro: 'todas', ord: 'manual', q: '', reordenar: false, listaReordenar: false});
-        render();
-        toast('Coleção excluída.');
-      }
-    }
     return;
   }
   const stBtn = e.target.closest('[data-cm-status]');
@@ -1977,18 +1874,12 @@ function alvoCardMenu(target){
   }
   const conqEl = target.closest('#grid [data-conq-id]');
   if (conqEl) return {tipo: 'conq', id: conqEl.dataset.conqId};
-  const colEl = target.closest('#grid .col-card[data-col]');
-  if (colEl) return {tipo: 'col', id: colEl.dataset.col};
-  if (st.cat === 'colecoes' && colUI.aberta && target.closest('#grid .col-stats')) {
-    return {tipo: 'col', id: colUI.aberta};
-  }
   return null;
 }
 function abrirMenuPorAlvo(alvo, clientX, clientY){
   if (!alvo) return;
   if (alvo.tipo === 'midia') abrirCardMenu(alvo.id, clientX, clientY);
   else if (alvo.tipo === 'conq') abrirConqCardMenu(alvo.id, clientX, clientY);
-  else if (alvo.tipo === 'col') abrirColCardMenu(alvo.id, clientX, clientY);
 }
 const gridEl = document.getElementById('grid');
 gridEl.addEventListener('pointerdown', e => {
