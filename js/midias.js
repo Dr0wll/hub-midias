@@ -1,8 +1,10 @@
 /* ---------- chaves e capas ---------- */
-const KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'hub-midias-capas-v1';
+const KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'hub-midias-capas-v1', FUNDOS_KEY = 'hub-midias-fundos-v1';
 let chaves = lerJSON(KEYS_KEY, {});
 let capas = lerJSON(CAPAS_KEY, {});
+let fundosCache = lerJSON(FUNDOS_KEY, {});
 Object.keys(capas).forEach(k => { if (capas[k] === '') delete capas[k]; });
+Object.keys(fundosCache).forEach(k => { if (fundosCache[k] === '') delete fundosCache[k]; });
 let ocupado = false;
 
 const PROXY_PADRAO_IGDB = 'http://localhost:8787/igdb';
@@ -229,6 +231,147 @@ FONTES.mangadex = {nome: 'MangaDex', tipos: ['Mangá', 'Manhwa', 'Webtoon'], pre
   busca: async (i, s) => { const r = await mangadexBusca(i.t, 1, s); return r[0] ? r[0].capa : ''; },
   sugerir: (termo, tipo, s) => mangadexBusca(termo, 6, s)
 };
+function steamHeroInfoDe(i){
+  if (!i || i.c !== 'jogo') return null;
+  const ids = typeof idsConquistaDe === 'function' ? idsConquistaDe(i) : (i.steamId ? [i.steamId] : []);
+  const sid = ids.find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x)) && /^\d+$/.test(String(x)));
+  if (!sid) return null;
+  return {
+    appId: sid,
+    url: `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sid}/library_hero.jpg`,
+    fallback: `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sid}/header.jpg`
+  };
+}
+
+function fundoDe(i){
+  const capaFallback = i ? capaDe(i) : '';
+  if (!i) return {url:'', manual:false, blur:false, fallback:''};
+  if (i.fundo && /^https?:\/\//i.test(i.fundo)) {
+    return {url: i.fundo, manual: true, blur: false, fallback: capaFallback, coverFallback: capaFallback};
+  }
+  const c = fundosCache[i.key];
+  if (typeof c === 'string' && /^https?:\/\//i.test(c)) {
+    return {url: c, manual: false, blur: false, fallback: capaFallback, coverFallback: capaFallback};
+  }
+  const sh = steamHeroInfoDe(i);
+  if (sh) {
+    return {url: sh.url, manual: false, blur: false, fallback: sh.fallback, coverFallback: capaFallback, steamHero: true};
+  }
+  return {url: capaFallback, manual: false, blur: true, fallback: '', coverFallback: ''};
+}
+
+async function buscarOpcoesFundo(i){
+  const tipoAtual = tipoOf(i);
+  const out = [];
+  const vistas = new Set();
+  const falhas = [];
+  const add = (u, fonte, titulo) => {
+    if (!u || typeof u !== 'string' || !/^https?:\/\//i.test(u) || vistas.has(u)) return;
+    vistas.add(u);
+    out.push({u, fonte, titulo: titulo || i.t});
+  };
+  const sh = steamHeroInfoDe(i);
+  if (sh) {
+    add(sh.url, 'Steam Hero', i.t);
+    add(sh.fallback, 'Steam Header', i.t);
+    add(`https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sh.appId}/page_bg_raw.jpg`, 'Steam BG', i.t);
+  }
+  const tarefas = [];
+  if (i.c === 'jogo' && chaves.igdbId && chaves.igdbTok) {
+    tarefas.push((async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+      try {
+        let game = null;
+        if (i.g != null) {
+          const r = await igdbQuery(`fields name,artworks.image_id,screenshots.image_id; where id = ${i.g};`, ctrl.signal);
+          game = r?.[0] || null;
+        }
+        if (!game) {
+          const lista = await igdbBuscarLista(i.t, ctrl.signal);
+          const top = lista[0];
+          if (top?.id) {
+            const r = await igdbQuery(`fields name,artworks.image_id,screenshots.image_id; where id = ${top.id};`, ctrl.signal);
+            game = r?.[0] || null;
+          }
+        }
+        if (game) {
+          (game.artworks || []).slice(0, 5).forEach(a => a?.image_id && add(`https://images.igdb.com/igdb/image/upload/t_1080p/${a.image_id}.jpg`, 'IGDB Artwork', game.name));
+          (game.screenshots || []).slice(0, 5).forEach(s => s?.image_id && add(`https://images.igdb.com/igdb/image/upload/t_1080p/${s.image_id}.jpg`, 'IGDB Tela', game.name));
+        }
+      } catch (err) {
+        falhas.push(`IGDB: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+      } finally { clearTimeout(timer); }
+    })());
+  }
+  if (['Filme', 'Série', 'Anime'].includes(tipoAtual) && chaves.tmdb) {
+    tarefas.push((async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+      try {
+        const kind = tipoAtual === 'Filme' ? 'movie' : 'tv';
+        const r = await getJSON(`https://api.themoviedb.org/3/search/${kind}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(i.t)}`, null, ctrl.signal);
+        const top = (r.results || []).find(x => x.backdrop_path) || r.results?.[0];
+        if (top) {
+          if (top.backdrop_path) add(`https://image.tmdb.org/t/p/w1280${top.backdrop_path}`, 'TMDB', top.title || top.name);
+          try {
+            const imgs = await getJSON(`https://api.themoviedb.org/3/${kind}/${top.id}/images?api_key=${encodeURIComponent(chaves.tmdb)}`, null, ctrl.signal);
+            (imgs.backdrops || []).slice(0, 8).forEach(b => b?.file_path && add(`https://image.tmdb.org/t/p/w1280${b.file_path}`, 'TMDB Backdrop', top.title || top.name));
+          } catch {}
+        }
+      } catch (err) {
+        falhas.push(`TMDB: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+      } finally { clearTimeout(timer); }
+    })());
+  }
+  if (['Anime', 'Mangá', 'Manhwa', 'Webtoon'].includes(tipoAtual)) {
+    tarefas.push((async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+      try {
+        const r = await fetch('https://graphql.anilist.co', {
+          method: 'POST', signal: ctrl.signal,
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+          body: JSON.stringify({
+            query: 'query($s:String,$t:MediaType){Page(perPage:5){media(search:$s,type:$t){title{english romaji} bannerImage}}}',
+            variables: {s: i.t, t: ehMangaTipo(tipoAtual) ? 'MANGA' : 'ANIME'}
+          })
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const lista = (await r.json()).data?.Page?.media || [];
+        lista.forEach(m => m?.bannerImage && add(m.bannerImage, 'AniList', m.title?.english || m.title?.romaji));
+      } catch (err) {
+        falhas.push(`AniList: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+      } finally { clearTimeout(timer); }
+    })());
+  }
+  await Promise.all(tarefas);
+  return {itens: out.slice(0, 12), falhas};
+}
+
+const _fundosEmVoo = new Set();
+async function buscarFundoAuto(i){
+  if (!i || i.fundo || fundosCache[i.key] !== undefined || steamHeroInfoDe(i) || _fundosEmVoo.has(i.key)) return;
+  _fundosEmVoo.add(i.key);
+  try {
+    const {itens} = await buscarOpcoesFundo(i);
+    const hit = itens[0]?.u || null;
+    fundosCache[i.key] = hit;
+    gravarJSON(FUNDOS_KEY, fundosCache);
+    if (hit && typeof modalKey !== 'undefined' && modalKey === i.key && document.getElementById('modal')?.open) {
+      const hero = document.querySelector('#sheet .det-hero');
+      const img = hero?.querySelector('.det-hero-img');
+      if (hero && img) {
+        hero.classList.remove('is-blur', 'is-empty');
+        img.dataset.fb = capaDe(i) || '';
+        img.dataset.cfb = '';
+        img.src = hit;
+      }
+    }
+  } catch {}
+  finally { _fundosEmVoo.delete(i.key); }
+}
+
 const FONTES_PADRAO = ['tmdb','omdb','igdb','jikan','anilist','mangadex','openlibrary','googlebooks'];
 
 let configFontes = lerJSON(FONTES_KEY, {});
@@ -477,7 +620,7 @@ function abrirForm(key){
       <div class="head">
         <div>
           <h2 id="n-title">${i ? 'Editar mídia' : 'Adicionar mídia'}</h2>
-          ${colAlvo ? `<p class="hint" style="margin:4px 0 0">Será adicionada à coleção “${esc(colAlvo.nome)}”.</p>` : ''}
+          ${colAlvo ? `<p class="hint" style="margin:4px 0 0">Será adicionada à sequência “${esc(colAlvo.nome)}”.</p>` : ''}
         </div>
         <div class="lote-head-acts">
           ${!i ? '<button class="btn lote-switch-btn" type="button" data-abrir-lote>Adicionar vários</button>' : ''}
@@ -862,7 +1005,7 @@ function abrirFormLote(colIdPadrao = null){
       <div class="head">
         <div>
           <h2 id="n-title">Adicionar vários</h2>
-          <p class="hint" style="margin:4px 0 0">Crie vários itens de uma vez com anotações, onde jogar e coleção.</p>
+          <p class="hint" style="margin:4px 0 0">Crie vários itens de uma vez com anotações, onde jogar e sequência.</p>
         </div>
         <div class="lote-head-acts">
           <button class="btn lote-switch-btn" type="button" data-voltar-unitario>1 item</button>
@@ -878,13 +1021,13 @@ function abrirFormLote(colIdPadrao = null){
             </select></label>
             <label>Tipo<select id="l-tipo" class="field"></select></label>
             <label>Status<select id="l-s" class="field"></select></label>
-            <label>Coleção (opcional)<select id="l-col" class="field">
+            <label>Sequência (opcional)<select id="l-col" class="field">
               <option value="">Nenhuma</option>
-              <option value="__nova__">+ Criar nova coleção…</option>
+              <option value="__nova__">+ Criar nova sequência…</option>
               ${colsOrd.map(c => `<option value="${esc(c.id)}"${colAlvo && colAlvo.id === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}
             </select></label>
             <div id="l-col-nova-wrap" class="full novo-grid" style="display:none">
-              <label class="full">Nome da nova coleção<input id="l-col-nova" class="field" type="text" maxlength="60" placeholder="ex.: Metal Gear"></label>
+              <label class="full">Nome da nova sequência<input id="l-col-nova" class="field" type="text" maxlength="60" placeholder="ex.: Metal Gear"></label>
             </div>
             <label class="switch full"><input type="checkbox" role="switch" id="l-capas" checked> Buscar capas automaticamente ao adicionar</label>
           </div>
@@ -966,7 +1109,7 @@ function abrirFormLote(colIdPadrao = null){
     let colDestino = null;
     if (colSel === '__nova__') {
       const nomeCol = document.getElementById('l-col-nova').value.trim();
-      if (!nomeCol) return err('Informe o nome da nova coleção.');
+      if (!nomeCol) return err('Informe o nome da nova sequência.');
       colDestino = colecoes.find(x => x.nome.trim().toLowerCase() === nomeCol.toLowerCase()) || null;
       if (!colDestino) {
         colDestino = {id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome: nomeCol, grupo: c, icone: '', imagem: '', desc: '', itens: []};
@@ -1199,6 +1342,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
     video: video || null,
     travado: key && edicoes[key] ? !!edicoes[key].travado : false,
     notas: key && edicoes[key] && edicoes[key].notas != null ? edicoes[key].notas : null,
+    fundo: key && edicoes[key] && edicoes[key].fundo ? edicoes[key].fundo : null,
     prog: key ? (ITEMS.find(x => x.key === key)?.prog || null) : null
   };
   const prevTags = new Set(((prevIt?.tags) || []).map(x => x.toLowerCase()));
@@ -1226,7 +1370,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
   fecharDialogo(document.getElementById('novo'));
   render();
   feedbackUI(n === 10 && prevIt?.n !== 10 ? 'nota10' : (GRUPO_DE[sVal] === 'concluido' && (!prevIt || GRUPO_DE[prevIt.s] !== 'concluido') ? 'concluir' : 'tap'));
-  toast(key ? 'Mídia atualizada.' : (colAdicionada ? `“${t}” adicionado à coleção “${colAdicionada}”.` : `“${t}” adicionado.`));
+  toast(key ? 'Mídia atualizada.' : (colAdicionada ? `“${t}” adicionado à sequência “${colAdicionada}”.` : `“${t}” adicionado.`));
   return true;
 }
 

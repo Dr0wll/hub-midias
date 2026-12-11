@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=24">
+<link rel="stylesheet" href="css/base.css?v=25">
 <link rel="stylesheet" href="css/social.css?v=2">
 <link rel="stylesheet" href="css/temas.css?v=6">
 <link rel="stylesheet" href="css/conquistas.css?v=8">
@@ -34,7 +34,6 @@
   <header class="topbar">
     <div class="acoes">
       <button id="novoBtn" class="btn quadrado" type="button" aria-label="Adicionar mídia" title="Adicionar mídia"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-      <button id="colTopBtn" class="btn quadrado" type="button" aria-pressed="false" aria-label="Coleções" title="Coleções"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg></button>
       <button id="conqTopBtn" class="btn quadrado" type="button" aria-pressed="false" aria-label="Conquistas" title="Conquistas" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></button>
     </div>
     <div class="acoes">
@@ -61,14 +60,11 @@
       <div class="seg" id="cats" role="group" aria-label="Categoria"></div>
       <label class="sr" for="statusSel">Filtrar por status</label>
       <select id="statusSel" class="field larg" aria-label="Status"></select>
-      <label class="sr" for="colGrupoSel">Filtrar coleções por categoria</label>
-      <select id="colGrupoSel" class="field larg" aria-label="Categoria das coleções"></select>
       <label class="sr" for="conqFiltroSel">Filtrar conquistas</label>
       <select id="conqFiltroSel" class="field larg" aria-label="Filtro de conquistas"></select>
       <div class="bar-top-right">
         <button id="atualizarDatas" class="btn" type="button" hidden>Atualizar datas</button>
         <button id="dueloBtn" class="btn quadrado" type="button" aria-label="Duelo 1v1" title="Duelo 1v1 (Na fila)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></svg></button>
-        <button id="colNovaBtn" class="btn" type="button" aria-label="Nova coleção" title="Nova coleção" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="col-nova-lbl">Nova coleção</span></button>
         <button id="conqSyncBtn" class="btn quadrado" type="button" aria-label="Sincronizar conquistas" title="Sincronizar conquistas" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
         <button id="conqAddBtn" class="btn" type="button" aria-label="Buscar jogo na Steam" title="Buscar jogo ou AppID na Steam" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="col-nova-lbl">Buscar Steam</span></button>
       </div>
@@ -94,26 +90,6 @@
         <button id="ordemDir" class="btn" type="button">↑ Crescente</button>
         <button id="limparFiltros" class="link" type="button">Limpar filtros</button>
         <button id="selecionarBtn" class="btn" type="button" aria-pressed="false">Selecionar</button>
-      </div>
-    </div>
-    <div class="tools" id="colTools" hidden>
-      <label class="sr" for="colListaBusca">Buscar coleção ou mídia</label>
-      <div class="busca-wrap">
-        <input id="colListaBusca" class="field busca" type="search" placeholder="Buscar coleção ou mídia…" autocomplete="off">
-      </div>
-      <label class="sr" for="colListaOrd">Ordenar coleções por</label>
-      <select id="colListaOrd" class="field larg">
-        <option value="manual">Ordem manual</option>
-        <option value="prioridade">Prioridade</option>
-        <option value="nome">Nome</option>
-        <option value="nota">Nota média</option>
-        <option value="progresso">Progresso</option>
-        <option value="quantidade">Quantidade</option>
-      </select>
-      <div class="tools-right">
-        <button id="colListaDir" class="btn" type="button">↑ Crescente</button>
-        <button id="colListaLimpar" class="link" type="button">Limpar filtros</button>
-        <button id="colListaReordBtn" class="btn" type="button" aria-pressed="false">Reordenar</button>
       </div>
     </div>
     <div class="tools" id="conqTools" hidden>
@@ -151,36 +127,29 @@
 </div>
 <dialog id="colDlg" aria-labelledby="col-titulo-dlg">
   <div class="sheet">
-    <div class="head"><h2 id="col-titulo-dlg">Nova coleção</h2><button class="x" type="button" data-fechar-col aria-label="Fechar">✕</button></div>
+    <div class="head"><h2 id="col-titulo-dlg">Nova sequência</h2><button class="x" type="button" data-fechar-col aria-label="Fechar">✕</button></div>
     <div class="novo-grid" style="grid-template-columns:1fr">
-      <label>Nome<input id="col-nome" class="field" type="text" maxlength="60" placeholder="ex.: Zelda" autocomplete="off"></label>
-      <label>Ícone (opcional, vazio usa a inicial)<input id="col-icone" class="field" type="text" maxlength="4" placeholder="ex.: 🎮" autocomplete="off"></label>
-      <label>Capa personalizada (opcional, vazio usa mosaico das capas)<input id="col-imagem" class="field" type="url" placeholder="https://…" autocomplete="off"></label>
-      <label>Categoria da coleção<select id="col-grupo" class="field">
-        <option value="">Automático (pelas mídias)</option>
-        <option value="jogo">Jogos</option>
-        <option value="audiovisual">Audiovisual</option>
-        <option value="livro">Leitura</option>
-        <option value="mista">Mistas</option>
-      </select></label>
-      <div class="col-prio-field">
-        <span class="col-prio-lbl">Prioridade (opcional)</span>
-        <div class="prio-chips" id="col-prio-chips" role="group" aria-label="Prioridade da coleção">
-          <button type="button" class="prio-chip" data-prio="alta" aria-pressed="false">Alta</button>
-          <button type="button" class="prio-chip" data-prio="media" aria-pressed="false">Média</button>
-          <button type="button" class="prio-chip" data-prio="baixa" aria-pressed="false">Baixa</button>
-        </div>
-      </div>
-      <label>Descrição / nota (opcional)<textarea id="col-desc" class="field" rows="3" maxlength="280" placeholder="ex.: Ordem recomendada para jogar, ou foco desta coleção…"></textarea></label>
+      <label>Nome da sequência<input id="col-nome" class="field" type="text" maxlength="60" placeholder="ex.: Trilogia Mass Effect" autocomplete="off"></label>
+      <label>Nota / observação (opcional)<textarea id="col-desc" class="field" rows="2" maxlength="280" placeholder="ex.: Ordem recomendada para jogar…"></textarea></label>
+      <input id="col-icone" type="hidden">
+      <input id="col-imagem" type="hidden">
+      <input id="col-grupo" type="hidden">
     </div>
-    <div class="keys-actions" style="margin-top:14px"><div class="group"><button class="btn" id="col-salvar" type="button">Salvar</button></div></div>
+    <div class="keys-actions" style="margin-top:14px">
+      <button class="link link-danger" id="col-excluir" type="button" hidden>Excluir sequência</button>
+      <div class="group"><button class="btn" id="col-salvar" type="button">Salvar</button></div>
+    </div>
     <p class="erro" id="col-erro" role="alert"></p>
   </div>
 </dialog>
 <dialog id="colItensDlg" aria-labelledby="col-itens-titulo">
   <div class="sheet">
-    <div class="head"><h2 id="col-itens-titulo">Mídias da coleção</h2><button class="x" type="button" data-fechar-col-itens aria-label="Fechar">✕</button></div>
-    <label style="display:grid;gap:6px;margin-top:14px">Buscar mídia<input id="colBusca" class="field" type="search" placeholder="Título ou #tag…" autocomplete="off"></label>
+    <div class="head"><h2 id="col-itens-titulo">Gerenciar sequência</h2><button class="x" type="button" data-fechar-col-itens aria-label="Fechar">✕</button></div>
+    <div id="colOrdWrap" class="seq-ord-wrap">
+      <div class="seq-ord-head"><span>Ordem na sequência</span><small id="colOrdHint">Arraste ou use as setas</small></div>
+      <ol id="colOrdLista" class="fontes col-ord-lista"></ol>
+    </div>
+    <label style="display:grid;gap:6px;margin-top:14px">Adicionar mídias<input id="colBusca" class="field" type="search" placeholder="Buscar título ou #tag…" autocomplete="off"></label>
     <div id="colLista" class="fav-lista"></div>
   </div>
 </dialog>
@@ -188,14 +157,14 @@
   <div class="sheet">
     <div class="head">
       <div>
-        <h2 id="midia-col-titulo">Coleções</h2>
+        <h2 id="midia-col-titulo">Sequências</h2>
         <p class="duelo-sub" id="midia-col-sub"></p>
       </div>
       <button class="x" type="button" data-fechar-midia-col aria-label="Fechar">✕</button>
     </div>
-    <label id="midiaColBuscaWrap" style="display:grid;gap:6px;margin-top:14px">Buscar coleção<input id="midiaColBusca" class="field" type="search" placeholder="Nome da coleção…" autocomplete="off"></label>
+    <label id="midiaColBuscaWrap" style="display:grid;gap:6px;margin-top:14px">Buscar sequência<input id="midiaColBusca" class="field" type="search" placeholder="Nome da sequência…" autocomplete="off"></label>
     <div id="midiaColLista" class="fav-lista"></div>
-    <div class="keys-actions" style="margin-top:14px"><div class="group"><button class="btn" id="midiaColNova" type="button">+ Nova coleção</button></div></div>
+    <div class="keys-actions" style="margin-top:14px"><div class="group"><button class="btn" id="midiaColNova" type="button">+ Nova sequência</button></div></div>
   </div>
 </dialog>
 <dialog id="conqDlg" aria-labelledby="conq-dlg-tit">
@@ -597,12 +566,12 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js?v=11"></script>
-<script src="js/catalogo.js?v=15"></script>
-<script src="js/midias.js?v=6"></script>
+<script src="js/core.js?v=12"></script>
+<script src="js/catalogo.js?v=16"></script>
+<script src="js/midias.js?v=7"></script>
 <script src="js/firebase.js?v=7"></script>
 <script src="js/concluidas.js?v=4"></script>
-<script src="js/colecoes.js?v=6"></script>
+<script src="js/colecoes.js?v=7"></script>
 <script src="js/social.js?v=2"></script>
 <script src="js/conquistas.js?v=6"></script>
 <script src="js/app.js?v=1"></script>

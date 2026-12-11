@@ -1,8 +1,6 @@
 /* ---------- construção dos controles ---------- */
 let ultimaCatCatalogo = 'jogo';
 function atualizarBotoesTopo(){
-  const colBtn = document.getElementById('colTopBtn');
-  if (colBtn) colBtn.setAttribute('aria-pressed', String(st.cat === 'colecoes'));
   const conqBtn = document.getElementById('conqTopBtn');
   if (conqBtn) {
     const ativo = typeof conquistasAtivo === 'function' && conquistasAtivo();
@@ -23,26 +21,6 @@ function montarCategorias(){
       ultimaCatCatalogo = b.dataset.cat;
       salvarVista();
       aplicarVistaCat(b.dataset.cat);
-      render();
-    });
-  }
-  const colTopBtn = document.getElementById('colTopBtn');
-  if (colTopBtn && !colTopBtn.dataset.bound) {
-    colTopBtn.dataset.bound = '1';
-    colTopBtn.addEventListener('click', () => {
-      if (st.cat === 'colecoes') {
-        if (colUI.aberta) {
-          Object.assign(colUI, {aberta: null, filtro: 'todas', ord: 'manual', q: '', reordenar: false, listaReordenar: false});
-          render();
-          return;
-        }
-        salvarVista();
-        aplicarVistaCat(ultimaCatCatalogo || 'jogo');
-        render();
-        return;
-      }
-      salvarVista();
-      aplicarVistaCat('colecoes');
       render();
     });
   }
@@ -255,7 +233,7 @@ function card(i){
   const colIcon = nCols
     ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3a2 2 0 0 0-2 2v16l8-4 8 4V5a2 2 0 0 0-2-2H6z"/></svg>'
     : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9" y1="10" x2="15" y2="10"/></svg>';
-  const colBtn = !st.sel ? `<button class="card-col-btn${nCols ? ' is-in' : ''}" type="button" data-card-col="${esc(i.key)}" aria-label="${nCols ? `Em ${nCols} coleção(ões) · Gerenciar` : 'Adicionar a uma coleção'}" title="${nCols ? `Em ${nCols} coleção(ões)` : 'Adicionar a uma coleção'}">${colIcon}${nCols > 1 ? `<span>${nCols}</span>` : ''}</button>` : '';
+  const colBtn = !st.sel ? `<button class="card-col-btn${nCols ? ' is-in' : ''}" type="button" data-card-col="${esc(i.key)}" aria-label="${nCols ? `Em ${nCols} sequência(s) · Gerenciar` : 'Adicionar a uma sequência'}" title="${nCols ? `Em ${nCols} sequência(s)` : 'Adicionar a uma sequência'}">${colIcon}${nCols > 1 ? `<span>${nCols}</span>` : ''}</button>` : '';
   const eaPill = isEa ? '<span class="ea-pill" title="Em Early Access (aguardando versão 1.0)">EA</span>' : '';
   const prioLbl = (s2 === 'Na fila' && i.prio) ? {alta:'Alta', media:'Média', baixa:'Baixa'}[i.prio] : '';
   const prioPill = prioLbl ? `<span class="prio-pill prio-${esc(i.prio)}" title="Prioridade ${esc(prioLbl)}">${esc(prioLbl)}</span>` : '';
@@ -508,53 +486,44 @@ function animarVista(vistaId){
 }
 
 function render(){
+  if (st.cat === 'colecoes') st.cat = ultimaCatCatalogo || 'jogo';
   if (st.cat === 'social' && !socialAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   if (st.cat === 'conquistas' && !conquistasAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   salvarVista();
   if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   if (typeof atualizarBotaoSocial === 'function') atualizarBotaoSocial();
-  const colecoesOn = st.cat === 'colecoes';
   const conclOn = st.cat === 'concluidas';
   const socialOn = st.cat === 'social';
   const conqOn = st.cat === 'conquistas';
-  if (!socialOn && !conqOn && !colecoesOn && st.cat !== 'saude' && st.cat !== 'concluidas') ultimaCatCatalogo = st.cat;
+  if (!socialOn && !conqOn && st.cat !== 'saude' && st.cat !== 'concluidas') ultimaCatCatalogo = st.cat;
   if (!conclOn) ultimoGraficoId = '';
-  const colAbertaObj = colecoesOn ? colecoes.find(c => c.id === colUI.aberta) : null;
-  const colOverviewOn = colecoesOn && !colAbertaObj;
-  const vistaId = st.cat + '|' + (colAbertaObj ? colAbertaObj.id : '');
+  const vistaId = st.cat + '|';
   document.getElementById('hero').style.display = '';
   document.getElementById('barra').style.display = '';
   const catTools = document.getElementById('catTools');
-  const colTools = document.getElementById('colTools');
   const conqTools = document.getElementById('conqTools');
   const sep = document.querySelector('#barra .bar-sep');
   const stSel = document.getElementById('statusSel');
   const stWrap = stSel.closest('.csel') || stSel;
-  const colGrpSel = document.getElementById('colGrupoSel');
-  const colGrpWrap = colGrpSel.closest('.csel') || colGrpSel;
   const conqFiltroSel = document.getElementById('conqFiltroSel');
   const conqFiltroWrap = conqFiltroSel ? (conqFiltroSel.closest('.csel') || conqFiltroSel) : null;
   const ad = document.getElementById('atualizarDatas');
   const dlBtn = document.getElementById('dueloBtn');
-  const colNovaBtn = document.getElementById('colNovaBtn');
   const conqAddBtn = document.getElementById('conqAddBtn');
   const conqSyncBtn = document.getElementById('conqSyncBtn');
-  catTools.hidden = colecoesOn || conclOn || socialOn || conqOn;
-  colTools.hidden = !colOverviewOn;
+  catTools.hidden = conclOn || socialOn || conqOn;
   if (conqTools) conqTools.hidden = !conqOn;
   const barTopEl = document.querySelector('#barra .bar-top');
   if (barTopEl) barTopEl.classList.toggle('is-conq-bar', conqOn);
   const tipoBarEl = document.getElementById('tipoBar');
   if (tipoBarEl) tipoBarEl.hidden = !(st.cat === 'audiovisual' || st.cat === 'livro');
-  if (sep) sep.style.display = (conclOn || socialOn || (colecoesOn && !colOverviewOn)) ? 'none' : '';
+  if (sep) sep.style.display = (conclOn || socialOn) ? 'none' : '';
   if (conqOn) {
     const ehMob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     stWrap.style.display = 'none';
-    colGrpWrap.style.display = 'none';
     if (conqFiltroWrap) conqFiltroWrap.style.display = '';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
-    if (colNovaBtn) colNovaBtn.hidden = true;
     if (conqAddBtn) conqAddBtn.hidden = false;
     if (conqSyncBtn) conqSyncBtn.hidden = ehMob && !conquistasCfg.psnWorker;
     document.getElementById('massa').hidden = true;
@@ -572,10 +541,8 @@ function render(){
   if (conqSyncBtn) conqSyncBtn.hidden = true;
   if (socialOn) {
     stWrap.style.display = 'none';
-    colGrpWrap.style.display = 'none';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
-    if (colNovaBtn) colNovaBtn.hidden = true;
     document.getElementById('massa').hidden = true;
     document.getElementById('count').style.display = 'none';
     renderControles();
@@ -585,35 +552,10 @@ function render(){
     animarVista(vistaId);
     return;
   }
-  if (colecoesOn) {
-    stWrap.style.display = 'none';
-    ad.hidden = true;
-    document.getElementById('massa').hidden = true;
-    if (colOverviewOn) {
-      colGrpWrap.style.display = '';
-      if (dlBtn) dlBtn.hidden = true;
-      if (colNovaBtn) colNovaBtn.hidden = false;
-      document.getElementById('count').style.display = '';
-      renderControlesColecoes();
-    } else {
-      colGrpWrap.style.display = 'none';
-      if (dlBtn) dlBtn.hidden = false;
-      if (colNovaBtn) colNovaBtn.hidden = true;
-      document.getElementById('count').style.display = 'none';
-    }
-    document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
-    renderStats();
-    renderColecoes();
-    requestAnimationFrame(atualizarIndicadores);
-    animarVista(vistaId);
-    return;
-  }
   if (conclOn) {
     stWrap.style.display = 'none';
-    colGrpWrap.style.display = 'none';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
-    if (colNovaBtn) colNovaBtn.hidden = true;
     document.getElementById('massa').hidden = true;
     document.getElementById('count').style.display = 'none';
     document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
@@ -624,8 +566,6 @@ function render(){
     return;
   }
   stWrap.style.display = '';
-  colGrpWrap.style.display = 'none';
-  if (colNovaBtn) colNovaBtn.hidden = true;
   if (dlBtn) dlBtn.hidden = st.cat === 'saude';
   document.getElementById('count').style.display = '';
   renderControles();
@@ -852,6 +792,73 @@ function removerCapa(key){
 }
 
 let reqCapas = 0;
+let reqFundos = 0;
+function aplicarFundoManual(key, url){
+  edicoes[key] = {...(edicoes[key] || {}), fundo: url};
+  gravarEdicoes();
+  recarregarItens();
+  preencherSheet(key);
+  toast('Plano de fundo atualizado.');
+}
+function removerFundo(key){
+  edicoes[key] = {...(edicoes[key] || {}), fundo: null};
+  gravarEdicoes();
+  if (typeof fundosCache !== 'undefined') {
+    delete fundosCache[key];
+    gravarJSON(FUNDOS_KEY, fundosCache);
+  }
+  recarregarItens();
+  preencherSheet(key);
+  toast('Plano de fundo personalizado removido.');
+}
+async function abrirSeletorFundo(key){
+  const i = ITEMS.find(x => x.key === key);
+  const box = document.getElementById('det-fundos');
+  if (!i || !box) return;
+  if (!box.hidden) { box.hidden = true; return; }
+  const capasBox = document.getElementById('det-capas');
+  if (capasBox) capasBox.hidden = true;
+  const meu = ++reqFundos;
+  const googleUrl = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(i.t + ' wallpaper artwork')}`;
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="capa-picker-head">
+      <b>Escolher plano de fundo</b>
+      <div class="capa-picker-acts">
+        <a class="btn" href="${esc(googleUrl)}" target="_blank" rel="noopener">Procurar no Google</a>
+        ${i.fundo ? '<button class="link" type="button" data-limpar-fundo>Voltar ao automático</button>' : ''}
+        <button class="link" type="button" data-fechar-fundos>Fechar</button>
+      </div>
+    </div>
+    <div class="capa-url-row">
+      <input id="fundo-url-inp" class="field" type="url" placeholder="Cole o link de um banner/wallpaper (https://…)" value="${esc(i.fundo || '')}" autocomplete="off">
+      <button class="btn" id="fundo-url-ok" type="button">Usar link</button>
+    </div>
+    <div id="fundo-res"><p class="hint" style="margin:0">Buscando banners e artes panorâmicas…</p></div>`;
+  box.querySelector('[data-fechar-fundos]').addEventListener('click', () => { box.hidden = true; });
+  box.querySelector('[data-limpar-fundo]')?.addEventListener('click', () => removerFundo(key));
+  const usarLink = () => {
+    const u = document.getElementById('fundo-url-inp').value.trim();
+    if (!/^https?:\/\//i.test(u)) return toast('O link precisa começar com http:// ou https://');
+    aplicarFundoManual(key, u);
+  };
+  document.getElementById('fundo-url-ok').addEventListener('click', usarLink);
+  document.getElementById('fundo-url-inp').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); usarLink(); } });
+  const resEl = document.getElementById('fundo-res');
+  const {itens, falhas} = typeof buscarOpcoesFundo === 'function' ? await buscarOpcoesFundo(i) : {itens: [], falhas: []};
+  if (meu !== reqFundos || !box.isConnected) return;
+  resEl.innerHTML = itens.length
+    ? `<div class="fundo-grid">${itens.map((r, k) => `<button type="button" class="capa-opt fundo-opt" data-fundo-idx="${k}" title="${esc(r.titulo)}"><img src="${esc(r.u)}" alt="" loading="lazy" referrerpolicy="no-referrer"><small>${esc(r.fonte)}</small></button>`).join('')}</div>`
+    : '<p class="hint" style="margin:0">Nenhum banner automático encontrado. Use "Procurar no Google" e cole a URL direta de uma imagem wide acima.</p>';
+  if (falhas.length) resEl.innerHTML += `<p class="hint" style="margin:6px 0 0">Sem resposta: ${esc(falhas.join('; '))}</p>`;
+  resEl.querySelectorAll('[data-fundo-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const r = itens[Number(btn.dataset.fundoIdx)];
+      if (r) aplicarFundoManual(key, r.u);
+    });
+  });
+  box.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+}
 async function buscarOpcoesCapa(i){
   const tipoAtual = tipoOf(i);
   const ids = fontesAplicaveis(i);
@@ -907,6 +914,8 @@ async function abrirSeletorCapa(key){
   const box = document.getElementById('det-capas');
   if (!i || !box) return;
   if (!box.hidden) { box.hidden = true; return; }
+  const fundosBox = document.getElementById('det-fundos');
+  if (fundosBox) fundosBox.hidden = true;
   const meu = ++reqCapas;
   const googleUrl = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(i.t + ' cover')}`;
   box.hidden = false;
@@ -1144,17 +1153,28 @@ function preencherSheet(key){
   const c = CATS[i.c];
   const opts = [...new Set([...c.opts, atual(i)])];
   const capa = capaDe(i);
+  const fundo = typeof fundoDe === 'function' ? fundoDe(i) : {url: capa, blur: true, fallback: '', coverFallback: ''};
   const sheet = document.getElementById('sheet');
   sheet.className = 'sheet';
   sheet.style.setProperty('--modal-tint', c.tint);
+  const seqStripHtml = typeof renderSeqStripHTML === 'function' ? renderSeqStripHTML(key) : '';
   const baseJogo = (ehDlc(i) && i.base) ? ITEMS.find(x => x.key === i.base) : null;
   const minhasDlcs = (i.c === 'jogo' && !ehDlc(i)) ? dlcsDe(key) : [];
   const dlcsHtml = minhasDlcs.length ? `<div class="dlc-rel-box"><div class="dlc-rel-head">DLCs &amp; Expansões<span>${minhasDlcs.length}</span></div><div class="dlc-rel-list">${minhasDlcs.map(d => {
     const dc = capaDe(d), ds = atual(d);
     return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
   }).join('')}</div></div>` : '';
+  const nSeqs = typeof sequenciasDe === 'function' ? sequenciasDe(key).length : 0;
   sheet.innerHTML = `
-    ${capa ? `<div class="det-bg" aria-hidden="true"><img src="${esc(capa)}" alt="" decoding="async" referrerpolicy="no-referrer"></div>` : ''}
+    ${seqStripHtml}
+    <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}">
+      ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
+      <div class="det-hero-top">
+        <button class="det-hero-btn" type="button" data-buscar-fundo title="Alterar plano de fundo">🖼 Fundo</button>
+        <button class="x det-hero-x" type="button" data-fechar aria-label="Fechar">✕</button>
+      </div>
+    </div>
+    <div class="det-body">
     <div class="det">
       <div class="flip-card" id="det-flip">
         <div class="flip-inner">
@@ -1176,12 +1196,11 @@ function preencherSheet(key){
         </div>
       </div>
       <div class="det-info">
-        <div class="head">
+        <div class="head det-title-block">
           <div>
             <span class="badge${ehDlc(i) ? ' badge-dlc' : ''}">${esc(tipoOf(i))}</span>${ehEa(i) ? ' <span class="badge badge-ea">Early Access</span>' : ''}
             <h2 id="m-title">${esc(i.t)}</h2>
           </div>
-          <button class="x" type="button" data-fechar aria-label="Fechar">✕</button>
         </div>
         <div class="det-card det-track">
           <div class="det-row">
@@ -1309,7 +1328,7 @@ function preencherSheet(key){
           <div class="det-acts-main">
             <button class="btn" type="button" data-editar>Editar mídia</button>
             ${grupo(i) !== 'concluido' ? '<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>' : ''}
-            <button class="btn" type="button" data-gerenciar-cols>Coleções${(() => { const n = (colecoes || []).filter(col => Array.isArray(col.itens) && col.itens.includes(key)).length; return n ? ` (${n})` : ''; })()}</button>
+            <button class="btn" type="button" data-gerenciar-cols>Sequência${nSeqs ? ` (${nSeqs})` : ''}</button>
             ${i.video ? `<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>` : ''}
             ${(socialAtivo() && grupo(i) === 'concluido') ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
             ${(socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) ? '<button class="btn" type="button" data-recomendar>Recomendar</button>' : ''}
@@ -1319,16 +1338,54 @@ function preencherSheet(key){
             <div class="det-acts-capa">
               <button class="btn" type="button" data-buscar-capa>Buscar capa</button>
               ${capa ? '<button class="link" type="button" data-remover-capa>Remover capa</button>' : ''}
+              ${i.fundo ? '<button class="link" type="button" data-remover-fundo>Remover fundo</button>' : ''}
             </div>
           </div>
           <div id="det-capas" class="capa-picker" hidden></div>
+          <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
           <div class="det-acts-danger">
             <button class="hold-button" type="button" data-remover></button>
           </div>
         </div>
       </div>
       ${dlcsHtml}
+    </div>
     </div>`;
+  const heroBox = sheet.querySelector('.det-hero');
+  const heroImg = sheet.querySelector('.det-hero-img');
+  if (heroBox && heroImg) {
+    heroImg.addEventListener('error', () => {
+      const fb = heroImg.dataset.fb || '';
+      const cfb = heroImg.dataset.cfb || '';
+      if (fb) { heroImg.dataset.fb = ''; heroImg.src = fb; }
+      else if (cfb) { heroImg.dataset.cfb = ''; heroBox.classList.add('is-blur'); heroImg.src = cfb; }
+      else { heroImg.remove(); heroBox.classList.add('is-empty'); }
+    });
+  }
+  sheet.querySelectorAll('[data-seq-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (typeof seqAtivaId !== 'undefined') seqAtivaId = btn.dataset.seqTab;
+      preencherSheet(key);
+    });
+  });
+  sheet.querySelectorAll('[data-seq-open]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const alvoKey = btn.dataset.seqOpen;
+      if (!alvoKey || alvoKey === key || !ITEMS.some(x => x.key === alvoKey)) return;
+      modalKey = alvoKey;
+      preencherSheet(alvoKey);
+      sheet.scrollTop = 0;
+    });
+  });
+  sheet.querySelector('[data-seq-editar]')?.addEventListener('click', e => {
+    const sid = e.currentTarget.dataset.seqEditar;
+    if (sid && typeof abrirColItensDlg === 'function') abrirColItensDlg(sid);
+  });
+  sheet.querySelector('[data-seq-gerenciar]')?.addEventListener('click', () => abrirMidiaColDlg(key));
+  requestAnimationFrame(() => {
+    sheet.querySelector('.seq-card.is-current')?.scrollIntoView({behavior: 'auto', inline: 'center', block: 'nearest'});
+  });
+  if (typeof buscarFundoAuto === 'function') buscarFundoAuto(i);
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
   document.querySelector('[data-editar]').addEventListener('click', () => abrirForm(key));
   const flipCard = document.getElementById('det-flip');
@@ -1465,6 +1522,9 @@ function preencherSheet(key){
     toast(e.target.checked ? 'Este jogo ficou fora das atualizações automáticas.' : 'Atualizações liberadas para este jogo.');
   });
   document.querySelector('[data-buscar-capa]').addEventListener('click', () => abrirSeletorCapa(key));
+  sheet.querySelectorAll('[data-buscar-fundo]').forEach(btn => btn.addEventListener('click', () => abrirSeletorFundo(key)));
+  const rf = document.querySelector('[data-remover-fundo]');
+  if (rf) rf.addEventListener('click', () => removerFundo(key));
   sheet.querySelectorAll('[data-prio]').forEach(btn => {
     btn.addEventListener('click', () => {
       const val = btn.dataset.prio;
@@ -1637,8 +1697,6 @@ function abrirCardMenu(key, clientX, clientY){
   const notas = [1,2,3,4,5,6,7,8,9,10];
   const recTags = tagsRecentesParaMenu();
   const tagsItem = new Set((i.tags || []).map(x => x.toLowerCase()));
-  const colAberta = st.cat === 'colecoes' && colUI.aberta ? colecoes.find(x => x.id === colUI.aberta) : null;
-  const naColAberta = !!(colAberta && Array.isArray(colAberta.itens) && colAberta.itens.includes(key));
   m.innerHTML = `
     <div class="cm-head">
       <b title="${esc(i.t)}">${esc(i.t)}</b>
@@ -1675,7 +1733,7 @@ function abrirCardMenu(key, clientX, clientY){
         </div>
       </div>` : ''}
     ${grupo(i) !== 'concluido' ? '<button type="button" class="cm-done" data-cm-concluir>✓ Concluir hoje</button>' : ''}
-    ${naColAberta ? '<button type="button" class="cm-act is-danger" data-cm-rem-col>Remover desta coleção</button>' : ''}
+    <button type="button" class="cm-act" data-cm-seq><span>Sequências</span></button>
     <div class="cm-foot">
       <button type="button" class="link" data-cm-editar>Editar mídia</button>
       <button type="button" class="link" data-cm-abrir>Detalhes</button>
@@ -1858,16 +1916,9 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
     concluirHoje(key);
     return;
   }
-  if (e.target.closest('[data-cm-rem-col]')) {
-    const c = st.cat === 'colecoes' && colUI.aberta ? colecoes.find(x => x.id === colUI.aberta) : null;
+  if (e.target.closest('[data-cm-seq]')) {
     fecharCardMenu();
-    if (c) {
-      c.itens = (c.itens || []).filter(k => k !== key);
-      gravarJSON(COLECOES_KEY, colecoes);
-      render();
-      feedbackUI('tap');
-      toast(`Removida de “${c.nome}”.`);
-    }
+    abrirMidiaColDlg(key);
     return;
   }
   const pBtn = e.target.closest('[data-cm-prio]');
@@ -2005,7 +2056,6 @@ gridEl.addEventListener('click', e => {
   limparCardPeek();
   if (st.cat === 'social' && socialClique(e)) return;
   if (st.cat === 'conquistas' && typeof conquistasClique === 'function' && conquistasClique(e)) return;
-  if (st.cat === 'colecoes' && colecoesClique(e)) return;
   if (st.cat === 'concluidas' && conclClique(e)) return;
   if (st.sel) { const o2 = e.target.closest('[data-key]'); if (o2) alternarSel(o2.dataset.key); return; }
   const o = e.target.closest('[data-key]');
