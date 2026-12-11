@@ -888,6 +888,7 @@ dialog#modal .sheet{
   background:#11131a;
 }
 .seq-strip{
+  min-width:0;max-width:100%;overflow:hidden;
   padding:14px 16px 16px;
   border-radius:16px;
   background:#0d0e13;
@@ -933,7 +934,7 @@ dialog#modal .sheet{
 }
 .seq-strip-btn:hover{background:rgba(255,255,255,.11);color:var(--ink)}
 .seq-cards{
-  display:flex;gap:10px;overflow-x:auto;padding:11px 2px 3px;
+  display:flex;gap:10px;min-width:0;max-width:100%;overflow-x:auto;padding:11px 2px 3px;
   scroll-snap-type:x proximity;
 }
 .seq-card{
@@ -1034,7 +1035,7 @@ dialog#modal .sheet{
   font-size:.76rem;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;min-width:34px;text-align:right;
 }
 .det-hero-posbar .det-hero-btn{height:30px;padding:0 11px;font-size:.74rem}
-.det-body{position:relative;z-index:2;padding:0 32px 30px}
+.det-body{position:relative;z-index:2;padding:0 32px 30px;min-width:0;max-width:100%}
 dialog#modal .det{position:relative;z-index:2}
 dialog[open] .sheet{animation:modalIn var(--dur-modal-open) var(--ease-out) both}
 dialog.is-closing .sheet{animation:modalOut var(--dur-modal-close) var(--ease-out) both;pointer-events:none}
@@ -1132,7 +1133,7 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .det-chip-nota{color:var(--gold);font-weight:700;border-color:color-mix(in srgb,var(--gold) 35%,transparent)}
 .det-chip-tag{color:var(--ink-3)}
 .det-motivo-view{margin:0;font-size:.84rem;font-style:italic;color:var(--ink-2)}
-.det-below{display:grid;gap:14px;margin-top:22px}
+.det-below{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:22px;min-width:0}
 .det-below:empty{display:none}
 .det-below .ach-det-box,.det-below .capa-picker,.det-below .dlc-rel-box{margin-top:0}
 .det-split{

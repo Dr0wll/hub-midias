@@ -1431,7 +1431,11 @@ function preencherSheet(key){
   });
   sheet.querySelector('[data-seq-gerenciar]')?.addEventListener('click', () => abrirMidiaColDlg(key));
   requestAnimationFrame(() => {
-    sheet.querySelector('.seq-card.is-current')?.scrollIntoView({behavior: 'auto', inline: 'center', block: 'nearest'});
+    const seqBox = sheet.querySelector('.seq-cards');
+    const seqCur = seqBox?.querySelector('.seq-card.is-current');
+    if (seqBox && seqCur) {
+      seqBox.scrollLeft = Math.max(0, seqCur.offsetLeft - (seqBox.clientWidth - seqCur.offsetWidth) / 2);
+    }
   });
   if (typeof buscarFundoAuto === 'function') buscarFundoAuto(i);
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
