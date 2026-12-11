@@ -201,19 +201,6 @@ function salvarVista(){
       porStatus
     };
   }
-  if (typeof colUI !== 'undefined') {
-    vistas.col = {
-      aberta: colUI.aberta || null,
-      filtro: colUI.filtro || 'todas',
-      ord: colUI.ord || 'manual',
-      q: colUI.q || '',
-      listaGrupo: colUI.listaGrupo || 'todos',
-      listaQ: colUI.listaQ || '',
-      listaOrd: colUI.listaOrd || 'manual',
-      listaDir: colUI.listaDir === 'desc' ? 'desc' : 'asc',
-      retraidos: Array.isArray(colUI.retraidos) ? colUI.retraidos : []
-    };
-  }
   if (typeof conclUI !== 'undefined') {
     vistas.concl = {ano: conclUI.ano || null, cat: conclUI.cat || 'todos', mes: conclUI.mes ?? null};
   }
@@ -255,22 +242,6 @@ function aplicarVistaCat(cat){
   sincronizarCamposToolbar();
 }
 function restaurarEstadoInicial(){
-  if (vistas.col && typeof vistas.col === 'object') {
-    const existe = vistas.col.aberta && colecoes.some(c => c.id === vistas.col.aberta);
-    Object.assign(colUI, {
-      aberta: existe ? vistas.col.aberta : null,
-      filtro: ['todas','faltam','andamento','concluido'].includes(vistas.col.filtro) ? vistas.col.filtro : 'todas',
-      ord: ['manual','nota','lancamento','titulo'].includes(vistas.col.ord) ? vistas.col.ord : 'manual',
-      q: typeof vistas.col.q === 'string' ? vistas.col.q : '',
-      reordenar: false,
-      listaGrupo: ['todos','jogo','audiovisual','livro','mista'].includes(vistas.col.listaGrupo) ? vistas.col.listaGrupo : 'todos',
-      listaQ: typeof vistas.col.listaQ === 'string' ? vistas.col.listaQ : '',
-      listaOrd: ['manual','prioridade','nome','nota','progresso','quantidade'].includes(vistas.col.listaOrd) ? vistas.col.listaOrd : 'manual',
-      listaDir: vistas.col.listaDir === 'desc' ? 'desc' : 'asc',
-      listaReordenar: false,
-      retraidos: Array.isArray(vistas.col.retraidos) ? vistas.col.retraidos.filter(x => typeof x === 'string') : []
-    });
-  }
   if (vistas.concl && typeof vistas.concl === 'object') {
     Object.assign(conclUI, {
       ano: vistas.concl.ano || null,
@@ -562,18 +533,6 @@ function iniciarAccordions(){
     if (!acc) return;
     const open = acc.classList.toggle('is-open');
     btn.setAttribute('aria-expanded', String(open));
-    const colGrp = acc.dataset.colAcc;
-    if (colGrp) {
-      colUI.retraidos = open
-        ? colUI.retraidos.filter(x => x !== colGrp)
-        : [...new Set([...colUI.retraidos, colGrp])];
-      salvarVista();
-      const togAll = document.querySelector('[data-col-toggle-all]');
-      if (togAll) {
-        const alguma = !!document.querySelector('#colListaBody .col-acc.is-open');
-        togAll.textContent = alguma ? 'Recolher tudo' : 'Expandir tudo';
-      }
-    }
   });
 }
 

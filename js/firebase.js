@@ -422,8 +422,6 @@ function aplicarRemoto(d){
   if (typeof atualizarStatusSteamUI === 'function') atualizarStatusSteamUI();
   render();
   agendarPublicacaoSocial();
-  if (document.getElementById('colItensDlg')?.open) renderColItens();
-  if (document.getElementById('midiaColDlg')?.open) renderMidiaCol();
 }
 function ligarSync(uid){
   desligarSync();
@@ -935,6 +933,14 @@ function iniciarPrefs(){
   document.getElementById('abrirConcluidas').addEventListener('click', () => {
     fecharDialogo(document.getElementById('config'));
     st.cat = 'concluidas'; st.grp = 'todos';
+    render();
+  });
+  const abConq = document.getElementById('abrirConquistas');
+  if (abConq) abConq.addEventListener('click', () => {
+    if (typeof conquistasAtivo === 'function' && !conquistasAtivo()) return;
+    fecharDialogo(document.getElementById('config'));
+    salvarVista();
+    aplicarVistaCat('conquistas');
     render();
   });
   pm.addEventListener('change', e => {

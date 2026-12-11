@@ -1176,6 +1176,116 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
   overflow-y:auto;
   padding-right:2px;
 }
+.det-split .ach-det-box.has-stats{
+  justify-content:flex-start;
+  gap:11px;
+}
+.ach-det-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.ach-det-head-l{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  min-width:0;
+}
+.ach-det-title{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font-size:.82rem;
+  font-weight:600;
+  color:var(--ink-2);
+}
+.ach-det-title .ach-ico-svg{color:var(--plat)}
+.ach-det-box.is-100 .ach-det-title{color:var(--plat)}
+.ach-det-plat{
+  display:inline-flex;
+  align-items:center;
+  color:var(--plat);
+  flex:none;
+}
+.ach-det-head .btn{
+  min-height:30px;
+  padding:4px 11px;
+  font-size:.76rem;
+}
+.ach-det-sub{
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px 8px;
+  font-size:.74rem;
+  color:var(--ink-3);
+  font-variant-numeric:tabular-nums;
+}
+.ach-det-prog{
+  display:grid;
+  gap:6px;
+}
+.ach-det-prog-meta{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  font-size:.76rem;
+  font-variant-numeric:tabular-nums;
+}
+.ach-det-prog-lbl{
+  font-size:.69rem;
+  font-weight:600;
+  letter-spacing:.05em;
+  text-transform:uppercase;
+  color:var(--ink-3);
+}
+.ach-det-pct{
+  font-weight:600;
+  color:var(--ink);
+}
+.ach-det-box.is-100 .ach-det-pct{color:var(--plat)}
+.ach-det-box.is-100 .ach-det-bar i{background:var(--plat)}
+.ach-det-icons{
+  appearance:none;
+  border:0;
+  background:none;
+  padding:2px 0 0;
+  margin:0;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  cursor:pointer;
+  text-align:left;
+}
+.ach-det-icons .conq-row-ico{
+  width:38px;
+  height:38px;
+  border-radius:8px;
+  transition:transform var(--dur-fast) var(--ease-out);
+}
+@media (hover:hover){.ach-det-icons:hover .conq-row-ico{transform:translateY(-1px)}}
+.ach-det-load-hint{
+  appearance:none;
+  border:0;
+  background:rgba(255,255,255,.04);
+  color:var(--ink-2);
+  font:inherit;
+  font-size:.76rem;
+  font-weight:500;
+  padding:8px 11px;
+  border-radius:10px;
+  cursor:pointer;
+  text-align:left;
+  transition:background-color var(--dur-fast) ease,color var(--dur-fast) ease;
+}
+@media (hover:hover){.ach-det-load-hint:hover{background:rgba(255,255,255,.08);color:var(--ink)}}
+.det-split .ach-det-svcs{
+  margin-top:auto;
+  padding-top:2px;
+}
 .det-edit-panel{
   padding:20px;border-radius:18px;background:#0b0d12;border:1px solid rgba(255,255,255,.07);
   display:grid;gap:16px;animation:popIn 180ms var(--ease-out);

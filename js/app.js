@@ -7,7 +7,6 @@ iniciarNotif();
 iniciarSocial();
 iniciarCodigoSecreto();
 iniciarSync();
-iniciarColecoes();
 verificarLancamentos();
 iniciarConcluidas();
 iniciarBackup();

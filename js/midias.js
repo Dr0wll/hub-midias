@@ -613,8 +613,7 @@ function abrirForm(key){
     abrir(key, null, {editar: true});
     return;
   }
-  const colAlvo = (!key && st.cat === 'colecoes' && colUI.aberta) ? (colecoes.find(x => x.id === colUI.aberta) || null) : null;
-  const catPadrao = (colAlvo && CATS[colAlvo.grupo] ? colAlvo.grupo : (['jogo','audiovisual','livro'].includes(st.cat) ? st.cat : 'jogo'));
+  const catPadrao = ['jogo','audiovisual','livro'].includes(st.cat) ? st.cat : 'jogo';
   const modal = document.getElementById('modal');
   if (modal && modal.open) modal.close();
   const ep = document.getElementById('det-edit-panel');
@@ -624,7 +623,6 @@ function abrirForm(key){
     <div class="head">
       <div>
         <h2 id="n-title">Adicionar mídia</h2>
-        ${colAlvo ? `<p class="hint" style="margin:4px 0 0">Será adicionada à sequência “${esc(colAlvo.nome)}”.</p>` : ''}
       </div>
       <div class="lote-head-acts">
         <button class="btn lote-switch-btn" type="button" data-abrir-lote>Adicionar vários</button>
@@ -635,12 +633,11 @@ function abrirForm(key){
   </div>`;
   montarCamposFormulario(document.getElementById('novo-form-host'), null, {
     inline: false,
-    colAlvoId: colAlvo ? colAlvo.id : null,
     catPadrao,
     dialogEl: d
   });
   d.querySelectorAll('[data-fechar-novo]').forEach(b => b.addEventListener('click', () => fecharDialogo(d)));
-  d.querySelector('[data-abrir-lote]')?.addEventListener('click', () => abrirFormLote(colAlvo ? colAlvo.id : null));
+  d.querySelector('[data-abrir-lote]')?.addEventListener('click', () => abrirFormLote());
   if (!d.open) d.showModal();
   const sh = d.querySelector('.sheet');
   if (sh) sh.scrollTop = 0;
@@ -1086,20 +1083,17 @@ async function buscarCapasLote(keys){
   toast(achadas ? `${achadas} capa${achadas === 1 ? '' : 's'} encontrada${achadas === 1 ? '' : 's'} para os novos itens.` : 'Nenhuma capa encontrada automaticamente nas fontes ativas.');
 }
 
-function abrirFormLote(colIdPadrao = null){
-  const colAtual = (!colIdPadrao && st.cat === 'colecoes' && colUI.aberta) ? colUI.aberta : colIdPadrao;
-  const colAlvo = colAtual ? (colecoes.find(x => x.id === colAtual) || null) : null;
-  const catPadrao = (colAlvo && CATS[colAlvo.grupo]) ? colAlvo.grupo : (['jogo','audiovisual','livro'].includes(st.cat) ? st.cat : 'jogo');
+function abrirFormLote(){
+  const catPadrao = ['jogo','audiovisual','livro'].includes(st.cat) ? st.cat : 'jogo';
   const modal = document.getElementById('modal');
   if (modal && modal.open) modal.close();
   const d = document.getElementById('novo');
-  const colsOrd = [...(colecoes || [])].sort((a, b) => cmpOrd(a.nome, b.nome));
   d.innerHTML = `
     <div class="sheet">
       <div class="head">
         <div>
           <h2 id="n-title">Adicionar vários</h2>
-          <p class="hint" style="margin:4px 0 0">Crie vários itens de uma vez com anotações, onde jogar e sequência.</p>
+          <p class="hint" style="margin:4px 0 0">Crie vários itens de uma vez com anotações e onde jogar.</p>
         </div>
         <div class="lote-head-acts">
           <button class="btn lote-switch-btn" type="button" data-voltar-unitario>1 item</button>
@@ -1115,14 +1109,6 @@ function abrirFormLote(colIdPadrao = null){
             </select></label>
             <label>Tipo<select id="l-tipo" class="field"></select></label>
             <label>Status<select id="l-s" class="field"></select></label>
-            <label>Sequência (opcional)<select id="l-col" class="field">
-              <option value="">Nenhuma</option>
-              <option value="__nova__">+ Criar nova sequência…</option>
-              ${colsOrd.map(c => `<option value="${esc(c.id)}"${colAlvo && colAlvo.id === c.id ? ' selected' : ''}>${esc(c.nome)}</option>`).join('')}
-            </select></label>
-            <div id="l-col-nova-wrap" class="full novo-grid" style="display:none">
-              <label class="full">Nome da nova sequência<input id="l-col-nova" class="field" type="text" maxlength="60" placeholder="ex.: Metal Gear"></label>
-            </div>
             <label class="switch full"><input type="checkbox" role="switch" id="l-capas" checked> Buscar capas automaticamente ao adicionar</label>
           </div>
         </section>
@@ -1151,10 +1137,6 @@ function abrirFormLote(colIdPadrao = null){
     const sOpts = [...CATS[c].opts];
     document.getElementById('l-s').innerHTML = sOpts.map(o => `<option${o === 'Na fila' ? ' selected' : ''}>${esc(o)}</option>`).join('');
     melhorarSelects(d);
-  };
-  const syncColNova = () => {
-    const wrap = document.getElementById('l-col-nova-wrap');
-    if (wrap) wrap.style.display = document.getElementById('l-col').value === '__nova__' ? '' : 'none';
   };
   const lerItens = () => {
     const raw = document.getElementById('l-lista').value || '';
@@ -1188,7 +1170,6 @@ function abrirFormLote(colIdPadrao = null){
   d.querySelectorAll('[data-fechar-novo]').forEach(b => b.addEventListener('click', () => fecharDialogo(d)));
   d.querySelector('[data-voltar-unitario]')?.addEventListener('click', () => abrirForm(null));
   document.getElementById('l-c').addEventListener('change', () => { syncTiposEStatus(); atualizarPrevia(); });
-  document.getElementById('l-col').addEventListener('change', syncColNova);
   document.getElementById('l-lista').addEventListener('input', atualizarPrevia);
 
   document.getElementById('l-salvar').addEventListener('click', () => {
@@ -1199,32 +1180,17 @@ function abrirFormLote(colIdPadrao = null){
     const c = document.getElementById('l-c').value;
     const tipo = OPCOES_TIPO[c] ? document.getElementById('l-tipo').value : null;
     const s = document.getElementById('l-s').value;
-    const colSel = document.getElementById('l-col').value;
-    let colDestino = null;
-    if (colSel === '__nova__') {
-      const nomeCol = document.getElementById('l-col-nova').value.trim();
-      if (!nomeCol) return err('Informe o nome da nova sequência.');
-      colDestino = colecoes.find(x => x.nome.trim().toLowerCase() === nomeCol.toLowerCase()) || null;
-      if (!colDestino) {
-        colDestino = {id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nome: nomeCol, grupo: c, icone: '', imagem: '', desc: '', itens: []};
-        colecoes.push(colDestino);
-      }
-    } else if (colSel) {
-      colDestino = colecoes.find(x => x.id === colSel) || null;
-    }
 
     const baseTs = Date.now();
     const novasKeys = [];
-    let adicionados = 0, atualizados = 0, naCol = 0;
+    let adicionados = 0, atualizados = 0;
     const porTitulo = new Map();
     ITEMS.filter(x => x.c === c).forEach(x => porTitulo.set(x.t.trim().toLowerCase(), x));
 
     itens.forEach((it, idx) => {
       const kNorm = it.t.trim().toLowerCase();
       const exist = porTitulo.get(kNorm);
-      let keyAlvo = null;
       if (exist) {
-        keyAlvo = exist.key;
         const patch = {};
         if (it.notas && (!exist.notas || !String(exist.notas).trim())) patch.notas = it.notas;
         if (it.onde && !exist.onde) patch.onde = it.onde;
@@ -1265,22 +1231,13 @@ function abrirFormLote(colIdPadrao = null){
         };
         novos.push(novoObj);
         porTitulo.set(kNorm, novoObj);
-        keyAlvo = nk;
         novasKeys.push(nk);
         adicionados++;
-      }
-      if (colDestino && keyAlvo) {
-        if (!Array.isArray(colDestino.itens)) colDestino.itens = [];
-        if (!colDestino.itens.includes(keyAlvo)) {
-          colDestino.itens.push(keyAlvo);
-          naCol++;
-        }
       }
     });
 
     if (adicionados) gravarJSON(NOVOS_KEY, novos);
     if (atualizados) gravarEdicoes();
-    if (colDestino) gravarJSON(COLECOES_KEY, colecoes);
     recarregarItens();
     if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(true);
     const buscarCapas = !!document.getElementById('l-capas')?.checked;
@@ -1291,14 +1248,12 @@ function abrirFormLote(colIdPadrao = null){
     const msgs = [];
     if (adicionados) msgs.push(`${adicionados} adicionado${adicionados === 1 ? '' : 's'}`);
     if (atualizados) msgs.push(`${atualizados} atualizado${atualizados === 1 ? '' : 's'}`);
-    if (colDestino && naCol) msgs.push(`${naCol} em “${colDestino.nome}”`);
     toast(msgs.length ? msgs.join(' · ') + '.' : 'Nenhuma alteração necessária.');
 
     if (buscarCapas && novasKeys.length) buscarCapasLote(novasKeys);
   });
 
   syncTiposEStatus();
-  syncColNova();
   if (!d.open) d.showModal();
   const sh = d.querySelector('.sheet');
   if (sh) sh.scrollTop = 0;

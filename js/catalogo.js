@@ -1,11 +1,10 @@
 /* ---------- construção dos controles ---------- */
 let ultimaCatCatalogo = 'jogo';
 function atualizarBotoesTopo(){
-  const conqBtn = document.getElementById('conqTopBtn');
-  if (conqBtn) {
+  const abConq = document.getElementById('abrirConquistas');
+  if (abConq) {
     const ativo = typeof conquistasAtivo === 'function' && conquistasAtivo();
-    conqBtn.hidden = !ativo;
-    conqBtn.setAttribute('aria-pressed', String(ativo && st.cat === 'conquistas'));
+    abConq.hidden = !ativo;
   }
 }
 function montarCategorias(){
@@ -21,16 +20,6 @@ function montarCategorias(){
       ultimaCatCatalogo = b.dataset.cat;
       salvarVista();
       aplicarVistaCat(b.dataset.cat);
-      render();
-    });
-  }
-  const conqTopBtn = document.getElementById('conqTopBtn');
-  if (conqTopBtn && !conqTopBtn.dataset.bound) {
-    conqTopBtn.dataset.bound = '1';
-    conqTopBtn.addEventListener('click', () => {
-      if (typeof conquistasAtivo === 'function' && !conquistasAtivo()) return;
-      salvarVista();
-      aplicarVistaCat(st.cat === 'conquistas' ? (ultimaCatCatalogo || 'jogo') : 'conquistas');
       render();
     });
   }
@@ -229,11 +218,6 @@ function card(i){
   const mostraMeta = st.cat === 'todos' || prefs.mostrarMeta;
   const badges = mostraMeta ? `<span class="badge">${esc(tipoOf(i))}</span>${i.l ? `<span class="badge ghost">${esc(i.l.slice(0,4))}</span>` : ''}` : '';
   const meta = (badges || cadeado) ? `<div class="meta">${badges}${cadeado}</div>` : '';
-  const nCols = (colecoes || []).reduce((acc, col) => acc + (Array.isArray(col.itens) && col.itens.includes(i.key) ? 1 : 0), 0);
-  const colIcon = nCols
-    ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3a2 2 0 0 0-2 2v16l8-4 8 4V5a2 2 0 0 0-2-2H6z"/></svg>'
-    : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9" y1="10" x2="15" y2="10"/></svg>';
-  const colBtn = !st.sel ? `<button class="card-col-btn${nCols ? ' is-in' : ''}" type="button" data-card-col="${esc(i.key)}" aria-label="${nCols ? `Em ${nCols} sequência(s) · Gerenciar` : 'Adicionar a uma sequência'}" title="${nCols ? `Em ${nCols} sequência(s)` : 'Adicionar a uma sequência'}">${colIcon}${nCols > 1 ? `<span>${nCols}</span>` : ''}</button>` : '';
   const eaPill = isEa ? '<span class="ea-pill" title="Em Early Access (aguardando versão 1.0)">EA</span>' : '';
   const prioLbl = (s2 === 'Na fila' && i.prio) ? {alta:'Alta', media:'Média', baixa:'Baixa'}[i.prio] : '';
   const prioPill = prioLbl ? `<span class="prio-pill prio-${esc(i.prio)}" title="Prioridade ${esc(prioLbl)}">${esc(prioLbl)}</span>` : '';
@@ -261,7 +245,7 @@ function card(i){
         ${progHtml}
         ${dataLanc}
       </div>
-    </button>${colBtn}
+    </button>
   </article>`;
 }
 
@@ -361,26 +345,7 @@ function renderTextType(el, texto){
 
 function renderStats(){
   let titulo = '', corCat = 'var(--jogo)', pct = 0, media = '—', ringSub = null, ringTitle = '';
-  if (st.cat === 'colecoes') {
-    const colAberta = colecoes.find(c => c.id === colUI.aberta);
-    if (colAberta) {
-      const s = statsColecao(colAberta);
-      titulo = colAberta.nome;
-      corCat = 'var(--col)';
-      pct = s.pct;
-      media = s.media || '—';
-    } else {
-      const keysCol = new Set(colecoes.flatMap(c => c.itens));
-      const baseCol = ITEMS.filter(i => keysCol.has(i.key));
-      const totalCol = baseCol.length;
-      const conclCol = baseCol.filter(i => grupo(i) === 'concluido').length;
-      const notasCol = baseCol.map(i => i.n).filter(n => n != null);
-      titulo = 'Coleções';
-      corCat = 'var(--col)';
-      pct = totalCol ? Math.round(conclCol / totalCol * 100) : 0;
-      media = notasCol.length ? (notasCol.reduce((a, b) => a + b, 0) / notasCol.length).toFixed(1).replace('.', ',') : '—';
-    }
-  } else if (st.cat === 'conquistas') {
+  if (st.cat === 'conquistas') {
     const lista = (typeof conquistasEntriesAgrupadas === 'function' && typeof conquistasEntriesBase === 'function')
       ? conquistasEntriesAgrupadas(conquistasEntriesBase(false))
       : Object.values(typeof conquistasMapa === 'function' ? conquistasMapa() : {}).map(ent => ({ent}));
@@ -431,7 +396,7 @@ function renderControles(){
     b.setAttribute('aria-pressed', String(k === st.cat));
     const cnt = k === 'conquistas'
       ? (typeof conquistasMapa === 'function' ? (Object.keys(conquistasMapa()).length || '') : '')
-      : ((k === 'saude' || k === 'colecoes' || k === 'concluidas') ? '' : ITEMS.filter(i => i.c === k && !(k === 'jogo' && ocultarDlcNoFiltro('todos') && ehDlc(i))).length);
+      : ((k === 'saude' || k === 'concluidas') ? '' : ITEMS.filter(i => i.c === k && !(k === 'jogo' && ocultarDlcNoFiltro('todos') && ehDlc(i))).length);
     b.querySelector('.n').textContent = cnt;
     const nh = b.querySelector('.n-h');
     if (nh) nh.textContent = cnt;
@@ -486,7 +451,6 @@ function animarVista(vistaId){
 }
 
 function render(){
-  if (st.cat === 'colecoes') st.cat = ultimaCatCatalogo || 'jogo';
   if (st.cat === 'social' && !socialAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   if (st.cat === 'conquistas' && !conquistasAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   salvarVista();
@@ -586,14 +550,6 @@ function embaralhar(arr){
   return a;
 }
 function dueloPoolAtual(){
-  if (st.cat === 'colecoes' && colUI.aberta) {
-    const c = colecoes.find(x => x.id === colUI.aberta);
-    if (c) {
-      const porKey = new Map(ITEMS.map(i => [i.key, i]));
-      const pool = c.itens.map(k => porKey.get(k)).filter(i => i && atual(i) === 'Na fila');
-      return {label: c.nome, tint: 'var(--jogo)', pool};
-    }
-  }
   const cat = CATS[st.cat] || {label: 'Catálogo', tint: 'var(--jogo)'};
   const pool = ITEMS.filter(i => (st.cat === 'todos' || i.c === st.cat) && atual(i) === 'Na fila');
   return {label: cat.label, tint: cat.tint || 'var(--jogo)', pool};
@@ -1196,14 +1152,12 @@ function preencherSheet(key){
   const sheet = document.getElementById('sheet');
   sheet.className = 'sheet';
   sheet.style.setProperty('--modal-tint', c.tint);
-  const seqStripHtml = typeof renderSeqStripHTML === 'function' ? renderSeqStripHTML(key) : '';
   const baseJogo = (ehDlc(i) && i.base) ? ITEMS.find(x => x.key === i.base) : null;
   const minhasDlcs = (i.c === 'jogo' && !ehDlc(i)) ? dlcsDe(key) : [];
   const dlcsHtml = (!modalEditando && minhasDlcs.length) ? `<div class="dlc-rel-box"><div class="dlc-rel-head">DLCs &amp; Expansões<span>${minhasDlcs.length}</span></div><div class="dlc-rel-list">${minhasDlcs.map(d => {
     const dc = capaDe(d), ds = atual(d);
     return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
   }).join('')}</div></div>` : '';
-  const nSeqs = typeof sequenciasDe === 'function' ? sequenciasDe(key).length : 0;
   const prioMap = {alta:'Alta', media:'Média', baixa:'Baixa'};
   const progTxt = fmtProg(i);
   const dur = fmtDuracaoDias(i.ini, i.k);
@@ -1250,18 +1204,56 @@ function preencherSheet(key){
     })() : ''}</div>` : '';
     if (ach && ach.tot) {
       const pctAch = Math.round((ach.done / ach.tot) * 100);
-      const ehPlat = typeof ehPlatinadoConq === 'function' ? ehPlatinadoConq(ach) : (pctAch === 100);
+      const eh100 = ach.done >= ach.tot;
+      const ehPlat = typeof ehPlatinadoConq === 'function' ? ehPlatinadoConq(ach) : eh100;
       const psn = typeof ehJogoPsn === 'function' && ehJogoPsn(prioId);
       const temLista = Array.isArray(ach.achs) && ach.achs.length > 0;
       const lblPrio = typeof rotuloServicoConq === 'function' ? rotuloServicoConq(prioId, ach) : (psn ? 'PSN' : 'Steam');
       const btnAttr = temLista ? `data-ver-conquistas="${esc(prioId)}"` : (psn ? `data-puxar-psn-id="${esc(prioId)}"` : `data-puxar-conq-id="${esc(prioId)}"`);
       const btnTxt = temLista ? (psn ? 'Ver troféus' : 'Ver conquistas') : (psn ? 'Carregar troféus' : 'Puxar lista da Steam');
-      return `<div class="ach-det-box">
-        <div class="ach-det-top${ehPlat ? ' is-100' : ''}">
-          <b>${trofeuSVG(15)} ${ids.length > 1 ? `${esc(lblPrio)} · ` : ''}${ach.done}/${ach.tot} (${pctAch}%${ehPlat && pctAch < 100 ? ' · Platina' : ''})</b>
+      const faltam = Math.max(0, ach.tot - ach.done);
+      const ultStr = (ach.ult && typeof fmtDataUnix === 'function') ? fmtDataUnix(ach.ult) : '';
+      const subBits = [];
+      if (psn) subBits.push(esc(ach.plat || 'PSN'));
+      if (ultStr) subBits.push(`Última em ${esc(ultStr)}`);
+      if (eh100) subBits.push('100% concluído');
+      else if (ehPlat) subBits.push(`Platinado · faltam ${faltam} (DLC)`);
+      else subBits.push(`Faltam ${faltam}`);
+      const desbloq = temLista
+        ? ach.achs.filter(a => a && a[5]).sort((a, b) => Number(b[6] || 0) - Number(a[6] || 0))
+        : [];
+      const previewImgs = [];
+      if (typeof urlIconeSteam === 'function') {
+        for (const a of desbloq) {
+          if (previewImgs.length >= 6) break;
+          const arq = a[2] || a[3];
+          if (!arq) continue;
+          const src1 = urlIconeSteam(prioId, arq, 0);
+          const src2 = urlIconeSteam(prioId, arq, 1);
+          previewImgs.push(`<img class="conq-row-ico" src="${esc(src1)}" alt="" title="${esc(a[0])}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fb="${esc(src2)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">`);
+        }
+      }
+      const resto = Math.max(0, ach.done - previewImgs.length);
+      const iconsBlockHtml = previewImgs.length
+        ? `<button type="button" class="ach-det-icons" ${btnAttr} title="${esc(btnTxt)}">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</button>`
+        : (!temLista ? `<button type="button" class="ach-det-load-hint" ${btnAttr}>Carregar ícones e lista completa →</button>` : '');
+      return `<div class="ach-det-box has-stats${ehPlat ? ' is-100' : ''}">
+        <div class="ach-det-head">
+          <div class="ach-det-head-l">
+            <span class="ach-det-title">${trofeuSVG(15)} ${psn ? 'Troféus' : 'Conquistas'}${ids.length > 1 ? ` · ${esc(lblPrio)}` : ''}</span>
+            ${ehPlat ? `<span class="ach-det-plat" title="${eh100 ? 'Platinado (100%)' : 'Platinado (troféu de Platina)'}">${platinaSVG(20)}</span>` : ''}
+          </div>
           <button class="btn" type="button" ${btnAttr}>${btnTxt}</button>
         </div>
-        <div class="ach-det-bar"><i style="width:${pctAch}%"></i></div>
+        <div class="ach-det-sub">${subBits.map(s => `<span>${s}</span>`).join('<span>·</span>')}</div>
+        <div class="ach-det-prog">
+          <div class="ach-det-prog-meta">
+            <span class="ach-det-prog-lbl">Progresso</span>
+            <span class="ach-det-pct">${ach.done}/${ach.tot} · ${pctAch}%</span>
+          </div>
+          <div class="ach-det-bar"><i style="width:${pctAch}%"></i></div>
+        </div>
+        ${iconsBlockHtml}
         ${svcBtnsHtml}
       </div>`;
     }
@@ -1336,7 +1328,6 @@ function preencherSheet(key){
           <div class="det-acts-main">
             <button class="btn det-edit-toggle" type="button" data-toggle-edit aria-expanded="${String(modalEditando)}">${modalEditando ? '✕ Fechar edição' : '✎ Editar mídia'}</button>
             ${grupo(i) !== 'concluido' ? '<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>' : ''}
-            <button class="btn" type="button" data-gerenciar-cols>Sequência${nSeqs ? ` (${nSeqs})` : ''}</button>
             ${i.video ? `<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>` : ''}
             ${(socialAtivo() && grupo(i) === 'concluido') ? `<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>` : ''}
             ${(socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) ? '<button class="btn" type="button" data-recomendar>Recomendar</button>' : ''}
@@ -1347,7 +1338,6 @@ function preencherSheet(key){
         <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
         <div id="det-edit-panel" class="det-edit-panel"${modalEditando ? '' : ' hidden'}></div>
         ${splitHtml}
-        ${!modalEditando ? seqStripHtml : ''}
       </div>
     </div>`;
   const heroBox = sheet.querySelector('.det-hero');
@@ -1409,34 +1399,6 @@ function preencherSheet(key){
     heroBox.addEventListener('pointerup', endDragPos);
     heroBox.addEventListener('pointercancel', endDragPos);
   }
-  sheet.querySelectorAll('[data-seq-tab]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (typeof seqAtivaId !== 'undefined') seqAtivaId = btn.dataset.seqTab;
-      preencherSheet(key);
-    });
-  });
-  sheet.querySelectorAll('[data-seq-open]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const alvoKey = btn.dataset.seqOpen;
-      if (!alvoKey || alvoKey === key || !ITEMS.some(x => x.key === alvoKey)) return;
-      modalKey = alvoKey;
-      modalEditando = false;
-      preencherSheet(alvoKey);
-      sheet.scrollTop = 0;
-    });
-  });
-  sheet.querySelector('[data-seq-editar]')?.addEventListener('click', e => {
-    const sid = e.currentTarget.dataset.seqEditar;
-    if (sid && typeof abrirColItensDlg === 'function') abrirColItensDlg(sid);
-  });
-  sheet.querySelector('[data-seq-gerenciar]')?.addEventListener('click', () => abrirMidiaColDlg(key));
-  requestAnimationFrame(() => {
-    const seqBox = sheet.querySelector('.seq-cards');
-    const seqCur = seqBox?.querySelector('.seq-card.is-current');
-    if (seqBox && seqCur) {
-      seqBox.scrollLeft = Math.max(0, seqCur.offsetLeft - (seqBox.clientWidth - seqCur.offsetWidth) / 2);
-    }
-  });
   if (typeof buscarFundoAuto === 'function') buscarFundoAuto(i);
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
   const editPanel = document.getElementById('det-edit-panel');
@@ -1570,8 +1532,6 @@ function preencherSheet(key){
       preencherSheet(relKey);
     });
   });
-  const gc = document.querySelector('[data-gerenciar-cols]');
-  if (gc) gc.addEventListener('click', () => abrirMidiaColDlg(key));
   const anBtn = document.querySelector('[data-analise]');
   if (anBtn) anBtn.addEventListener('click', () => abrirAnaliseDlg(key));
   const recBtn = document.querySelector('[data-recomendar]');
@@ -1716,7 +1676,6 @@ function abrirCardMenu(key, clientX, clientY){
       </div>` : ''}
     ${grupo(i) !== 'concluido' ? '<button type="button" class="cm-done" data-cm-concluir>✓ Concluir hoje</button>' : ''}
     <button type="button" class="cm-act${sAtual === 'No aguardo' ? ' is-accent' : ''}" data-cm-atualizar-data><span>↻ Atualizar data</span>${i.l ? `<small class="cm-act-sub">${esc(fmtData(i.l))}</small>` : ''}</button>
-    <button type="button" class="cm-act" data-cm-seq><span>Sequências</span></button>
     <div class="cm-foot">
       <button type="button" class="link" data-cm-editar>Editar mídia</button>
       <button type="button" class="link" data-cm-abrir>Detalhes</button>
@@ -1801,11 +1760,6 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
     atualizarDataItem(key);
     return;
   }
-  if (e.target.closest('[data-cm-seq]')) {
-    fecharCardMenu();
-    abrirMidiaColDlg(key);
-    return;
-  }
   const pBtn = e.target.closest('[data-cm-prio]');
   if (pBtn) {
     const cur = ITEMS.find(x => x.key === key)?.prio || null;
@@ -1869,7 +1823,7 @@ function abrirMenuPorAlvo(alvo, clientX, clientY){
 }
 const gridEl = document.getElementById('grid');
 gridEl.addEventListener('pointerdown', e => {
-  if (e.pointerType !== 'touch' || e.target.closest('[data-card-col]')) return;
+  if (e.pointerType !== 'touch') return;
   const alvo = alvoCardMenu(e.target);
   if (!alvo) return;
   clearTimeout(cardPeekTimer);
@@ -1927,8 +1881,6 @@ gridEl.addEventListener('click', e => {
     }
     return;
   }
-  const cb = e.target.closest('[data-card-col]');
-  if (cb) { limparCardPeek(); e.stopPropagation(); abrirMidiaColDlg(cb.dataset.cardCol); return; }
   if (Date.now() < cardPeekSuppressClick) { e.preventDefault(); e.stopPropagation(); return; }
   limparCardPeek();
   if (st.cat === 'social' && socialClique(e)) return;
