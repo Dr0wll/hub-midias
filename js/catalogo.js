@@ -1643,10 +1643,12 @@ function abrir(key, origemEl){
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sheet = document.getElementById('sheet');
   const flipCard = sheet ? sheet.querySelector('#det-flip') : null;
-  m.classList.remove('is-closing', 'morph-open', 'morph-close');
+  m.classList.remove('is-closing', 'morph-open', 'morph-close', 'morph-settled');
+  const vaiMorph = !reduced && origemEl && origemEl.isConnected && flipCard && sheet;
+  if (vaiMorph) m.classList.add('morph-open');
   if (!m.open) m.showModal();
   if (sheet) sheet.scrollTop = 0;
-  if (!reduced && origemEl && origemEl.isConnected && flipCard && sheet) {
+  if (vaiMorph) {
     const src = origemEl.getBoundingClientRect();
     const dst = flipCard.getBoundingClientRect();
     if (src.width > 0 && dst.width > 0 && src.bottom > 0 && src.top < window.innerHeight) {
@@ -1668,7 +1670,6 @@ function abrir(key, origemEl){
       const dy = (src.top + src.height / 2) - (dst.top + dst.height / 2);
       const sx = src.width / dst.width;
       const sy = src.height / dst.height;
-      m.classList.add('morph-open');
       ghost.style.transformOrigin = 'center center';
       ghost.style.transition = 'none';
       ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
@@ -1687,6 +1688,7 @@ function abrir(key, origemEl){
         sheet.style.transition = '';
         sheet.style.opacity = '';
         sheet.style.transform = '';
+        m.classList.add('morph-settled');
         m.classList.remove('morph-open');
       };
       const onEnd = e => { if (e.target === ghost && e.propertyName === 'transform') finalizar(); };
@@ -1701,6 +1703,7 @@ function abrir(key, origemEl){
       m._openT = setTimeout(finalizar, 360);
       return;
     }
+    m.classList.remove('morph-open');
   }
 }
 

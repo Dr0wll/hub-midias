@@ -420,7 +420,7 @@ function limparGhostModal(){
     if (fc) fc.style.visibility = '';
     const sh = m.querySelector('.sheet');
     if (sh) { sh.style.transition = ''; sh.style.opacity = ''; sh.style.transform = ''; }
-    m.classList.remove('morph-open', 'morph-close');
+    m.classList.remove('morph-open', 'morph-close', 'morph-settled');
   }
   restaurarOrigemModal();
 }
@@ -507,7 +507,7 @@ function fecharDialogo(dlg){
   dlg.classList.add('is-closing');
   clearTimeout(dlg._closeT);
   dlg._closeT = setTimeout(() => {
-    dlg.classList.remove('is-closing', 'morph-open', 'morph-close');
+    dlg.classList.remove('is-closing', 'morph-open', 'morph-close', 'morph-settled');
     if (dlg.id === 'modal') limparGhostModal();
     if (dlg.open) dlg.close();
   }, 165);

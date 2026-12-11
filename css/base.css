@@ -1077,8 +1077,8 @@ dialog#modal .sheet{
 .det-hero-posbar .det-hero-btn{height:30px;padding:0 11px;font-size:.74rem}
 .det-body{position:relative;z-index:2;padding:0 32px 30px;min-width:0;max-width:100%}
 dialog#modal .det{position:relative;z-index:2}
-dialog[open] .sheet{animation:modalIn var(--dur-modal-open) var(--ease-out) both}
-dialog.is-closing .sheet{animation:modalOut var(--dur-modal-close) var(--ease-out) both;pointer-events:none}
+dialog[open]:not(.morph-open):not(.morph-settled):not(.morph-close) .sheet{animation:modalIn var(--dur-modal-open) var(--ease-out) both}
+dialog.is-closing:not(.morph-close) .sheet{animation:modalOut var(--dur-modal-close) var(--ease-out) both;pointer-events:none}
 dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!important}
 .morph-ghost{
   position:fixed;z-index:20;pointer-events:none;border-radius:var(--r);overflow:hidden;
@@ -2066,8 +2066,8 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
     width:calc(100vw - 16px);
     margin:auto auto calc(10px + env(safe-area-inset-bottom,0px));
   }
-  dialog[open] .sheet{animation-name:modalInMobile}
-  dialog.is-closing .sheet{animation-name:modalOutMobile}
+  dialog[open]:not(.morph-open):not(.morph-settled):not(.morph-close) .sheet{animation-name:modalInMobile}
+  dialog.is-closing:not(.morph-close) .sheet{animation-name:modalOutMobile}
   dialog .sheet{padding:18px;max-height:88vh;max-height:88dvh}
   dialog#modal .sheet{padding:0;max-height:88vh;max-height:88dvh}
   .acc-head{padding:12px}
