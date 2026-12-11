@@ -1504,6 +1504,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
     notas: key && edicoes[key] && edicoes[key].notas != null ? edicoes[key].notas : null,
     fundo: key && edicoes[key] && edicoes[key].fundo ? edicoes[key].fundo : null,
     fundoPos: key && edicoes[key] && edicoes[key].fundoPos != null ? edicoes[key].fundoPos : null,
+    fundoFlip: key && edicoes[key] && edicoes[key].fundoFlip ? true : null,
     prog: progSalvar
   };
   const prevTags = new Set(((prevIt?.tags) || []).map(x => x.toLowerCase()));

@@ -804,7 +804,7 @@ function aplicarFundoManual(key, url){
   toast('Plano de fundo atualizado.');
 }
 function removerFundo(key){
-  edicoes[key] = {...(edicoes[key] || {}), fundo: null, fundoPos: null};
+  edicoes[key] = {...(edicoes[key] || {}), fundo: null, fundoPos: null, fundoFlip: null};
   gravarEdicoes();
   if (typeof fundosCache !== 'undefined') {
     delete fundosCache[key];
@@ -823,12 +823,14 @@ async function abrirSeletorFundo(key){
   if (capasBox) capasBox.hidden = true;
   const meu = ++reqFundos;
   const googleUrl = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(i.t + ' wallpaper artwork')}`;
+  const temFundo = !!(typeof fundoDe === 'function' ? fundoDe(i).url : i.fundo);
   box.hidden = false;
   box.innerHTML = `
     <div class="capa-picker-head">
       <b>Escolher plano de fundo</b>
       <div class="capa-picker-acts">
         <a class="btn" href="${esc(googleUrl)}" target="_blank" rel="noopener">Procurar no Google</a>
+        ${temFundo ? `<button class="btn" type="button" data-flip-fundo aria-pressed="${!!i.fundoFlip}" title="Espelhar fundo horizontalmente">⇄ Espelhar</button>` : ''}
         ${i.fundo ? '<button class="link" type="button" data-limpar-fundo>Voltar ao automático</button>' : ''}
         <button class="link" type="button" data-fechar-fundos>Fechar</button>
       </div>
@@ -840,6 +842,16 @@ async function abrirSeletorFundo(key){
     <div id="fundo-res"><p class="hint" style="margin:0">Buscando banners e artes panorâmicas…</p></div>`;
   box.querySelector('[data-fechar-fundos]').addEventListener('click', () => { box.hidden = true; });
   box.querySelector('[data-limpar-fundo]')?.addEventListener('click', () => removerFundo(key));
+  box.querySelector('[data-flip-fundo]')?.addEventListener('click', e => {
+    const novo = !ITEMS.find(x => x.key === key)?.fundoFlip;
+    edicoes[key] = {...(edicoes[key] || {}), fundoFlip: novo ? true : null};
+    gravarEdicoes();
+    recarregarItens();
+    e.currentTarget.setAttribute('aria-pressed', String(novo));
+    document.querySelector('#sheet .det-hero')?.classList.toggle('is-flipped-x', novo);
+    document.querySelector('#sheet [data-pos-flip]')?.setAttribute('aria-pressed', String(novo));
+    toast(novo ? 'Fundo espelhado.' : 'Espelhamento removido.');
+  });
   const usarLink = () => {
     const u = document.getElementById('fundo-url-inp').value.trim();
     if (!/^https?:\/\//i.test(u)) return toast('O link precisa começar com http:// ou https://');
@@ -1486,6 +1498,8 @@ function preencherSheet(key){
   const capa = capaDe(i);
   const fundo = typeof fundoDe === 'function' ? fundoDe(i) : {url: capa, blur: true, fallback: '', coverFallback: ''};
   const fundoPos = (i.fundoPos != null && !isNaN(Number(i.fundoPos))) ? Math.max(0, Math.min(100, Math.round(Number(i.fundoPos)))) : 26;
+  let fundoPosSalvo = fundoPos;
+  let fundoFlipSalvo = !!i.fundoFlip;
   const sheet = document.getElementById('sheet');
   sheet.className = 'sheet';
   sheet.style.setProperty('--modal-tint', c.tint);
@@ -1612,7 +1626,7 @@ function preencherSheet(key){
     : '';
 
   sheet.innerHTML = `
-    <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}">
+    <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}${fundoFlipSalvo ? ' is-flipped-x' : ''}">
       ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
       <div class="det-hero-left">
         <button class="det-hero-btn det-hero-btn-sutil" type="button" data-detalhes title="Ver todos os detalhes e editar">Detalhes</button>
@@ -1627,6 +1641,7 @@ function preencherSheet(key){
         <span class="det-hero-pos-hint">Arraste o fundo</span>
         <input type="range" id="det-hero-pos-rng" min="0" max="100" step="1" value="${fundoPos}" aria-label="Posição vertical do fundo">
         <span class="det-hero-pos-val" id="det-hero-pos-val">${fundoPos}%</span>
+        <button type="button" class="det-hero-btn" data-pos-flip aria-pressed="${fundoFlipSalvo}" title="Espelhar fundo horizontalmente">⇄ Espelhar</button>
         <button type="button" class="det-hero-btn" data-pos-reset>Padrão</button>
         <button type="button" class="det-hero-btn is-save" data-pos-ok>✓ Salvar</button>
       </div>` : ''}
@@ -1687,28 +1702,55 @@ function preencherSheet(key){
     const posBar = document.getElementById('det-hero-posbar');
     const posRng = document.getElementById('det-hero-pos-rng');
     const posVal = document.getElementById('det-hero-pos-val');
-    let posAtual = fundoPos;
+    const posFlipBtn = heroBox.querySelector('[data-pos-flip]');
+    let posAtual = fundoPosSalvo;
+    let flipAtual = fundoFlipSalvo;
     const aplicarPosPreview = p => {
       posAtual = Math.max(0, Math.min(100, Math.round(Number(p) || 0)));
       heroImg.style.objectPosition = `center ${posAtual}%`;
       if (posRng) posRng.value = String(posAtual);
       if (posVal) posVal.textContent = `${posAtual}%`;
     };
+    const aplicarFlipPreview = on => {
+      flipAtual = !!on;
+      heroBox.classList.toggle('is-flipped-x', flipAtual);
+      if (posFlipBtn) posFlipBtn.setAttribute('aria-pressed', String(flipAtual));
+      const pBtn = document.querySelector('#det-fundos [data-flip-fundo]');
+      if (pBtn) pBtn.setAttribute('aria-pressed', String(flipAtual));
+    };
     const setModoPos = (on, restaurar = true) => {
+      if (on) {
+        fundoFlipSalvo = !!ITEMS.find(x => x.key === key)?.fundoFlip;
+        flipAtual = fundoFlipSalvo;
+        if (posFlipBtn) posFlipBtn.setAttribute('aria-pressed', String(flipAtual));
+      }
       heroBox.classList.toggle('is-repositioning', !!on);
       if (posBar) posBar.hidden = !on;
       if (posBtn) posBtn.setAttribute('aria-pressed', String(!!on));
-      if (!on && restaurar) aplicarPosPreview(fundoPos);
+      if (!on && restaurar) {
+        aplicarPosPreview(fundoPosSalvo);
+        aplicarFlipPreview(fundoFlipSalvo);
+      }
     };
     if (posBtn) posBtn.addEventListener('click', () => setModoPos(!heroBox.classList.contains('is-repositioning'), true));
+    if (posFlipBtn) posFlipBtn.addEventListener('click', () => aplicarFlipPreview(!flipAtual));
     if (posRng) posRng.addEventListener('input', () => aplicarPosPreview(posRng.value));
-    heroBox.querySelector('[data-pos-reset]')?.addEventListener('click', () => aplicarPosPreview(26));
+    heroBox.querySelector('[data-pos-reset]')?.addEventListener('click', () => {
+      aplicarPosPreview(26);
+      aplicarFlipPreview(false);
+    });
     heroBox.querySelector('[data-pos-ok]')?.addEventListener('click', () => {
-      edicoes[key] = {...(edicoes[key] || {}), fundoPos: posAtual === 26 ? null : posAtual};
+      edicoes[key] = {
+        ...(edicoes[key] || {}),
+        fundoPos: posAtual === 26 ? null : posAtual,
+        fundoFlip: flipAtual ? true : null
+      };
+      fundoPosSalvo = posAtual;
+      fundoFlipSalvo = flipAtual;
       gravarEdicoes();
       recarregarItens();
       setModoPos(false, false);
-      toast('Posição do fundo salva.');
+      toast('Ajuste do fundo salvo.');
     });
     let dragPos = null;
     heroBox.addEventListener('pointerdown', e => {

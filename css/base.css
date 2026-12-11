@@ -1016,6 +1016,8 @@ dialog#modal .sheet{
 .det-hero.is-blur .det-hero-img{
   filter:blur(22px) saturate(145%) brightness(.68);transform:scale(1.16);opacity:.62;
 }
+.det-hero.is-flipped-x .det-hero-img{transform:scaleX(-1)}
+.det-hero.is-blur.is-flipped-x .det-hero-img{transform:scale(-1.16,1.16)}
 .det-hero::after{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(180deg,rgba(17,19,26,.02) 0%,rgba(17,19,26,.05) 62%,rgba(17,19,26,.48) 84%,#11131a 100%);
@@ -1483,6 +1485,11 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .capa-picker-head b{font-size:.88rem;color:var(--ink)}
 .capa-picker-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .capa-picker-acts .btn{min-height:32px;padding:4px 10px;font-size:.78rem}
+.capa-picker-acts .btn[aria-pressed="true"]{
+  background:color-mix(in srgb,var(--modal-tint,var(--jogo)) 26%,#171a23);
+  border-color:color-mix(in srgb,var(--modal-tint,var(--jogo)) 62%,transparent);
+  color:var(--ink);
+}
 .capa-url-row{display:flex;gap:8px;align-items:center}
 .capa-url-row .field{flex:1;min-height:36px;padding:6px 10px;font-size:.84rem}
 .capa-url-row .btn{min-height:36px;padding:6px 12px;font-size:.82rem}
