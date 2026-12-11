@@ -855,7 +855,7 @@ dialog{
   width:min(620px,calc(100vw - 32px));max-width:none;margin:auto;overflow:visible;
 }
 dialog#modal{width:min(1140px,calc(100vw - 32px))}
-dialog#novo{width:min(900px,calc(100vw - 32px))}
+dialog#novo{width:min(960px,calc(100vw - 32px))}
 dialog#dueloDlg{width:min(720px,calc(100vw - 32px))}
 dialog#codigoDlg{width:min(380px,calc(100vw - 32px))}
 .cod-form{display:grid;gap:10px;margin-top:14px}
@@ -1686,9 +1686,9 @@ dialog#novo .field{min-height:34px;padding:6px 10px;font-size:.82rem}
 dialog#novo .csel-trigger{min-height:34px;padding:6px 10px;font-size:.82rem}
 dialog#novo .pr-star{height:26px}
 dialog#novo .pr-star svg{width:15px;height:15px}
-dialog#novo .novo-dates-3{gap:6px}
-dialog#novo .novo-dates-3 .field{padding:5px 7px;font-size:.76rem}
-dialog#novo .novo-dates-3 .date-clear{width:24px;height:24px;font-size:.66rem}
+dialog#novo .novo-dates-3{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+dialog#novo .novo-dates-3 .field{padding:6px 10px;font-size:.84rem;font-variant-numeric:tabular-nums}
+dialog#novo .novo-dates-3 .date-clear{width:28px;height:28px;font-size:.72rem}
 dialog#novo .det-acts-sec{padding:9px 11px;gap:8px}
 dialog#novo .form-foot{margin-top:10px;padding-top:10px}
 .lote-head-acts{display:flex;align-items:center;gap:8px;flex:none}
@@ -2026,7 +2026,7 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
   .pr-star svg{width:16px;height:16px}
   .novo-grid{grid-template-columns:1fr}
   .form-sec{padding:12px}
-  .novo-dates-3{grid-template-columns:1fr}
+  .novo-dates-3,dialog#novo .novo-dates-3{grid-template-columns:1fr}
   .form-foot{flex-direction:column-reverse;align-items:stretch}
   .form-foot .group{width:100%}
   .keys-grid{grid-template-columns:1fr}
