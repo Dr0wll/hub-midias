@@ -609,25 +609,108 @@ function iniciarChaves(){
 function abrirNovo(){ abrirForm(null); }
 
 function abrirForm(key){
-  const i = key ? ITEMS.find(x => x.key === key) : null;
-  const colAlvo = (!i && st.cat === 'colecoes' && colUI.aberta) ? (colecoes.find(x => x.id === colUI.aberta) || null) : null;
-  const catPadrao = i ? i.c : (colAlvo && CATS[colAlvo.grupo] ? colAlvo.grupo : (['jogo','audiovisual','livro'].includes(st.cat) ? st.cat : 'jogo'));
+  if (key && typeof abrir === 'function') {
+    abrir(key, null, {editar: true});
+    return;
+  }
+  const colAlvo = (!key && st.cat === 'colecoes' && colUI.aberta) ? (colecoes.find(x => x.id === colUI.aberta) || null) : null;
+  const catPadrao = (colAlvo && CATS[colAlvo.grupo] ? colAlvo.grupo : (['jogo','audiovisual','livro'].includes(st.cat) ? st.cat : 'jogo'));
   const modal = document.getElementById('modal');
-  if (modal.open) modal.close();
+  if (modal && modal.open) modal.close();
+  const ep = document.getElementById('det-edit-panel');
+  if (ep) ep.innerHTML = '';
   const d = document.getElementById('novo');
-  d.innerHTML = `
-    <div class="sheet">
-      <div class="head">
-        <div>
-          <h2 id="n-title">${i ? 'Editar mídia' : 'Adicionar mídia'}</h2>
-          ${colAlvo ? `<p class="hint" style="margin:4px 0 0">Será adicionada à sequência “${esc(colAlvo.nome)}”.</p>` : ''}
-        </div>
-        <div class="lote-head-acts">
-          ${!i ? '<button class="btn lote-switch-btn" type="button" data-abrir-lote>Adicionar vários</button>' : ''}
-          <button class="x" type="button" data-fechar-novo aria-label="Fechar">✕</button>
-        </div>
+  d.innerHTML = `<div class="sheet">
+    <div class="head">
+      <div>
+        <h2 id="n-title">Adicionar mídia</h2>
+        ${colAlvo ? `<p class="hint" style="margin:4px 0 0">Será adicionada à sequência “${esc(colAlvo.nome)}”.</p>` : ''}
       </div>
-      <div class="novo-form">
+      <div class="lote-head-acts">
+        <button class="btn lote-switch-btn" type="button" data-abrir-lote>Adicionar vários</button>
+        <button class="x" type="button" data-fechar-novo aria-label="Fechar">✕</button>
+      </div>
+    </div>
+    <div id="novo-form-host"></div>
+  </div>`;
+  montarCamposFormulario(document.getElementById('novo-form-host'), null, {
+    inline: false,
+    colAlvoId: colAlvo ? colAlvo.id : null,
+    catPadrao,
+    dialogEl: d
+  });
+  d.querySelectorAll('[data-fechar-novo]').forEach(b => b.addEventListener('click', () => fecharDialogo(d)));
+  d.querySelector('[data-abrir-lote]')?.addEventListener('click', () => abrirFormLote(colAlvo ? colAlvo.id : null));
+  if (!d.open) d.showModal();
+  const sh = d.querySelector('.sheet');
+  if (sh) sh.scrollTop = 0;
+  document.getElementById('n-t')?.focus();
+}
+
+function montarEditorInline(container, key, opts = {}){
+  const i = key ? ITEMS.find(x => x.key === key) : null;
+  if (!container || !i) return;
+  const nv = document.getElementById('novo');
+  if (nv && !nv.open) nv.innerHTML = '';
+  montarCamposFormulario(container, i, {
+    inline: true,
+    catPadrao: i.c,
+    onCancel: opts.onCancel,
+    onSaved: opts.onSaved
+  });
+}
+
+function montarCamposFormulario(root, i, opts = {}){
+  const key = i ? i.key : null;
+  const inline = !!opts.inline;
+  const catPadrao = i ? i.c : (opts.catPadrao || 'jogo');
+  const colAlvoId = opts.colAlvoId || null;
+  const capaAtual = i ? capaDe(i) : '';
+  const pUn = i ? ((i.prog && i.prog.un) || progPadraoUn(i)) : 'h';
+  const pAt = i && i.prog && i.prog.atual != null ? i.prog.atual : '';
+  const pTot = i && i.prog && i.prog.total != null ? i.prog.total : '';
+  const pTemp = i && i.prog && i.prog.temp != null ? i.prog.temp : '';
+  const unRot = {ep:'Ep.', cap:'Cap.', pag:'Pág.', ed:'Ed.', min:'Min.', h:'Horas'}[pUn] || 'Atual';
+
+  const secAcomp = `
+        <section class="form-sec">
+          <h3 class="form-sec-tit">Acompanhamento</h3>
+          <div class="novo-grid">
+            <label>Status<select id="n-s" class="field"></select></label>
+            <label>Onde (plataforma ou serviço)<input id="n-onde" class="field" type="text" placeholder="ex.: PC, Netflix" value="${esc(i && i.onde ? i.onde : '')}"></label>
+            <label id="lbl-ea" class="switch an-spoiler-box ea-switch-box full" style="display:none"><span class="an-spoiler-txt"><b>Early Access</b><small>Mantém em No aguardo (aguardando a versão final 1.0)</small></span><input type="checkbox" role="switch" id="n-ea"${i && i.ea ? ' checked' : ''}></label>
+            <label id="lbl-prio" class="full" style="display:none">Prioridade na fila<select id="n-prio" class="field">
+              <option value=""${!i || !i.prio ? ' selected' : ''}>Sem prioridade</option>
+              <option value="alta"${i && i.prio === 'alta' ? ' selected' : ''}>Alta</option>
+              <option value="media"${i && i.prio === 'media' ? ' selected' : ''}>Média</option>
+              <option value="baixa"${i && i.prio === 'baixa' ? ' selected' : ''}>Baixa</option>
+            </select></label>
+            ${inline ? `<div class="full" style="display:grid;gap:6px">
+              <span style="font-size:.82rem;color:var(--ink-2)">Progresso</span>
+              <div class="det-prog">
+                ${pUn === 'ep' ? `<label class="det-prog-fld">Temp.<input id="n-prog-temp" class="field det-prog-inp" type="number" min="1" step="1" placeholder="1" value="${esc(pTemp)}"></label>` : ''}
+                <label class="det-prog-fld">${unRot}<input id="n-prog-atual" class="field det-prog-inp" type="number" min="0" step="${pUn === 'h' ? '0.5' : '1'}" placeholder="0" value="${esc(pAt)}"></label>
+                <span class="det-prog-sep">/</span>
+                <input id="n-prog-total" class="field det-prog-inp" type="number" min="0" step="${pUn === 'h' ? '0.5' : '1'}" placeholder="total" aria-label="Total" value="${esc(pTot)}">
+                <button type="button" class="btn det-prog-btn" data-n-prog-step="-1" aria-label="Diminuir progresso">−1</button>
+                <button type="button" class="btn det-prog-btn" data-n-prog-step="1" aria-label="Avançar progresso">+1</button>
+              </div>
+            </div>` : ''}
+            <label id="lbl-motivo" class="full" style="display:none">Motivo (opcional)<input id="n-motivo" class="field" type="text" maxlength="140" placeholder="Por que parou ou pausou?" value="${esc(i && i.motivo ? i.motivo : '')}"></label>
+            <div class="full form-nota-wrap">
+              <span>Nota</span>
+              <input type="hidden" id="n-n" value="${i && i.n != null ? i.n : ''}">
+              <div id="n-rating"></div>
+            </div>
+            <div class="novo-dates-3 full">
+              <div class="date-fld"><label for="n-l">Lançamento</label><div class="date-row"><input id="n-l" class="field" type="date" value="${esc(i && i.l ? i.l : '')}"><button type="button" class="date-clear" data-limpar-data="n-l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento"${i && i.l ? '' : ' hidden'}>✕</button></div></div>
+              <div class="date-fld"><label for="n-ini">Início</label><div class="date-row"><input id="n-ini" class="field" type="date" value="${esc(i && i.ini ? i.ini : '')}"><button type="button" class="date-clear" data-limpar-data="n-ini" aria-label="Apagar data de início" title="Apagar data de início"${i && i.ini ? '' : ' hidden'}>✕</button></div></div>
+              <div class="date-fld"><label for="n-k">Conclusão</label><div class="date-row"><input id="n-k" class="field" type="date" value="${esc(i && i.k ? i.k : '')}"><button type="button" class="date-clear" data-limpar-data="n-k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão"${i && i.k ? '' : ' hidden'}>✕</button></div></div>
+            </div>
+          </div>
+        </section>`;
+
+  const secIdent = `
         <section class="form-sec">
           <h3 class="form-sec-tit">Identificação</h3>
           <div class="novo-grid">
@@ -648,43 +731,29 @@ function abrirForm(key){
               <div id="n-base-sug" class="sug base-sug" hidden></div>
             </div>
           </div>
-        </section>
+        </section>`;
 
-        <section class="form-sec">
-          <h3 class="form-sec-tit">Acompanhamento</h3>
-          <div class="novo-grid">
-            <label>Status<select id="n-s" class="field"></select></label>
-            <label>Onde (plataforma ou serviço)<input id="n-onde" class="field" type="text" placeholder="ex.: PC, Netflix" value="${esc(i && i.onde ? i.onde : '')}"></label>
-            <label id="lbl-ea" class="switch an-spoiler-box ea-switch-box full" style="display:none"><span class="an-spoiler-txt"><b>Early Access</b><small>Mantém em No aguardo (aguardando a versão final 1.0)</small></span><input type="checkbox" role="switch" id="n-ea"${i && i.ea ? ' checked' : ''}></label>
-            <label id="lbl-prio" class="full" style="display:none">Prioridade na fila<select id="n-prio" class="field">
-              <option value=""${!i || !i.prio ? ' selected' : ''}>Sem prioridade</option>
-              <option value="alta"${i && i.prio === 'alta' ? ' selected' : ''}>Alta</option>
-              <option value="media"${i && i.prio === 'media' ? ' selected' : ''}>Média</option>
-              <option value="baixa"${i && i.prio === 'baixa' ? ' selected' : ''}>Baixa</option>
-            </select></label>
-            <label id="lbl-motivo" class="full" style="display:none">Motivo (opcional)<input id="n-motivo" class="field" type="text" maxlength="140" placeholder="Por que parou ou pausou?" value="${esc(i && i.motivo ? i.motivo : '')}"></label>
-            <div class="full form-nota-wrap">
-              <span>Nota</span>
-              <input type="hidden" id="n-n" value="${i && i.n != null ? i.n : ''}">
-              <div id="n-rating"></div>
-            </div>
-            <div class="novo-dates-3 full">
-              <div class="date-fld"><label for="n-l">Lançamento</label><div class="date-row"><input id="n-l" class="field" type="date" value="${esc(i && i.l ? i.l : '')}"><button type="button" class="date-clear" data-limpar-data="n-l" aria-label="Apagar data de lançamento" title="Apagar data de lançamento"${i && i.l ? '' : ' hidden'}>✕</button></div></div>
-              <div class="date-fld"><label for="n-ini">Início</label><div class="date-row"><input id="n-ini" class="field" type="date" value="${esc(i && i.ini ? i.ini : '')}"><button type="button" class="date-clear" data-limpar-data="n-ini" aria-label="Apagar data de início" title="Apagar data de início"${i && i.ini ? '' : ' hidden'}>✕</button></div></div>
-              <div class="date-fld"><label for="n-k">Conclusão</label><div class="date-row"><input id="n-k" class="field" type="date" value="${esc(i && i.k ? i.k : '')}"><button type="button" class="date-clear" data-limpar-data="n-k" aria-label="Apagar data de conclusão" title="Apagar data de conclusão"${i && i.k ? '' : ' hidden'}>✕</button></div></div>
-            </div>
-          </div>
-        </section>
-
+  const secOrg = `
         <section class="form-sec">
           <h3 class="form-sec-tit">Organização &amp; Mídia</h3>
           <div class="novo-grid">
             <label class="full">Tags (separadas por vírgula)<input id="n-tags" class="field" type="text" placeholder="ex.: favorito, co-op" value="${esc(i && i.tags ? i.tags.join(', ') : '')}"></label>
             <label class="full">Link de gameplay ou vídeo (YouTube, Twitch…)<input id="n-video" class="field" type="url" placeholder="https://…" value="${esc(i && i.video ? i.video : '')}"></label>
             <label class="full">Link da capa (opcional, sobrescreve a busca automática)<input id="n-capa" class="field" type="url" placeholder="https://…" value="${esc(i && i.capa ? i.capa : '')}"></label>
+            ${inline ? `<div class="full det-acts-sec">
+              <label class="switch"><input type="checkbox" role="switch" id="n-travado"${i && i.travado ? ' checked' : ''}> Bloquear atualizações automáticas</label>
+              <div class="det-acts-capa">
+                <button class="btn" type="button" data-buscar-capa>Buscar capa</button>
+                ${capaAtual ? '<button class="link" type="button" data-remover-capa>Remover capa</button>' : ''}
+                <button class="btn" type="button" data-buscar-fundo>Trocar fundo</button>
+                ${i && i.fundo ? '<button class="link" type="button" data-remover-fundo>Remover fundo</button>' : ''}
+              </div>
+            </div>
+            <div id="det-capas" class="capa-picker full" hidden></div>` : ''}
           </div>
-        </section>
+        </section>`;
 
+  const secIds = `
         <section class="form-sec" id="sec-jogo-ids">
           <h3 class="form-sec-tit">Integrações &amp; Conquistas</h3>
           <div class="novo-grid">
@@ -704,17 +773,23 @@ function abrirForm(key){
               <option value="melhor"${i && i.conqPrio === 'melhor' ? ' selected' : ''}>Maior progresso / Platinado</option>
             </select></label>
           </div>
-        </section>
+        </section>`;
+
+  root.innerHTML = `
+      <div class="novo-form">
+        ${inline ? (secAcomp + secIdent + secOrg + secIds) : (secIdent + secAcomp + secOrg + secIds)}
       </div>
       <p class="erro" id="n-erro" role="alert"></p>
       <div class="keys-actions form-foot">
-        <button class="link" type="button" data-fechar-novo>Cancelar</button>
+        ${inline ? '<button class="hold-button" type="button" data-remover></button>' : '<button class="link" type="button" data-fechar-novo>Cancelar</button>'}
         <div class="group">
+          ${inline ? '<button class="link" type="button" data-fechar-edit-inline>Fechar edição</button>' : ''}
           <button class="hold-button hold-button--warn" id="n-forcar" type="button" hidden></button>
           <button class="btn btn-primary" id="n-salvar" type="button">${i ? 'Salvar alterações' : 'Adicionar'}</button>
         </div>
-      </div>
-    </div>`;
+      </div>`;
+
+  const saveOpts = { inline, onSaved: opts.onSaved };
   const msgDup = 'Já existe uma mídia com esse título nesta categoria.';
   const plusSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
   const montarForcar = () => {
@@ -730,7 +805,7 @@ function abrirForm(key){
       holdTime: 1600,
       releaseTime: 200,
       onTap: () => toast('Segure o botão para confirmar.'),
-      onHold: () => setTimeout(() => { if (!salvarItem(key, colAlvo ? colAlvo.id : null, true)) montarForcar(); }, 320)
+      onHold: () => setTimeout(() => { if (!salvarItem(key, colAlvoId, true, saveOpts)) montarForcar(); }, 320)
     });
   };
   let dupAtiva = false;
@@ -750,14 +825,12 @@ function abrirForm(key){
       dupAtiva = false;
     }
   };
-  d.querySelectorAll('[data-fechar-novo]').forEach(b => b.addEventListener('click', () => fecharDialogo(d)));
-  d.querySelector('[data-abrir-lote]')?.addEventListener('click', () => abrirFormLote(colAlvo ? colAlvo.id : null));
-  document.getElementById('n-c').addEventListener('change', () => { atualizarCamposForm(i, key); buscarSugestoes(); atualizarDuplicada(); });
+  document.getElementById('n-c').addEventListener('change', () => { atualizarCamposForm(i, key, root); buscarSugestoes(); atualizarDuplicada(); });
   document.getElementById('n-tipo').addEventListener('change', () => { buscarSugestoes(); atualizarCampoBase(i, key); });
   document.getElementById('n-s').addEventListener('change', () => atualizarCampoEa());
   document.getElementById('n-t').addEventListener('input', () => { buscarSugestoes(); atualizarDuplicada(); });
   const atualizarBotoesData = () => {
-    d.querySelectorAll('[data-limpar-data]').forEach(btn => {
+    root.querySelectorAll('[data-limpar-data]').forEach(btn => {
       const inp = document.getElementById(btn.dataset.limparData);
       btn.hidden = !(inp && inp.value);
     });
@@ -769,7 +842,7 @@ function abrirForm(key){
       inp.addEventListener('change', atualizarBotoesData);
     }
   });
-  d.querySelectorAll('[data-limpar-data]').forEach(btn => {
+  root.querySelectorAll('[data-limpar-data]').forEach(btn => {
     btn.addEventListener('click', () => {
       const inp = document.getElementById(btn.dataset.limparData);
       if (inp) inp.value = '';
@@ -789,7 +862,32 @@ function abrirForm(key){
     atualizarBotoesData();
     atualizarDuplicada();
   });
-  document.getElementById('n-salvar').addEventListener('click', () => salvarItem(key, colAlvo ? colAlvo.id : null));
+  document.getElementById('n-salvar').addEventListener('click', () => salvarItem(key, colAlvoId, false, saveOpts));
+  if (inline) {
+    root.querySelector('[data-fechar-edit-inline]')?.addEventListener('click', () => { if (typeof opts.onCancel === 'function') opts.onCancel(); });
+    root.querySelector('[data-buscar-capa]')?.addEventListener('click', () => abrirSeletorCapa(key));
+    root.querySelector('[data-remover-capa]')?.addEventListener('click', () => removerCapa(key));
+    root.querySelector('[data-buscar-fundo]')?.addEventListener('click', () => abrirSeletorFundo(key));
+    root.querySelector('[data-remover-fundo]')?.addEventListener('click', () => removerFundo(key));
+    root.querySelectorAll('[data-n-prog-step]').forEach(b => {
+      b.addEventListener('click', () => {
+        const atInp = document.getElementById('n-prog-atual');
+        if (!atInp) return;
+        const cur = Number(String(atInp.value || '').trim());
+        const next = Math.max(0, (isNaN(cur) ? 0 : cur) + Number(b.dataset.nProgStep || 0));
+        atInp.value = next > 0 ? String(next) : '';
+      });
+    });
+    const rm = root.querySelector('[data-remover]');
+    if (rm) inicializarHoldButton(rm, {
+      label: 'Segurar para excluir',
+      doneLabel: 'Excluído',
+      holdTime: 1600,
+      releaseTime: 200,
+      onTap: () => toast('Segure o botão para excluir esta mídia.'),
+      onHold: () => setTimeout(() => removerItem(key), 360)
+    });
+  }
   const renderBaseSug = () => {
     const box = document.getElementById('n-base-sug');
     const qInp = document.getElementById('n-base-q');
@@ -919,16 +1017,12 @@ function abrirForm(key){
       toast(`Steam AppID ${b.dataset.steamPick} preenchido.`);
     });
   }
-  atualizarCamposForm(i, key);
+  atualizarCamposForm(i, key, root);
   atualizarCampoBase(i, key, true);
   criarPeekRating(document.getElementById('n-rating'), i && i.n != null ? i.n : null, v => {
     document.getElementById('n-n').value = v == null ? '' : String(v);
   });
   atualizarDuplicada();
-  if (!d.open) d.showModal();
-  const sh = d.querySelector('.sheet');
-  if (sh) sh.scrollTop = 0;
-  document.getElementById('n-t').focus();
 }
 
 function normDataLote(s){
@@ -1215,8 +1309,10 @@ let ultimasSugestoes = [], reqSugestoes = 0, tSugestoes = null;
 function buscarSugestoes(){
   clearTimeout(tSugestoes);
   tSugestoes = setTimeout(async () => {
-    const termo = document.getElementById('n-t').value.trim();
+    const tEl = document.getElementById('n-t');
     const box = document.getElementById('n-sug');
+    if (!tEl || !box) return;
+    const termo = tEl.value.trim();
     if (termo.length < 2) { box.hidden = true; return; }
     const meu = ++reqSugestoes;
     box.hidden = false;
@@ -1263,7 +1359,7 @@ function atualizarCampoEa(){
   const lblMot = document.getElementById('lbl-motivo');
   if (lblMot) lblMot.style.display = (s === 'Abandonado' || s === 'Pausado') ? '' : 'none';
 }
-function atualizarCamposForm(i, key){
+function atualizarCamposForm(i, key, rootEl){
   const c = document.getElementById('n-c').value;
   const opts = OPCOES_TIPO[c];
   const selTipo = document.getElementById('n-tipo');
@@ -1283,10 +1379,10 @@ function atualizarCamposForm(i, key){
   });
   atualizarCampoBase(i, key);
   atualizarCampoEa();
-  melhorarSelects(document.getElementById('novo'));
+  melhorarSelects(rootEl || document.getElementById('novo'));
 }
 
-function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
+function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}){
   const erro = msg => { document.getElementById('n-erro').textContent = msg; return false; };
   const t = document.getElementById('n-t').value.trim();
   const c = document.getElementById('n-c').value;
@@ -1327,6 +1423,20 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
   const ea = (c === 'jogo' && sVal === 'No aguardo') ? !!document.getElementById('n-ea')?.checked : false;
   const prio = sVal === 'Na fila' ? (document.getElementById('n-prio')?.value || null) : (key && edicoes[key]?.prio ? edicoes[key].prio : null);
   const motivo = (sVal === 'Abandonado' || sVal === 'Pausado') ? (document.getElementById('n-motivo')?.value.trim() || null) : (key && edicoes[key]?.motivo ? edicoes[key].motivo : null);
+  const travEl = document.getElementById('n-travado');
+  const progAtualEl = document.getElementById('n-prog-atual');
+  const progTotalEl = document.getElementById('n-prog-total');
+  const progTempEl = document.getElementById('n-prog-temp');
+  let progSalvar = key ? (ITEMS.find(x => x.key === key)?.prog || null) : null;
+  if (progAtualEl || progTotalEl) {
+    const lerNum = el => { const v = el ? String(el.value).trim() : ''; if (!v) return null; const num = Number(v); return isNaN(num) || num < 0 ? null : num; };
+    const at = lerNum(progAtualEl);
+    const tot = lerNum(progTotalEl);
+    const temp = lerNum(progTempEl);
+    const pUn = (prevIt && prevIt.prog && prevIt.prog.un) || (prevIt ? progPadraoUn(prevIt) : 'h');
+    const temValor = (at != null && at > 0) || (tot != null && tot > 0) || (temp != null && temp > 0);
+    progSalvar = temValor ? {un: pUn, atual: at, total: tot, ...(pUn === 'ep' && temp != null ? {temp} : {})} : null;
+  }
   const dados = {
     t, tOrd, c,
     tipo: tipoEscolhido,
@@ -1340,11 +1450,11 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
     tags,
     onde,
     video: video || null,
-    travado: key && edicoes[key] ? !!edicoes[key].travado : false,
+    travado: travEl ? !!travEl.checked : (key && edicoes[key] ? !!edicoes[key].travado : false),
     notas: key && edicoes[key] && edicoes[key].notas != null ? edicoes[key].notas : null,
     fundo: key && edicoes[key] && edicoes[key].fundo ? edicoes[key].fundo : null,
     fundoPos: key && edicoes[key] && edicoes[key].fundoPos != null ? edicoes[key].fundoPos : null,
-    prog: key ? (ITEMS.find(x => x.key === key)?.prog || null) : null
+    prog: progSalvar
   };
   const prevTags = new Set(((prevIt?.tags) || []).map(x => x.toLowerCase()));
   const tagsParaRegistrar = key ? tags.filter(t => !prevTags.has(t.toLowerCase())) : tags;
@@ -1368,7 +1478,13 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false){
   gravarEdicoes();
   recarregarItens();
   if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(true);
-  fecharDialogo(document.getElementById('novo'));
+  if (opts.inline) {
+    if (typeof opts.onSaved === 'function') opts.onSaved();
+  } else {
+    const novoDlg = document.getElementById('novo');
+    fecharDialogo(novoDlg);
+    setTimeout(() => { if (novoDlg && !novoDlg.open) novoDlg.innerHTML = ''; }, 220);
+  }
   render();
   feedbackUI(n === 10 && prevIt?.n !== 10 ? 'nota10' : (GRUPO_DE[sVal] === 'concluido' && (!prevIt || GRUPO_DE[prevIt.s] !== 'concluido') ? 'concluir' : 'tap'));
   toast(key ? 'Mídia atualizada.' : (colAdicionada ? `“${t}” adicionado à sequência “${colAdicionada}”.` : `“${t}” adicionado.`));
