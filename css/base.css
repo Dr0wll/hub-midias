@@ -1210,20 +1210,14 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .det-split .dlc-rel-box,
 .det-split .ach-det-box{
   margin:0;
-  padding:16px 18px;
+  padding:18px 20px;
   border-radius:16px;
   background:#0d0e13;
   border:1px solid rgba(255,255,255,.05);
-  min-height:164px;
+  min-height:242px;
   display:flex;
   flex-direction:column;
-  gap:12px;
-}
-.det-split:not(.is-pair) .dlc-rel-box{
-  min-height:112px;
-}
-.det-split .ach-det-box{
-  justify-content:center;
+  justify-content:flex-start;
   gap:14px;
 }
 .det-split .ach-det-bar{
@@ -1233,16 +1227,19 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
   display:grid;
   grid-template-columns:1fr;
   gap:7px;
-  max-height:220px;
+  max-height:172px;
   overflow-y:auto;
   padding-right:2px;
 }
-.det-split .ach-det-box.has-stats{
-  justify-content:flex-start;
-  min-height:242px;
-  padding:18px 20px;
-  gap:14px;
+.det-empty-slot{
+  flex:1 1 auto;display:grid;place-content:center;gap:4px;text-align:center;
+  padding:14px 12px;border-radius:12px;background:rgba(255,255,255,.02);
+  border:1px dashed rgba(255,255,255,.065);
 }
+.det-empty-tit{margin:0;font-size:.84rem;font-weight:600;color:var(--ink-2)}
+.det-empty-sub{font-size:.75rem;color:var(--ink-3);line-height:1.35}
+.det-empty-foot{margin-top:auto}
+.det-split .ach-det-box.is-empty-ach .ach-det-prog{opacity:.58}
 .ach-det-head{
   display:flex;
   align-items:center;

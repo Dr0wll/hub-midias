@@ -1505,10 +1505,18 @@ function preencherSheet(key){
   sheet.style.setProperty('--modal-tint', c.tint);
   const baseJogo = (ehDlc(i) && i.base) ? ITEMS.find(x => x.key === i.base) : null;
   const minhasDlcs = (i.c === 'jogo' && !ehDlc(i)) ? dlcsDe(key) : [];
-  const dlcsHtml = minhasDlcs.length ? `<div class="dlc-rel-box"><div class="dlc-rel-head">DLCs &amp; Expansões<span>${minhasDlcs.length}</span></div><div class="dlc-rel-list">${minhasDlcs.map(d => {
-    const dc = capaDe(d), ds = atual(d);
-    return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
-  }).join('')}</div></div>` : '';
+  const dlcsHtml = (i.c === 'jogo' && !ehDlc(i))
+    ? `<div class="dlc-rel-box"><div class="dlc-rel-head">DLCs &amp; Expansões<span>${minhasDlcs.length}</span></div>${minhasDlcs.length
+      ? `<div class="dlc-rel-list">${minhasDlcs.map(d => {
+        const dc = capaDe(d), ds = atual(d);
+        return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
+      }).join('')}</div>`
+      : `<div class="det-empty-slot">
+          <p class="det-empty-tit">Nenhuma DLC ou expansão registrada</p>
+          <small class="det-empty-sub">Expansões vinculadas a este jogo aparecerão aqui.</small>
+        </div>`
+    }</div>`
+    : '';
   const titleSideChips = [
     `<span class="det-chip det-chip-status"><span class="dot-chip" style="--c:${corSt}"></span>${esc(sAtual)}</span>`
   ];
@@ -1521,7 +1529,18 @@ function preencherSheet(key){
   if (socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) actsBtns.push('<button class="btn" type="button" data-recomendar>Recomendar</button>');
 
   const conqHtml = (() => {
-    if (!conquistasAtivo() || i.c !== 'jogo') return '';
+    if (i.c !== 'jogo') return '';
+    if (!conquistasAtivo()) {
+      return `<div class="ach-det-box is-empty-ach">
+        <div class="ach-det-head">
+          <div class="ach-det-head-l"><span class="ach-det-title">${trofeuSVG(15)} Conquistas</span></div>
+        </div>
+        <div class="det-empty-slot">
+          <p class="det-empty-tit">Conquistas desativadas</p>
+          <small class="det-empty-sub">Ative em Configurações → Conquistas para acompanhar.</small>
+        </div>
+      </div>`;
+    }
     const ids = typeof idsConquistaDe === 'function' ? idsConquistaDe(i) : (i.steamId ? [i.steamId] : []);
     const temSteamId = ids.some(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x)));
     const prioId = (typeof idPrincipalConquistaDe === 'function' ? idPrincipalConquistaDe(i) : ids[0]) || null;
@@ -1605,19 +1624,40 @@ function preencherSheet(key){
     }
     if (ids.length) {
       const psn = typeof ehJogoPsn === 'function' && ehJogoPsn(prioId);
-      return `<div class="ach-det-box">
-        <div class="ach-det-top">
-          <b>${trofeuSVG(15)} ${psn ? `PlayStation ${esc(idPsnLimpo(prioId))}` : `Steam AppID ${esc(prioId)}`}</b>
+      return `<div class="ach-det-box is-empty-ach">
+        <div class="ach-det-head">
+          <div class="ach-det-head-l">
+            <span class="ach-det-title">${trofeuSVG(15)} ${psn ? `Troféus · ${esc(idPsnLimpo(prioId))}` : `Conquistas · Steam ${esc(prioId)}`}</span>
+          </div>
           <button class="btn" type="button" ${psn ? `data-puxar-psn-id="${esc(prioId)}"` : `data-puxar-conq-id="${esc(prioId)}"`}>${psn ? 'Carregar troféus PSN' : 'Puxar conquistas da Steam'}</button>
+        </div>
+        <div class="ach-det-sub"><span>Conquistas vinculadas</span><span>·</span><span>0 conquistas sincronizadas</span></div>
+        <div class="ach-det-prog">
+          <div class="ach-det-prog-meta">
+            <span class="ach-det-prog-lbl">Progresso</span>
+            <span class="ach-det-pct">0/0 · 0%</span>
+          </div>
+          <div class="ach-det-bar"><i style="width:0%"></i></div>
         </div>
         ${svcBtnsHtml}
       </div>`;
     }
-    return `<div class="ach-det-box">
-      <div class="ach-det-top">
-        <b>${trofeuSVG(15)} Conquistas Steam</b>
+    return `<div class="ach-det-box is-empty-ach">
+      <div class="ach-det-head">
+        <div class="ach-det-head-l">
+          <span class="ach-det-title">${trofeuSVG(15)} Conquistas</span>
+        </div>
         <button class="btn" type="button" data-buscar-conq-jogo="${esc(key)}">Buscar na Steam</button>
       </div>
+      <div class="ach-det-sub"><span>Conquistas não vinculadas</span><span>·</span><span>0 conquistas</span></div>
+      <div class="ach-det-prog">
+        <div class="ach-det-prog-meta">
+          <span class="ach-det-prog-lbl">Progresso</span>
+          <span class="ach-det-pct">0/0 · 0%</span>
+        </div>
+        <div class="ach-det-bar"><i style="width:0%"></i></div>
+      </div>
+      <small class="det-empty-sub det-empty-foot">Vincule à Steam ou PlayStation para acompanhar o progresso.</small>
     </div>`;
   })();
 
