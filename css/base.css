@@ -856,6 +856,7 @@ dialog{
 }
 dialog#modal{width:min(1140px,calc(100vw - 32px))}
 dialog#novo{width:min(960px,calc(100vw - 32px))}
+dialog#detalhesDlg{width:min(520px,calc(100vw - 32px))}
 dialog#dueloDlg{width:min(720px,calc(100vw - 32px))}
 dialog#codigoDlg{width:min(380px,calc(100vw - 32px))}
 .cod-form{display:grid;gap:10px;margin-top:14px}
@@ -1017,7 +1018,7 @@ dialog#modal .sheet{
 }
 .det-hero::after{
   content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(180deg,rgba(17,19,26,.04) 0%,rgba(17,19,26,.16) 46%,rgba(17,19,26,.82) 78%,#11131a 100%);
+  background:linear-gradient(180deg,rgba(17,19,26,.02) 0%,rgba(17,19,26,.05) 62%,rgba(17,19,26,.48) 84%,#11131a 100%);
 }
 .det-hero-left{
   position:absolute;top:16px;left:18px;z-index:3;display:flex;align-items:center;gap:8px;
@@ -1035,6 +1036,8 @@ dialog#modal .sheet{
   transition:background-color var(--dur-fast) ease,border-color var(--dur-fast) ease;
 }
 .det-hero-btn:hover{background:rgba(18,21,30,.88);border-color:rgba(255,255,255,.28)}
+.det-hero-btn-sutil{color:var(--ink-2);background:rgba(10,12,17,.58);border-color:rgba(255,255,255,.11)}
+.det-hero-btn-sutil:hover{color:var(--ink);background:rgba(18,21,30,.85);border-color:rgba(255,255,255,.24)}
 .det-hero-x{
   background:rgba(10,12,17,.74)!important;border:1px solid rgba(255,255,255,.15)!important;
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
@@ -1149,10 +1152,15 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .csel-opt.is-selected .csel-check{opacity:1;transform:scale(1)}
 
 /* detalhe da mídia (modal-cards) + flip-card + peek-rating (reactbits) */
-.det{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px 30px;align-items:end;margin-top:-195px}
+.det{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px 30px;align-items:end;margin-top:-265px}
 .det-stage .flip-card{box-shadow:0 26px 56px -14px rgba(0,0,0,.96);border-radius:16px}
 .det-stage-info{min-width:0;display:grid;gap:12px;align-content:end;padding-bottom:6px}
 .det-badges-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.det-lanc-sutil{
+  font-size:.78rem;font-weight:500;color:var(--ink-3);
+  font-variant-numeric:tabular-nums;letter-spacing:.01em;
+  text-shadow:0 2px 10px rgba(0,0,0,.85);
+}
 .det-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px 18px;flex-wrap:wrap}
 .det-title-row h2{font-family:"Unbounded",sans-serif;font-size:1.85rem;font-weight:500;line-height:1.14;margin:0;flex:1 1 auto;min-width:0;text-shadow:0 4px 22px rgba(0,0,0,.92)}
 .det-title-side{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;margin-left:auto}
@@ -1182,6 +1190,8 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .det-info-item small{font-size:.69rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
 .det-info-item b{font-size:.82rem;font-weight:500;color:var(--ink-2)}
 .det-info-tag{font-size:.76rem;color:var(--ink-3);padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.04)}
+.det-dlg-body{display:grid;gap:12px;margin-top:14px}
+.det-dlg-tags{display:flex;flex-wrap:wrap;gap:6px}
 .det-split{
   display:grid;
   grid-template-columns:1fr;

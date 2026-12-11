@@ -1155,6 +1155,84 @@ function renderNotasMD(texto){
   return out.join('');
 }
 
+function abrirDetalhesDlg(key){
+  const i = ITEMS.find(x => x.key === key);
+  const dlg = document.getElementById('detalhesDlg');
+  const box = document.getElementById('detalhes-sheet');
+  if (!i || !dlg || !box) return;
+  const sAtual = atual(i);
+  const corSt = STATUS_COR[sAtual] || '#7b8190';
+  const prioMap = {alta:'Alta', media:'Média', baixa:'Baixa'};
+  const progTxt = fmtProg(i);
+  const dur = fmtDuracaoDias(i.ini, i.k);
+  const addStr = i.adicionadoEm ? new Date(i.adicionadoEm).toLocaleDateString('pt-BR', {dateStyle:'medium'}) : '';
+  const ids = i.c === 'jogo' ? (typeof idsConquistaDe === 'function' ? idsConquistaDe(i) : (i.steamId ? [i.steamId] : [])) : [];
+  const steamId = ids.find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x))) || '';
+  const psnId = ids.find(x => typeof ehJogoPsn === 'function' && ehJogoPsn(x)) || '';
+
+  const rows = [];
+  rows.push(`<div class="det-meta-row"><span class="det-lbl">Status</span><span class="det-val"><span class="dot-chip" style="--c:${corSt}"></span>${esc(sAtual)}${ehEa(i) ? ' <span class="badge badge-ea">Early Access</span>' : ''}</span></div>`);
+  if (i.n != null) rows.push(`<div class="det-meta-row"><span class="det-lbl">Nota</span><span class="det-val">★ ${fmtNota(i.n)} (${esc(NOTA_TXT(i.n))})</span></div>`);
+  rows.push(`<div class="det-meta-row"><span class="det-lbl">Tipo</span><span class="det-val">${esc(tipoOf(i))} · ${esc(CATS[i.c]?.label || i.c)}</span></div>`);
+  if (i.onde) rows.push(`<div class="det-meta-row"><span class="det-lbl">Onde</span><span class="det-val">${esc(i.onde)}</span></div>`);
+  if (sAtual === 'Na fila' && i.prio && prioMap[i.prio]) rows.push(`<div class="det-meta-row"><span class="det-lbl">Prioridade</span><span class="det-val">${esc(prioMap[i.prio])}</span></div>`);
+  if (progTxt) rows.push(`<div class="det-meta-row"><span class="det-lbl">Progresso</span><span class="det-val">${esc(progTxt)}</span></div>`);
+  if ((sAtual === 'Pausado' || sAtual === 'Abandonado') && i.motivo) rows.push(`<div class="det-meta-row"><span class="det-lbl">Motivo</span><span class="det-val">“${esc(i.motivo)}”</span></div>`);
+  if (i.tOrd && i.tOrd !== i.t) rows.push(`<div class="det-meta-row"><span class="det-lbl">Ordenação</span><span class="det-val">${esc(i.tOrd)}</span></div>`);
+  if (i.tags && i.tags.length) rows.push(`<div class="det-meta-row"><span class="det-lbl">Tags</span><span class="det-val det-dlg-tags">${i.tags.map(t => `<span class="det-info-tag">#${esc(t)}</span>`).join('')}</span></div>`);
+  if (addStr) rows.push(`<div class="det-meta-row"><span class="det-lbl">Adicionado</span><span class="det-val">${esc(addStr)}</span></div>`);
+  if (steamId || psnId || i.g != null) {
+    const idBits = [];
+    if (steamId) idBits.push(`Steam ${esc(steamId)}`);
+    if (psnId) idBits.push(`PSN ${esc(typeof idPsnLimpo === 'function' ? idPsnLimpo(psnId) : psnId)}`);
+    if (i.g != null) idBits.push(`IGDB ${esc(i.g)}`);
+    rows.push(`<div class="det-meta-row"><span class="det-lbl">IDs</span><span class="det-val">${idBits.join(' · ')}</span></div>`);
+  }
+  if (i.travado) rows.push(`<div class="det-meta-row"><span class="det-lbl">Atualizações</span><span class="det-val">🔒 Bloqueadas automaticamente</span></div>`);
+  if (i.video) rows.push(`<div class="det-meta-row"><span class="det-lbl">Gameplay</span><span class="det-val"><a class="link" href="${esc(i.video)}" target="_blank" rel="noopener">Abrir vídeo →</a></span></div>`);
+
+  box.innerHTML = `
+    <div class="head">
+      <div>
+        <h2 id="det-dlg-tit">Detalhes</h2>
+        <p class="duelo-sub">${esc(i.t)}</p>
+      </div>
+      <button class="x" type="button" data-fechar-detalhes aria-label="Fechar">✕</button>
+    </div>
+    <div class="det-dlg-body">
+      <div class="det-dates-grid">
+        <div class="det-date-tile">
+          <span class="det-date-lbl">Lançamento</span>
+          <span class="det-date-val">${i.l ? esc(fmtData(i.l)) : '—'}</span>
+        </div>
+        <div class="det-date-tile">
+          <span class="det-date-lbl">Início</span>
+          <span class="det-date-val">${i.ini ? esc(fmtData(i.ini)) : '—'}</span>
+        </div>
+        <div class="det-date-tile">
+          <span class="det-date-lbl">Conclusão</span>
+          <span class="det-date-val">${i.k ? esc(fmtData(i.k)) : '—'}</span>
+          ${dur ? `<p class="det-duracao">${esc(dur)}</p>` : ''}
+        </div>
+      </div>
+      <div class="det-card det-meta">${rows.join('')}</div>
+    </div>
+    <div class="keys-actions form-foot">
+      <button class="link" type="button" data-fechar-detalhes>Fechar</button>
+      <div class="group">
+        <button class="btn btn-primary" type="button" data-det-ir-editar>✎ Editar mídia</button>
+      </div>
+    </div>`;
+
+  box.querySelectorAll('[data-fechar-detalhes]').forEach(b => b.addEventListener('click', () => fecharDialogo(dlg)));
+  box.querySelector('[data-det-ir-editar]')?.addEventListener('click', () => {
+    fecharDialogo(dlg);
+    abrirForm(key);
+  });
+  if (!dlg.open) dlg.showModal();
+  box.scrollTop = 0;
+}
+
 function preencherSheet(key){
   const i = ITEMS.find(x => x.key === key);
   const c = CATS[i.c];
@@ -1172,27 +1250,10 @@ function preencherSheet(key){
     const dc = capaDe(d), ds = atual(d);
     return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
   }).join('')}</div></div>` : '';
-  const prioMap = {alta:'Alta', media:'Média', baixa:'Baixa'};
-  const progTxt = fmtProg(i);
-  const dur = fmtDuracaoDias(i.ini, i.k);
   const titleSideChips = [
     `<span class="det-chip det-chip-status"><span class="dot-chip" style="--c:${corSt}"></span>${esc(sAtual)}</span>`
   ];
   if (i.n != null) titleSideChips.push(`<span class="det-chip det-chip-nota">★ ${fmtNota(i.n)}</span>`);
-
-  const footDates = [];
-  if (i.l) footDates.push(`<span class="det-info-item"><small>Lançamento</small><b>${esc(fmtData(i.l))}</b></span>`);
-  if (i.ini) footDates.push(`<span class="det-info-item"><small>Início</small><b>${esc(fmtData(i.ini))}</b></span>`);
-  if (i.k) footDates.push(`<span class="det-info-item"><small>Conclusão</small><b>${esc(fmtData(i.k))}${dur ? ` · ${esc(dur)}` : ''}</b></span>`);
-
-  const footExtras = [];
-  if (sAtual === 'Na fila' && i.prio && prioMap[i.prio]) footExtras.push(`<span class="det-info-item"><small>Prioridade</small><b>${esc(prioMap[i.prio])}</b></span>`);
-  if (progTxt) footExtras.push(`<span class="det-info-item"><small>Progresso</small><b>${esc(progTxt)}</b></span>`);
-  if (i.onde) footExtras.push(`<span class="det-info-item"><small>Onde</small><b>${esc(i.onde)}</b></span>`);
-  if (i.travado) footExtras.push(`<span class="det-info-item" title="Bloqueado contra atualizações automáticas"><b>🔒 Travado</b></span>`);
-  (i.tags || []).forEach(t => footExtras.push(`<span class="det-info-tag">#${esc(t)}</span>`));
-
-  const infoFootHtml = (footDates.length || footExtras.length) ? `<div class="det-info-foot">${footDates.length ? `<div class="det-info-group">${footDates.join('')}</div>` : ''}${footExtras.length ? `<div class="det-info-extras">${footExtras.join('')}</div>` : ''}</div>` : '';
 
   const actsBtns = [];
   if (grupo(i) !== 'concluido') actsBtns.push('<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>');
@@ -1309,7 +1370,7 @@ function preencherSheet(key){
     <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}">
       ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
       <div class="det-hero-left">
-        <button class="det-hero-btn" type="button" data-editar title="Editar mídia">✎ Editar mídia</button>
+        <button class="det-hero-btn det-hero-btn-sutil" type="button" data-detalhes title="Ver todos os detalhes e editar">Detalhes</button>
       </div>
       <div class="det-hero-top">
         ${fundo.url ? '<button class="det-hero-btn" type="button" data-pos-fundo aria-pressed="false" title="Ajustar posição vertical do fundo">↕ Posição</button>' : ''}
@@ -1349,6 +1410,7 @@ function preencherSheet(key){
           <div class="det-badges-row">
             <span class="badge${ehDlc(i) ? ' badge-dlc' : ''}">${esc(tipoOf(i))}</span>
             ${ehEa(i) ? '<span class="badge badge-ea">Early Access</span>' : ''}
+            ${i.l ? `<span class="det-lanc-sutil">${esc(fmtData(i.l))}</span>` : ''}
             ${baseJogo ? `<button type="button" class="dlc-link-btn" data-abrir-rel="${esc(baseJogo.key)}">DLC de ${esc(baseJogo.t)} →</button>` : ''}
           </div>
           <div class="det-title-row">
@@ -1362,7 +1424,6 @@ function preencherSheet(key){
       <div class="det-below">
         <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
         ${splitHtml}
-        ${infoFootHtml}
       </div>
     </div>`;
   const heroBox = sheet.querySelector('.det-hero');
@@ -1426,7 +1487,7 @@ function preencherSheet(key){
   }
   if (typeof buscarFundoAuto === 'function') buscarFundoAuto(i);
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
-  sheet.querySelector('[data-editar]')?.addEventListener('click', () => abrirForm(key));
+  sheet.querySelector('[data-detalhes]')?.addEventListener('click', () => abrirDetalhesDlg(key));
   const flipCard = document.getElementById('det-flip');
   const flipFront = flipCard.querySelector('.flip-front');
   const flipHint = flipFront.querySelector('.flip-hint');
