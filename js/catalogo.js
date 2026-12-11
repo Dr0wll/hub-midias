@@ -780,6 +780,43 @@ async function atualizarDatas(){
   toast(`${resumo}. Verificado em ${quando}.` + (semFonte ? ` ${semFonte} sem fonte de data configurada.` : ''));
 }
 
+async function atualizarDataItem(key){
+  if (ocupado) return toast('Aguarde a busca terminar.');
+  const i = ITEMS.find(x => x.key === key);
+  if (!i) return;
+  if (i.travado) return toast('Mídia bloqueada contra atualizações. Desative o cadeado para atualizar.');
+  const ids = fontesAplicaveis(i).filter(id => FONTES[id].data);
+  if (!ids.length) return toast('Nenhuma fonte de data configurada para esta categoria.');
+  ocupado = true;
+  toast(`Buscando data de ${i.t}…`);
+  try {
+    const nova = (await buscarEmFontes(i, ids, 'data'))?.url || '';
+    const atualData = i.l || '';
+    const menosPrecisa = nova.length < atualData.length && atualData.startsWith(nova);
+    if (!nova) {
+      toast(`Nenhuma data encontrada para ${i.t}.`);
+    } else if (nova === atualData) {
+      toast(`${i.t}: data já está atualizada (${fmtData(atualData)}).`);
+    } else if (menosPrecisa) {
+      toast(`${i.t}: mantendo data mais precisa (${fmtData(atualData)}).`);
+    } else {
+      edicoes[i.key] = {...(edicoes[i.key] || {}), l: nova};
+      gravarEdicoes();
+      recarregarItens();
+      verificarLancamentos();
+      render();
+      if (modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
+      notificar(`${i.t}: ${atualData ? fmtData(atualData) : 'sem data'} → ${fmtData(nova)}`, i.key);
+      feedbackUI('tap');
+      toast(`${i.t}: ${atualData ? fmtData(atualData) : 'sem data'} → ${fmtData(nova)}.`);
+    }
+  } catch {
+    toast(`Erro ao buscar data de ${i.t}.`);
+  } finally {
+    ocupado = false;
+  }
+}
+
 function removerCapa(key){
   edicoes[key] = {...(edicoes[key] || {}), capa: null};
   gravarEdicoes();
@@ -1674,6 +1711,7 @@ function abrirCardMenu(key, clientX, clientY){
         </div>
       </div>` : ''}
     ${grupo(i) !== 'concluido' ? '<button type="button" class="cm-done" data-cm-concluir>✓ Concluir hoje</button>' : ''}
+    <button type="button" class="cm-act${sAtual === 'No aguardo' ? ' is-accent' : ''}" data-cm-atualizar-data><span>↻ Atualizar data</span>${i.l ? `<small class="cm-act-sub">${esc(fmtData(i.l))}</small>` : ''}</button>
     <button type="button" class="cm-act" data-cm-seq><span>Sequências</span></button>
     <div class="cm-foot">
       <button type="button" class="link" data-cm-editar>Editar mídia</button>
@@ -1752,6 +1790,11 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
   if (e.target.closest('[data-cm-concluir]')) {
     fecharCardMenu();
     concluirHoje(key);
+    return;
+  }
+  if (e.target.closest('[data-cm-atualizar-data]')) {
+    fecharCardMenu();
+    atualizarDataItem(key);
     return;
   }
   if (e.target.closest('[data-cm-seq]')) {
