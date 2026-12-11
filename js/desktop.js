@@ -1,6 +1,13 @@
 /* ---------- Hub Desktop (Windows app mode) ---------- */
 const DESK_LAST_KEY = 'hub-desk-last-key-v1';
+const DESK_VIEW_KEY = 'hub-desk-view-v1';
 let deskExecs = {};
+let deskView = 'list';
+try {
+  const dv = localStorage.getItem(DESK_VIEW_KEY);
+  if (dv === 'grid' || dv === 'list') deskView = dv;
+} catch {}
+document.documentElement.dataset.deskView = deskView;
 let deskSession = null;
 let deskSessionElapsed = 0;
 let deskSessionTickAt = 0;
@@ -102,12 +109,33 @@ function atualizarBadgesExecucaoGrid(){
   });
 }
 
-function marcarCardAtivoDesktop(key){
+function marcarCardAtivoDesktop(key, rolar = false){
+  let ativoEl = null;
   document.querySelectorAll('#grid .card').forEach(card => {
     const btn = card.querySelector('[data-key]');
     const k = btn ? btn.dataset.key : '';
-    card.classList.toggle('is-desk-active', !!key && k === key);
+    const on = !!key && k === key;
+    card.classList.toggle('is-desk-active', on);
+    if (on) ativoEl = card;
   });
+  if (rolar && ativoEl) {
+    ativoEl.scrollIntoView({block: 'nearest'});
+  }
+}
+
+function fmtUltimaSessao(ms){
+  const t = Number(ms) || 0;
+  if (!t) return 'Nunca jogado';
+  const d = new Date(t);
+  const hoje = new Date();
+  if (d.getFullYear() === hoje.getFullYear() && d.getMonth() === hoje.getMonth() && d.getDate() === hoje.getDate()) {
+    return 'Hoje';
+  }
+  const ontem = new Date(hoje.getTime() - 86400000);
+  if (d.getFullYear() === ontem.getFullYear() && d.getMonth() === ontem.getMonth() && d.getDate() === ontem.getDate()) {
+    return 'Ontem';
+  }
+  return d.toLocaleDateString('pt-BR', {day: '2-digit', month: 'short', year: 'numeric'});
 }
 
 function botoesDesktopHTML(i){
@@ -129,6 +157,12 @@ function botoesDesktopHTML(i){
       btns.push(`<button class="btn btn-desk-play" type="button" data-desk-play data-key="${esc(i.key)}" title="${esc(hint)}"${outroRodando ? ' disabled' : ''}>▶ Iniciar</button>`);
     }
     btns.push(`<button class="btn btn-desk-cfg" type="button" data-desk-cfg="${esc(i.key)}" title="Configurar executável / tempo de jogo" aria-label="Configurar inicialização e tempo">⚙</button>`);
+    const tempoTxt = (i.tempoSeg > 0 && typeof fmtTempoJogado === 'function') ? fmtTempoJogado(i.tempoSeg) : '0 min';
+    const ultTxt = fmtUltimaSessao(i.ultimoJogado);
+    btns.push(`<div class="desk-meta-strip">
+      <div class="desk-meta-stat"><small>Tempo de jogo</small><b>${esc(tempoTxt)}</b></div>
+      <div class="desk-meta-stat"><small>Última sessão</small><b>${esc(ultTxt)}</b></div>
+    </div>`);
   } else if (i.c === 'livro') {
     const lendoEste = deskLeitura && deskLeitura.key === i.key;
     if (lendoEste) {
@@ -136,6 +170,9 @@ function botoesDesktopHTML(i){
       btns.push(`<button class="btn btn-desk-play is-playing" type="button" data-desk-leitura data-key="${esc(i.key)}" title="Encerrar e salvar tempo de leitura"><span class="desk-live-dot" aria-hidden="true"></span>Lendo · ${fmtCronometro(seg)}</button>`);
     } else {
       btns.push(`<button class="btn btn-desk-read" type="button" data-desk-leitura data-key="${esc(i.key)}" title="Contar tempo de leitura opcionalmente">⏱ Ler agora</button>`);
+    }
+    if (i.tempoSeg > 0 && typeof fmtTempoJogado === 'function') {
+      btns.push(`<div class="desk-meta-strip"><div class="desk-meta-stat"><small>Leitura</small><b>${esc(fmtTempoJogado(i.tempoSeg))}</b></div></div>`);
     }
   }
   return btns;
@@ -404,7 +441,7 @@ async function abrirConfigExecDlg(key, msgExtra = ''){
   if (!dlg.open) dlg.showModal();
 }
 
-function selecionarMidiaDesktop(key){
+function selecionarMidiaDesktop(key, rolar = false){
   const item = ITEMS.find(x => x.key === key);
   const pane = document.getElementById('deskPane');
   if (!pane) return;
@@ -418,7 +455,7 @@ function selecionarMidiaDesktop(key){
   try { sessionStorage.setItem(DESK_LAST_KEY, key); } catch {}
   preencherSheet(key);
   pane.scrollTop = 0;
-  marcarCardAtivoDesktop(key);
+  marcarCardAtivoDesktop(key, rolar);
 }
 
 function mostrarVazioDesktop(){
@@ -432,6 +469,8 @@ function sincronizarDesktopAposRender(){
   if (!ehDesktopApp()) return;
   const full = ['conquistas', 'concluidas', 'social'].includes(st.cat);
   document.documentElement.dataset.deskFull = full ? '1' : '';
+  document.documentElement.dataset.deskView = deskView;
+  if (typeof atualizarIndicadores === 'function') requestAnimationFrame(atualizarIndicadores);
   if (full) return;
 
   const visKeys = [...new Set([...document.querySelectorAll('#grid [data-key]')].map(el => el.dataset.key).filter(Boolean))];
@@ -463,6 +502,33 @@ async function iniciarDesktopApp(){
   if (!pane || !sheet) return;
   pane.hidden = false;
   pane.appendChild(sheet);
+  document.documentElement.dataset.deskView = deskView;
+
+  const barRight = document.querySelector('#barra .bar-top-right');
+  if (barRight && !document.getElementById('deskViewBtn')) {
+    const vb = document.createElement('button');
+    vb.id = 'deskViewBtn';
+    vb.type = 'button';
+    vb.className = 'btn desk-view-btn';
+    const syncVb = () => {
+      const ehGrid = deskView === 'grid';
+      vb.title = ehGrid ? 'Alternar para lista compacta' : 'Alternar para grade de capas';
+      vb.setAttribute('aria-label', vb.title);
+      vb.setAttribute('aria-pressed', String(ehGrid));
+      vb.innerHTML = ehGrid
+        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>'
+        : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
+    };
+    syncVb();
+    vb.addEventListener('click', () => {
+      deskView = deskView === 'grid' ? 'list' : 'grid';
+      try { localStorage.setItem(DESK_VIEW_KEY, deskView); } catch {}
+      document.documentElement.dataset.deskView = deskView;
+      syncVb();
+      if (typeof atualizarIndicadores === 'function') requestAnimationFrame(atualizarIndicadores);
+    });
+    barRight.appendChild(vb);
+  }
 
   try {
     const res = await deskFetchJSON('/api/execs');

@@ -2043,7 +2043,7 @@ function navegarModal(dir){
   if (keys.length <= 1 || idx < 0) return false;
   const prox = keys[(idx + (dir >= 0 ? 1 : -1) + keys.length) % keys.length];
   if (ehDesktopApp() && typeof selecionarMidiaDesktop === 'function') {
-    selecionarMidiaDesktop(prox);
+    selecionarMidiaDesktop(prox, true);
     return true;
   }
   const m = document.getElementById('modal');
@@ -2308,7 +2308,9 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && cardMenuKey) fecharCardMenu();
-  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+  const isNavLR = e.key === 'ArrowRight' || e.key === 'ArrowLeft';
+  const isNavUD = ehDesktopApp() && (e.key === 'ArrowDown' || e.key === 'ArrowUp');
+  if ((isNavLR || isNavUD) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
     if (!modalAberto()) return;
     const scope = ehDesktopApp() ? document.getElementById('deskPane') : document.getElementById('modal');
     if (!scope || (!ehDesktopApp() && scope.classList.contains('is-closing'))) return;
@@ -2317,8 +2319,10 @@ document.addEventListener('keydown', e => {
     if (!ehDesktopApp() && [...document.querySelectorAll('dialog[open]')].some(d => d.id !== 'modal')) return;
     if (ehDesktopApp() && document.documentElement.dataset.deskFull === '1') return;
     const ae = document.activeElement;
-    if (ae && ae.closest('input, textarea, select, [contenteditable="true"], .peek-rating')) return;
-    if (navegarModal(e.key === 'ArrowRight' ? 1 : -1)) e.preventDefault();
+    if (ae && ae.closest('input, textarea, select, [contenteditable="true"], .peek-rating, .csel-list')) return;
+    if (isNavUD && ae && ae.closest('#deskPane')) return;
+    const dir = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+    if (navegarModal(dir)) e.preventDefault();
   }
 });
 window.addEventListener('scroll', () => { if (cardMenuKey) fecharCardMenu(); }, {passive: true});
