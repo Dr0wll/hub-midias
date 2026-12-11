@@ -1198,7 +1198,7 @@ function preencherSheet(key){
     const faltaSteamBtn = (ids.length && !temSteamId)
       ? `<button class="ach-svc-pill" type="button" data-buscar-conq-jogo="${esc(key)}" title="Buscar pelo nome do jogo na Steam">+ Buscar Steam</button>`
       : '';
-    const svcBtnsHtml = (ids.length > 1 || faltaSteamBtn) ? `<div class="ach-det-svcs">${ids.length > 1 ? ids.map(id => {
+    const svcBtnsHtml = (ids.length > 0 || faltaSteamBtn) ? `<div class="ach-det-svcs">${ids.length > 0 ? ids.map(id => {
       const eId = mapaC[id];
       const psn = typeof ehJogoPsn === 'function' && ehJogoPsn(id);
       const lbl = typeof rotuloServicoConq === 'function' ? rotuloServicoConq(id, eId) : (psn ? 'PSN' : 'Steam');
@@ -1227,8 +1227,7 @@ function preencherSheet(key){
       const btnTxt = temLista ? (psn ? 'Ver troféus' : 'Ver conquistas') : (psn ? 'Carregar troféus' : 'Puxar lista da Steam');
       const faltam = Math.max(0, ach.tot - ach.done);
       const ultStr = (ach.ult && typeof fmtDataUnix === 'function') ? fmtDataUnix(ach.ult) : '';
-      const subBits = [];
-      if (psn) subBits.push(esc(ach.plat || 'PSN'));
+      const subBits = [esc(lblPrio)];
       if (ultStr) subBits.push(`Última em ${esc(ultStr)}`);
       if (eh100) subBits.push('100% concluído');
       else if (ehPlat) subBits.push(`Platinado · faltam ${faltam} (DLC)`);
@@ -1236,10 +1235,11 @@ function preencherSheet(key){
       const desbloq = temLista
         ? ach.achs.filter(a => a && a[5]).sort((a, b) => Number(b[6] || 0) - Number(a[6] || 0))
         : [];
+      const maxIcons = dlcsHtml ? 6 : 12;
       const previewImgs = [];
       if (typeof urlIconeSteam === 'function') {
         for (const a of desbloq) {
-          if (previewImgs.length >= 6) break;
+          if (previewImgs.length >= maxIcons) break;
           const arq = a[2] || a[3];
           if (!arq) continue;
           const src1 = urlIconeSteam(prioId, arq, 0);
@@ -1254,7 +1254,7 @@ function preencherSheet(key){
       return `<div class="ach-det-box has-stats${ehPlat ? ' is-100' : ''}">
         <div class="ach-det-head">
           <div class="ach-det-head-l">
-            <span class="ach-det-title">${trofeuSVG(15)} ${psn ? 'Troféus' : 'Conquistas'}${ids.length > 1 ? ` · ${esc(lblPrio)}` : ''}</span>
+            <span class="ach-det-title">${trofeuSVG(15)} ${psn ? 'Troféus' : 'Conquistas'} · ${esc(lblPrio)}</span>
             ${ehPlat ? `<span class="ach-det-plat" title="${eh100 ? 'Platinado (100%)' : 'Platinado (troféu de Platina)'}">${platinaSVG(20)}</span>` : ''}
           </div>
           <button class="btn" type="button" ${btnAttr}>${btnTxt}</button>
