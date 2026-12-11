@@ -968,7 +968,7 @@ dialog#modal .sheet{
   font-size:.69rem;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .det-hero{
-  position:relative;width:100%;height:300px;overflow:hidden;
+  position:relative;width:100%;height:440px;overflow:hidden;
   background:radial-gradient(62% 95% at 22% 28%,color-mix(in srgb,var(--modal-tint,var(--jogo)) 22%,transparent),transparent 72%),#0b0d13;
 }
 .det-hero-img{
@@ -980,7 +980,7 @@ dialog#modal .sheet{
 }
 .det-hero::after{
   content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(180deg,rgba(17,19,26,.16) 0%,rgba(17,19,26,.34) 45%,rgba(17,19,26,.92) 86%,#11131a 100%);
+  background:linear-gradient(180deg,rgba(17,19,26,.08) 0%,rgba(17,19,26,.24) 48%,rgba(17,19,26,.86) 84%,#11131a 100%);
 }
 .det-hero-top{
   position:absolute;top:16px;right:18px;z-index:3;display:flex;align-items:center;gap:8px;
@@ -1079,14 +1079,14 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .csel-opt.is-selected .csel-check{opacity:1;transform:scale(1)}
 
 /* detalhe da mídia (modal-cards) + flip-card + peek-rating (reactbits) */
-.det{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px 34px;align-items:start;margin-top:-112px}
+.det{display:grid;grid-template-columns:280px minmax(0,1fr);gap:16px 34px;align-items:start;margin-top:-155px}
 .det:not(:has(.dlc-rel-box)) .flip-card{position:sticky;top:14px}
 .det:has(> .dlc-rel-box){grid-template-rows:auto 1fr}
 .det:has(> .dlc-rel-box) .flip-card{grid-column:1;grid-row:1}
 .det:has(> .dlc-rel-box) .det-info{grid-column:2;grid-row:1 / span 2}
 .det > .dlc-rel-box{grid-column:1;grid-row:2;margin-top:0}
 .det-info{min-width:0;display:grid;gap:12px;align-content:start}
-.det-title-block{padding-top:26px;margin-bottom:4px;display:block}
+.det-title-block{padding-top:46px;margin-bottom:4px;display:block}
 .det-title-block h2{font-size:1.58rem;line-height:1.18;margin:8px 0 0;text-shadow:0 2px 16px rgba(0,0,0,.85)}
 .det-info .ach-det-box,.det-info .capa-picker{margin-top:0}
 .det-card{background:#0d0e13;border-radius:16px;padding:12px 14px;display:grid;gap:10px}
@@ -1651,9 +1651,9 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
 }
 @media (max-width:740px){
   dialog#modal{width:calc(100vw - 24px)}
-  .det-hero{height:210px}
+  .det-hero{height:300px}
   .det-body{padding:0 20px 24px}
-  .det,.det:has(> .dlc-rel-box){grid-template-columns:1fr;grid-template-rows:auto;gap:16px;margin-top:-74px}
+  .det,.det:has(> .dlc-rel-box){grid-template-columns:1fr;grid-template-rows:auto;gap:16px;margin-top:-100px}
   .det:not(:has(.dlc-rel-box)) .flip-card{position:static}
   .det:has(> .dlc-rel-box) .flip-card,
   .det:has(> .dlc-rel-box) .det-info,
@@ -1709,7 +1709,7 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   #limparFiltros,#colListaLimpar,#conqListaLimpar{grid-column:1;justify-self:start;align-self:center;min-height:36px;padding:6px 12px;font-size:.8rem}
   #selecionarBtn,#colListaReordBtn{grid-column:2}
   .count{margin:12px 2px 0;font-size:.82rem}
-  .det-hero{height:185px}
+  .det-hero{height:260px}
   .det-body{padding:0 16px 20px}
   .seq-strip{padding:12px 14px 14px}
   .seq-card{width:158px}
@@ -1751,7 +1751,7 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   dialog#modal .sheet{padding:0;max-height:88vh;max-height:88dvh}
   .acc-head{padding:12px}
   .acc-body{padding:2px 12px 14px}
-  .det,.det:has(> .dlc-rel-box){grid-template-columns:1fr;gap:14px;margin-top:-66px}
+  .det,.det:has(> .dlc-rel-box){grid-template-columns:1fr;gap:14px;margin-top:-88px}
   .fundo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .det-row,.det-meta-row{grid-template-columns:1fr;gap:5px}
   .det-dates-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
