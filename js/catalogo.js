@@ -1162,7 +1162,7 @@ function preencherSheet(key){
   const seqStripHtml = typeof renderSeqStripHTML === 'function' ? renderSeqStripHTML(key) : '';
   const baseJogo = (ehDlc(i) && i.base) ? ITEMS.find(x => x.key === i.base) : null;
   const minhasDlcs = (i.c === 'jogo' && !ehDlc(i)) ? dlcsDe(key) : [];
-  const dlcsHtml = (!modalEditando && minhasDlcs.length) ? `<div class="dlc-rel-box det-dlcs-wide"><div class="dlc-rel-head">DLCs &amp; Expansões<span>${minhasDlcs.length}</span></div><div class="dlc-rel-list">${minhasDlcs.map(d => {
+  const dlcsHtml = (!modalEditando && minhasDlcs.length) ? `<div class="dlc-rel-box"><div class="dlc-rel-head">DLCs &amp; Expansões<span>${minhasDlcs.length}</span></div><div class="dlc-rel-list">${minhasDlcs.map(d => {
     const dc = capaDe(d), ds = atual(d);
     return `<button type="button" class="dlc-rel-item" data-abrir-rel="${esc(d.key)}">${dc ? `<img src="${esc(dc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="dlc-rel-ph">${esc(d.t.charAt(0).toUpperCase())}</span>`}<span class="dlc-rel-info"><b>${esc(d.t)}</b><small><span class="dot-chip" style="--c:${STATUS_COR[ds] || '#7b8190'}"></span>${esc(ds)}${d.n != null ? ` · ★ ${fmtNota(d.n)}` : ''}</small></span><span class="dlc-rel-go" aria-hidden="true">→</span></button>`;
   }).join('')}</div></div>` : '';
@@ -1246,8 +1246,11 @@ function preencherSheet(key){
     </div>`;
   })();
 
+  const splitHtml = (!modalEditando && (dlcsHtml || conqHtml))
+    ? `<div class="det-split${(dlcsHtml && conqHtml) ? ' is-pair' : ''}">${dlcsHtml}${conqHtml}</div>`
+    : '';
+
   sheet.innerHTML = `
-    ${seqStripHtml}
     <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}">
       ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
       <div class="det-hero-top">
@@ -1306,8 +1309,8 @@ function preencherSheet(key){
       <div class="det-below">
         <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
         <div id="det-edit-panel" class="det-edit-panel"${modalEditando ? '' : ' hidden'}></div>
-        ${conqHtml}
-        ${dlcsHtml}
+        ${splitHtml}
+        ${!modalEditando ? seqStripHtml : ''}
       </div>
     </div>`;
   const heroBox = sheet.querySelector('.det-hero');

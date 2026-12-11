@@ -882,9 +882,10 @@ dialog#modal .sheet{
   background:#11131a;
 }
 .seq-strip{
-  padding:14px 24px 16px;
-  background:#0a0c11;
-  border-bottom:1px solid rgba(255,255,255,.06);
+  padding:14px 16px 16px;
+  border-radius:16px;
+  background:#0d0e13;
+  border:1px solid rgba(255,255,255,.05);
 }
 .seq-strip-head{
   display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
@@ -1128,7 +1129,46 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .det-below{display:grid;gap:14px;margin-top:22px}
 .det-below:empty{display:none}
 .det-below .ach-det-box,.det-below .capa-picker,.det-below .dlc-rel-box{margin-top:0}
-.det-dlcs-wide .dlc-rel-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.det-split{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:14px;
+  align-items:stretch;
+}
+.det-split.is-pair{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+.det-split .dlc-rel-box,
+.det-split .ach-det-box{
+  margin:0;
+  padding:16px 18px;
+  border-radius:16px;
+  background:#0d0e13;
+  border:1px solid rgba(255,255,255,.05);
+  min-height:164px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+.det-split:not(.is-pair) .dlc-rel-box,
+.det-split:not(.is-pair) .ach-det-box{
+  min-height:112px;
+}
+.det-split .ach-det-box{
+  justify-content:center;
+  gap:14px;
+}
+.det-split .ach-det-bar{
+  height:7px;
+}
+.det-split .dlc-rel-list{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:7px;
+  max-height:220px;
+  overflow-y:auto;
+  padding-right:2px;
+}
 .det-edit-panel{
   padding:20px;border-radius:18px;background:#0b0d12;border:1px solid rgba(255,255,255,.07);
   display:grid;gap:16px;animation:popIn 180ms var(--ease-out);
@@ -1709,6 +1749,8 @@ html[data-densidade="grande"] .grid{grid-template-columns:repeat(auto-fill,minma
   .det-badges-row,.det-chips,.det-acts-main{justify-content:center}
   .det-stage-info h2{font-size:1.38rem}
   .det-edit-panel{padding:14px;text-align:left}
+  .det-split.is-pair{grid-template-columns:1fr}
+  .det-split .dlc-rel-box,.det-split .ach-det-box{min-height:0}
 }
 
 /* mobile / celular */
