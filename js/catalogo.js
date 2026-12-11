@@ -236,7 +236,7 @@ function card(i){
   return `<article class="card${st.selecionados.has(i.key) ? ' selecionado' : ''}${Number(i.n) === 10 ? ' nota-10' : ''}" style="--tint:${c.tint}">
     <button class="open" type="button" data-key="${esc(i.key)}" aria-label="Abrir ${esc(i.t)}" title="${esc(i.t)}">
       <div class="card-frame">
-        <div class="cover${capa ? ' has-img' : ''}">${capa ? '' : `<span class="cat-pad">${esc(c.label)}</span>`}${capaHTML(capa)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>
+        <div class="cover${capa ? ' has-img' : ''}">${capa ? '' : `<span class="cat-pad">${esc(c.label)}</span>`}${capaHTML(capa, false, i)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>
         <div class="card-bar"><span class="card-bar-l"><span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}${jaSaiu(i) ? ' saiu' : ''}" style="--c:${jaSaiu(i) ? '#f5c542' : (STATUS_COR[s2] || '#7b8190')}" title="${jaSaiu(i) ? 'Já saiu: atualize o status' : (isEa ? 'No aguardo · Early Access' : esc(s2))}" role="img" aria-label="${jaSaiu(i) ? 'Já saiu' : (isEa ? 'Status: No aguardo · Early Access' : 'Status: ' + esc(s2))}"></span>${eaPill}${prioPill}${dlcBadge}</span>${i.n != null ? `<span class="nota-capa"><span class="est">★</span>${fmtNota(i.n)}</span>` : ''}</div>
       </div>
       <div class="body">
@@ -588,7 +588,7 @@ function nomeRodadaDuelo(n){
 function dueloCapaHTML(i){
   const capa = capaDe(i);
   const catLabel = (CATS[i.c] && CATS[i.c].label) || '';
-  return `<div class="cover${capa ? ' has-img' : ''}">${capa ? '' : `<span class="cat-pad">${esc(catLabel)}</span>`}${capaHTML(capa, true)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>`;
+  return `<div class="cover${capa ? ' has-img' : ''}">${capa ? '' : `<span class="cat-pad">${esc(catLabel)}</span>`}${capaHTML(capa, true, i)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>`;
 }
 function dueloCardHTML(i, lado){
   const meta = [tipoOf(i), i.onde, i.l ? i.l.slice(0, 4) : ''].filter(Boolean).join(' · ');
@@ -782,7 +782,7 @@ async function atualizarDataItem(key){
 }
 
 function removerCapa(key){
-  edicoes[key] = {...(edicoes[key] || {}), capa: null};
+  edicoes[key] = {...(edicoes[key] || {}), capa: null, capaFit: null, capaPos: null, capaPosX: null};
   gravarEdicoes();
   recarregarItens();
   delete capas[key];
@@ -1049,9 +1049,114 @@ async function abrirSeletorCapa(key){
       <input id="capa-url-inp" class="field" type="url" placeholder="Cole o link da imagem (https://…)" value="${esc(i.capa || '')}" autocomplete="off">
       <button class="btn" id="capa-url-ok" type="button">Usar link</button>
     </div>
+    ${capaDe(i) ? `<div class="capa-fit-bar">
+      <div class="capa-fit-row">
+        <span class="capa-fit-lbl">Enquadramento</span>
+        <div class="capa-fit-pills" role="group" aria-label="Modo de enquadramento da capa">
+          <button type="button" class="fundo-fpill" data-capa-fit="contain" aria-pressed="${i.capaFit !== 'cover'}">Ajustar (inteira)</button>
+          <button type="button" class="fundo-fpill" data-capa-fit="cover" aria-pressed="${i.capaFit === 'cover'}">Preencher (recortar)</button>
+        </div>
+      </div>
+      <div class="capa-fit-pos" id="capa-fit-pos-row"${i.capaFit === 'cover' ? '' : ' hidden'}>
+        <div class="capa-fit-pills" role="group" aria-label="Posição do recorte">
+          <button type="button" class="fundo-fpill" data-capa-preset="0" aria-pressed="false">Topo</button>
+          <button type="button" class="fundo-fpill" data-capa-preset="50" aria-pressed="false">Centro</button>
+          <button type="button" class="fundo-fpill" data-capa-preset="100" aria-pressed="false">Base</button>
+        </div>
+        <div class="capa-fit-rng-wrap">
+          <input type="range" id="capa-fit-rng" min="0" max="100" step="1" value="50" aria-label="Ajustar posição do recorte">
+          <span class="capa-fit-val" id="capa-fit-val">50%</span>
+        </div>
+      </div>
+    </div>` : ''}
     <div id="capa-res"><p class="hint" style="margin:0">Buscando capas nas fontes…</p></div>`;
   box.querySelector('[data-fechar-capas]').addEventListener('click', () => { box.hidden = true; });
   box.querySelector('[data-remover-capa]')?.addEventListener('click', () => removerCapa(key));
+  const posRow = box.querySelector('#capa-fit-pos-row');
+  if (posRow) {
+    const ehCapaLarga = () => {
+      const img = document.querySelector('#det-flip .cover .fg');
+      return !!(img && img.naturalWidth > 0 && img.naturalHeight > 0 && (img.naturalWidth / img.naturalHeight) > 0.76);
+    };
+    let fitModo = i.capaFit === 'cover' ? 'cover' : 'contain';
+    let posY = (i.capaPos != null && !isNaN(Number(i.capaPos))) ? Math.max(0, Math.min(100, Math.round(Number(i.capaPos)))) : 50;
+    let posX = (i.capaPosX != null && !isNaN(Number(i.capaPosX))) ? Math.max(0, Math.min(100, Math.round(Number(i.capaPosX)))) : 50;
+    const rngEl = box.querySelector('#capa-fit-rng');
+    const valEl = box.querySelector('#capa-fit-val');
+    const presetBtns = [...box.querySelectorAll('[data-capa-preset]')];
+    const modeBtns = [...box.querySelectorAll('[data-capa-fit]')];
+    let tSalvarFit = null;
+    const aplicarFitPreview = () => {
+      const fg = document.querySelector('#det-flip .cover .fg');
+      if (fg) {
+        if (fitModo === 'cover') {
+          fg.style.objectFit = 'cover';
+          fg.style.objectPosition = `${posX}% ${posY}%`;
+        } else {
+          fg.style.objectFit = '';
+          fg.style.objectPosition = '';
+        }
+      }
+      modeBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.capaFit === fitModo)));
+      posRow.hidden = fitModo !== 'cover';
+      const larga = ehCapaLarga();
+      const labels = larga ? ['Esquerda', 'Centro', 'Direita'] : ['Topo', 'Centro', 'Base'];
+      const ativo = larga ? posX : posY;
+      presetBtns.forEach((b, idx) => {
+        if (labels[idx]) b.textContent = labels[idx];
+        b.setAttribute('aria-pressed', String(Number(b.dataset.capaPreset) === ativo));
+      });
+      if (rngEl) rngEl.value = String(ativo);
+      if (valEl) valEl.textContent = `${ativo}%`;
+    };
+    const salvarFit = (imediato = false) => {
+      clearTimeout(tSalvarFit);
+      const gravar = () => {
+        edicoes[key] = {
+          ...(edicoes[key] || {}),
+          capaFit: fitModo === 'cover' ? 'cover' : null,
+          capaPos: (fitModo === 'cover' && posY !== 50) ? posY : null,
+          capaPosX: (fitModo === 'cover' && posX !== 50) ? posX : null
+        };
+        gravarEdicoes();
+        recarregarItens();
+        render();
+      };
+      if (imediato) gravar();
+      else tSalvarFit = setTimeout(gravar, 180);
+    };
+    modeBtns.forEach(b => {
+      b.addEventListener('click', () => {
+        fitModo = b.dataset.capaFit === 'cover' ? 'cover' : 'contain';
+        aplicarFitPreview();
+        salvarFit(true);
+      });
+    });
+    presetBtns.forEach(b => {
+      b.addEventListener('click', () => {
+        const val = Math.max(0, Math.min(100, Number(b.dataset.capaPreset) || 0));
+        if (ehCapaLarga()) posX = val;
+        else posY = val;
+        aplicarFitPreview();
+        salvarFit(true);
+      });
+    });
+    if (rngEl) {
+      rngEl.addEventListener('input', () => {
+        const val = Math.max(0, Math.min(100, Math.round(Number(rngEl.value) || 0)));
+        if (ehCapaLarga()) posX = val;
+        else posY = val;
+        aplicarFitPreview();
+        salvarFit(false);
+      });
+      rngEl.addEventListener('change', () => salvarFit(true));
+    }
+    const fgInit = document.querySelector('#det-flip .cover .fg');
+    if (fgInit && !fgInit.complete) {
+      fgInit.addEventListener('load', aplicarFitPreview, {once: true});
+    }
+    aplicarFitPreview();
+  }
   const usarLink = () => {
     const u = document.getElementById('capa-url-inp').value.trim();
     if (!/^https?:\/\//i.test(u)) return toast('O link precisa começar com http:// ou https://');
@@ -1531,7 +1636,7 @@ function preencherSheet(key){
         <div class="flip-card" id="det-flip">
           <div class="flip-inner">
             <div class="flip-face flip-front">
-              <div class="cover${capa ? ' has-img' : ''}">${capaHTML(capa, true)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>
+              <div class="cover${capa ? ' has-img' : ''}">${capaHTML(capa, true, i)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>
               <span class="flip-hint">${i.notas && i.notas.trim() ? '<span class="has-notes"></span>' : ''}Virar · Anotações</span>
             </div>
             <div class="flip-face flip-back">

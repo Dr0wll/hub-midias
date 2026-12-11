@@ -255,11 +255,19 @@ function restaurarEstadoInicial(){
 }
 
 const atual = i => i.s;
-function capaHTML(capa, eager = false){
+function capaFitDe(i){
+  if (!i || i.capaFit !== 'cover') return null;
+  const py = (i.capaPos != null && !isNaN(Number(i.capaPos))) ? Math.max(0, Math.min(100, Math.round(Number(i.capaPos)))) : 50;
+  const px = (i.capaPosX != null && !isNaN(Number(i.capaPosX))) ? Math.max(0, Math.min(100, Math.round(Number(i.capaPosX)))) : 50;
+  return {px, py};
+}
+function capaHTML(capa, eager = false, item = null){
   if (!capa) return '';
   const erro = "this.parentNode.classList.remove('has-img');this.parentNode.querySelectorAll('img').forEach(x=>x.remove())";
   const attrs = eager ? 'decoding="sync"' : 'loading="lazy" decoding="async"';
-  return `<img class="bg" src="${esc(capa)}" alt="" aria-hidden="true" ${attrs} referrerpolicy="no-referrer" onerror="${erro}"><img class="fg" src="${esc(capa)}" alt="" ${attrs} referrerpolicy="no-referrer" onerror="${erro}">`;
+  const fit = capaFitDe(item);
+  const fgStyle = fit ? ` style="object-fit:cover;object-position:${fit.px}% ${fit.py}%"` : '';
+  return `<img class="bg" src="${esc(capa)}" alt="" aria-hidden="true" ${attrs} referrerpolicy="no-referrer" onerror="${erro}"><img class="fg"${fgStyle} src="${esc(capa)}" alt="" ${attrs} referrerpolicy="no-referrer" onerror="${erro}">`;
 }
 function prepararFadeCapas(root){
   if (!root) return;
