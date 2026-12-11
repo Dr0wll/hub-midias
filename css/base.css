@@ -854,7 +854,7 @@ dialog{
   border:0;padding:0;background:transparent;color:var(--ink);
   width:min(620px,calc(100vw - 32px));max-width:none;margin:auto;overflow:visible;
 }
-dialog#modal{width:min(1260px,calc(100vw - 32px))}
+dialog#modal{width:min(1400px,calc(100vw - 32px))}
 dialog#novo{width:min(960px,calc(100vw - 32px))}
 dialog#detalhesDlg{width:min(520px,calc(100vw - 32px))}
 dialog#dueloDlg{width:min(720px,calc(100vw - 32px))}
@@ -913,7 +913,7 @@ dialog.is-closing::backdrop{animation:backdropOut var(--dur-modal-close) var(--e
 }
 dialog#modal .sheet{
   position:relative;overflow-x:hidden;padding:0;
-  max-height:94vh;max-height:94dvh;
+  max-height:96vh;max-height:96dvh;
   border-radius:24px;
   background:#11131a;
 }
@@ -1007,7 +1007,7 @@ dialog#modal .sheet{
   font-size:.69rem;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .det-hero{
-  position:relative;width:100%;height:565px;overflow:hidden;
+  position:relative;width:100%;height:650px;overflow:hidden;
   background:radial-gradient(62% 95% at 22% 28%,color-mix(in srgb,var(--modal-tint,var(--jogo)) 22%,transparent),transparent 72%),#0b0d13;
 }
 .det-hero-img{
@@ -1021,7 +1021,7 @@ dialog#modal .sheet{
 .det-hero.is-blur.is-flipped-x .det-hero-img{transform:scale(-1.16,1.16)}
 .det-hero::after{
   content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(180deg,rgba(17,19,26,.02) 0%,rgba(17,19,26,.05) 64%,rgba(17,19,26,.48) 85%,#11131a 100%);
+  background:linear-gradient(180deg,rgba(17,19,26,.02) 0%,rgba(17,19,26,.04) 68%,rgba(17,19,26,.46) 87%,#11131a 100%);
 }
 .det-hero-left{
   position:absolute;top:16px;left:18px;z-index:3;display:flex;align-items:center;gap:8px;
@@ -1159,7 +1159,7 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .csel-opt.is-selected .csel-check{opacity:1;transform:scale(1)}
 
 /* detalhe da mídia (modal-cards) + flip-card + peek-rating (reactbits) */
-.det{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px 30px;align-items:end;margin-top:-265px}
+.det{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px 30px;align-items:end;margin-top:-240px}
 .det-stage .flip-card{box-shadow:0 26px 56px -14px rgba(0,0,0,.96);border-radius:16px}
 .det-stage-info{min-width:0;display:grid;gap:12px;align-content:end;padding-bottom:6px}
 .det-badges-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
