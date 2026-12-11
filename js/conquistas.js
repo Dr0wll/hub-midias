@@ -1027,7 +1027,7 @@ function sincronizarPlatinadosConquistas(silencioso = false){
       : ids.find(id => ehPlatinadoConq(mapa[id]));
     if (!platId || atual(jogo) === 'Platinado') continue;
     const platEnt = mapa[platId];
-    const patch = {...(edicoes[jogo.key] || {}), s: 'Platinado'};
+    const patch = {...(edicoes[jogo.key] || {}), s: 'Platinado', statusEm: Date.now()};
     if (!jogo.k && !patch.k) patch.k = unixParaISO(platEnt.ult) || hojeISO();
     edicoes[jogo.key] = patch;
     mudaram++;

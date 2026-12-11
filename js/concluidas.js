@@ -403,10 +403,13 @@ function aplicarMassaStatus(){
   const v = document.getElementById('massaStatus').value;
   if (!v) return toast('Escolha um status.');
   let n = 0, pulados = 0;
+  const agora = Date.now();
   for (const key of st.selecionados){
     const it = ITEMS.find(x => x.key === key); if (!it) continue;
     if (!(STATUS_POR_CAT[it.c] || []).includes(v)) { pulados++; continue; }
-    edicoes[key] = {...(edicoes[key] || {}), s: v}; n++;
+    const patch = {s: v};
+    if (atual(it) !== v) patch.statusEm = agora + n;
+    edicoes[key] = {...(edicoes[key] || {}), ...patch}; n++;
   }
   gravarEdicoes(); recarregarItens(); render();
   toast(`${n} atualizada(s).` + (pulados ? ` ${pulados} não tem esse status na categoria.` : ''));

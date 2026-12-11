@@ -175,7 +175,7 @@ function lista(){
   L = L.filter(casaBusca);
   const ordemStatus = i => { const k = (STATUS_POR_CAT[i.c] || []).indexOf(atual(i)); return k < 0 ? 99 : k; };
   const ordemPrio = i => ({alta: 1, media: 2, baixa: 3}[i.prio] || null);
-  const chave = {titulo:i => tituloOrd(i), nota:i => i.n, lancamento:i => i.l, conclusao:i => i.k, status:ordemStatus, prioridade:ordemPrio, adicao:i => i.adicionadoEm || 0}[st.ord];
+  const chave = {titulo:i => tituloOrd(i), nota:i => i.n, lancamento:i => i.l, conclusao:i => i.k, status:ordemStatus, prioridade:ordemPrio, adicao:i => st.grp !== 'todos' ? (Number(i.statusEm || 0) || Number(i.adicionadoEm || 0)) : Number(i.adicionadoEm || 0)}[st.ord];
   const faixaLanc = i => ehEa(i) ? 1 : (i.l ? 0 : 2);
   return L.sort((a, b) => {
     if (st.ord === 'lancamento') {
@@ -701,7 +701,10 @@ function iniciarDuelo(){
     if (e.target.closest('[data-duelo-comecar]') && dueloSt.campeao) {
       const camp = dueloSt.campeao;
       const novoStatus = camp.c === 'jogo' ? 'Jogando' : (camp.c === 'audiovisual' ? 'Assistindo' : 'Lendo');
-      edicoes[camp.key] = {...(edicoes[camp.key] || {}), s: novoStatus};
+      const patch = {s: novoStatus};
+      if (atual(camp) !== novoStatus) patch.statusEm = Date.now();
+      if (!camp.ini) patch.ini = hojeISO();
+      edicoes[camp.key] = {...(edicoes[camp.key] || {}), ...patch};
       gravarEdicoes(); recarregarItens(); render();
       fecharDialogo(dlg);
       toast(`${camp.t} movido para ${novoStatus}.`);

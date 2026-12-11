@@ -157,7 +157,9 @@ function concluirHoje(key){
   if (!i) return;
   const stConcl = CATS[i.c]?.concl || 'Zerado';
   const hoje = hojeISO();
-  edicoes[key] = {...(edicoes[key] || {}), s: stConcl, k: hoje};
+  const patch = {s: stConcl, k: hoje};
+  if (atual(i) !== stConcl) patch.statusEm = Date.now();
+  edicoes[key] = {...(edicoes[key] || {}), ...patch};
   gravarEdicoes();
   recarregarItens();
   render();
@@ -737,6 +739,7 @@ function criarPeekRating(container, valorInicial, onChange){
 function definirStatus(key, valor){
   const patch = {s: valor};
   const it = ITEMS.find(x => x.key === key);
+  if (!it || atual(it) !== valor) patch.statusEm = Date.now();
   if (GRUPO_DE[valor] === 'andamento' && it && !it.ini) patch.ini = hojeISO();
   edicoes[key] = {...(edicoes[key] || {}), ...patch};
   gravarEdicoes();

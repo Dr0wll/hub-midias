@@ -1390,11 +1390,14 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
     const temValor = (at != null && at > 0) || (tot != null && tot > 0) || (temp != null && temp > 0);
     progSalvar = temValor ? {un: pUn, atual: at, total: tot, ...(pUn === 'ep' && temp != null ? {temp} : {})} : null;
   }
+  const prevStatus = prevIt ? atual(prevIt) : null;
+  const statusEm = (key && prevStatus && prevStatus !== sVal) ? Date.now() : (prevIt && prevIt.statusEm ? prevIt.statusEm : null);
   const dados = {
     t, tOrd, c,
     tipo: tipoEscolhido,
     base: baseJogo,
     s: sVal,
+    statusEm,
     ea, prio, motivo,
     n, l, ini, k,
     g: c === 'jogo' && gv ? parseInt(gv, 10) : null,
