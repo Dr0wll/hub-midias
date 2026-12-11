@@ -833,17 +833,9 @@ function montarCamposFormulario(root, i, opts = {}){
           <div class="novo-grid">
             <label>Tags (vírgula)<input id="n-tags" class="field" type="text" placeholder="ex.: favorito, co-op" value="${esc(i && i.tags ? i.tags.join(', ') : '')}"></label>
             <label>Link de gameplay<input id="n-video" class="field" type="url" placeholder="https://…" value="${esc(i && i.video ? i.video : '')}"></label>
-            <label class="full">Link da capa (opcional, sobrescreve a busca automática)<input id="n-capa" class="field" type="url" placeholder="https://…" value="${esc(i && i.capa ? i.capa : '')}"></label>
-            ${editando ? `<div class="full det-acts-sec">
+            ${!editando ? `<label class="full">Link da capa (opcional, sobrescreve a busca automática)<input id="n-capa" class="field" type="url" placeholder="https://…" value="${esc(i && i.capa ? i.capa : '')}"></label>` : `<div class="full det-acts-sec">
               <label class="switch"><input type="checkbox" role="switch" id="n-travado"${i && i.travado ? ' checked' : ''}> Bloquear atualizações automáticas</label>
-              <div class="det-acts-capa">
-                <button class="btn" type="button" data-buscar-capa>Buscar capa</button>
-                ${capaAtual ? '<button class="link" type="button" data-remover-capa>Remover capa</button>' : ''}
-                <button class="btn" type="button" data-buscar-fundo>Trocar fundo</button>
-                ${i && i.fundo ? '<button class="link" type="button" data-remover-fundo>Remover fundo</button>' : ''}
-              </div>
-            </div>
-            <div id="det-capas" class="capa-picker full" hidden></div>` : ''}
+            </div>`}
           </div>
         </section>`;
 
@@ -950,7 +942,8 @@ function montarCamposFormulario(root, i, opts = {}){
     const b = e.target.closest('[data-sug]'); if (!b) return;
     const r = ultimasSugestoes[Number(b.dataset.sug)]; if (!r) return;
     document.getElementById('n-t').value = r.t;
-    if (r.capa) document.getElementById('n-capa').value = r.capa;
+    const capaInp = document.getElementById('n-capa');
+    if (r.capa && capaInp) capaInp.value = r.capa;
     if (r.g != null) document.getElementById('n-g').value = r.g;
     if (r.data && /^\d{4}-\d{2}-\d{2}$/.test(r.data) && !document.getElementById('n-l').value) document.getElementById('n-l').value = r.data;
     document.getElementById('n-sug').hidden = true;
@@ -959,21 +952,6 @@ function montarCamposFormulario(root, i, opts = {}){
   });
   document.getElementById('n-salvar').addEventListener('click', () => salvarItem(key, colAlvoId, false, saveOpts));
   if (editando) {
-    root.querySelector('[data-buscar-capa]')?.addEventListener('click', () => abrirSeletorCapa(key));
-    root.querySelector('[data-remover-capa]')?.addEventListener('click', e => {
-      removerCapa(key);
-      e.currentTarget.remove();
-    });
-    root.querySelector('[data-buscar-fundo]')?.addEventListener('click', () => {
-      const dlgNovo = document.getElementById('novo');
-      if (dlgNovo && dlgNovo.open) fecharDialogo(dlgNovo);
-      if (!document.getElementById('modal')?.open || modalKey !== key) abrir(key);
-      abrirSeletorFundo(key);
-    });
-    root.querySelector('[data-remover-fundo]')?.addEventListener('click', e => {
-      removerFundo(key);
-      e.currentTarget.remove();
-    });
     root.querySelectorAll('[data-n-prog-step]').forEach(b => {
       b.addEventListener('click', () => {
         const atInp = document.getElementById('n-prog-atual');
@@ -1459,7 +1437,11 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
   const ini = document.getElementById('n-ini')?.value || null;
   const k = document.getElementById('n-k').value || null;
   if (k && l && k < l) return erro('A conclusão não pode ser antes do lançamento.');
-  const capa = document.getElementById('n-capa').value.trim();
+  const prevIt = key ? ITEMS.find(x => x.key === key) : null;
+  const capaEl = document.getElementById('n-capa');
+  const capa = capaEl
+    ? capaEl.value.trim()
+    : ((key && edicoes[key] && 'capa' in edicoes[key]) ? (edicoes[key].capa || '') : (prevIt?.capa || ''));
   if (capa && !/^https?:\/\//i.test(capa)) return erro('O link da capa precisa começar com http:// ou https://.');
   const video = document.getElementById('n-video').value.trim();
   if (video && !/^https?:\/\//i.test(video)) return erro('O link do vídeo precisa começar com https://');
@@ -1469,7 +1451,6 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
   const steamIn = (c === 'jogo' ? (document.getElementById('n-steamid')?.value || '').replace(/\D+/g, '') : '') || '';
   const psnRawIn = c === 'jogo' ? (document.getElementById('n-psnid')?.value || '').trim().replace(/^psn:/i, '') : '';
   const psnIn = psnRawIn ? `psn:${psnRawIn}` : '';
-  const prevIt = key ? ITEMS.find(x => x.key === key) : null;
   const prevIds = prevIt && typeof idsConquistaDe === 'function' ? idsConquistaDe(prevIt) : [];
   const prevSteamFirst = prevIds.find(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x))) || '';
   const prevPsnFirst = prevIds.find(x => typeof ehJogoPsn === 'function' && ehJogoPsn(x)) || '';

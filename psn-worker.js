@@ -338,6 +338,79 @@ async function fetchSgdbHeroes(steamId, q, limit, apiKey) {
   return { gameId, gameName, heroes };
 }
 
+async function fetchSgdbGrids(steamId, q, limit, apiKey) {
+  const lim = Math.max(1, Math.min(24, Number(limit) || 12));
+  const dims = "600x900,342x482,660x930";
+  const sgdbReq = async endpoint => {
+    const res = await fetch(`https://www.steamgriddb.com/api/v2${endpoint}`, {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json"
+      }
+    });
+    if (!res.ok) {
+      const err = new Error(`SteamGridDB HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  };
+
+  let gameId = null;
+  let gameName = String(q || "").trim();
+  let list = [];
+
+  if (/^\d+$/.test(String(steamId || "").trim())) {
+    try {
+      const res = await sgdbReq(`/grids/steam/${encodeURIComponent(steamId)}?dimensions=${dims}&limit=${lim}`);
+      if (Array.isArray(res?.data) && res.data.length) {
+        list = res.data;
+        gameId = res.data[0]?.game_id || null;
+      } else {
+        const resAll = await sgdbReq(`/grids/steam/${encodeURIComponent(steamId)}?limit=${lim}`);
+        const portrait = (Array.isArray(resAll?.data) ? resAll.data : []).filter(h => (Number(h?.height) || 0) >= (Number(h?.width) || 0));
+        if (portrait.length) {
+          list = portrait;
+          gameId = portrait[0]?.game_id || null;
+        }
+      }
+    } catch (err) {
+      if (err?.status !== 404) throw err;
+    }
+  }
+
+  if (!list.length && q) {
+    const search = await sgdbReq(`/search/autocomplete/${encodeURIComponent(q)}`);
+    const candidates = Array.isArray(search?.data) ? search.data : [];
+    const qNorm = normTitle(q);
+    const best = candidates.find(g => normTitle(g?.name) === qNorm) || candidates[0];
+    if (best?.id) {
+      gameId = best.id;
+      gameName = best.name || gameName;
+      const res = await sgdbReq(`/grids/game/${encodeURIComponent(best.id)}?dimensions=${dims}&limit=${lim}`);
+      if (Array.isArray(res?.data) && res.data.length) {
+        list = res.data;
+      } else {
+        const resAll = await sgdbReq(`/grids/game/${encodeURIComponent(best.id)}?limit=${lim}`);
+        list = (Array.isArray(resAll?.data) ? resAll.data : []).filter(h => (Number(h?.height) || 0) >= (Number(h?.width) || 0));
+      }
+    }
+  }
+
+  const grids = list
+    .slice(0, lim)
+    .map(g => ({
+      url: String(g?.url || "").trim(),
+      thumb: String(g?.thumb || g?.url || "").trim(),
+      width: Number(g?.width) || 0,
+      height: Number(g?.height) || 0,
+      style: String(g?.style || "").trim()
+    }))
+    .filter(g => /^https?:\/\//i.test(g.url));
+
+  return { gameId, gameName, grids };
+}
+
 async function fetchSteamMedia(steamId, q) {
   let appId = /^\d+$/.test(String(steamId || "").trim()) ? String(steamId).trim() : "";
 
@@ -425,7 +498,7 @@ export default {
           hasKey: Boolean(expectedKey),
           hasKv: Boolean(env.PSN_KV),
           hasSgdbKey: Boolean(String(env.SGDB_KEY || "").trim()),
-          features: ["psn", "sgdb", "steam"],
+          features: ["psn", "sgdb", "sgdb-grids", "steam"],
           npssoUpdatedAt: upd ? Number(upd) : 0
         });
       }
@@ -481,6 +554,18 @@ export default {
         const q = String(url.searchParams.get("q") || "").trim();
         const limit = Number(url.searchParams.get("limit")) || 12;
         const res = await fetchSgdbHeroes(steamId, q, limit, apiKey);
+        return jsonResp(request, env, { ok: true, ...res });
+      }
+
+      if (path === "/sgdb/grids") {
+        const apiKey = String(request.headers.get("X-SGDB-Key") || env.SGDB_KEY || "").trim();
+        if (!apiKey) {
+          return jsonResp(request, env, { ok: false, error: "Chave da API do SteamGridDB não informada." }, 400);
+        }
+        const steamId = String(url.searchParams.get("steamId") || "").trim();
+        const q = String(url.searchParams.get("q") || "").trim();
+        const limit = Number(url.searchParams.get("limit")) || 12;
+        const res = await fetchSgdbGrids(steamId, q, limit, apiKey);
         return jsonResp(request, env, { ok: true, ...res });
       }
 

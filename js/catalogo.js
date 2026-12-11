@@ -791,7 +791,7 @@ function removerCapa(key){
   if (capaInp) capaInp.value = '';
   render();
   if (modalKey === key && document.getElementById('modal')?.open) preencherSheet(key);
-  toast('Capa removida. Use "Buscar capa" para tentar de novo.');
+  toast('Capa removida.');
 }
 
 let reqCapas = 0;
@@ -898,17 +898,97 @@ async function buscarOpcoesCapa(i){
   const tipoAtual = tipoOf(i);
   const ids = fontesAplicaveis(i);
   const falhas = [];
+  const sgdbOut = [];
+  const steamOut = [];
+  const igdbOut = [];
+  const outrosOut = [];
+  const vistasU = new Set();
+  const pushCapa = (lista, u, fonte, grupo, titulo, thumb, fb) => {
+    const url = typeof u === 'string' ? u.trim() : '';
+    if (!url || !/^https?:\/\//i.test(url) || vistasU.has(url)) return;
+    vistasU.add(url);
+    const th = (typeof thumb === 'string' && /^https?:\/\//i.test(thumb.trim())) ? thumb.trim() : url;
+    lista.push({u: url, thumb: th, fb: fb || '', fonte, grupo: grupo || fonte, titulo: titulo || i.t});
+  };
+  const workerBase = typeof hubWorkerBase === 'function' ? hubWorkerBase() : '';
+  const sh = typeof steamHeroInfoDe === 'function' ? steamHeroInfoDe(i) : null;
+  const steamAppIdInicial = sh ? sh.appId : '';
   const tarefas = [];
+  if (i.c === 'jogo' && workerBase && chaves.sgdb) {
+    tarefas.push((async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+      try {
+        const qs = new URLSearchParams({limit: '12', q: i.t || ''});
+        if (steamAppIdInicial) qs.set('steamId', steamAppIdInicial);
+        const r = await fetch(`${workerBase}/sgdb/grids?${qs.toString()}`, {
+          headers: typeof hubWorkerHeaders === 'function' ? hubWorkerHeaders({'X-SGDB-Key': chaves.sgdb}) : {'X-SGDB-Key': chaves.sgdb},
+          signal: ctrl.signal
+        });
+        if (r.status === 404) {
+          falhas.push('SteamGridDB (atualize o Worker no Cloudflare)');
+          return;
+        }
+        const data = await r.json().catch(() => null);
+        if (!r.ok || data?.ok === false) throw new Error(data?.error || `HTTP ${r.status}`);
+        (data?.grids || []).forEach(g => {
+          pushCapa(sgdbOut, g.url, 'SteamGridDB', 'SteamGridDB', data.gameName || i.t, g.thumb);
+        });
+      } catch (err) {
+        falhas.push(`SteamGridDB: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+      } finally { clearTimeout(timer); }
+    })());
+  }
+  if (i.c === 'jogo') {
+    if (steamAppIdInicial) {
+      pushCapa(
+        steamOut,
+        `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${steamAppIdInicial}/library_600x900_2x.jpg`,
+        'Steam Capa',
+        'Steam',
+        i.t,
+        '',
+        `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${steamAppIdInicial}/library_600x900.jpg`
+      );
+    } else if (workerBase) {
+      tarefas.push((async () => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+        try {
+          const qs = new URLSearchParams({q: i.t || ''});
+          const r = await fetch(`${workerBase}/steam/media?${qs.toString()}`, {
+            headers: typeof hubWorkerHeaders === 'function' ? hubWorkerHeaders() : {},
+            signal: ctrl.signal
+          });
+          if (r.status === 404) return;
+          const data = await r.json().catch(() => null);
+          if (!r.ok || data?.ok === false) throw new Error(data?.error || `HTTP ${r.status}`);
+          if (data?.appId) {
+            pushCapa(
+              steamOut,
+              `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${data.appId}/library_600x900_2x.jpg`,
+              'Steam Capa',
+              'Steam',
+              data.name || i.t,
+              '',
+              `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${data.appId}/library_600x900.jpg`
+            );
+          }
+        } catch (err) {
+          falhas.push(`Steam Store: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+        } finally { clearTimeout(timer); }
+      })());
+    }
+  }
   if (i.c === 'jogo' && i.g != null && FONTES.igdb.ok() && configFontes.on.igdb !== false) {
     tarefas.push((async () => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
       try {
         const u = await FONTES.igdb.busca(i, ctrl.signal);
-        return u ? [{u, fonte: 'IGDB (ID exato)', titulo: i.t}] : [];
+        if (u) pushCapa(igdbOut, u, 'IGDB (ID exato)', 'IGDB', i.t);
       } catch (err) {
         falhas.push(`IGDB: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
-        return [];
       } finally { clearTimeout(timer); }
     })());
   }
@@ -918,21 +998,19 @@ async function buscarOpcoesCapa(i){
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
       try {
         const res = await FONTES[id].sugerir(i.t, tipoAtual, ctrl.signal);
-        return (res || []).filter(r => r && r.capa).map(r => ({u: melhorarUrlCapa(r.capa), fonte: r.fonte || FONTES[id].nome, titulo: r.t || i.t}));
+        const grupoLimpo = FONTES[id].nome.replace(/\s*\(.*?\)\s*/g, '').trim() || FONTES[id].nome;
+        const destino = id === 'igdb' ? igdbOut : outrosOut;
+        (res || []).filter(r => r && r.capa).forEach(r => {
+          pushCapa(destino, melhorarUrlCapa(r.capa), r.fonte || grupoLimpo, grupoLimpo, r.t || i.t);
+        });
       } catch (err) {
         falhas.push(`${FONTES[id].nome}: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
-        return [];
       } finally { clearTimeout(timer); }
     })());
   });
-  const listas = await Promise.all(tarefas);
-  const vistasU = new Set(), out = [];
-  listas.flat().forEach(r => {
-    if (!r.u || vistasU.has(r.u)) return;
-    vistasU.add(r.u);
-    out.push(r);
-  });
-  return {itens: out.slice(0, 16), falhas};
+  await Promise.all(tarefas);
+  const merged = [...sgdbOut, ...steamOut, ...igdbOut, ...outrosOut];
+  return {itens: merged.slice(0, 40), falhas};
 }
 function aplicarCapaManual(key, url, fonte){
   edicoes[key] = {...(edicoes[key] || {}), capa: url};
@@ -963,15 +1041,17 @@ async function abrirSeletorCapa(key){
       <b>Escolher capa</b>
       <div class="capa-picker-acts">
         <a class="btn" href="${esc(googleUrl)}" target="_blank" rel="noopener">Procurar no Google</a>
+        ${capaDe(i) ? '<button class="link" type="button" data-remover-capa>Remover capa</button>' : ''}
         <button class="link" type="button" data-fechar-capas>Fechar</button>
       </div>
     </div>
     <div class="capa-url-row">
-      <input id="capa-url-inp" class="field" type="url" placeholder="Cole o link da imagem (https://…)" autocomplete="off">
+      <input id="capa-url-inp" class="field" type="url" placeholder="Cole o link da imagem (https://…)" value="${esc(i.capa || '')}" autocomplete="off">
       <button class="btn" id="capa-url-ok" type="button">Usar link</button>
     </div>
-    <div id="capa-res"><p class="hint" style="margin:0">Buscando opções nas fontes ativas…</p></div>`;
+    <div id="capa-res"><p class="hint" style="margin:0">Buscando capas nas fontes…</p></div>`;
   box.querySelector('[data-fechar-capas]').addEventListener('click', () => { box.hidden = true; });
+  box.querySelector('[data-remover-capa]')?.addEventListener('click', () => removerCapa(key));
   const usarLink = () => {
     const u = document.getElementById('capa-url-inp').value.trim();
     if (!/^https?:\/\//i.test(u)) return toast('O link precisa começar com http:// ou https://');
@@ -979,24 +1059,52 @@ async function abrirSeletorCapa(key){
   };
   document.getElementById('capa-url-ok').addEventListener('click', usarLink);
   document.getElementById('capa-url-inp').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); usarLink(); } });
-  const ids = fontesAplicaveis(i);
   const resEl = document.getElementById('capa-res');
-  if (!ids.length) {
-    resEl.innerHTML = '<p class="hint" style="margin:0">Nenhuma fonte automática ativa para esta categoria. Use "Procurar no Google" e cole o link acima.</p>';
-    return;
-  }
   const {itens, falhas} = await buscarOpcoesCapa(i);
   if (meu !== reqCapas || !box.isConnected) return;
-  resEl.innerHTML = itens.length
-    ? `<div class="capa-grid">${itens.map((r, k) => `<button type="button" class="capa-opt" data-capa-idx="${k}" title="${esc(r.titulo)}"><img src="${esc(r.u)}" alt="" loading="lazy" referrerpolicy="no-referrer"><small>${esc(r.fonte)}</small></button>`).join('')}</div>`
-    : '<p class="hint" style="margin:0">Nenhuma capa encontrada nas fontes. Use "Procurar no Google" e cole o link da imagem acima.</p>';
-  if (falhas.length) resEl.innerHTML += `<p class="hint" style="margin:6px 0 0">Sem resposta: ${esc(falhas.join('; '))}</p>`;
-  resEl.querySelectorAll('[data-capa-idx]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const r = itens[Number(btn.dataset.capaIdx)];
-      if (r) aplicarCapaManual(key, r.u, r.fonte);
-    });
+  const grupos = [];
+  const contGrupos = new Map();
+  itens.forEach(r => {
+    const g = r.grupo || r.fonte || 'Outros';
+    if (!contGrupos.has(g)) {
+      grupos.push(g);
+      contGrupos.set(g, 0);
+    }
+    contGrupos.set(g, contGrupos.get(g) + 1);
   });
+  let filtroGrupo = 'Todas';
+  const renderCapas = () => {
+    if (!itens.length) {
+      resEl.innerHTML = '<p class="hint" style="margin:0">Nenhuma capa encontrada nas fontes. Use "Procurar no Google" e cole o link da imagem acima.</p>' +
+        (falhas.length ? `<p class="hint" style="margin:6px 0 0">Sem resposta: ${esc(falhas.join('; '))}</p>` : '');
+      return;
+    }
+    const pillsHtml = grupos.length > 1
+      ? `<div class="fundo-filtros" role="group" aria-label="Filtrar capas por fonte">
+          <button type="button" class="fundo-fpill" data-capa-filtro="Todas" aria-pressed="${filtroGrupo === 'Todas'}">Todas (${itens.length})</button>
+          ${grupos.map(g => `<button type="button" class="fundo-fpill" data-capa-filtro="${esc(g)}" aria-pressed="${filtroGrupo === g}">${esc(g)} (${contGrupos.get(g)})</button>`).join('')}
+        </div>`
+      : '';
+    const visiveis = itens
+      .map((r, k) => ({r, k}))
+      .filter(x => filtroGrupo === 'Todas' || (x.r.grupo || x.r.fonte || 'Outros') === filtroGrupo);
+    resEl.innerHTML = `${pillsHtml}<div class="capa-grid">${visiveis.map(({r, k}) => `<button type="button" class="capa-opt" data-capa-idx="${k}" title="${esc(r.titulo)}"><img src="${esc(r.thumb || r.u)}" data-fb="${esc(r.fb || '')}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="const fb=this.dataset.fb;if(fb){this.dataset.fb='';this.src=fb;}else{this.closest('.capa-opt')?.remove();}"><small>${esc(r.fonte)}</small></button>`).join('')}</div>` +
+      (falhas.length ? `<p class="hint" style="margin:6px 0 0">Sem resposta: ${esc(falhas.join('; '))}</p>` : '');
+    resEl.querySelectorAll('[data-capa-filtro]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        filtroGrupo = btn.dataset.capaFiltro || 'Todas';
+        renderCapas();
+      });
+    });
+    resEl.querySelectorAll('[data-capa-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const r = itens[Number(btn.dataset.capaIdx)];
+        if (r) aplicarCapaManual(key, r.u, r.fonte);
+      });
+    });
+  };
+  renderCapas();
+  box.scrollIntoView({behavior: 'smooth', block: 'nearest'});
 }
 
 function inicializarHoldButton(btn, opts = {}){
@@ -1406,6 +1514,7 @@ function preencherSheet(key){
       </div>
       <div class="det-hero-top">
         ${fundo.url ? '<button class="det-hero-btn" type="button" data-pos-fundo aria-pressed="false" title="Ajustar posição vertical do fundo">↕ Posição</button>' : ''}
+        <button class="det-hero-btn" type="button" data-buscar-capa title="Alterar capa">🖼 Capa</button>
         <button class="det-hero-btn" type="button" data-buscar-fundo title="Alterar plano de fundo">🖼 Fundo</button>
         <button class="x det-hero-x" type="button" data-fechar aria-label="Fechar">✕</button>
       </div>
@@ -1454,6 +1563,7 @@ function preencherSheet(key){
         </div>
       </div>
       <div class="det-below">
+        <div id="det-capas" class="capa-picker" hidden></div>
         <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
         ${splitHtml}
       </div>
@@ -1612,6 +1722,7 @@ function preencherSheet(key){
       if (document.activeElement !== ta && editandoNotas && ta.value.trim()) setModoNotas(false, false);
     }, 100);
   });
+  sheet.querySelectorAll('[data-buscar-capa]').forEach(btn => btn.addEventListener('click', () => abrirSeletorCapa(key)));
   sheet.querySelectorAll('[data-buscar-fundo]').forEach(btn => btn.addEventListener('click', () => abrirSeletorFundo(key)));
   const chBtn = sheet.querySelector('[data-concluir-hoje]');
   if (chBtn) chBtn.addEventListener('click', () => concluirHoje(key));

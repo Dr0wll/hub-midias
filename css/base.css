@@ -1486,7 +1486,7 @@ dialog#modal.morph-open .sheet,dialog#modal.morph-close .sheet{animation:none!im
 .capa-url-row{display:flex;gap:8px;align-items:center}
 .capa-url-row .field{flex:1;min-height:36px;padding:6px 10px;font-size:.84rem}
 .capa-url-row .btn{min-height:36px;padding:6px 12px;font-size:.82rem}
-.capa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;max-height:290px;overflow-y:auto;padding:2px}
+.capa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;max-height:340px;overflow-y:auto;padding:2px}
 .capa-opt{
   display:grid;gap:4px;text-align:left;background:rgba(255,255,255,.05);
   border:1px solid var(--edge);border-radius:var(--r-sm);padding:5px;color:var(--ink);font:inherit;cursor:pointer;
