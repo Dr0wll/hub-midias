@@ -260,23 +260,96 @@ function fundoDe(i){
   return {url: capaFallback, manual: false, blur: true, fallback: '', coverFallback: ''};
 }
 
+function hubWorkerBase(){
+  return String((typeof conquistasCfg !== 'undefined' && conquistasCfg?.psnWorker) || '').trim().replace(/\/+$/, '');
+}
+function hubWorkerHeaders(extra){
+  const base = typeof headersPsnWorker === 'function' ? headersPsnWorker() : {};
+  return Object.assign({}, base, extra || {});
+}
+
 async function buscarOpcoesFundo(i){
   const tipoAtual = tipoOf(i);
-  const out = [];
-  const vistas = new Set();
   const falhas = [];
-  const add = (u, fonte, titulo) => {
-    if (!u || typeof u !== 'string' || !/^https?:\/\//i.test(u) || vistas.has(u)) return;
-    vistas.add(u);
-    out.push({u, fonte, titulo: titulo || i.t});
+  const sgdbOut = [];
+  const steamOut = [];
+  const igdbOut = [];
+  const rawgOut = [];
+  const tmdbOut = [];
+  const anilistOut = [];
+  const vistas = new Set();
+  const pushItem = (lista, u, fonte, grupo, titulo, thumb) => {
+    const url = typeof u === 'string' ? u.trim() : '';
+    if (!url || !/^https?:\/\//i.test(url) || vistas.has(url)) return;
+    vistas.add(url);
+    const th = (typeof thumb === 'string' && /^https?:\/\//i.test(thumb.trim())) ? thumb.trim() : url;
+    lista.push({u: url, thumb: th, fonte, grupo: grupo || fonte, titulo: titulo || i.t});
   };
   const sh = steamHeroInfoDe(i);
   if (sh) {
-    add(sh.url, 'Steam Hero', i.t);
-    add(sh.fallback, 'Steam Header', i.t);
-    add(`https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sh.appId}/page_bg_raw.jpg`, 'Steam BG', i.t);
+    pushItem(steamOut, sh.url, 'Steam Hero', 'Steam', i.t);
+    pushItem(steamOut, `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${sh.appId}/page_bg_raw.jpg`, 'Steam BG', 'Steam', i.t);
+    pushItem(steamOut, sh.fallback, 'Steam Header', 'Steam', i.t);
   }
+  const workerBase = hubWorkerBase();
+  const steamAppIdInicial = sh ? sh.appId : '';
   const tarefas = [];
+  if (i.c === 'jogo' && workerBase && chaves.sgdb) {
+    tarefas.push((async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+      try {
+        const qs = new URLSearchParams({limit: '12', q: i.t || ''});
+        if (steamAppIdInicial) qs.set('steamId', steamAppIdInicial);
+        const r = await fetch(`${workerBase}/sgdb/heroes?${qs.toString()}`, {
+          headers: hubWorkerHeaders({'X-SGDB-Key': chaves.sgdb}),
+          signal: ctrl.signal
+        });
+        if (r.status === 404) {
+          falhas.push('SteamGridDB (atualize o Worker no Cloudflare)');
+          return;
+        }
+        const data = await r.json().catch(() => null);
+        if (!r.ok || data?.ok === false) throw new Error(data?.error || `HTTP ${r.status}`);
+        (data?.heroes || []).forEach(h => {
+          pushItem(sgdbOut, h.url, 'SteamGridDB', 'SteamGridDB', data.gameName || i.t, h.thumb);
+        });
+      } catch (err) {
+        falhas.push(`SteamGridDB: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+      } finally { clearTimeout(timer); }
+    })());
+  }
+  if (i.c === 'jogo' && workerBase) {
+    tarefas.push((async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+      try {
+        const qs = new URLSearchParams({q: i.t || ''});
+        if (steamAppIdInicial) qs.set('steamId', steamAppIdInicial);
+        const r = await fetch(`${workerBase}/steam/media?${qs.toString()}`, {
+          headers: hubWorkerHeaders(),
+          signal: ctrl.signal
+        });
+        if (r.status === 404) {
+          if (!sh) falhas.push('Steam Store (atualize o Worker no Cloudflare)');
+          return;
+        }
+        const data = await r.json().catch(() => null);
+        if (!r.ok || data?.ok === false) throw new Error(data?.error || `HTTP ${r.status}`);
+        if (data?.appId) {
+          const tit = data.name || i.t;
+          pushItem(steamOut, `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${data.appId}/library_hero.jpg`, 'Steam Hero', 'Steam', tit);
+          pushItem(steamOut, data.background || `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${data.appId}/page_bg_raw.jpg`, 'Steam BG', 'Steam', tit);
+          pushItem(steamOut, data.header || `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${data.appId}/header.jpg`, 'Steam Header', 'Steam', tit);
+          (data.screenshots || []).slice(0, 8).forEach(s => {
+            pushItem(steamOut, s.url, 'Steam Tela', 'Steam', tit, s.thumb);
+          });
+        }
+      } catch (err) {
+        if (!sh) falhas.push(`Steam Store: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+      } finally { clearTimeout(timer); }
+    })());
+  }
   if (i.c === 'jogo' && chaves.igdbId && chaves.igdbTok) {
     tarefas.push((async () => {
       const ctrl = new AbortController();
@@ -296,11 +369,40 @@ async function buscarOpcoesFundo(i){
           }
         }
         if (game) {
-          (game.artworks || []).slice(0, 5).forEach(a => a?.image_id && add(`https://images.igdb.com/igdb/image/upload/t_1080p/${a.image_id}.jpg`, 'IGDB Artwork', game.name));
-          (game.screenshots || []).slice(0, 5).forEach(s => s?.image_id && add(`https://images.igdb.com/igdb/image/upload/t_1080p/${s.image_id}.jpg`, 'IGDB Tela', game.name));
+          (game.artworks || []).slice(0, 10).forEach(a => a?.image_id && pushItem(igdbOut, `https://images.igdb.com/igdb/image/upload/t_1080p/${a.image_id}.jpg`, 'IGDB Artwork', 'IGDB', game.name));
+          (game.screenshots || []).slice(0, 8).forEach(s => s?.image_id && pushItem(igdbOut, `https://images.igdb.com/igdb/image/upload/t_1080p/${s.image_id}.jpg`, 'IGDB Tela', 'IGDB', game.name));
         }
       } catch (err) {
         falhas.push(`IGDB: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+      } finally { clearTimeout(timer); }
+    })());
+  }
+  if (i.c === 'jogo' && chaves.rawg) {
+    tarefas.push((async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+      try {
+        const r = await getJSON(`https://api.rawg.io/api/games?key=${encodeURIComponent(chaves.rawg)}&search=${encodeURIComponent(i.t)}&page_size=5`, null, ctrl.signal);
+        const lista = Array.isArray(r?.results) ? r.results : [];
+        const qNorm = normBusca(i.t);
+        const top = lista.find(g => normBusca(g?.name) === qNorm) || lista[0];
+        if (top) {
+          const tit = top.name || i.t;
+          if (top.background_image) pushItem(rawgOut, top.background_image, 'RAWG Fundo', 'RAWG', tit);
+          let telas = (Array.isArray(top.short_screenshots) ? top.short_screenshots : [])
+            .map(s => s?.image)
+            .filter(u => u && u !== top.background_image);
+          if (telas.length < 3 && top.id) {
+            try {
+              const rs = await getJSON(`https://api.rawg.io/api/games/${encodeURIComponent(top.id)}/screenshots?key=${encodeURIComponent(chaves.rawg)}&page_size=8`, null, ctrl.signal);
+              const extras = (Array.isArray(rs?.results) ? rs.results : []).map(s => s?.image).filter(Boolean);
+              telas = [...telas, ...extras];
+            } catch {}
+          }
+          telas.slice(0, 8).forEach(u => pushItem(rawgOut, u, 'RAWG Tela', 'RAWG', tit));
+        }
+      } catch (err) {
+        falhas.push(`RAWG: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
       } finally { clearTimeout(timer); }
     })());
   }
@@ -313,10 +415,10 @@ async function buscarOpcoesFundo(i){
         const r = await getJSON(`https://api.themoviedb.org/3/search/${kind}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(i.t)}`, null, ctrl.signal);
         const top = (r.results || []).find(x => x.backdrop_path) || r.results?.[0];
         if (top) {
-          if (top.backdrop_path) add(`https://image.tmdb.org/t/p/w1280${top.backdrop_path}`, 'TMDB', top.title || top.name);
+          if (top.backdrop_path) pushItem(tmdbOut, `https://image.tmdb.org/t/p/w1280${top.backdrop_path}`, 'TMDB', 'TMDB', top.title || top.name);
           try {
             const imgs = await getJSON(`https://api.themoviedb.org/3/${kind}/${top.id}/images?api_key=${encodeURIComponent(chaves.tmdb)}`, null, ctrl.signal);
-            (imgs.backdrops || []).slice(0, 8).forEach(b => b?.file_path && add(`https://image.tmdb.org/t/p/w1280${b.file_path}`, 'TMDB Backdrop', top.title || top.name));
+            (imgs.backdrops || []).slice(0, 12).forEach(b => b?.file_path && pushItem(tmdbOut, `https://image.tmdb.org/t/p/w1280${b.file_path}`, 'TMDB Backdrop', 'TMDB', top.title || top.name));
           } catch {}
         }
       } catch (err) {
@@ -339,14 +441,15 @@ async function buscarOpcoesFundo(i){
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const lista = (await r.json()).data?.Page?.media || [];
-        lista.forEach(m => m?.bannerImage && add(m.bannerImage, 'AniList', m.title?.english || m.title?.romaji));
+        lista.forEach(m => m?.bannerImage && pushItem(anilistOut, m.bannerImage, 'AniList', 'AniList', m.title?.english || m.title?.romaji));
       } catch (err) {
         falhas.push(`AniList: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
       } finally { clearTimeout(timer); }
     })());
   }
   await Promise.all(tarefas);
-  return {itens: out.slice(0, 12), falhas};
+  const merged = [...sgdbOut, ...steamOut, ...igdbOut, ...rawgOut, ...tmdbOut, ...anilistOut];
+  return {itens: merged.slice(0, 48), falhas};
 }
 
 const _fundosEmVoo = new Set();
@@ -556,7 +659,9 @@ function preencherCamposChaves(){
     ['k-igdb-id', chaves?.igdbId || ''],
     ['k-igdb-tok', chaves?.igdbTok || ''],
     ['k-proxy', chaves?.proxyIgdb || ''],
-    ['k-omdb', chaves?.omdb || '']
+    ['k-omdb', chaves?.omdb || ''],
+    ['k-sgdb', chaves?.sgdb || ''],
+    ['k-rawg', chaves?.rawg || '']
   ];
   for (const [id, val] of mapa) {
     const el = document.getElementById(id);
@@ -574,7 +679,9 @@ function iniciarChaves(){
       igdbId: document.getElementById('k-igdb-id').value.trim(),
       igdbTok: document.getElementById('k-igdb-tok').value.trim(),
       proxyIgdb: document.getElementById('k-proxy').value.trim(),
-      omdb: document.getElementById('k-omdb').value.trim()
+      omdb: document.getElementById('k-omdb').value.trim(),
+      sgdb: document.getElementById('k-sgdb')?.value.trim() || '',
+      rawg: document.getElementById('k-rawg')?.value.trim() || ''
     };
     gravarJSON(KEYS_KEY, chaves);
     montarFontes();
@@ -584,7 +691,10 @@ function iniciarChaves(){
   });
   document.getElementById('apagarChaves').addEventListener('click', () => {
     chaves = {}; gravarJSON(KEYS_KEY, chaves);
-    ['k-tmdb','k-igdb-id','k-igdb-tok','k-omdb','k-proxy'].forEach(id => document.getElementById(id).value = '');
+    ['k-tmdb','k-igdb-id','k-igdb-tok','k-omdb','k-proxy','k-sgdb','k-rawg'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
     montarFontes();
     document.getElementById('kstatus').textContent = (typeof fbUser !== 'undefined' && fbUser)
       ? 'Chaves apagadas da sua conta.'

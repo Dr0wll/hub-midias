@@ -245,7 +245,7 @@ const CONQ_CFG_KEY = 'hub-midias-conq-cfg-v1';
 function normalizarChaves(v){
   const o = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
   const out = {};
-  for (const k of ['tmdb', 'igdbId', 'igdbTok', 'proxyIgdb', 'omdb']) {
+  for (const k of ['tmdb', 'igdbId', 'igdbTok', 'proxyIgdb', 'omdb', 'sgdb', 'rawg']) {
     const val = typeof o[k] === 'string' ? o[k].trim() : '';
     if (val) out[k] = val;
   }

@@ -850,16 +850,48 @@ async function abrirSeletorFundo(key){
   const resEl = document.getElementById('fundo-res');
   const {itens, falhas} = typeof buscarOpcoesFundo === 'function' ? await buscarOpcoesFundo(i) : {itens: [], falhas: []};
   if (meu !== reqFundos || !box.isConnected) return;
-  resEl.innerHTML = itens.length
-    ? `<div class="fundo-grid">${itens.map((r, k) => `<button type="button" class="capa-opt fundo-opt" data-fundo-idx="${k}" title="${esc(r.titulo)}"><img src="${esc(r.u)}" alt="" loading="lazy" referrerpolicy="no-referrer"><small>${esc(r.fonte)}</small></button>`).join('')}</div>`
-    : '<p class="hint" style="margin:0">Nenhum banner automático encontrado. Use "Procurar no Google" e cole a URL direta de uma imagem wide acima.</p>';
-  if (falhas.length) resEl.innerHTML += `<p class="hint" style="margin:6px 0 0">Sem resposta: ${esc(falhas.join('; '))}</p>`;
-  resEl.querySelectorAll('[data-fundo-idx]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const r = itens[Number(btn.dataset.fundoIdx)];
-      if (r) aplicarFundoManual(key, r.u);
-    });
+  const grupos = [];
+  const contGrupos = new Map();
+  itens.forEach(r => {
+    const g = r.grupo || r.fonte || 'Outros';
+    if (!contGrupos.has(g)) {
+      grupos.push(g);
+      contGrupos.set(g, 0);
+    }
+    contGrupos.set(g, contGrupos.get(g) + 1);
   });
+  let filtroGrupo = 'Todas';
+  const renderFundos = () => {
+    if (!itens.length) {
+      resEl.innerHTML = '<p class="hint" style="margin:0">Nenhum banner automático encontrado. Use "Procurar no Google" e cole a URL direta de uma imagem wide acima.</p>' +
+        (falhas.length ? `<p class="hint" style="margin:6px 0 0">Sem resposta: ${esc(falhas.join('; '))}</p>` : '');
+      return;
+    }
+    const pillsHtml = grupos.length > 1
+      ? `<div class="fundo-filtros" role="group" aria-label="Filtrar fundos por fonte">
+          <button type="button" class="fundo-fpill" data-fundo-filtro="Todas" aria-pressed="${filtroGrupo === 'Todas'}">Todas (${itens.length})</button>
+          ${grupos.map(g => `<button type="button" class="fundo-fpill" data-fundo-filtro="${esc(g)}" aria-pressed="${filtroGrupo === g}">${esc(g)} (${contGrupos.get(g)})</button>`).join('')}
+        </div>`
+      : '';
+    const visiveis = itens
+      .map((r, k) => ({r, k}))
+      .filter(x => filtroGrupo === 'Todas' || (x.r.grupo || x.r.fonte || 'Outros') === filtroGrupo);
+    resEl.innerHTML = `${pillsHtml}<div class="fundo-grid">${visiveis.map(({r, k}) => `<button type="button" class="capa-opt fundo-opt" data-fundo-idx="${k}" title="${esc(r.titulo)}"><img src="${esc(r.thumb || r.u)}" alt="" loading="lazy" referrerpolicy="no-referrer"><small>${esc(r.fonte)}</small></button>`).join('')}</div>` +
+      (falhas.length ? `<p class="hint" style="margin:6px 0 0">Sem resposta: ${esc(falhas.join('; '))}</p>` : '');
+    resEl.querySelectorAll('[data-fundo-filtro]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        filtroGrupo = btn.dataset.fundoFiltro || 'Todas';
+        renderFundos();
+      });
+    });
+    resEl.querySelectorAll('[data-fundo-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const r = itens[Number(btn.dataset.fundoIdx)];
+        if (r) aplicarFundoManual(key, r.u);
+      });
+    });
+  };
+  renderFundos();
   box.scrollIntoView({behavior: 'smooth', block: 'nearest'});
 }
 async function buscarOpcoesCapa(i){

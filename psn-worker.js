@@ -1,10 +1,11 @@
 /**
- * Cloudflare Worker para sincronizar troféus da PlayStation Network (PSN) no Hub de Mídias.
+ * Cloudflare Worker do Hub de Mídias (troféus da PSN + proxy de imagens do SteamGridDB e Steam Store).
  * Implantação rápida pelo navegador (Cloudflare Dashboard -> Workers & Pages -> Create Worker).
  *
  * Variáveis / Secrets no Worker:
- *   - NPSSO (Secret, obrigatório): token de 64 caracteres obtido em https://ca.account.sony.com/api/v1/ssocookie
+ *   - NPSSO (Secret, obrigatório para PSN): token de 64 caracteres obtido em https://ca.account.sony.com/api/v1/ssocookie
  *   - HUB_KEY (Secret, opcional): senha extra enviada no header X-Hub-Key pelo Hub
+ *   - SGDB_KEY (Secret, opcional): chave da API v2 do SteamGridDB (ou enviada no header X-SGDB-Key pelo Hub)
  *   - ALLOWED_ORIGIN (Variable, opcional): origens extras separadas por vírgula
  */
 
@@ -39,7 +40,7 @@ function corsHeadersFor(request, env) {
   return {
     "Access-Control-Allow-Origin": resolveCorsOrigin(request, env),
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-Hub-Key",
+    "Access-Control-Allow-Headers": "Content-Type, X-Hub-Key, X-SGDB-Key",
     "Vary": "Origin",
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store"
@@ -268,6 +269,132 @@ async function fetchTitleTrophies(id, svc, env) {
   };
 }
 
+function normTitle(s) {
+  return String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+async function fetchSgdbHeroes(steamId, q, limit, apiKey) {
+  const lim = Math.max(1, Math.min(24, Number(limit) || 12));
+  const sgdbReq = async endpoint => {
+    const res = await fetch(`https://www.steamgriddb.com/api/v2${endpoint}`, {
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json"
+      }
+    });
+    if (!res.ok) {
+      const err = new Error(`SteamGridDB HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  };
+
+  let gameId = null;
+  let gameName = String(q || "").trim();
+  let list = [];
+
+  if (/^\d+$/.test(String(steamId || "").trim())) {
+    try {
+      const res = await sgdbReq(`/heroes/steam/${encodeURIComponent(steamId)}?limit=${lim}`);
+      if (Array.isArray(res?.data) && res.data.length) {
+        list = res.data;
+        gameId = res.data[0]?.game_id || null;
+      }
+    } catch (err) {
+      if (err?.status !== 404) throw err;
+    }
+  }
+
+  if (!list.length && q) {
+    const search = await sgdbReq(`/search/autocomplete/${encodeURIComponent(q)}`);
+    const candidates = Array.isArray(search?.data) ? search.data : [];
+    const qNorm = normTitle(q);
+    const best = candidates.find(g => normTitle(g?.name) === qNorm) || candidates[0];
+    if (best?.id) {
+      gameId = best.id;
+      gameName = best.name || gameName;
+      const res = await sgdbReq(`/heroes/game/${encodeURIComponent(best.id)}?limit=${lim}`);
+      list = Array.isArray(res?.data) ? res.data : [];
+    }
+  }
+
+  const heroes = list
+    .slice(0, lim)
+    .map(h => ({
+      url: String(h?.url || "").trim(),
+      thumb: String(h?.thumb || h?.url || "").trim(),
+      width: Number(h?.width) || 0,
+      height: Number(h?.height) || 0,
+      style: String(h?.style || "").trim()
+    }))
+    .filter(h => /^https?:\/\//i.test(h.url));
+
+  return { gameId, gameName, heroes };
+}
+
+async function fetchSteamMedia(steamId, q) {
+  let appId = /^\d+$/.test(String(steamId || "").trim()) ? String(steamId).trim() : "";
+
+  if (!appId && q) {
+    const searchRes = await fetch(
+      `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(q)}&l=english&cc=US`,
+      { headers: { Accept: "application/json" } }
+    );
+    if (!searchRes.ok) {
+      const err = new Error(`Steam search HTTP ${searchRes.status}`);
+      err.status = searchRes.status;
+      throw err;
+    }
+    const searchJson = await searchRes.json().catch(() => null);
+    const items = Array.isArray(searchJson?.items) ? searchJson.items : [];
+    const qNorm = normTitle(q);
+    const hit = items.find(it => normTitle(it?.name) === qNorm) || items[0];
+    if (hit?.id) appId = String(hit.id);
+  }
+
+  if (!appId) {
+    return { appId: null, name: "", screenshots: [], background: "", header: "" };
+  }
+
+  const detRes = await fetch(
+    `https://store.steampowered.com/api/appdetails?appids=${encodeURIComponent(appId)}&l=english&cc=US&filters=basic,screenshots,background`,
+    { headers: { Accept: "application/json" } }
+  );
+  if (!detRes.ok) {
+    const err = new Error(`Steam appdetails HTTP ${detRes.status}`);
+    err.status = detRes.status;
+    throw err;
+  }
+  const detJson = await detRes.json().catch(() => null);
+  const entry = detJson?.[String(appId)];
+  if (!entry?.success || !entry.data) {
+    return { appId: String(appId), name: "", screenshots: [], background: "", header: "" };
+  }
+
+  const d = entry.data;
+  const screenshots = (Array.isArray(d.screenshots) ? d.screenshots : [])
+    .slice(0, 12)
+    .map(s => ({
+      url: String(s?.path_full || s?.path_thumbnail || "").trim(),
+      thumb: String(s?.path_thumbnail || s?.path_full || "").trim()
+    }))
+    .filter(s => /^https?:\/\//i.test(s.url));
+
+  return {
+    appId: String(appId),
+    name: String(d.name || "").trim(),
+    background: String(d.background_raw || d.background || "").trim(),
+    header: String(d.header_image || "").trim(),
+    screenshots
+  };
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -297,6 +424,8 @@ export default {
           hasNpsso: Boolean(npssoAtual),
           hasKey: Boolean(expectedKey),
           hasKv: Boolean(env.PSN_KV),
+          hasSgdbKey: Boolean(String(env.SGDB_KEY || "").trim()),
+          features: ["psn", "sgdb", "steam"],
           npssoUpdatedAt: upd ? Number(upd) : 0
         });
       }
@@ -340,6 +469,25 @@ export default {
           return jsonResp(request, env, { ok: false, error: "Parâmetros id ou svc inválidos." }, 400);
         }
         const res = await fetchTitleTrophies(id, svc, env);
+        return jsonResp(request, env, { ok: true, ...res });
+      }
+
+      if (path === "/sgdb/heroes") {
+        const apiKey = String(request.headers.get("X-SGDB-Key") || env.SGDB_KEY || "").trim();
+        if (!apiKey) {
+          return jsonResp(request, env, { ok: false, error: "Chave da API do SteamGridDB não informada." }, 400);
+        }
+        const steamId = String(url.searchParams.get("steamId") || "").trim();
+        const q = String(url.searchParams.get("q") || "").trim();
+        const limit = Number(url.searchParams.get("limit")) || 12;
+        const res = await fetchSgdbHeroes(steamId, q, limit, apiKey);
+        return jsonResp(request, env, { ok: true, ...res });
+      }
+
+      if (path === "/steam/media") {
+        const steamId = String(url.searchParams.get("steamId") || "").trim();
+        const q = String(url.searchParams.get("q") || "").trim();
+        const res = await fetchSteamMedia(steamId, q);
         return jsonResp(request, env, { ok: true, ...res });
       }
 
