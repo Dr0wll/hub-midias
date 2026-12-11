@@ -2005,6 +2005,29 @@ function abrir(key, origemEl){
   }
 }
 
+function keysNavegacaoModal(){
+  const vis = [...new Set([...document.querySelectorAll('#grid [data-key]')].map(el => el.dataset.key).filter(Boolean))];
+  if (vis.length) return vis;
+  return lista().map(x => x.key);
+}
+function navegarModal(dir){
+  const m = document.getElementById('modal');
+  if (!m || !m.open || m.classList.contains('is-closing')) return false;
+  const keys = keysNavegacaoModal();
+  const idx = keys.indexOf(modalKey);
+  if (keys.length <= 1 || idx < 0) return false;
+  const prox = keys[(idx + (dir >= 0 ? 1 : -1) + keys.length) % keys.length];
+  if (typeof limparGhostModal === 'function') limparGhostModal();
+  m.classList.add('morph-settled');
+  const proxBtn = document.querySelector(`#grid [data-key="${CSS.escape(prox)}"]`);
+  modalOrigemEl = proxBtn ? (proxBtn.querySelector('.cover') || proxBtn.closest('.card')) : null;
+  modalKey = prox;
+  preencherSheet(prox);
+  const sheet = document.getElementById('sheet');
+  if (sheet) sheet.scrollTop = 0;
+  return true;
+}
+
 let cardPeekTimer = 0, cardPeekStart = null, cardPeekSuppressClick = 0, cardMenuKey = null, cardMenuTipo = null;
 function limparCardPeek(exceto){
   document.querySelectorAll('#grid .card.is-peek').forEach(el => {
@@ -2253,7 +2276,18 @@ document.addEventListener('pointerdown', e => {
   if (!e.target.closest('#grid .card.is-peek')) limparCardPeek();
   if (cardMenuKey && Date.now() > cardPeekSuppressClick && !e.target.closest('#cardMenu')) fecharCardMenu();
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && cardMenuKey) fecharCardMenu(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && cardMenuKey) fecharCardMenu();
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+    const m = document.getElementById('modal');
+    if (!m || !m.open || m.classList.contains('is-closing')) return;
+    if (m.querySelector('.det-hero.is-repositioning')) return;
+    if ([...document.querySelectorAll('dialog[open]')].some(d => d.id !== 'modal')) return;
+    const ae = document.activeElement;
+    if (ae && ae.closest('input, textarea, select, [contenteditable="true"], .peek-rating')) return;
+    if (navegarModal(e.key === 'ArrowRight' ? 1 : -1)) e.preventDefault();
+  }
+});
 window.addEventListener('scroll', () => { if (cardMenuKey) fecharCardMenu(); }, {passive: true});
 window.addEventListener('resize', () => { if (cardMenuKey) fecharCardMenu(); });
 gridEl.addEventListener('click', e => {
