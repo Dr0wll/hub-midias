@@ -1095,31 +1095,76 @@ function posicionarTopDockDesktop(full){
   }
 }
 
+function sincronizarLayoutFullDesktop(full){
+  const menu = document.getElementById('deskCatMenu');
+  const catsEl = document.getElementById('cats');
+  const tipoBar = document.getElementById('tipoBar');
+  const barTop = document.querySelector('#barra .bar-top');
+  const barra = document.getElementById('barra');
+  const topbar = document.querySelector('main.wrap .topbar');
+  const acoesEls = topbar ? topbar.querySelectorAll(':scope > .acoes') : [];
+  const acoesL = acoesEls[0] || null;
+  const acoesR = acoesEls[1] || acoesEls[0] || null;
+  const novoBtn = document.getElementById('novoBtn');
+  const socialBtn = document.getElementById('socialBtn');
+  const sinoBtn = document.getElementById('sino');
+  const cfgBtn = document.getElementById('abrirConfig');
+  const aSlot = document.getElementById('deskNotchActs');
+
+  if (full) {
+    if (menu && !menu.hidden) {
+      menu.hidden = true;
+      const hBtn = document.getElementById('deskCatBtn');
+      if (hBtn) {
+        hBtn.setAttribute('aria-expanded', 'false');
+        hBtn.classList.remove('is-open');
+      }
+    }
+    if (catsEl && barTop && catsEl.parentElement !== barTop) barTop.prepend(catsEl);
+    if (tipoBar && barra && tipoBar.parentElement !== barra) barra.appendChild(tipoBar);
+    if (novoBtn && acoesL && novoBtn.parentElement !== acoesL) acoesL.appendChild(novoBtn);
+    [socialBtn, sinoBtn, cfgBtn].forEach(el => {
+      if (el && acoesR && el.parentElement !== acoesR) acoesR.appendChild(el);
+    });
+  } else {
+    if (catsEl && menu && catsEl.parentElement !== menu) menu.appendChild(catsEl);
+    if (tipoBar && menu && tipoBar.parentElement !== menu) menu.appendChild(tipoBar);
+    [novoBtn, socialBtn, sinoBtn, cfgBtn].forEach(el => {
+      if (el && aSlot && el.parentElement !== aSlot) aSlot.appendChild(el);
+    });
+  }
+}
+
 function atualizarResumoSidebarNotchDesktop(){
+  const catLbl = (typeof CATS !== 'undefined' && (CATS[st.cat]?.label || CATS[st.cat]?.nome))
+    ? (CATS[st.cat].label || CATS[st.cat].nome)
+    : (st.cat || 'Categorias');
+  const tipoAtivo = (st.tipo && st.tipo !== 'todos') ? ` · ${st.tipo}` : '';
+
   const btn = document.getElementById('deskCatBtn');
   if (btn) {
-    const catLbl = (typeof CATS !== 'undefined' && CATS[st.cat]?.nome) ? CATS[st.cat].nome : (st.cat || 'Categorias');
-    const tipoAtivo = (st.tipo && st.tipo !== 'todos') ? ` · ${st.tipo}` : '';
     btn.title = `Categorias e tipo (${catLbl}${tipoAtivo})`;
     btn.classList.toggle('has-filter', !!(st.tipo && st.tipo !== 'todos'));
+  }
+  const sideLbl = document.getElementById('deskSideCatLabel');
+  if (sideLbl) {
+    sideLbl.textContent = `${catLbl}${tipoAtivo}`;
   }
   const notchLbl = document.getElementById('deskNotchLabel');
   const notchDot = document.getElementById('deskNotchFilterDot');
   if (notchLbl) {
-    const filtrosAtivos = [
-      st.status && st.status !== 'todos' ? st.status : '',
-      st.conqFiltro && st.conqFiltro !== 'todos' ? st.conqFiltro : ''
-    ].filter(Boolean);
-    notchLbl.textContent = filtrosAtivos.length ? filtrosAtivos.join(' · ') : 'Filtros';
-    if (notchDot) notchDot.hidden = filtrosAtivos.length === 0;
+    const statusAtivo = (st.status && st.status !== 'todos') ? st.status : '';
+    notchLbl.textContent = statusAtivo || 'Filtros';
+    if (notchDot) notchDot.hidden = !statusAtivo;
   }
 }
 
 function sincronizarDesktopAposRender(){
   if (!ehDesktopApp()) return;
-  const full = ['conquistas', 'concluidas', 'social'].includes(st.cat);
+  const full = ['conquistas', 'concluidas', 'social', 'saude'].includes(st.cat);
   document.documentElement.dataset.deskFull = full ? '1' : '';
   document.documentElement.dataset.deskView = deskView;
+  sincronizarLayoutFullDesktop(full);
   posicionarTopDockDesktop(full);
   atualizarResumoSidebarNotchDesktop();
   if (typeof atualizarIndicadores === 'function') requestAnimationFrame(atualizarIndicadores);
@@ -1195,9 +1240,10 @@ function montarSplitterDesktop(){
 }
 
 function montarMenuHamburguerSidebar(){
-  const bar = document.querySelector('main.wrap .bar');
+  const bar = document.getElementById('barra') || document.querySelector('main.wrap .toolbar');
   const catTools = document.getElementById('catTools');
   const buscaWrap = catTools?.querySelector('.busca-wrap');
+  const qEl = document.getElementById('q');
   const catsEl = document.getElementById('cats');
   const tipoBar = document.getElementById('tipoBar');
   if (!bar || !catTools || !buscaWrap || document.getElementById('deskSideSearchRow')) return;
@@ -1215,6 +1261,21 @@ function montarMenuHamburguerSidebar(){
   hBtn.setAttribute('aria-label', 'Abrir categorias e tipo de mídia');
   hBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`;
 
+  const catLblBtn = document.createElement('button');
+  catLblBtn.id = 'deskSideCatLabel';
+  catLblBtn.type = 'button';
+  catLblBtn.className = 'desk-side-cat-lbl';
+  catLblBtn.title = 'Mudar categoria ou tipo de mídia';
+  catLblBtn.textContent = 'Jogos';
+
+  const searchBtn = document.createElement('button');
+  searchBtn.id = 'deskSearchBtn';
+  searchBtn.type = 'button';
+  searchBtn.className = 'btn desk-search-btn';
+  searchBtn.setAttribute('aria-label', 'Buscar título, #tag, @onde ou *nota');
+  searchBtn.title = 'Buscar título, #tag, @onde ou *nota…';
+  searchBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`;
+
   const menu = document.createElement('div');
   menu.id = 'deskCatMenu';
   menu.className = 'desk-cat-menu';
@@ -1224,7 +1285,9 @@ function montarMenuHamburguerSidebar(){
 
   catTools.insertBefore(row, buscaWrap);
   row.appendChild(hBtn);
+  row.appendChild(catLblBtn);
   row.appendChild(buscaWrap);
+  row.appendChild(searchBtn);
   bar.appendChild(menu);
 
   const setOpen = on => {
@@ -1233,10 +1296,46 @@ function montarMenuHamburguerSidebar(){
     hBtn.classList.toggle('is-open', !!on);
   };
 
-  hBtn.addEventListener('click', e => {
+  const syncSearchRow = forcar => {
+    const temTexto = !!(qEl && qEl.value.trim());
+    row.classList.toggle('is-searching', !!(forcar || temTexto));
+  };
+  syncSearchRow(false);
+
+  const toggleCatMenu = e => {
     e.stopPropagation();
     setOpen(menu.hidden);
+  };
+  hBtn.addEventListener('click', toggleCatMenu);
+  catLblBtn.addEventListener('click', toggleCatMenu);
+
+  searchBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!menu.hidden) setOpen(false);
+    syncSearchRow(true);
+    setTimeout(() => qEl?.focus(), 20);
   });
+
+  if (qEl) {
+    qEl.addEventListener('input', () => syncSearchRow(true));
+    qEl.addEventListener('blur', () => {
+      setTimeout(() => {
+        const sug = document.getElementById('tagsSug');
+        const focusInSearch = row.contains(document.activeElement) || (sug && !sug.hidden && sug.contains(document.activeElement));
+        if (!focusInSearch && !qEl.value.trim()) syncSearchRow(false);
+      }, 150);
+    });
+    qEl.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape') {
+        if (qEl.value.trim()) {
+          qEl.value = '';
+          qEl.dispatchEvent(new Event('input', {bubbles: true}));
+        }
+        qEl.blur();
+        syncSearchRow(false);
+      }
+    });
+  }
 
   if (catsEl) {
     catsEl.addEventListener('click', ev => {
@@ -1245,8 +1344,11 @@ function montarMenuHamburguerSidebar(){
   }
 
   document.addEventListener('click', ev => {
-    if (!menu.hidden && !menu.contains(ev.target) && !hBtn.contains(ev.target)) {
+    if (!menu.hidden && !menu.contains(ev.target) && !hBtn.contains(ev.target) && !catLblBtn.contains(ev.target)) {
       setOpen(false);
+    }
+    if (row.classList.contains('is-searching') && !row.contains(ev.target) && !(qEl && qEl.value.trim())) {
+      syncSearchRow(false);
     }
   });
   document.addEventListener('keydown', ev => {
@@ -1295,17 +1397,12 @@ function montarTopDockDesktop(){
   const aSlot = notch.querySelector('#deskNotchActs');
 
   const statusWrap = document.getElementById('statusSel')?.closest('.csel') || document.getElementById('statusSel');
-  const conqFiltroWrap = document.getElementById('conqFiltroSel')?.closest('.csel') || document.getElementById('conqFiltroSel');
   const ordWrap = document.getElementById('ord')?.closest('.csel') || document.getElementById('ord');
-  const conqOrdWrap = document.getElementById('conqListaOrd')?.closest('.csel') || document.getElementById('conqListaOrd');
 
   [
     statusWrap,
-    conqFiltroWrap,
     ordWrap,
-    conqOrdWrap,
-    document.getElementById('ordemDir'),
-    document.getElementById('conqListaDir')
+    document.getElementById('ordemDir')
   ].forEach(el => { if (el) gSlot.appendChild(el); });
 
   const vb = document.createElement('button');
@@ -1335,11 +1432,8 @@ function montarTopDockDesktop(){
     document.getElementById('toggleNomesWrap'),
     document.getElementById('dueloBtn'),
     document.getElementById('selecionarBtn'),
-    document.getElementById('conqSyncBtn'),
-    document.getElementById('conqAddBtn'),
     document.getElementById('atualizarDatas'),
-    document.getElementById('limparFiltros'),
-    document.getElementById('conqListaLimpar')
+    document.getElementById('limparFiltros')
   ].forEach(el => { if (el) tSlot.appendChild(el); });
 
   [
