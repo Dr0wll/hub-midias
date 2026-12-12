@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Management;
 using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -66,6 +68,7 @@ namespace HubDesktopApp
         private readonly int _port;
         private readonly string _hubRoot;
         private readonly string _execsFile;
+        private readonly string _aboutCacheFile;
         private readonly object _sync = new object();
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly Control _uiInvoker;
@@ -107,6 +110,7 @@ namespace HubDesktopApp
             _port = port;
             _hubRoot = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
             _execsFile = Path.Combine(_hubRoot, @"desktop\execs.json");
+            _aboutCacheFile = Path.Combine(_hubRoot, @"desktop\about-cache.json");
 
             _uiInvoker = new Control();
             IntPtr ensureHandle = _uiInvoker.Handle;
@@ -532,6 +536,57 @@ namespace HubDesktopApp
                     return;
                 }
 
+                if (path == "/api/about" && method == "GET")
+                {
+                    Dictionary<string, string> qs = ParseQuery(req.Url != null ? req.Url.Query : "");
+                    string key = GetMapStr(qs, "key").Trim();
+                    string title = GetMapStr(qs, "title").Trim();
+                    string cat = GetMapStr(qs, "cat").Trim();
+                    string steamId = DigitsOnly(GetMapStr(qs, "steamId"));
+                    bool refresh = GetMapStr(qs, "refresh") == "1";
+
+                    if (!refresh && !string.IsNullOrEmpty(key))
+                    {
+                        Dictionary<string, object> cached = null;
+                        lock (_sync)
+                        {
+                            Dictionary<string, object> cacheMap = ReadJsonFileStore(_aboutCacheFile);
+                            object entryObj;
+                            if (cacheMap.TryGetValue(key, out entryObj))
+                            {
+                                cached = entryObj as Dictionary<string, object>;
+                            }
+                        }
+                        if (cached != null && !string.IsNullOrEmpty(GetStr(cached, "description")))
+                        {
+                            Dictionary<string, object> hitPayload = new Dictionary<string, object>();
+                            hitPayload["ok"] = true;
+                            hitPayload["cached"] = true;
+                            hitPayload["about"] = cached;
+                            SendJson(ctx, hitPayload, 200);
+                            return;
+                        }
+                    }
+
+                    Dictionary<string, object> about = FetchAboutMetadata(title, cat, steamId);
+                    if (about != null && !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(GetStr(about, "description")))
+                    {
+                        lock (_sync)
+                        {
+                            Dictionary<string, object> cacheMap = ReadJsonFileStore(_aboutCacheFile);
+                            cacheMap[key] = about;
+                            SaveJsonFileStore(_aboutCacheFile, cacheMap);
+                        }
+                    }
+
+                    Dictionary<string, object> payload = new Dictionary<string, object>();
+                    payload["ok"] = true;
+                    payload["cached"] = false;
+                    payload["about"] = about;
+                    SendJson(ctx, payload, 200);
+                    return;
+                }
+
                 if (method == "GET")
                 {
                     SendStatic(ctx, path);
@@ -595,12 +650,24 @@ namespace HubDesktopApp
 
         private Dictionary<string, object> ReadExecsStore()
         {
-            if (!File.Exists(_execsFile)) return new Dictionary<string, object>();
+            return ReadJsonFileStore(_execsFile);
+        }
+
+        private void SaveExecsStore(Dictionary<string, object> map)
+        {
+            SaveJsonFileStore(_execsFile, map);
+        }
+
+        private static Dictionary<string, object> ReadJsonFileStore(string filePath)
+        {
+            if (!File.Exists(filePath)) return new Dictionary<string, object>();
             try
             {
-                string raw = File.ReadAllText(_execsFile, Utf8NoBom);
+                string raw = File.ReadAllText(filePath, Utf8NoBom);
                 if (string.IsNullOrWhiteSpace(raw)) return new Dictionary<string, object>();
-                Dictionary<string, object> parsed = _json.Deserialize<Dictionary<string, object>>(raw);
+                JavaScriptSerializer js = new JavaScriptSerializer();
+                js.MaxJsonLength = 16 * 1024 * 1024;
+                Dictionary<string, object> parsed = js.Deserialize<Dictionary<string, object>>(raw);
                 return parsed ?? new Dictionary<string, object>();
             }
             catch
@@ -609,12 +676,389 @@ namespace HubDesktopApp
             }
         }
 
-        private void SaveExecsStore(Dictionary<string, object> map)
+        private static void SaveJsonFileStore(string filePath, Dictionary<string, object> map)
         {
-            string dir = Path.GetDirectoryName(_execsFile);
+            string dir = Path.GetDirectoryName(filePath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-            string raw = _json.Serialize(map ?? new Dictionary<string, object>());
-            File.WriteAllText(_execsFile, raw, Utf8NoBom);
+            JavaScriptSerializer js = new JavaScriptSerializer();
+            js.MaxJsonLength = 16 * 1024 * 1024;
+            string raw = js.Serialize(map ?? new Dictionary<string, object>());
+            File.WriteAllText(filePath, raw, Utf8NoBom);
+        }
+
+        private static Dictionary<string, string> ParseQuery(string rawQuery)
+        {
+            Dictionary<string, string> res = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(rawQuery)) return res;
+            string q = rawQuery.StartsWith("?") ? rawQuery.Substring(1) : rawQuery;
+            string[] parts = q.Split('&');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string part = parts[i];
+                if (string.IsNullOrEmpty(part)) continue;
+                int eq = part.IndexOf('=');
+                if (eq < 0)
+                {
+                    res[Uri.UnescapeDataString(part.Replace('+', ' '))] = "";
+                }
+                else
+                {
+                    string k = Uri.UnescapeDataString(part.Substring(0, eq).Replace('+', ' '));
+                    string v = Uri.UnescapeDataString(part.Substring(eq + 1).Replace('+', ' '));
+                    res[k] = v;
+                }
+            }
+            return res;
+        }
+
+        private static string GetMapStr(Dictionary<string, string> map, string key)
+        {
+            string val;
+            return (map != null && map.TryGetValue(key, out val) && val != null) ? val : "";
+        }
+
+        private static string NormTitle(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            string norm = s.Normalize(NormalizationForm.FormD);
+            StringBuilder sb = new StringBuilder(norm.Length);
+            for (int i = 0; i < norm.Length; i++)
+            {
+                UnicodeCategory uc = CharUnicodeInfo.GetUnicodeCategory(norm[i]);
+                if (uc == UnicodeCategory.NonSpacingMark) continue;
+                char c = char.ToLowerInvariant(norm[i]);
+                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) sb.Append(c);
+                else sb.Append(' ');
+            }
+            return Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
+        }
+
+        private static string StripHtml(string html)
+        {
+            if (string.IsNullOrWhiteSpace(html)) return "";
+            string s = Regex.Replace(html, @"<\s*br\s*/?\s*>", "\n", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"</\s*(p|div|h[1-6]|tr)\s*>", "\n\n", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"<\s*li\b[^>]*>", "\n• ", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"</\s*li\s*>", "", RegexOptions.IgnoreCase);
+            s = Regex.Replace(s, @"<[^>]+>", " ");
+            s = WebUtility.HtmlDecode(s);
+            s = Regex.Replace(s, @"[ \t\r]+", " ");
+            s = Regex.Replace(s, @" *\n *", "\n");
+            s = Regex.Replace(s, @"\n{3,}", "\n\n");
+            return s.Trim();
+        }
+
+        private static Dictionary<string, object> FetchJsonGet(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return null;
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.Timeout = 8000;
+                req.ReadWriteTimeout = 8000;
+                req.UserAgent = "HubMidiasDesktop/1.0 (https://github.com/Dr0wll/hub-midias)";
+                req.Accept = "application/json";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream st = resp.GetResponseStream())
+                {
+                    if (st == null) return null;
+                    using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+                    {
+                        string raw = sr.ReadToEnd();
+                        if (string.IsNullOrWhiteSpace(raw)) return null;
+                        JavaScriptSerializer js = new JavaScriptSerializer();
+                        js.MaxJsonLength = 16 * 1024 * 1024;
+                        return js.Deserialize<Dictionary<string, object>>(raw);
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static Dictionary<string, object> FetchAboutMetadata(string title, string cat, string steamId)
+        {
+            if (string.Equals(cat, "jogo", StringComparison.OrdinalIgnoreCase))
+            {
+                Dictionary<string, object> steam = TryFetchSteamAbout(steamId, title);
+                if (steam != null && !string.IsNullOrEmpty(GetStr(steam, "description")))
+                {
+                    return steam;
+                }
+                Dictionary<string, object> wikiPt = TryFetchWikipediaAbout("pt", title, "jogo");
+                if (wikiPt != null)
+                {
+                    if (steam != null) MergeMetadataLists(wikiPt, steam);
+                    return wikiPt;
+                }
+                Dictionary<string, object> wikiEn = TryFetchWikipediaAbout("en", title, "video game");
+                if (wikiEn != null)
+                {
+                    if (steam != null) MergeMetadataLists(wikiEn, steam);
+                    return wikiEn;
+                }
+                return steam;
+            }
+
+            string suffixPt = "";
+            string suffixEn = "";
+            if (string.Equals(cat, "audiovisual", StringComparison.OrdinalIgnoreCase))
+            {
+                suffixPt = "filme";
+                suffixEn = "film";
+            }
+            else if (string.Equals(cat, "livro", StringComparison.OrdinalIgnoreCase))
+            {
+                suffixPt = "livro";
+                suffixEn = "book";
+            }
+
+            Dictionary<string, object> wPt = TryFetchWikipediaAbout("pt", title, suffixPt);
+            if (wPt != null) return wPt;
+            return TryFetchWikipediaAbout("en", title, suffixEn);
+        }
+
+        private static void MergeMetadataLists(Dictionary<string, object> dest, Dictionary<string, object> src)
+        {
+            string[] keys = new string[] { "developers", "publishers", "genres", "screenshots", "releaseDate" };
+            for (int i = 0; i < keys.Length; i++)
+            {
+                object v;
+                if (src.TryGetValue(keys[i], out v) && v != null && !dest.ContainsKey(keys[i]))
+                {
+                    dest[keys[i]] = v;
+                }
+            }
+        }
+
+        private static Dictionary<string, object> TryFetchSteamAbout(string steamId, string title)
+        {
+            string appId = DigitsOnly(steamId);
+            if (string.IsNullOrEmpty(appId) && !string.IsNullOrEmpty(title))
+            {
+                Dictionary<string, object> sr = FetchJsonGet(
+                    "https://store.steampowered.com/api/storesearch/?term=" + Uri.EscapeDataString(title) + "&l=brazilian&cc=BR"
+                );
+                object itemsObj;
+                if (sr != null && sr.TryGetValue("items", out itemsObj) && itemsObj is System.Collections.ArrayList)
+                {
+                    System.Collections.ArrayList items = (System.Collections.ArrayList)itemsObj;
+                    string qNorm = NormTitle(title);
+                    Dictionary<string, object> best = null;
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        Dictionary<string, object> it = items[i] as Dictionary<string, object>;
+                        if (it == null) continue;
+                        if (best == null) best = it;
+                        if (!string.IsNullOrEmpty(qNorm) && NormTitle(GetStr(it, "name")) == qNorm)
+                        {
+                            best = it;
+                            break;
+                        }
+                    }
+                    if (best != null) appId = DigitsOnly(GetStr(best, "id"));
+                }
+            }
+            if (string.IsNullOrEmpty(appId)) return null;
+
+            Dictionary<string, object> det = FetchJsonGet(
+                "https://store.steampowered.com/api/appdetails?appids=" + Uri.EscapeDataString(appId) + "&l=brazilian&cc=BR"
+            );
+            object entryObj;
+            if (det == null || !det.TryGetValue(appId, out entryObj)) return null;
+            Dictionary<string, object> entry = entryObj as Dictionary<string, object>;
+            object succObj, dataObj;
+            if (entry == null || !entry.TryGetValue("success", out succObj) || !Convert.ToBoolean(succObj)) return null;
+            if (!entry.TryGetValue("data", out dataObj)) return null;
+            Dictionary<string, object> d = dataObj as Dictionary<string, object>;
+            if (d == null) return null;
+
+            string aboutHtml = GetStr(d, "about_the_game");
+            if (string.IsNullOrWhiteSpace(aboutHtml)) aboutHtml = GetStr(d, "detailed_description");
+            string shortHtml = GetStr(d, "short_description");
+
+            string desc = StripHtml(aboutHtml);
+            string shortDesc = StripHtml(shortHtml);
+            if (string.IsNullOrWhiteSpace(desc)) desc = shortDesc;
+            if (desc.Length > 1500)
+            {
+                int cut = desc.LastIndexOf('\n', 1400);
+                if (cut < 500) cut = desc.LastIndexOf('.', 1450);
+                if (cut < 500) cut = 1400;
+                desc = desc.Substring(0, cut).Trim();
+            }
+
+            List<string> devs = ReadStringArray(d, "developers");
+            List<string> pubs = ReadStringArray(d, "publishers");
+            List<string> genres = new List<string>();
+            object genresObj;
+            if (d.TryGetValue("genres", out genresObj) && genresObj is System.Collections.ArrayList)
+            {
+                System.Collections.ArrayList gList = (System.Collections.ArrayList)genresObj;
+                for (int i = 0; i < gList.Count; i++)
+                {
+                    Dictionary<string, object> gItem = gList[i] as Dictionary<string, object>;
+                    string gDesc = gItem != null ? GetStr(gItem, "description") : "";
+                    if (!string.IsNullOrEmpty(gDesc)) genres.Add(gDesc);
+                }
+            }
+
+            List<Dictionary<string, object>> screens = new List<Dictionary<string, object>>();
+            object scrObj;
+            if (d.TryGetValue("screenshots", out scrObj) && scrObj is System.Collections.ArrayList)
+            {
+                System.Collections.ArrayList sList = (System.Collections.ArrayList)scrObj;
+                int lim = Math.Min(6, sList.Count);
+                for (int i = 0; i < lim; i++)
+                {
+                    Dictionary<string, object> sItem = sList[i] as Dictionary<string, object>;
+                    if (sItem == null) continue;
+                    string uFull = GetStr(sItem, "path_full");
+                    string uThumb = GetStr(sItem, "path_thumbnail");
+                    if (!string.IsNullOrEmpty(uFull))
+                    {
+                        Dictionary<string, object> sd = new Dictionary<string, object>();
+                        sd["url"] = uFull;
+                        sd["thumb"] = string.IsNullOrEmpty(uThumb) ? uFull : uThumb;
+                        screens.Add(sd);
+                    }
+                }
+            }
+
+            string relStr = "";
+            object relObj;
+            if (d.TryGetValue("release_date", out relObj))
+            {
+                Dictionary<string, object> rd = relObj as Dictionary<string, object>;
+                if (rd != null) relStr = GetStr(rd, "date");
+            }
+
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["source"] = "Steam";
+            res["sourceUrl"] = "https://store.steampowered.com/app/" + appId + "/";
+            res["appId"] = appId;
+            res["description"] = desc;
+            res["shortDescription"] = shortDesc;
+            res["developers"] = devs;
+            res["publishers"] = pubs;
+            res["genres"] = genres;
+            res["screenshots"] = screens;
+            res["releaseDate"] = relStr;
+            return res;
+        }
+
+        private static List<string> ReadStringArray(Dictionary<string, object> d, string key)
+        {
+            List<string> list = new List<string>();
+            object obj;
+            if (d != null && d.TryGetValue(key, out obj) && obj is System.Collections.ArrayList)
+            {
+                System.Collections.ArrayList arr = (System.Collections.ArrayList)obj;
+                for (int i = 0; i < arr.Count; i++)
+                {
+                    if (arr[i] != null)
+                    {
+                        string val = arr[i].ToString().Trim();
+                        if (!string.IsNullOrEmpty(val)) list.Add(val);
+                    }
+                }
+            }
+            return list;
+        }
+
+        private static Dictionary<string, object> TryFetchWikipediaAbout(string lang, string title, string hintSuffix)
+        {
+            if (string.IsNullOrWhiteSpace(title)) return null;
+            string[] queries = string.IsNullOrWhiteSpace(hintSuffix)
+                ? new string[] { title }
+                : new string[] { title, title + " " + hintSuffix };
+
+            string pageTitle = "";
+            for (int qIdx = 0; qIdx < queries.Length && string.IsNullOrEmpty(pageTitle); qIdx++)
+            {
+                Dictionary<string, object> sr = FetchJsonGet(
+                    "https://" + lang + ".wikipedia.org/w/api.php?action=query&list=search&srsearch=" +
+                    Uri.EscapeDataString(queries[qIdx]) + "&srlimit=4&format=json"
+                );
+                object qObj;
+                if (sr == null || !sr.TryGetValue("query", out qObj)) continue;
+                Dictionary<string, object> qDict = qObj as Dictionary<string, object>;
+                object sObj;
+                if (qDict == null || !qDict.TryGetValue("search", out sObj) || !(sObj is System.Collections.ArrayList)) continue;
+                System.Collections.ArrayList hits = (System.Collections.ArrayList)sObj;
+                string targetNorm = NormTitle(title);
+                for (int i = 0; i < hits.Count; i++)
+                {
+                    Dictionary<string, object> h = hits[i] as Dictionary<string, object>;
+                    if (h == null) continue;
+                    string ht = GetStr(h, "title");
+                    string hn = NormTitle(ht);
+                    if (hn == targetNorm || (!string.IsNullOrEmpty(targetNorm) && hn.StartsWith(targetNorm)))
+                    {
+                        pageTitle = ht;
+                        break;
+                    }
+                }
+                if (string.IsNullOrEmpty(pageTitle) && qIdx == 0 && hits.Count > 0)
+                {
+                    Dictionary<string, object> first = hits[0] as Dictionary<string, object>;
+                    if (first != null) pageTitle = GetStr(first, "title");
+                }
+            }
+            if (string.IsNullOrEmpty(pageTitle)) return null;
+
+            Dictionary<string, object> sum = FetchJsonGet(
+                "https://" + lang + ".wikipedia.org/api/rest_v1/page/summary/" + Uri.EscapeDataString(pageTitle.Replace(' ', '_'))
+            );
+            if (sum == null) return null;
+            string extract = GetStr(sum, "extract").Trim();
+            string typeStr = GetStr(sum, "type");
+            if (string.IsNullOrEmpty(extract) || string.Equals(typeStr, "disambiguation", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            string pageUrl = "";
+            object cuObj;
+            if (sum.TryGetValue("content_urls", out cuObj))
+            {
+                Dictionary<string, object> cu = cuObj as Dictionary<string, object>;
+                object deskObj;
+                if (cu != null && cu.TryGetValue("desktop", out deskObj))
+                {
+                    Dictionary<string, object> dd = deskObj as Dictionary<string, object>;
+                    if (dd != null) pageUrl = GetStr(dd, "page");
+                }
+            }
+
+            List<Dictionary<string, object>> screens = new List<Dictionary<string, object>>();
+            object origObj;
+            if (sum.TryGetValue("originalimage", out origObj))
+            {
+                Dictionary<string, object> orig = origObj as Dictionary<string, object>;
+                string u = orig != null ? GetStr(orig, "source") : "";
+                if (!string.IsNullOrEmpty(u))
+                {
+                    Dictionary<string, object> sd = new Dictionary<string, object>();
+                    sd["url"] = u;
+                    sd["thumb"] = u;
+                    screens.Add(sd);
+                }
+            }
+
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["source"] = lang == "pt" ? "Wikipedia (PT)" : "Wikipedia (EN)";
+            res["sourceUrl"] = pageUrl;
+            res["description"] = extract;
+            res["shortDescription"] = extract;
+            res["developers"] = new List<string>();
+            res["publishers"] = new List<string>();
+            res["genres"] = new List<string>();
+            res["screenshots"] = screens;
+            return res;
         }
 
         private static Dictionary<string, object> SerializeSession(SessionInfo s)
@@ -953,6 +1397,7 @@ namespace HubDesktopApp
         [STAThread]
         private static void Main(string[] args)
         {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 

@@ -1505,6 +1505,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
     fundo: key && edicoes[key] && edicoes[key].fundo ? edicoes[key].fundo : null,
     fundoPos: key && edicoes[key] && edicoes[key].fundoPos != null ? edicoes[key].fundoPos : null,
     fundoFlip: key && edicoes[key] && edicoes[key].fundoFlip ? true : null,
+    sobre: key && edicoes[key] && typeof edicoes[key].sobre === 'string' && edicoes[key].sobre.trim() ? edicoes[key].sobre : null,
     tempoSeg: key && edicoes[key] && Number(edicoes[key].tempoSeg) > 0 ? Math.round(Number(edicoes[key].tempoSeg)) : null,
     ultimoJogado: key && edicoes[key] && Number(edicoes[key].ultimoJogado) > 0 ? Number(edicoes[key].ultimoJogado) : null,
     prog: progSalvar
