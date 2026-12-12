@@ -542,7 +542,6 @@ function render(){
   renderGrid();
   atualizarMassa();
   animarVista(vistaId);
-  if (ehDesktopApp() && typeof sincronizarDesktopAposRender === 'function') sincronizarDesktopAposRender();
 }
 
 /* ---------- ações ---------- */
@@ -1438,14 +1437,6 @@ function abrirDetalhesDlg(key){
   if ((sAtual === 'Pausado' || sAtual === 'Abandonado') && i.motivo) rows.push(`<div class="det-meta-row"><span class="det-lbl">Motivo</span><span class="det-val">“${esc(i.motivo)}”</span></div>`);
   if (i.tOrd && i.tOrd !== i.t) rows.push(`<div class="det-meta-row"><span class="det-lbl">Ordenação</span><span class="det-val">${esc(i.tOrd)}</span></div>`);
   if (i.tags && i.tags.length) rows.push(`<div class="det-meta-row"><span class="det-lbl">Tags</span><span class="det-val det-dlg-tags">${i.tags.map(t => `<span class="det-info-tag">#${esc(t)}</span>`).join('')}</span></div>`);
-  if (i.tempoSeg > 0 && typeof fmtTempoJogado === 'function') {
-    const lblT = i.c === 'livro' ? 'Tempo de leitura' : 'Tempo jogado';
-    rows.push(`<div class="det-meta-row"><span class="det-lbl">${lblT}</span><span class="det-val">⏱ ${esc(fmtTempoJogado(i.tempoSeg))}</span></div>`);
-  }
-  if (i.ultimoJogado > 0) {
-    const ultStr = new Date(i.ultimoJogado).toLocaleDateString('pt-BR', {dateStyle:'medium'});
-    rows.push(`<div class="det-meta-row"><span class="det-lbl">Última sessão</span><span class="det-val">${esc(ultStr)}</span></div>`);
-  }
   if (addStr) rows.push(`<div class="det-meta-row"><span class="det-lbl">Adicionado</span><span class="det-val">${esc(addStr)}</span></div>`);
   if (steamId || psnId || i.g != null) {
     const idBits = [];
@@ -1530,15 +1521,9 @@ function preencherSheet(key){
     `<span class="det-chip det-chip-status"><span class="dot-chip" style="--c:${corSt}"></span>${esc(sAtual)}</span>`
   ];
   if (i.n != null) titleSideChips.push(`<span class="det-chip det-chip-nota">★ ${fmtNota(i.n)}</span>`);
-  if (i.tempoSeg > 0 && typeof fmtTempoJogado === 'function') {
-    titleSideChips.push(`<span class="det-chip det-chip-tempo" title="Tempo registrado">⏱ ${esc(fmtTempoJogado(i.tempoSeg))}</span>`);
-  }
 
   const actsBtns = [];
-  if (ehDesktopApp() && typeof botoesDesktopHTML === 'function') {
-    actsBtns.push(...botoesDesktopHTML(i));
-  }
-  if (!ehDesktopApp() && grupo(i) !== 'concluido') actsBtns.push('<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>');
+  if (grupo(i) !== 'concluido') actsBtns.push('<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>');
   if (i.video) actsBtns.push(`<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>`);
   if (socialAtivo() && grupo(i) === 'concluido') actsBtns.push(`<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>`);
   if (socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) actsBtns.push('<button class="btn" type="button" data-recomendar>Recomendar</button>');
@@ -1939,23 +1924,15 @@ function preencherSheet(key){
       if (!ITEMS.some(x => x.key === relKey)) return;
       modalKey = relKey;
       preencherSheet(relKey);
-      if (ehDesktopApp() && typeof marcarCardAtivoDesktop === 'function') marcarCardAtivoDesktop(relKey);
-      const pane = document.getElementById('deskPane');
-      if (pane) pane.scrollTop = 0;
     });
   });
   const anBtn = document.querySelector('[data-analise]');
   if (anBtn) anBtn.addEventListener('click', () => abrirAnaliseDlg(key));
   const recBtn = document.querySelector('[data-recomendar]');
   if (recBtn) recBtn.addEventListener('click', () => abrirRecDlg(key));
-  if (ehDesktopApp() && typeof vincularAcoesDesktopSheet === 'function') vincularAcoesDesktopSheet(sheet, key);
 }
 
 function abrir(key, origemEl){
-  if (ehDesktopApp() && typeof selecionarMidiaDesktop === 'function') {
-    selecionarMidiaDesktop(key);
-    return;
-  }
   limparGhostModal();
   modalKey = key;
   modalOrigemEl = origemEl || null;
@@ -2034,19 +2011,12 @@ function keysNavegacaoModal(){
   return lista().map(x => x.key);
 }
 function navegarModal(dir){
-  if (!ehDesktopApp()) {
-    const m = document.getElementById('modal');
-    if (!m || !m.open || m.classList.contains('is-closing')) return false;
-  }
+  const m = document.getElementById('modal');
+  if (!m || !m.open || m.classList.contains('is-closing')) return false;
   const keys = keysNavegacaoModal();
   const idx = keys.indexOf(modalKey);
   if (keys.length <= 1 || idx < 0) return false;
   const prox = keys[(idx + (dir >= 0 ? 1 : -1) + keys.length) % keys.length];
-  if (ehDesktopApp() && typeof selecionarMidiaDesktop === 'function') {
-    selecionarMidiaDesktop(prox, true);
-    return true;
-  }
-  const m = document.getElementById('modal');
   if (typeof limparGhostModal === 'function') limparGhostModal();
   m.classList.add('morph-settled');
   const proxBtn = document.querySelector(`#grid [data-key="${CSS.escape(prox)}"]`);
@@ -2308,20 +2278,15 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && cardMenuKey) fecharCardMenu();
-  const isNavLR = e.key === 'ArrowRight' || e.key === 'ArrowLeft';
-  const isNavUD = ehDesktopApp() && (e.key === 'ArrowDown' || e.key === 'ArrowUp');
-  if ((isNavLR || isNavUD) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
     if (!modalAberto()) return;
-    const scope = ehDesktopApp() ? document.getElementById('deskPane') : document.getElementById('modal');
-    if (!scope || (!ehDesktopApp() && scope.classList.contains('is-closing'))) return;
-    if (scope.querySelector('.det-hero.is-repositioning')) return;
-    if (ehDesktopApp() && document.querySelector('dialog[open]')) return;
-    if (!ehDesktopApp() && [...document.querySelectorAll('dialog[open]')].some(d => d.id !== 'modal')) return;
-    if (ehDesktopApp() && document.documentElement.dataset.deskFull === '1') return;
+    const m = document.getElementById('modal');
+    if (!m || m.classList.contains('is-closing')) return;
+    if (m.querySelector('.det-hero.is-repositioning')) return;
+    if ([...document.querySelectorAll('dialog[open]')].some(d => d.id !== 'modal')) return;
     const ae = document.activeElement;
-    if (ae && ae.closest('input, textarea, select, [contenteditable="true"], .peek-rating, .csel-list')) return;
-    if (isNavUD && ae && ae.closest('#deskPane')) return;
-    const dir = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
+    if (ae && ae.closest('input, textarea, select, [contenteditable="true"], .peek-rating')) return;
+    const dir = e.key === 'ArrowRight' ? 1 : -1;
     if (navegarModal(dir)) e.preventDefault();
   }
 });

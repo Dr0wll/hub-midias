@@ -152,21 +152,8 @@ function fmtDuracaoDias(ini, fim){
   if (dias === 0) return 'mesmo dia';
   return dias === 1 ? '1 dia' : `${dias} dias`;
 }
-function ehDesktopApp(){
-  return document.documentElement.dataset.desktop === '1';
-}
 function modalAberto(){
-  return ehDesktopApp() || !!document.getElementById('modal')?.open;
-}
-function fmtTempoJogado(seg){
-  const s = Math.max(0, Math.round(Number(seg) || 0));
-  if (!s) return '';
-  if (s < 60) return '< 1 min';
-  const totalMin = Math.round(s / 60);
-  if (totalMin < 60) return `${totalMin} min`;
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  return m ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}h`;
+  return !!document.getElementById('modal')?.open;
 }
 
 function concluirHoje(key){
