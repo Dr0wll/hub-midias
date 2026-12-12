@@ -3,8 +3,11 @@ const DESK_LAST_KEY = 'hub-desk-last-key-v1';
 const DESK_VIEW_KEY = 'hub-desk-view-v1';
 const DESK_SIDE_W_KEY = 'hub-desk-side-w-v1';
 let deskExecs = {};
+let deskInstalledSteam = new Set();
 let deskAboutMem = {};
 let deskAboutInFlight = new Set();
+let deskColorMem = {};
+let deskColorInFlight = new Set();
 let deskSession = null;
 let deskSessionElapsed = 0;
 let deskSessionTickAt = 0;
@@ -31,9 +34,13 @@ function deskApiBase(){
   return (location.protocol === 'http:' || location.protocol === 'https:') ? '' : 'http://localhost:43123';
 }
 async function deskFetchJSON(path, opts = {}){
+  const hdrs = {
+    ...(opts.body ? {'Content-Type': 'application/json'} : {}),
+    ...(opts.headers || {})
+  };
   const res = await fetch(`${deskApiBase()}${path}`, {
     method: opts.method || 'GET',
-    headers: opts.body ? {'Content-Type': 'application/json'} : {},
+    headers: hdrs,
     body: opts.body ? JSON.stringify(opts.body) : undefined
   });
   const data = await res.json().catch(() => null);
@@ -63,13 +70,58 @@ function execConfigDeItem(i){
   if (!i || i.c !== 'jogo') return null;
   const cfg = deskExecs[i.key];
   if (cfg && cfg.mode === 'exec' && cfg.exePath) return cfg;
-  if (cfg && cfg.mode === 'steam') {
-    const sid = steamAppIdDeItem(i);
-    return sid ? {mode: 'steam', steamId: sid} : null;
-  }
   const sidAuto = steamAppIdDeItem(i);
-  if (sidAuto) return {mode: 'steam', steamId: sidAuto, auto: true};
+  if (cfg && cfg.mode === 'steam') {
+    return (sidAuto && deskInstalledSteam.has(sidAuto)) ? {mode: 'steam', steamId: sidAuto} : null;
+  }
+  if (sidAuto && deskInstalledSteam.has(sidAuto)) return {mode: 'steam', steamId: sidAuto, auto: true};
   return null;
+}
+
+function jogoInstaladoDesktop(i){
+  return !!execConfigDeItem(i);
+}
+
+function aplicarCorBotaoPlay(btn, color){
+  if (!btn || !color || !color.hex) return;
+  btn.style.setProperty('--desk-play-bg', color.hex);
+  btn.style.setProperty('--desk-play-fg', color.textColor || '#07090e');
+  if (color.r != null && color.g != null && color.b != null) {
+    btn.style.setProperty('--desk-play-rgb', `${color.r}, ${color.g}, ${color.b}`);
+  }
+}
+
+async function carregarCorCapaDesktop(i){
+  if (!i || i.c !== 'jogo') return;
+  const coverUrl = typeof capaDe === 'function' ? (capaDe(i) || '') : '';
+  if (!coverUrl) return;
+  const cached = deskColorMem[i.key];
+  if (cached && cached.url === coverUrl) {
+    const btn = document.querySelector(`#deskPane [data-desk-play][data-key="${CSS.escape(i.key)}"]`);
+    if (btn && !btn.classList.contains('is-install') && !btn.classList.contains('is-playing')) {
+      aplicarCorBotaoPlay(btn, cached);
+    }
+    return;
+  }
+  const reqId = `${i.key}|${coverUrl}`;
+  if (deskColorInFlight.has(reqId)) return;
+  deskColorInFlight.add(reqId);
+  try {
+    const qs = new URLSearchParams({key: i.key, url: coverUrl});
+    const res = await deskFetchJSON(`/api/color?${qs.toString()}`);
+    if (res.color) {
+      deskColorMem[i.key] = res.color;
+      if (modalKey === i.key) {
+        const btn = document.querySelector(`#deskPane [data-desk-play][data-key="${CSS.escape(i.key)}"]`);
+        if (btn && !btn.classList.contains('is-install') && !btn.classList.contains('is-playing')) {
+          aplicarCorBotaoPlay(btn, res.color);
+        }
+      }
+    }
+  } catch {}
+  finally {
+    deskColorInFlight.delete(reqId);
+  }
 }
 
 function registrandoTempoItem(key, durSeg, endedAtMs){
@@ -160,11 +212,18 @@ function botoesDesktopHTML(i){
       const rot = deskSession.reachedRunning ? 'Jogando' : 'Abrindo';
       btns.push(`<button class="btn btn-desk-play is-playing" type="button" data-desk-play data-key="${esc(i.key)}" title="Clique para parar o monitoramento">${`<span class="desk-live-dot" aria-hidden="true"></span>${rot} · ${fmtCronometro(seg)}`}</button>`);
       btns.push(`<button class="btn btn-desk-stop" type="button" data-desk-stop title="Parar cronômetro agora">■ Parar</button>`);
-    } else {
+    } else if (cfg) {
       const hint = outroRodando
         ? `Já existe outro jogo em execução (${deskSession.title})`
-        : (cfg ? (cfg.mode === 'steam' ? `Iniciar pela Steam (${cfg.steamId})` : 'Iniciar no PC') : 'Configurar executável para iniciar no PC');
-      btns.push(`<button class="btn btn-desk-play" type="button" data-desk-play data-key="${esc(i.key)}" title="${esc(hint)}"${outroRodando ? ' disabled' : ''}>▶ Iniciar</button>`);
+        : (cfg.mode === 'steam' ? `Iniciar pela Steam (${cfg.steamId})` : 'Iniciar no PC');
+      const coverUrl = typeof capaDe === 'function' ? (capaDe(i) || '') : '';
+      const clr = (deskColorMem[i.key] && deskColorMem[i.key].url === coverUrl) ? deskColorMem[i.key] : null;
+      const clrStyle = (clr && clr.hex)
+        ? ` style="--desk-play-bg:${esc(clr.hex)};--desk-play-fg:${esc(clr.textColor || '#07090e')};--desk-play-rgb:${Number(clr.r)||229}, ${Number(clr.g)||231}, ${Number(clr.b)||235}"`
+        : '';
+      btns.push(`<button class="btn btn-desk-play" type="button" data-desk-play data-key="${esc(i.key)}" title="${esc(hint)}"${clrStyle}${outroRodando ? ' disabled' : ''}>▶ Iniciar</button>`);
+    } else {
+      btns.push(`<button class="btn btn-desk-play is-install" type="button" data-desk-play data-install="1" data-key="${esc(i.key)}" title="Selecionar executável ou instalar via Steam">⬇ Instalar</button>`);
     }
     btns.push(`<button class="btn btn-desk-cfg" type="button" data-desk-cfg="${esc(i.key)}" title="Configurar executável / tempo de jogo" aria-label="Configurar inicialização e tempo">⚙</button>`);
     const tempoTxt = (i.tempoSeg > 0 && typeof fmtTempoJogado === 'function') ? fmtTempoJogado(i.tempoSeg) : '0 min';
@@ -237,8 +296,14 @@ async function carregarSobreDesktop(i, forcar = false){
       });
       const sid = steamAppIdDeItem(i);
       if (sid) qs.set('steamId', sid);
+      if (i.g != null && /^\d+$/.test(String(i.g))) qs.set('igdbId', String(i.g));
       if (forcar) qs.set('refresh', '1');
-      const res = await deskFetchJSON(`/api/about?${qs.toString()}`);
+      const hdrs = {};
+      if (typeof chaves !== 'undefined' && chaves?.igdbId && chaves?.igdbTok) {
+        hdrs['X-IGDB-Id'] = chaves.igdbId;
+        hdrs['X-IGDB-Tok'] = chaves.igdbTok;
+      }
+      const res = await deskFetchJSON(`/api/about?${qs.toString()}`, {headers: hdrs});
       about = res.about || null;
     }
     deskAboutMem[i.key] = about;
@@ -268,10 +333,18 @@ function aplicarAboutNoBento(bento, i, about){
   };
   const devs = Array.isArray(about?.developers) ? about.developers.join(', ') : '';
   const pubs = Array.isArray(about?.publishers) ? about.publishers.join(', ') : '';
+  const franchises = Array.isArray(about?.franchises) ? about.franchises.slice(0, 3).join(', ') : '';
   const genres = Array.isArray(about?.genres) ? about.genres.slice(0, 4).join(', ') : '';
+  const themes = Array.isArray(about?.themes) ? about.themes.slice(0, 4).join(', ') : '';
+  const gameModes = Array.isArray(about?.gameModes) ? about.gameModes.slice(0, 4).join(', ') : '';
+  const platforms = Array.isArray(about?.platforms) ? about.platforms.slice(0, 5).join(', ') : '';
   setInfoRow('devs', devs);
   setInfoRow('pubs', pubs);
+  setInfoRow('franchises', franchises);
   setInfoRow('genres', genres);
+  setInfoRow('themes', themes);
+  setInfoRow('gameModes', gameModes);
+  setInfoRow('platforms', platforms);
 
   const srcBadge = bento.querySelector('[data-sobre-fonte]');
   if (srcBadge) {
@@ -467,7 +540,11 @@ function montarBentoDesktop(sheet, key){
   const infoRows = [
     `<div class="desk-info-row" data-bento-row="devs" hidden><dt>Produtora</dt><dd></dd></div>`,
     `<div class="desk-info-row" data-bento-row="pubs" hidden><dt>Distribuidora</dt><dd></dd></div>`,
+    `<div class="desk-info-row" data-bento-row="franchises" hidden><dt>Franquia</dt><dd></dd></div>`,
     `<div class="desk-info-row" data-bento-row="genres" hidden><dt>Gêneros</dt><dd></dd></div>`,
+    `<div class="desk-info-row" data-bento-row="themes" hidden><dt>Temas</dt><dd></dd></div>`,
+    `<div class="desk-info-row" data-bento-row="gameModes" hidden><dt>Modos</dt><dd></dd></div>`,
+    `<div class="desk-info-row" data-bento-row="platforms" hidden><dt>Plataformas</dt><dd></dd></div>`,
     `<div class="desk-info-row"><dt>Lançamento</dt><dd>${i.l ? esc(fmtData(i.l)) : '—'}</dd></div>`,
     `<div class="desk-info-row"><dt>Início</dt><dd>${i.ini ? esc(fmtData(i.ini)) : '—'}</dd></div>`,
     `<div class="desk-info-row"><dt>Conclusão</dt><dd>${i.k ? esc(fmtData(i.k)) + (dur ? ` (${esc(dur)})` : '') : '—'}</dd></div>`,
@@ -603,11 +680,90 @@ function montarBentoDesktop(sheet, key){
   }
 }
 
+function fecharMenuHeroDesktop(){
+  const m = document.getElementById('deskHeroMenu');
+  if (m) m.hidden = true;
+}
+
+function vincularMenuContextoHero(sheet, key){
+  const hero = sheet ? sheet.querySelector('.det-hero') : null;
+  if (!hero) return;
+  hero.addEventListener('contextmenu', e => {
+    if (e.target.closest('.det-hero-poster, .det-acts-main, button, input, a, .det-hero-posbar')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const item = ITEMS.find(x => x.key === key);
+    if (!item) return;
+
+    let menu = document.getElementById('deskHeroMenu');
+    if (!menu) {
+      menu = document.createElement('div');
+      menu.id = 'deskHeroMenu';
+      menu.className = 'desk-hero-menu';
+      menu.setAttribute('role', 'menu');
+      document.body.appendChild(menu);
+    }
+
+    const temFundo = !hero.classList.contains('is-empty') && !!hero.querySelector('.det-hero-img');
+    const flipAtual = hero.classList.contains('is-flipped-x');
+    menu.innerHTML = `
+      <button type="button" class="desk-hero-mi" data-hm="fundo" role="menuitem"><span>🖼</span> Alterar plano de fundo</button>
+      <button type="button" class="desk-hero-mi" data-hm="capa" role="menuitem"><span>🗂</span> Alterar capa</button>
+      ${temFundo ? `<button type="button" class="desk-hero-mi" data-hm="pos" role="menuitem"><span>↕</span> Ajustar posição do fundo</button>` : ''}
+      ${temFundo ? `<button type="button" class="desk-hero-mi" data-hm="flip" role="menuitem"><span>⇄</span> Espelhar fundo${flipAtual ? ' ✓' : ''}</button>` : ''}
+      <div class="desk-hero-sep" aria-hidden="true"></div>
+      <button type="button" class="desk-hero-mi" data-hm="editar" role="menuitem"><span>✎</span> Editar mídia</button>`;
+
+    menu.hidden = false;
+    menu.style.left = '0px';
+    menu.style.top = '0px';
+    const mw = menu.offsetWidth || 220;
+    const mh = menu.offsetHeight || 190;
+    const px = Math.max(8, Math.min(window.innerWidth - mw - 8, e.clientX));
+    const py = Math.max(8, Math.min(window.innerHeight - mh - 8, e.clientY));
+    menu.style.left = `${px}px`;
+    menu.style.top = `${py}px`;
+
+    menu.onclick = ev => {
+      const btn = ev.target.closest('[data-hm]');
+      if (!btn) return;
+      const act = btn.dataset.hm;
+      fecharMenuHeroDesktop();
+      if (act === 'fundo') {
+        const b = sheet.querySelector('[data-buscar-fundo]');
+        if (b) b.click();
+        else if (typeof abrirSeletorFundo === 'function') abrirSeletorFundo(key);
+      } else if (act === 'capa') {
+        const b = sheet.querySelector('[data-buscar-capa]');
+        if (b) b.click();
+        else if (typeof abrirSeletorCapa === 'function') abrirSeletorCapa(key);
+      } else if (act === 'pos') {
+        sheet.querySelector('[data-pos-fundo]')?.click();
+      } else if (act === 'flip') {
+        const nextFlip = !hero.classList.contains('is-flipped-x');
+        hero.classList.toggle('is-flipped-x', nextFlip);
+        const curPosBtn = sheet.querySelector('[data-pos-flip]');
+        if (curPosBtn) curPosBtn.setAttribute('aria-pressed', String(nextFlip));
+        edicoes[key] = {...(edicoes[key] || {}), fundoFlip: nextFlip ? true : null};
+        gravarEdicoes();
+        recarregarItens();
+        toast(nextFlip ? 'Plano de fundo espelhado.' : 'Espelhamento removido.');
+      } else if (act === 'editar') {
+        if (typeof abrirForm === 'function') abrirForm(key);
+      }
+    };
+  });
+}
+
 function vincularAcoesDesktopSheet(sheet, key){
   if (!sheet) return;
-  sheet.querySelector('[data-desk-play]')?.addEventListener('click', () => {
+  const item = ITEMS.find(x => x.key === key);
+  const btnPlay = sheet.querySelector('[data-desk-play]');
+  btnPlay?.addEventListener('click', () => {
     if (deskSession && deskSession.key === key) {
       pararSessaoDesktop();
+    } else if (btnPlay.dataset.install === '1' || (item && !jogoInstaladoDesktop(item))) {
+      abrirConfigExecDlg(key, 'Selecione o executável do jogo neste PC para marcar como instalado e iniciar.');
     } else {
       iniciarJogoDesktop(key);
     }
@@ -615,7 +771,11 @@ function vincularAcoesDesktopSheet(sheet, key){
   sheet.querySelector('[data-desk-stop]')?.addEventListener('click', () => pararSessaoDesktop());
   sheet.querySelector('[data-desk-cfg]')?.addEventListener('click', () => abrirConfigExecDlg(key));
   sheet.querySelector('[data-desk-leitura]')?.addEventListener('click', () => alternarTimerLeitura(key));
+  vincularMenuContextoHero(sheet, key);
   montarBentoDesktop(sheet, key);
+  if (item && item.c === 'jogo' && !(deskSession && deskSession.key === key) && jogoInstaladoDesktop(item)) {
+    carregarCorCapaDesktop(item);
+  }
 }
 
 function alternarTimerLeitura(key){
@@ -738,7 +898,7 @@ async function abrirConfigExecDlg(key, msgExtra = ''){
   if (!item || !dlg || !box) return;
   const sid = steamAppIdDeItem(item);
   const saved = deskExecs[key] || null;
-  const modoAtual = saved?.mode || (sid ? 'steam' : 'exec');
+  const modoAtual = saved?.mode || ((sid && deskInstalledSteam.has(sid)) ? 'steam' : 'exec');
   const totSeg = Math.max(0, Math.round(Number(item.tempoSeg) || 0));
   const horasAtual = Math.floor(totSeg / 3600);
   const minsAtual = Math.floor((totSeg % 3600) / 60);
@@ -778,8 +938,11 @@ async function abrirConfigExecDlg(key, msgExtra = ''){
       </div>
       <div id="exec-steam-info" class="exec-steam-info"${modoAtual !== 'steam' ? ' hidden' : ''}>
         <p class="hint" style="margin:0">${sid
-          ? `Abre direto pela Steam (<code>steam://rungameid/${esc(sid)}</code>) e conta as horas automaticamente enquanto o jogo estiver aberto.`
-          : 'Este jogo ainda não tem um Steam AppID vinculado. Você pode escolher o executável na outra aba ou preencher o AppID em Informações → Editar.'}</p>
+          ? (deskInstalledSteam.has(sid)
+            ? `Jogo instalado na Steam (<code>steam://rungameid/${esc(sid)}</code>). Conta as horas automaticamente enquanto estiver aberto.`
+            : `AppID <code>${esc(sid)}</code> ainda não detectado como instalado na Steam deste PC.`)
+          : 'Este jogo ainda não tem um Steam AppID vinculado. Você pode escolher o executável na outra aba ou preencher o AppID em Editar mídia.'}</p>
+        ${(sid && !deskInstalledSteam.has(sid)) ? `<div class="exec-steam-acts"><button class="btn btn-primary" type="button" id="exec-steam-install">⬇ Instalar via Steam</button><button class="btn" type="button" id="exec-steam-recheck">↻ Verificar agora</button></div>` : ''}
       </div>
       <div class="exec-sec">
         <span class="exec-lbl">Tempo de jogo registrado (opcional / ajuste manual)</span>
@@ -810,6 +973,31 @@ async function abrirConfigExecDlg(key, msgExtra = ''){
     });
   });
   box.querySelectorAll('[data-exec-fechar]').forEach(b => b.addEventListener('click', () => fecharDialogo(dlg)));
+  document.getElementById('exec-steam-install')?.addEventListener('click', async () => {
+    if (!sid) return;
+    try {
+      await deskFetchJSON('/api/steam-install', {method: 'POST', body: {steamId: sid}});
+      toast('Abrindo janela de instalação na Steam…');
+    } catch (err) {
+      toast(err.message || 'Não foi possível abrir a instalação na Steam.');
+    }
+  });
+  document.getElementById('exec-steam-recheck')?.addEventListener('click', async () => {
+    try {
+      const r = await deskFetchJSON('/api/execs');
+      deskExecs = r.execs || {};
+      deskInstalledSteam = new Set((r.installedSteamIds || []).map(String));
+      if (deskInstalledSteam.has(sid)) {
+        fecharDialogo(dlg);
+        if (modalKey === key) preencherSheet(key);
+        toast('Jogo detectado como instalado na Steam!');
+      } else {
+        toast('Ainda não aparece como instalado na Steam.');
+      }
+    } catch {
+      toast('Erro ao verificar biblioteca Steam.');
+    }
+  });
   document.getElementById('exec-pick-exe')?.addEventListener('click', async () => {
     try {
       const r = await deskFetchJSON('/api/browse', {method: 'POST', body: {mode: 'exe', title: `Executável de ${item.t}`}});
@@ -907,12 +1095,33 @@ function posicionarTopDockDesktop(full){
   }
 }
 
+function atualizarResumoSidebarNotchDesktop(){
+  const btn = document.getElementById('deskCatBtn');
+  if (btn) {
+    const catLbl = (typeof CATS !== 'undefined' && CATS[st.cat]?.nome) ? CATS[st.cat].nome : (st.cat || 'Categorias');
+    const tipoAtivo = (st.tipo && st.tipo !== 'todos') ? ` · ${st.tipo}` : '';
+    btn.title = `Categorias e tipo (${catLbl}${tipoAtivo})`;
+    btn.classList.toggle('has-filter', !!(st.tipo && st.tipo !== 'todos'));
+  }
+  const notchLbl = document.getElementById('deskNotchLabel');
+  const notchDot = document.getElementById('deskNotchFilterDot');
+  if (notchLbl) {
+    const filtrosAtivos = [
+      st.status && st.status !== 'todos' ? st.status : '',
+      st.conqFiltro && st.conqFiltro !== 'todos' ? st.conqFiltro : ''
+    ].filter(Boolean);
+    notchLbl.textContent = filtrosAtivos.length ? filtrosAtivos.join(' · ') : 'Filtros';
+    if (notchDot) notchDot.hidden = filtrosAtivos.length === 0;
+  }
+}
+
 function sincronizarDesktopAposRender(){
   if (!ehDesktopApp()) return;
   const full = ['conquistas', 'concluidas', 'social'].includes(st.cat);
   document.documentElement.dataset.deskFull = full ? '1' : '';
   document.documentElement.dataset.deskView = deskView;
   posicionarTopDockDesktop(full);
+  atualizarResumoSidebarNotchDesktop();
   if (typeof atualizarIndicadores === 'function') requestAnimationFrame(atualizarIndicadores);
   if (full) return;
 
@@ -985,23 +1194,105 @@ function montarSplitterDesktop(){
   });
 }
 
+function montarMenuHamburguerSidebar(){
+  const bar = document.querySelector('main.wrap .bar');
+  const catTools = document.getElementById('catTools');
+  const buscaWrap = catTools?.querySelector('.busca-wrap');
+  const catsEl = document.getElementById('cats');
+  const tipoBar = document.getElementById('tipoBar');
+  if (!bar || !catTools || !buscaWrap || document.getElementById('deskSideSearchRow')) return;
+
+  const row = document.createElement('div');
+  row.id = 'deskSideSearchRow';
+  row.className = 'desk-side-search-row';
+
+  const hBtn = document.createElement('button');
+  hBtn.id = 'deskCatBtn';
+  hBtn.type = 'button';
+  hBtn.className = 'btn desk-cat-btn';
+  hBtn.setAttribute('aria-expanded', 'false');
+  hBtn.setAttribute('aria-controls', 'deskCatMenu');
+  hBtn.setAttribute('aria-label', 'Abrir categorias e tipo de mídia');
+  hBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`;
+
+  const menu = document.createElement('div');
+  menu.id = 'deskCatMenu';
+  menu.className = 'desk-cat-menu';
+  menu.hidden = true;
+  if (catsEl) menu.appendChild(catsEl);
+  if (tipoBar) menu.appendChild(tipoBar);
+
+  catTools.insertBefore(row, buscaWrap);
+  row.appendChild(hBtn);
+  row.appendChild(buscaWrap);
+  bar.appendChild(menu);
+
+  const setOpen = on => {
+    menu.hidden = !on;
+    hBtn.setAttribute('aria-expanded', String(!!on));
+    hBtn.classList.toggle('is-open', !!on);
+  };
+
+  hBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    setOpen(menu.hidden);
+  });
+
+  if (catsEl) {
+    catsEl.addEventListener('click', ev => {
+      if (ev.target.closest('button')) setOpen(false);
+    });
+  }
+
+  document.addEventListener('click', ev => {
+    if (!menu.hidden && !menu.contains(ev.target) && !hBtn.contains(ev.target)) {
+      setOpen(false);
+    }
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') {
+      if (!menu.hidden) setOpen(false);
+      fecharMenuHeroDesktop();
+    }
+  });
+}
+
 function montarTopDockDesktop(){
   const pane = document.getElementById('deskPane');
-  if (!pane || document.getElementById('deskTopDock')) return;
+  if (!pane || document.getElementById('deskNotch')) return;
 
   const dockWrap = document.createElement('div');
   dockWrap.id = 'deskTopDockWrap';
   dockWrap.className = 'desk-top-dock-wrap';
 
-  const dock = document.createElement('div');
-  dock.id = 'deskTopDock';
-  dock.className = 'desk-top-dock';
-  dock.innerHTML = `<div class="desk-dock-filtros" id="deskDockFiltros"></div><span class="desk-dock-sep" aria-hidden="true"></span><div class="desk-dock-acoes" id="deskDockAcoes"></div>`;
-  dockWrap.appendChild(dock);
+  const notch = document.createElement('div');
+  notch.id = 'deskNotch';
+  notch.className = 'desk-notch';
+  notch.innerHTML = `
+    <button type="button" class="desk-notch-pill" id="deskNotchPill" aria-expanded="false" aria-controls="deskNotchPanel">
+      <span class="desk-notch-dot" id="deskNotchFilterDot" hidden aria-hidden="true"></span>
+      <span class="desk-notch-lbl" id="deskNotchLabel">Filtros</span>
+      <svg class="desk-notch-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <div class="desk-notch-panel" id="deskNotchPanel">
+      <div class="desk-notch-sec">
+        <span class="desk-notch-sec-tit">Filtros &amp; Ordenação</span>
+        <div class="desk-notch-grid" id="deskNotchGrid"></div>
+      </div>
+      <div class="desk-notch-sec">
+        <span class="desk-notch-sec-tit">Exibição &amp; Ferramentas</span>
+        <div class="desk-notch-tools" id="deskNotchTools"></div>
+      </div>
+      <div class="desk-notch-sec desk-notch-sec-acts">
+        <div class="desk-notch-acts" id="deskNotchActs"></div>
+      </div>
+    </div>`;
+  dockWrap.appendChild(notch);
   pane.prepend(dockWrap);
 
-  const fSlot = dock.querySelector('#deskDockFiltros');
-  const aSlot = dock.querySelector('#deskDockAcoes');
+  const gSlot = notch.querySelector('#deskNotchGrid');
+  const tSlot = notch.querySelector('#deskNotchTools');
+  const aSlot = notch.querySelector('#deskNotchActs');
 
   const statusWrap = document.getElementById('statusSel')?.closest('.csel') || document.getElementById('statusSel');
   const conqFiltroWrap = document.getElementById('conqFiltroSel')?.closest('.csel') || document.getElementById('conqFiltroSel');
@@ -1014,16 +1305,8 @@ function montarTopDockDesktop(){
     ordWrap,
     conqOrdWrap,
     document.getElementById('ordemDir'),
-    document.getElementById('conqListaDir'),
-    document.getElementById('toggleNomesWrap'),
-    document.getElementById('dueloBtn'),
-    document.getElementById('conqSyncBtn'),
-    document.getElementById('conqAddBtn'),
-    document.getElementById('atualizarDatas'),
-    document.getElementById('limparFiltros'),
-    document.getElementById('conqListaLimpar'),
-    document.getElementById('selecionarBtn')
-  ].forEach(el => { if (el) fSlot.appendChild(el); });
+    document.getElementById('conqListaDir')
+  ].forEach(el => { if (el) gSlot.appendChild(el); });
 
   const vb = document.createElement('button');
   vb.id = 'deskViewBtn';
@@ -1034,9 +1317,9 @@ function montarTopDockDesktop(){
     vb.title = ehGrid ? 'Alternar para lista compacta' : 'Alternar para grade de capas';
     vb.setAttribute('aria-label', vb.title);
     vb.setAttribute('aria-pressed', String(ehGrid));
-    vb.innerHTML = ehGrid
-      ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>'
-      : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
+    vb.innerHTML = (ehGrid
+      ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg><span>Lista</span>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Grade</span>');
   };
   syncVb();
   vb.addEventListener('click', () => {
@@ -1046,7 +1329,18 @@ function montarTopDockDesktop(){
     syncVb();
     if (typeof atualizarIndicadores === 'function') requestAnimationFrame(atualizarIndicadores);
   });
-  fSlot.insertBefore(vb, document.getElementById('selecionarBtn') || null);
+
+  [
+    vb,
+    document.getElementById('toggleNomesWrap'),
+    document.getElementById('dueloBtn'),
+    document.getElementById('selecionarBtn'),
+    document.getElementById('conqSyncBtn'),
+    document.getElementById('conqAddBtn'),
+    document.getElementById('atualizarDatas'),
+    document.getElementById('limparFiltros'),
+    document.getElementById('conqListaLimpar')
+  ].forEach(el => { if (el) tSlot.appendChild(el); });
 
   [
     document.getElementById('novoBtn'),
@@ -1054,6 +1348,44 @@ function montarTopDockDesktop(){
     document.getElementById('sino'),
     document.getElementById('abrirConfig')
   ].forEach(el => { if (el) aSlot.appendChild(el); });
+
+  const pill = document.getElementById('deskNotchPill');
+  let hoverT = null;
+  let pinned = false;
+  const temCselAberto = () => !!notch.querySelector('.csel.open');
+  const syncNotch = open => {
+    const on = !!(open || pinned || temCselAberto());
+    notch.classList.toggle('is-open', on);
+    if (pill) pill.setAttribute('aria-expanded', String(on));
+  };
+
+  notch.addEventListener('mouseenter', () => {
+    clearTimeout(hoverT);
+    syncNotch(true);
+  });
+  notch.addEventListener('mouseleave', () => {
+    clearTimeout(hoverT);
+    hoverT = setTimeout(() => {
+      if (!pinned && !temCselAberto()) syncNotch(false);
+    }, 170);
+  });
+  pill?.addEventListener('click', e => {
+    e.stopPropagation();
+    pinned = !pinned;
+    syncNotch(pinned);
+  });
+  document.addEventListener('click', e => {
+    if (!notch.contains(e.target)) {
+      pinned = false;
+      requestAnimationFrame(() => syncNotch(false));
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && notch.classList.contains('is-open')) {
+      pinned = false;
+      syncNotch(false);
+    }
+  });
 }
 
 async function iniciarDesktopApp(){
@@ -1064,12 +1396,20 @@ async function iniciarDesktopApp(){
   pane.appendChild(sheet);
   document.documentElement.dataset.deskView = deskView;
 
+  pane.addEventListener('scroll', () => fecharMenuHeroDesktop(), {passive: true});
+  document.addEventListener('click', ev => {
+    const hm = document.getElementById('deskHeroMenu');
+    if (hm && !hm.hidden && !hm.contains(ev.target)) fecharMenuHeroDesktop();
+  });
+
   montarSplitterDesktop();
+  montarMenuHamburguerSidebar();
   montarTopDockDesktop();
 
   try {
     const res = await deskFetchJSON('/api/execs');
     deskExecs = res.execs || {};
+    deskInstalledSteam = new Set((res.installedSteamIds || []).map(String));
     deskHostOnline = true;
   } catch {}
 

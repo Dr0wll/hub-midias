@@ -69,6 +69,7 @@ namespace HubDesktopApp
         private readonly string _hubRoot;
         private readonly string _execsFile;
         private readonly string _aboutCacheFile;
+        private readonly string _colorCacheFile;
         private readonly object _sync = new object();
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly Control _uiInvoker;
@@ -111,6 +112,7 @@ namespace HubDesktopApp
             _hubRoot = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
             _execsFile = Path.Combine(_hubRoot, @"desktop\execs.json");
             _aboutCacheFile = Path.Combine(_hubRoot, @"desktop\about-cache.json");
+            _colorCacheFile = Path.Combine(_hubRoot, @"desktop\color-cache.json");
 
             _uiInvoker = new Control();
             IntPtr ensureHandle = _uiInvoker.Handle;
@@ -273,7 +275,7 @@ namespace HubDesktopApp
                     ctx.Response.StatusCode = 204;
                     ctx.Response.Headers.Add("Access-Control-Allow-Origin", "*");
                     ctx.Response.Headers.Add("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-                    ctx.Response.Headers.Add("Access-Control-Allow-Headers", "Content-Type");
+                    ctx.Response.Headers.Add("Access-Control-Allow-Headers", "Content-Type, X-IGDB-Id, X-IGDB-Tok");
                     ctx.Response.Close();
                     return;
                 }
@@ -290,6 +292,7 @@ namespace HubDesktopApp
                     payload["port"] = _port;
                     payload["steamPath"] = steamPath;
                     payload["runningAppId"] = runningAppId;
+                    payload["installedSteamIds"] = GetInstalledSteamAppIds();
                     SendJson(ctx, payload, 200);
                     return;
                 }
@@ -302,6 +305,7 @@ namespace HubDesktopApp
                         payload["ok"] = true;
                         payload["execs"] = ReadExecsStore();
                     }
+                    payload["installedSteamIds"] = GetInstalledSteamAppIds();
                     SendJson(ctx, payload, 200);
                     return;
                 }
@@ -536,6 +540,92 @@ namespace HubDesktopApp
                     return;
                 }
 
+                if (path == "/api/steam-install" && method == "POST")
+                {
+                    Dictionary<string, object> body = ReadJsonBody(req);
+                    string steamId = DigitsOnly(GetStr(body, "steamId"));
+                    int appId = 0;
+                    if (!int.TryParse(steamId, out appId) || appId <= 0)
+                    {
+                        SendError(ctx, "Steam AppID inválido.", 400);
+                        return;
+                    }
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo("steam://install/" + appId) { UseShellExecute = true });
+                    }
+                    catch (Exception ex)
+                    {
+                        SendError(ctx, "Falha ao abrir instalação na Steam: " + ex.Message, 500);
+                        return;
+                    }
+                    Dictionary<string, object> payload = new Dictionary<string, object>();
+                    payload["ok"] = true;
+                    payload["steamId"] = appId.ToString();
+                    SendJson(ctx, payload, 200);
+                    return;
+                }
+
+                if (path == "/api/color" && method == "GET")
+                {
+                    Dictionary<string, string> qs = ParseQuery(req.Url != null ? req.Url.Query : "");
+                    string key = GetMapStr(qs, "key").Trim();
+                    string url = GetMapStr(qs, "url").Trim();
+                    bool refresh = GetMapStr(qs, "refresh") == "1";
+                    string cacheKey = !string.IsNullOrEmpty(key) ? key : (!string.IsNullOrEmpty(url) ? "u:" + url.GetHashCode().ToString(CultureInfo.InvariantCulture) : "");
+
+                    if (!refresh && !string.IsNullOrEmpty(cacheKey) && !string.IsNullOrEmpty(url))
+                    {
+                        Dictionary<string, object> cached = null;
+                        lock (_sync)
+                        {
+                            Dictionary<string, object> cacheMap = ReadJsonFileStore(_colorCacheFile);
+                            object entryObj;
+                            if (cacheMap.TryGetValue(cacheKey, out entryObj))
+                            {
+                                Dictionary<string, object> candidate = entryObj as Dictionary<string, object>;
+                                if (candidate != null && GetStr(candidate, "url") == url && !string.IsNullOrEmpty(GetStr(candidate, "hex")))
+                                {
+                                    cached = candidate;
+                                }
+                            }
+                        }
+                        if (cached != null)
+                        {
+                            Dictionary<string, object> hitPayload = new Dictionary<string, object>();
+                            hitPayload["ok"] = true;
+                            hitPayload["cached"] = true;
+                            hitPayload["color"] = cached;
+                            SendJson(ctx, hitPayload, 200);
+                            return;
+                        }
+                    }
+
+                    Dictionary<string, object> color = ComputeDominantColor(url);
+                    bool isFallback = false;
+                    object fbObj;
+                    if (color != null && color.TryGetValue("fallback", out fbObj) && fbObj != null)
+                    {
+                        try { isFallback = Convert.ToBoolean(fbObj); } catch { }
+                    }
+                    if (color != null && !isFallback && !string.IsNullOrEmpty(cacheKey) && !string.IsNullOrEmpty(GetStr(color, "hex")))
+                    {
+                        lock (_sync)
+                        {
+                            Dictionary<string, object> cacheMap = ReadJsonFileStore(_colorCacheFile);
+                            cacheMap[cacheKey] = color;
+                            SaveJsonFileStore(_colorCacheFile, cacheMap);
+                        }
+                    }
+
+                    Dictionary<string, object> payload = new Dictionary<string, object>();
+                    payload["ok"] = true;
+                    payload["cached"] = false;
+                    payload["color"] = color;
+                    SendJson(ctx, payload, 200);
+                    return;
+                }
+
                 if (path == "/api/about" && method == "GET")
                 {
                     Dictionary<string, string> qs = ParseQuery(req.Url != null ? req.Url.Query : "");
@@ -543,6 +633,9 @@ namespace HubDesktopApp
                     string title = GetMapStr(qs, "title").Trim();
                     string cat = GetMapStr(qs, "cat").Trim();
                     string steamId = DigitsOnly(GetMapStr(qs, "steamId"));
+                    string igdbId = DigitsOnly(GetMapStr(qs, "igdbId"));
+                    string igdbClientId = (req.Headers["X-IGDB-Id"] ?? "").Trim();
+                    string igdbToken = (req.Headers["X-IGDB-Tok"] ?? "").Trim();
                     bool refresh = GetMapStr(qs, "refresh") == "1";
 
                     if (!refresh && !string.IsNullOrEmpty(key))
@@ -554,10 +647,20 @@ namespace HubDesktopApp
                             object entryObj;
                             if (cacheMap.TryGetValue(key, out entryObj))
                             {
-                                cached = entryObj as Dictionary<string, object>;
+                                Dictionary<string, object> cand = entryObj as Dictionary<string, object>;
+                                int ver = 0;
+                                object vObj;
+                                if (cand != null && cand.TryGetValue("v", out vObj) && vObj != null)
+                                {
+                                    try { ver = Convert.ToInt32(vObj); } catch { }
+                                }
+                                if (cand != null && ver >= 2)
+                                {
+                                    cached = cand;
+                                }
                             }
                         }
-                        if (cached != null && !string.IsNullOrEmpty(GetStr(cached, "description")))
+                        if (cached != null)
                         {
                             Dictionary<string, object> hitPayload = new Dictionary<string, object>();
                             hitPayload["ok"] = true;
@@ -568,14 +671,18 @@ namespace HubDesktopApp
                         }
                     }
 
-                    Dictionary<string, object> about = FetchAboutMetadata(title, cat, steamId);
-                    if (about != null && !string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(GetStr(about, "description")))
+                    Dictionary<string, object> about = FetchAboutMetadata(title, cat, steamId, igdbId, igdbClientId, igdbToken);
+                    if (about != null && !string.IsNullOrEmpty(key))
                     {
-                        lock (_sync)
+                        about["v"] = 2;
+                        if (!string.IsNullOrEmpty(GetStr(about, "description")) || ReadStringArray(about, "developers").Count > 0)
                         {
-                            Dictionary<string, object> cacheMap = ReadJsonFileStore(_aboutCacheFile);
-                            cacheMap[key] = about;
-                            SaveJsonFileStore(_aboutCacheFile, cacheMap);
+                            lock (_sync)
+                            {
+                                Dictionary<string, object> cacheMap = ReadJsonFileStore(_aboutCacheFile);
+                                cacheMap[key] = about;
+                                SaveJsonFileStore(_aboutCacheFile, cacheMap);
+                            }
                         }
                     }
 
@@ -779,28 +886,417 @@ namespace HubDesktopApp
             }
         }
 
-        private static Dictionary<string, object> FetchAboutMetadata(string title, string cat, string steamId)
+        private static Dictionary<string, object> ComputeDominantColor(string imageUrl)
+        {
+            Dictionary<string, object> fb = new Dictionary<string, object>();
+            fb["url"] = imageUrl ?? "";
+            fb["hex"] = "#e5e7eb";
+            fb["textColor"] = "#07090e";
+            fb["r"] = 229;
+            fb["g"] = 231;
+            fb["b"] = 235;
+            fb["fallback"] = true;
+
+            if (string.IsNullOrEmpty(imageUrl)) return fb;
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(imageUrl);
+                req.Method = "GET";
+                req.Timeout = 8000;
+                req.ReadWriteTimeout = 8000;
+                req.UserAgent = "HubMidiasDesktop/1.0";
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream st = resp.GetResponseStream())
+                {
+                    if (st == null) return fb;
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        st.CopyTo(ms);
+                        ms.Position = 0;
+                        using (Image src = Image.FromStream(ms))
+                        using (Bitmap bmp = new Bitmap(24, 24))
+                        {
+                            using (Graphics g = Graphics.FromImage(bmp))
+                            {
+                                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                                g.DrawImage(src, 0, 0, 24, 24);
+                            }
+
+                            int bins = 8 * 8 * 8;
+                            double[] weightSum = new double[bins];
+                            double[] rSum = new double[bins];
+                            double[] gSum = new double[bins];
+                            double[] bSum = new double[bins];
+                            double fallbackR = 0, fallbackG = 0, fallbackB = 0, fallbackCount = 0;
+
+                            for (int y = 0; y < 24; y++)
+                            {
+                                for (int x = 0; x < 24; x++)
+                                {
+                                    Color c = bmp.GetPixel(x, y);
+                                    if (c.A < 128) continue;
+                                    int max = Math.Max(c.R, Math.Max(c.G, c.B));
+                                    int min = Math.Min(c.R, Math.Min(c.G, c.B));
+                                    double lum = (max + min) / 510.0;
+                                    double sat = max == 0 ? 0.0 : (double)(max - min) / max;
+
+                                    fallbackR += c.R;
+                                    fallbackG += c.G;
+                                    fallbackB += c.B;
+                                    fallbackCount += 1.0;
+
+                                    if (max < 26 || (min > 234 && sat < 0.14)) continue;
+
+                                    double lumWeight = 1.0 - Math.Abs(lum - 0.50) * 0.85;
+                                    if (lumWeight < 0.15) lumWeight = 0.15;
+                                    double w = (sat * 2.6 + 0.25) * lumWeight;
+
+                                    int bi = ((c.R >> 5) << 6) | ((c.G >> 5) << 3) | (c.B >> 5);
+                                    weightSum[bi] += w;
+                                    rSum[bi] += c.R * w;
+                                    gSum[bi] += c.G * w;
+                                    bSum[bi] += c.B * w;
+                                }
+                            }
+
+                            int bestIdx = -1;
+                            double bestWeight = 0;
+                            for (int i = 0; i < bins; i++)
+                            {
+                                if (weightSum[i] > bestWeight)
+                                {
+                                    bestWeight = weightSum[i];
+                                    bestIdx = i;
+                                }
+                            }
+
+                            int rr = 229, gg = 231, bb = 235;
+                            if (bestIdx >= 0 && bestWeight > 0)
+                            {
+                                rr = Math.Max(0, Math.Min(255, (int)Math.Round(rSum[bestIdx] / bestWeight)));
+                                gg = Math.Max(0, Math.Min(255, (int)Math.Round(gSum[bestIdx] / bestWeight)));
+                                bb = Math.Max(0, Math.Min(255, (int)Math.Round(bSum[bestIdx] / bestWeight)));
+                            }
+                            else if (fallbackCount > 0)
+                            {
+                                rr = Math.Max(0, Math.Min(255, (int)Math.Round(fallbackR / fallbackCount)));
+                                gg = Math.Max(0, Math.Min(255, (int)Math.Round(fallbackG / fallbackCount)));
+                                bb = Math.Max(0, Math.Min(255, (int)Math.Round(fallbackB / fallbackCount)));
+                            }
+
+                            double relLum = 0.2126 * rr + 0.7152 * gg + 0.0722 * bb;
+                            string textColor = relLum > 148.0 ? "#07090e" : "#ffffff";
+                            string hex = "#" + rr.ToString("x2") + gg.ToString("x2") + bb.ToString("x2");
+
+                            Dictionary<string, object> res = new Dictionary<string, object>();
+                            res["url"] = imageUrl;
+                            res["hex"] = hex;
+                            res["textColor"] = textColor;
+                            res["r"] = rr;
+                            res["g"] = gg;
+                            res["b"] = bb;
+                            res["fallback"] = false;
+                            return res;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                return fb;
+            }
+        }
+
+        private static string FetchIgdbJsonPost(string queryBody, string clientId, string token)
+        {
+            if (string.IsNullOrEmpty(queryBody) || string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(token)) return null;
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create("https://api.igdb.com/v4/games");
+                req.Method = "POST";
+                req.Timeout = 8000;
+                req.ReadWriteTimeout = 8000;
+                req.UserAgent = "HubMidiasDesktop/1.0 (https://github.com/Dr0wll/hub-midias)";
+                req.Accept = "application/json";
+                req.ContentType = "text/plain";
+                req.Headers["Client-ID"] = clientId;
+                req.Headers["Authorization"] = "Bearer " + token;
+                byte[] bytes = Encoding.UTF8.GetBytes(queryBody);
+                req.ContentLength = bytes.Length;
+                using (Stream reqStream = req.GetRequestStream())
+                {
+                    reqStream.Write(bytes, 0, bytes.Length);
+                }
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (Stream st = resp.GetResponseStream())
+                {
+                    if (st == null) return null;
+                    using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+                    {
+                        return sr.ReadToEnd();
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static List<string> ReadNestedNames(Dictionary<string, object> d, string fieldKey)
+        {
+            List<string> list = new List<string>();
+            object obj;
+            if (d == null || !d.TryGetValue(fieldKey, out obj) || !(obj is System.Collections.ArrayList)) return list;
+            System.Collections.ArrayList arr = (System.Collections.ArrayList)obj;
+            for (int i = 0; i < arr.Count; i++)
+            {
+                Dictionary<string, object> item = arr[i] as Dictionary<string, object>;
+                if (item == null) continue;
+                string nm = GetStr(item, "name").Trim();
+                if (!string.IsNullOrEmpty(nm) && !list.Contains(nm)) list.Add(nm);
+            }
+            return list;
+        }
+
+        private static Dictionary<string, object> TryFetchIgdbAbout(string igdbId, string title, string clientId, string token)
+        {
+            if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(token)) return null;
+            string fields = "name,summary,storyline,first_release_date,url,genres.name,themes.name,game_modes.name,platforms.name,franchises.name,collection.name,involved_companies.developer,involved_companies.publisher,involved_companies.company.name,screenshots.image_id,artworks.image_id,external_games.category,external_games.uid";
+            string q = "";
+            if (!string.IsNullOrEmpty(igdbId))
+            {
+                q = "where id = " + igdbId + "; fields " + fields + "; limit 1;";
+            }
+            else if (!string.IsNullOrWhiteSpace(title))
+            {
+                string safeTitle = title.Replace("\"", " ").Trim();
+                q = "search \"" + safeTitle + "\"; fields " + fields + "; limit 5;";
+            }
+            else
+            {
+                return null;
+            }
+
+            string raw = FetchIgdbJsonPost(q, clientId, token);
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+
+            Dictionary<string, object> best = null;
+            try
+            {
+                JavaScriptSerializer js = new JavaScriptSerializer();
+                js.MaxJsonLength = 16 * 1024 * 1024;
+                System.Collections.ArrayList arr = js.Deserialize<System.Collections.ArrayList>(raw);
+                if (arr == null || arr.Count == 0) return null;
+                string qNorm = NormTitle(title);
+                for (int i = 0; i < arr.Count; i++)
+                {
+                    Dictionary<string, object> g = arr[i] as Dictionary<string, object>;
+                    if (g == null) continue;
+                    if (best == null) best = g;
+                    if (!string.IsNullOrEmpty(qNorm) && NormTitle(GetStr(g, "name")) == qNorm)
+                    {
+                        best = g;
+                        break;
+                    }
+                }
+            }
+            catch
+            {
+                return null;
+            }
+
+            if (best == null) return null;
+
+            List<string> devs = new List<string>();
+            List<string> pubs = new List<string>();
+            object invObj;
+            if (best.TryGetValue("involved_companies", out invObj) && invObj is System.Collections.ArrayList)
+            {
+                System.Collections.ArrayList inv = (System.Collections.ArrayList)invObj;
+                for (int i = 0; i < inv.Count; i++)
+                {
+                    Dictionary<string, object> ic = inv[i] as Dictionary<string, object>;
+                    if (ic == null) continue;
+                    object compObj;
+                    if (!ic.TryGetValue("company", out compObj)) continue;
+                    Dictionary<string, object> comp = compObj as Dictionary<string, object>;
+                    string cname = comp != null ? GetStr(comp, "name").Trim() : "";
+                    if (string.IsNullOrEmpty(cname)) continue;
+
+                    bool isDev = false, isPub = false;
+                    object devFlag, pubFlag;
+                    if (ic.TryGetValue("developer", out devFlag) && devFlag != null) try { isDev = Convert.ToBoolean(devFlag); } catch { }
+                    if (ic.TryGetValue("publisher", out pubFlag) && pubFlag != null) try { isPub = Convert.ToBoolean(pubFlag); } catch { }
+                    if (isDev && !devs.Contains(cname)) devs.Add(cname);
+                    if (isPub && !pubs.Contains(cname)) pubs.Add(cname);
+                }
+            }
+
+            List<string> genres = ReadNestedNames(best, "genres");
+            List<string> themes = ReadNestedNames(best, "themes");
+            List<string> gameModes = ReadNestedNames(best, "game_modes");
+            List<string> platforms = ReadNestedNames(best, "platforms");
+            List<string> franchises = ReadNestedNames(best, "franchises");
+            object colObj;
+            if (franchises.Count == 0 && best.TryGetValue("collection", out colObj))
+            {
+                Dictionary<string, object> col = colObj as Dictionary<string, object>;
+                string colName = col != null ? GetStr(col, "name").Trim() : "";
+                if (!string.IsNullOrEmpty(colName)) franchises.Add(colName);
+            }
+
+            List<Dictionary<string, object>> screens = new List<Dictionary<string, object>>();
+            string[] imgFields = new string[] { "artworks", "screenshots" };
+            for (int f = 0; f < imgFields.Length; f++)
+            {
+                object imgObj;
+                if (!best.TryGetValue(imgFields[f], out imgObj) || !(imgObj is System.Collections.ArrayList)) continue;
+                System.Collections.ArrayList imgs = (System.Collections.ArrayList)imgObj;
+                for (int i = 0; i < imgs.Count && screens.Count < 6; i++)
+                {
+                    Dictionary<string, object> im = imgs[i] as Dictionary<string, object>;
+                    string imgId = im != null ? GetStr(im, "image_id").Trim() : "";
+                    if (string.IsNullOrEmpty(imgId)) continue;
+                    Dictionary<string, object> sd = new Dictionary<string, object>();
+                    sd["url"] = "https://images.igdb.com/igdb/image/upload/t_1080p/" + imgId + ".jpg";
+                    sd["thumb"] = "https://images.igdb.com/igdb/image/upload/t_screenshot_med/" + imgId + ".jpg";
+                    screens.Add(sd);
+                }
+            }
+
+            string foundSteamId = "";
+            object extObj;
+            if (best.TryGetValue("external_games", out extObj) && extObj is System.Collections.ArrayList)
+            {
+                System.Collections.ArrayList exts = (System.Collections.ArrayList)extObj;
+                for (int i = 0; i < exts.Count; i++)
+                {
+                    Dictionary<string, object> ex = exts[i] as Dictionary<string, object>;
+                    if (ex == null) continue;
+                    object catObj;
+                    int catVal = 0;
+                    if (ex.TryGetValue("category", out catObj) && catObj != null) try { catVal = Convert.ToInt32(catObj); } catch { }
+                    if (catVal == 1)
+                    {
+                        string uid = DigitsOnly(GetStr(ex, "uid"));
+                        if (!string.IsNullOrEmpty(uid))
+                        {
+                            foundSteamId = uid;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            string relDate = "";
+            object relObj;
+            if (best.TryGetValue("first_release_date", out relObj) && relObj != null)
+            {
+                try
+                {
+                    long ts = Convert.ToInt64(relObj);
+                    if (ts > 0)
+                    {
+                        DateTime dt = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(ts).ToLocalTime();
+                        relDate = dt.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+                    }
+                }
+                catch { }
+            }
+
+            string summary = GetStr(best, "summary").Trim();
+            string storyline = GetStr(best, "storyline").Trim();
+            string desc = summary;
+            if (!string.IsNullOrEmpty(storyline) && !string.Equals(summary, storyline, StringComparison.OrdinalIgnoreCase))
+            {
+                desc = string.IsNullOrEmpty(summary) ? storyline : (summary + "\n\n" + storyline);
+            }
+
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["source"] = "IGDB";
+            res["sourceUrl"] = GetStr(best, "url");
+            res["igdbId"] = GetStr(best, "id");
+            res["foundSteamId"] = foundSteamId;
+            res["description"] = desc;
+            res["shortDescription"] = summary;
+            res["developers"] = devs;
+            res["publishers"] = pubs;
+            res["genres"] = genres;
+            res["themes"] = themes;
+            res["gameModes"] = gameModes;
+            res["platforms"] = platforms;
+            res["franchises"] = franchises;
+            res["screenshots"] = screens;
+            res["releaseDate"] = relDate;
+            return res;
+        }
+
+        private static Dictionary<string, object> FetchAboutMetadata(string title, string cat, string steamId, string igdbId, string igdbClientId, string igdbToken)
         {
             if (string.Equals(cat, "jogo", StringComparison.OrdinalIgnoreCase))
             {
-                Dictionary<string, object> steam = TryFetchSteamAbout(steamId, title);
+                Dictionary<string, object> igdb = TryFetchIgdbAbout(igdbId, title, igdbClientId, igdbToken);
+                string effectiveSteamId = steamId;
+                if (string.IsNullOrEmpty(effectiveSteamId) && igdb != null)
+                {
+                    effectiveSteamId = DigitsOnly(GetStr(igdb, "foundSteamId"));
+                }
+
+                Dictionary<string, object> steam = TryFetchSteamAbout(effectiveSteamId, title);
                 if (steam != null && !string.IsNullOrEmpty(GetStr(steam, "description")))
                 {
+                    if (igdb != null)
+                    {
+                        MergeMetadataLists(steam, igdb);
+                        steam["source"] = "Steam + IGDB";
+                    }
                     return steam;
                 }
+
                 Dictionary<string, object> wikiPt = TryFetchWikipediaAbout("pt", title, "jogo");
+                if (wikiPt != null && GetStr(wikiPt, "description").Length >= 180)
+                {
+                    if (steam != null) MergeMetadataLists(wikiPt, steam);
+                    if (igdb != null)
+                    {
+                        MergeMetadataLists(wikiPt, igdb);
+                        wikiPt["source"] = "IGDB + Wikipedia (PT)";
+                    }
+                    return wikiPt;
+                }
+
+                Dictionary<string, object> wikiEn = TryFetchWikipediaAbout("en", title, "video game");
+                if (wikiEn != null && GetStr(wikiEn, "description").Length >= 180)
+                {
+                    if (steam != null) MergeMetadataLists(wikiEn, steam);
+                    if (igdb != null)
+                    {
+                        MergeMetadataLists(wikiEn, igdb);
+                        wikiEn["source"] = "IGDB + Wikipedia (EN)";
+                    }
+                    return wikiEn;
+                }
+
+                if (igdb != null && !string.IsNullOrEmpty(GetStr(igdb, "description")))
+                {
+                    if (steam != null) MergeMetadataLists(igdb, steam);
+                    return igdb;
+                }
+
                 if (wikiPt != null)
                 {
                     if (steam != null) MergeMetadataLists(wikiPt, steam);
+                    if (igdb != null) MergeMetadataLists(wikiPt, igdb);
                     return wikiPt;
                 }
-                Dictionary<string, object> wikiEn = TryFetchWikipediaAbout("en", title, "video game");
                 if (wikiEn != null)
                 {
                     if (steam != null) MergeMetadataLists(wikiEn, steam);
+                    if (igdb != null) MergeMetadataLists(wikiEn, igdb);
                     return wikiEn;
                 }
-                return steam;
+                return igdb ?? steam;
             }
 
             string suffixPt = "";
@@ -823,13 +1319,24 @@ namespace HubDesktopApp
 
         private static void MergeMetadataLists(Dictionary<string, object> dest, Dictionary<string, object> src)
         {
-            string[] keys = new string[] { "developers", "publishers", "genres", "screenshots", "releaseDate" };
+            string[] keys = new string[] { "developers", "publishers", "genres", "themes", "gameModes", "platforms", "franchises", "screenshots", "releaseDate" };
             for (int i = 0; i < keys.Length; i++)
             {
+                string k = keys[i];
                 object v;
-                if (src.TryGetValue(keys[i], out v) && v != null && !dest.ContainsKey(keys[i]))
+                if (!src.TryGetValue(k, out v) || v == null) continue;
+                bool emptyDest = !dest.ContainsKey(k) || dest[k] == null;
+                if (!emptyDest && dest[k] is System.Collections.ICollection)
                 {
-                    dest[keys[i]] = v;
+                    emptyDest = ((System.Collections.ICollection)dest[k]).Count == 0;
+                }
+                else if (!emptyDest && dest[k] is string)
+                {
+                    emptyDest = string.IsNullOrWhiteSpace((string)dest[k]);
+                }
+                if (emptyDest)
+                {
+                    dest[k] = v;
                 }
             }
         }
@@ -1010,43 +1517,99 @@ namespace HubDesktopApp
             }
             if (string.IsNullOrEmpty(pageTitle)) return null;
 
+            Dictionary<string, object> fullQ = FetchJsonGet(
+                "https://" + lang + ".wikipedia.org/w/api.php?action=query&prop=extracts|pageimages|info&inprop=url&pithumbsize=1280&explaintext=1&exchars=1600&titles=" +
+                Uri.EscapeDataString(pageTitle) + "&redirects=1&format=json"
+            );
+            string extract = "";
+            string pageUrl = "";
+            string thumbImg = "";
+            if (fullQ != null)
+            {
+                object qObj2;
+                if (fullQ.TryGetValue("query", out qObj2))
+                {
+                    Dictionary<string, object> qd2 = qObj2 as Dictionary<string, object>;
+                    object pagesObj;
+                    if (qd2 != null && qd2.TryGetValue("pages", out pagesObj))
+                    {
+                        Dictionary<string, object> pagesDict = pagesObj as Dictionary<string, object>;
+                        if (pagesDict != null)
+                        {
+                            foreach (KeyValuePair<string, object> kv in pagesDict)
+                            {
+                                Dictionary<string, object> pDict = kv.Value as Dictionary<string, object>;
+                                if (pDict == null) continue;
+                                extract = GetStr(pDict, "extract").Trim();
+                                pageUrl = GetStr(pDict, "fullurl");
+                                object thObj;
+                                if (pDict.TryGetValue("thumbnail", out thObj))
+                                {
+                                    Dictionary<string, object> thDict = thObj as Dictionary<string, object>;
+                                    if (thDict != null) thumbImg = GetStr(thDict, "source");
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(extract))
+            {
+                extract = Regex.Replace(extract, @"(?m)^=+\s*(Ver tamb[eé]m|Refer[eê]ncias|Liga[cç][oõ]es externas|Bibliografia|Notas|See also|References|External links|Further reading)\s*=+[\s\S]*$", "", RegexOptions.IgnoreCase);
+                extract = Regex.Replace(extract, @"(?m)^={2,}\s*([^=\r\n]+?)\s*={2,}\s*$", "\n$1:", RegexOptions.Multiline);
+                extract = Regex.Replace(extract, @"\n{3,}", "\n\n").Trim();
+            }
+
             Dictionary<string, object> sum = FetchJsonGet(
                 "https://" + lang + ".wikipedia.org/api/rest_v1/page/summary/" + Uri.EscapeDataString(pageTitle.Replace(' ', '_'))
             );
-            if (sum == null) return null;
-            string extract = GetStr(sum, "extract").Trim();
-            string typeStr = GetStr(sum, "type");
-            if (string.IsNullOrEmpty(extract) || string.Equals(typeStr, "disambiguation", StringComparison.OrdinalIgnoreCase))
+            if (sum != null)
             {
-                return null;
-            }
-
-            string pageUrl = "";
-            object cuObj;
-            if (sum.TryGetValue("content_urls", out cuObj))
-            {
-                Dictionary<string, object> cu = cuObj as Dictionary<string, object>;
-                object deskObj;
-                if (cu != null && cu.TryGetValue("desktop", out deskObj))
+                string typeStr = GetStr(sum, "type");
+                if (string.Equals(typeStr, "disambiguation", StringComparison.OrdinalIgnoreCase))
                 {
-                    Dictionary<string, object> dd = deskObj as Dictionary<string, object>;
-                    if (dd != null) pageUrl = GetStr(dd, "page");
+                    return null;
+                }
+                if (string.IsNullOrEmpty(extract))
+                {
+                    extract = GetStr(sum, "extract").Trim();
+                }
+                if (string.IsNullOrEmpty(pageUrl))
+                {
+                    object cuObj;
+                    if (sum.TryGetValue("content_urls", out cuObj))
+                    {
+                        Dictionary<string, object> cu = cuObj as Dictionary<string, object>;
+                        object deskObj;
+                        if (cu != null && cu.TryGetValue("desktop", out deskObj))
+                        {
+                            Dictionary<string, object> dd = deskObj as Dictionary<string, object>;
+                            if (dd != null) pageUrl = GetStr(dd, "page");
+                        }
+                    }
+                }
+                if (string.IsNullOrEmpty(thumbImg))
+                {
+                    object origObj;
+                    if (sum.TryGetValue("originalimage", out origObj))
+                    {
+                        Dictionary<string, object> orig = origObj as Dictionary<string, object>;
+                        if (orig != null) thumbImg = GetStr(orig, "source");
+                    }
                 }
             }
+
+            if (string.IsNullOrEmpty(extract)) return null;
 
             List<Dictionary<string, object>> screens = new List<Dictionary<string, object>>();
-            object origObj;
-            if (sum.TryGetValue("originalimage", out origObj))
+            if (!string.IsNullOrEmpty(thumbImg))
             {
-                Dictionary<string, object> orig = origObj as Dictionary<string, object>;
-                string u = orig != null ? GetStr(orig, "source") : "";
-                if (!string.IsNullOrEmpty(u))
-                {
-                    Dictionary<string, object> sd = new Dictionary<string, object>();
-                    sd["url"] = u;
-                    sd["thumb"] = u;
-                    screens.Add(sd);
-                }
+                Dictionary<string, object> sd = new Dictionary<string, object>();
+                sd["url"] = thumbImg;
+                sd["thumb"] = thumbImg;
+                screens.Add(sd);
             }
 
             Dictionary<string, object> res = new Dictionary<string, object>();
@@ -1159,6 +1722,41 @@ namespace HubDesktopApp
                 }
             }
             catch { }
+        }
+
+        private static List<string> GetInstalledSteamAppIds()
+        {
+            List<string> list = new List<string>();
+            try
+            {
+                using (RegistryKey appsKey = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\Apps"))
+                {
+                    if (appsKey != null)
+                    {
+                        string[] subNames = appsKey.GetSubKeyNames();
+                        for (int i = 0; i < subNames.Length; i++)
+                        {
+                            string sid = DigitsOnly(subNames[i]);
+                            if (string.IsNullOrEmpty(sid)) continue;
+                            try
+                            {
+                                using (RegistryKey appKey = appsKey.OpenSubKey(subNames[i]))
+                                {
+                                    if (appKey == null) continue;
+                                    object inst = appKey.GetValue("Installed");
+                                    if (inst != null && Convert.ToInt32(inst) == 1)
+                                    {
+                                        list.Add(sid);
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return list;
         }
 
         private static bool TestSteamAppRunning(int appId)

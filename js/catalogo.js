@@ -1538,7 +1538,7 @@ function preencherSheet(key){
   if (ehDesktopApp() && typeof botoesDesktopHTML === 'function') {
     actsBtns.push(...botoesDesktopHTML(i));
   }
-  if (grupo(i) !== 'concluido') actsBtns.push('<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>');
+  if (!ehDesktopApp() && grupo(i) !== 'concluido') actsBtns.push('<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>');
   if (i.video) actsBtns.push(`<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>`);
   if (socialAtivo() && grupo(i) === 'concluido') actsBtns.push(`<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>`);
   if (socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) actsBtns.push('<button class="btn" type="button" data-recomendar>Recomendar</button>');
