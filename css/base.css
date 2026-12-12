@@ -2006,14 +2006,15 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
   .det-hero-btn{height:34px;padding:0 11px;font-size:.75rem}
   .det-hero-gear{width:34px;height:34px;padding:0}
   .det-body{padding:0 20px 24px}
-  .det,.det-stage{grid-template-columns:1fr;gap:14px;margin-top:-72px;justify-items:center;text-align:center}
-  .flip-card,.det-stage .flip-card{width:min(195px,56%);margin:0 auto}
-  .det-stage-info{justify-items:center;padding-bottom:0;width:100%}
-  .det-badges-row,.det-chips,.det-acts-main,.det-title-row{justify-content:center}
+  .det,.det-stage{grid-template-columns:136px minmax(0,1fr);gap:14px 18px;margin-top:-88px;align-items:end;justify-items:stretch;text-align:left}
+  .flip-card,.det-stage .flip-card{width:100%;margin:0}
+  .det-stage .flip-card{border-radius:12px}
+  .det-stage-info{justify-items:start;align-content:end;padding-bottom:2px;gap:8px;width:100%;text-align:left}
+  .det-badges-row,.det-chips,.det-acts-main,.det-title-row{justify-content:flex-start}
+  .det-title-row{gap:6px 10px}
   .det-title-side{margin-left:0}
-  .det-info-foot{justify-content:center;text-align:center}
-  .det-info-group,.det-info-extras{justify-content:center}
-  .det-stage-info h2{font-size:1.38rem}
+  .det-info-foot,.det-info-group,.det-info-extras{justify-content:flex-start;text-align:left}
+  .det-stage-info h2,.det-title-row h2{font-size:1.24rem;line-height:1.18}
   .det-edit-panel{padding:14px;text-align:left}
   .novo-form-2col{grid-template-columns:1fr}
   .det-split.is-pair{grid-template-columns:1fr}
@@ -2070,7 +2071,7 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
   #limparFiltros,#colListaLimpar,#conqListaLimpar{grid-column:1;justify-self:start;align-self:center;min-height:36px;padding:6px 12px;font-size:.8rem}
   #selecionarBtn,#colListaReordBtn{grid-column:2}
   .count{margin:12px 2px 0;font-size:.82rem}
-  .det-hero{height:auto;aspect-ratio:1400/650;min-height:165px}
+  .det-hero{height:auto;aspect-ratio:1400/650;min-height:160px}
   .det-hero-posbar{top:54px;left:12px;right:12px;border-radius:14px;justify-content:space-between;gap:8px;padding:8px 10px}
   .det-hero-pos-hint{display:none}
   .det-hero-posbar input[type="range"]{flex:1 1 110px;min-width:80px}
@@ -2115,7 +2116,7 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
   dialog#modal .sheet{padding:0;max-height:88vh;max-height:88dvh}
   .acc-head{padding:12px}
   .acc-body{padding:2px 12px 14px}
-  .det,.det-stage{grid-template-columns:1fr;gap:14px;margin-top:-42px}
+  .det,.det-stage{grid-template-columns:104px minmax(0,1fr);gap:12px 14px;margin-top:-58px;align-items:end}
   .fundo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .det-row,.det-meta-row{grid-template-columns:1fr;gap:5px}
   .det-dates-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -2126,7 +2127,13 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
   .det-acts-capa{width:100%}
   .det-acts-capa .btn,.det-acts-capa .link{flex:1 1 auto}
   .det-acts-danger .hold-button{width:100%}
-  .flip-card,.det-stage .flip-card{width:min(176px,48%);margin:0 auto}
+  .flip-card,.det-stage .flip-card{width:100%;margin:0}
+  .det .flip-card.is-flipped{grid-column:1/-1;width:min(240px,78%);margin:0 auto}
+  .det-stage-info{gap:6px;padding-bottom:0}
+  .det-stage-info h2,.det-title-row h2{font-size:1.06rem;line-height:1.18}
+  .det-chip{padding:4px 9px;font-size:.73rem}
+  .det-lanc-sutil{font-size:.72rem}
+  .flip-hint{left:6px;right:6px;bottom:6px;padding:4px 6px;font-size:.62rem}
   .capa-url-row{flex-direction:column;align-items:stretch}
   .pr-star{height:34px}
   .pr-star svg{width:16px;height:16px}
@@ -2177,6 +2184,7 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
   .grid{gap:6px}
   .body{padding:2px 6px 8px}
   .body h3{font-size:.75rem}
+  .det,.det-stage{grid-template-columns:90px minmax(0,1fr);gap:10px 12px;margin-top:-48px}
   .det-dates-grid{grid-template-columns:1fr}
   .col-lista{gap:8px}
 }
