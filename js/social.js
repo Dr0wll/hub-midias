@@ -2225,6 +2225,7 @@ function iniciarCodigoSecreto(){
 }
 
 function listaNavegacaoModal(){
+  if (typeof keysNavegacaoModal === 'function') return keysNavegacaoModal();
   const vis = [...new Set([...document.querySelectorAll('#grid .card[data-k]')].map(el => el.dataset.k).filter(Boolean))];
   if (vis.length) return vis;
   return lista().map(x => x.key);
@@ -2242,7 +2243,7 @@ function iniciarGestosModal(){
     if (anim) setTimeout(() => { if (!ativo) sheet.style.transition = ''; }, 190);
   };
   sheet.addEventListener('touchstart', e => {
-    if (!dlg.open || e.touches.length !== 1) { ativo = false; return; }
+    if (!dlg.open || e.touches.length !== 1 || sheet.querySelector('.det-hero.is-repositioning')) { ativo = false; return; }
     if (e.target.closest('#det-flip, textarea, input, select, button, a, .csel-drop, .peek-rating, .prio-chips')) {
       ativo = false; return;
     }
@@ -2278,14 +2279,19 @@ function iniciarGestosModal(){
       return;
     }
     if (modo === 'x' && Math.abs(dx) > 72) {
+      const dir = dx < 0 ? 1 : -1;
       const keys = listaNavegacaoModal();
       const idx = keys.indexOf(modalKey);
       if (keys.length > 1 && idx >= 0) {
-        const prox = keys[(idx + (dx < 0 ? 1 : -1) + keys.length) % keys.length];
         resetar(false);
-        modalKey = prox;
-        preencherSheet(prox);
-        sheet.scrollTop = 0;
+        if (typeof navegarModal === 'function') {
+          navegarModal(dir);
+        } else {
+          const prox = keys[(idx + dir + keys.length) % keys.length];
+          modalKey = prox;
+          preencherSheet(prox);
+          sheet.scrollTop = 0;
+        }
         return;
       }
     }

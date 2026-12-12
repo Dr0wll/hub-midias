@@ -2029,6 +2029,10 @@ function abrir(key, origemEl){
 }
 
 function keysNavegacaoModal(){
+  const cur = modalKey ? ITEMS.find(x => x.key === modalKey) : null;
+  if (cur && ehDlc(cur) && cur.base) {
+    return dlcsDe(cur.base).map(x => x.key);
+  }
   const vis = [...new Set([...document.querySelectorAll('#grid [data-key]')].map(el => el.dataset.key).filter(Boolean))];
   if (vis.length) return vis;
   return lista().map(x => x.key);
