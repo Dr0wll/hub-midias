@@ -1523,7 +1523,6 @@ function preencherSheet(key){
   if (i.n != null) titleSideChips.push(`<span class="det-chip det-chip-nota">★ ${fmtNota(i.n)}</span>`);
 
   const actsBtns = [];
-  if (grupo(i) !== 'concluido') actsBtns.push('<button class="btn" type="button" data-concluir-hoje>✓ Concluir hoje</button>');
   if (i.video) actsBtns.push(`<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>`);
   if (socialAtivo() && grupo(i) === 'concluido') actsBtns.push(`<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>`);
   if (socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) actsBtns.push('<button class="btn" type="button" data-recomendar>Recomendar</button>');
@@ -1668,13 +1667,18 @@ function preencherSheet(key){
   sheet.innerHTML = `
     <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}${fundoFlipSalvo ? ' is-flipped-x' : ''}">
       ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
-      <div class="det-hero-left">
-        <button class="det-hero-btn det-hero-btn-sutil" type="button" data-detalhes title="Ver todos os detalhes e editar">Detalhes</button>
-      </div>
       <div class="det-hero-top">
-        ${fundo.url ? '<button class="det-hero-btn" type="button" data-pos-fundo aria-pressed="false" title="Ajustar posição vertical do fundo">↕ Posição</button>' : ''}
-        <button class="det-hero-btn" type="button" data-buscar-capa title="Alterar capa">🖼 Capa</button>
-        <button class="det-hero-btn" type="button" data-buscar-fundo title="Alterar plano de fundo">🖼 Fundo</button>
+        <div class="det-hero-menu-wrap">
+          <button class="det-hero-btn det-hero-gear" type="button" data-hero-menu-btn aria-expanded="false" aria-haspopup="menu" aria-label="Opções da mídia" title="Detalhes, edição, capa e fundo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+          <div class="det-hero-menu" id="det-hero-menu" role="menu" hidden>
+            <button class="det-hero-mi" type="button" role="menuitem" data-detalhes><span>ⓘ</span>Detalhes</button>
+            <button class="det-hero-mi" type="button" role="menuitem" data-det-editar><span>✎</span>Editar mídia</button>
+            <div class="det-hero-msep" aria-hidden="true"></div>
+            <button class="det-hero-mi" type="button" role="menuitem" data-buscar-capa><span>🖼</span>Alterar capa</button>
+            <button class="det-hero-mi" type="button" role="menuitem" data-buscar-fundo><span>🖼</span>Alterar plano de fundo</button>
+            ${fundo.url ? '<button class="det-hero-mi" type="button" role="menuitem" data-pos-fundo aria-pressed="false"><span>↕</span>Ajustar posição do fundo</button>' : ''}
+          </div>
+        </div>
         <button class="x det-hero-x" type="button" data-fechar aria-label="Fechar">✕</button>
       </div>
       ${fundo.url ? `<div class="det-hero-posbar" id="det-hero-posbar" hidden>
@@ -1815,8 +1819,29 @@ function preencherSheet(key){
     heroBox.addEventListener('pointercancel', endDragPos);
   }
   if (typeof buscarFundoAuto === 'function') buscarFundoAuto(i);
+  const heroMenuBtn = sheet.querySelector('[data-hero-menu-btn]');
+  const heroMenu = document.getElementById('det-hero-menu');
+  const setHeroMenuOpen = on => {
+    if (!heroMenu) return;
+    heroMenu.hidden = !on;
+    if (heroMenuBtn) heroMenuBtn.setAttribute('aria-expanded', String(!!on));
+  };
+  heroMenuBtn?.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!heroMenu) return;
+    setHeroMenuOpen(heroMenu.hidden);
+  });
+  sheet.addEventListener('click', e => {
+    if (heroMenu && !heroMenu.hidden) {
+      if (e.target.closest('[data-hero-menu-btn]')) return;
+      if (e.target.closest('#det-hero-menu button') || !heroMenu.contains(e.target)) {
+        setHeroMenuOpen(false);
+      }
+    }
+  });
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
-  sheet.querySelector('[data-detalhes]')?.addEventListener('click', () => abrirDetalhesDlg(key));
+  sheet.querySelector('[data-detalhes]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirDetalhesDlg(key); });
+  sheet.querySelector('[data-det-editar]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirForm(key); });
   const flipCard = document.getElementById('det-flip');
   const flipFront = flipCard.querySelector('.flip-front');
   const flipHint = flipFront.querySelector('.flip-hint');
@@ -1911,8 +1936,6 @@ function preencherSheet(key){
   });
   sheet.querySelectorAll('[data-buscar-capa]').forEach(btn => btn.addEventListener('click', () => abrirSeletorCapa(key)));
   sheet.querySelectorAll('[data-buscar-fundo]').forEach(btn => btn.addEventListener('click', () => abrirSeletorFundo(key)));
-  const chBtn = sheet.querySelector('[data-concluir-hoje]');
-  if (chBtn) chBtn.addEventListener('click', () => concluirHoje(key));
   sheet.querySelectorAll('[data-ver-conquistas]').forEach(btn => btn.addEventListener('click', () => { if (typeof abrirConquistasDlg === 'function') abrirConquistasDlg(btn.dataset.verConquistas); }));
   sheet.querySelectorAll('[data-puxar-conq-id]').forEach(btn => btn.addEventListener('click', () => { if (typeof puxarConquistasParaJogo === 'function') puxarConquistasParaJogo(btn.dataset.puxarConqId, key, btn); }));
   sheet.querySelectorAll('[data-puxar-psn-id]').forEach(btn => btn.addEventListener('click', () => { if (typeof puxarTrofeusPsnJogo === 'function') puxarTrofeusPsnJogo(btn.dataset.puxarPsnId, true); }));
@@ -2093,7 +2116,6 @@ function abrirCardMenu(key, clientX, clientY){
           }).join('')}
         </div>
       </div>` : ''}
-    ${grupo(i) !== 'concluido' ? '<button type="button" class="cm-done" data-cm-concluir>✓ Concluir hoje</button>' : ''}
     <button type="button" class="cm-act${sAtual === 'No aguardo' ? ' is-accent' : ''}" data-cm-atualizar-data><span>↻ Atualizar data</span>${i.l ? `<small class="cm-act-sub">${esc(fmtData(i.l))}</small>` : ''}</button>
     <div class="cm-foot">
       <button type="button" class="link" data-cm-editar>Editar mídia</button>
@@ -2167,11 +2189,6 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
     gravarEdicoes(); recarregarItens(); render(); fecharCardMenu();
     feedbackUI(val === 10 ? 'nota10' : 'tap');
     toast(val != null ? `Nota: ${NOTA_TXT(val)}` : 'Nota removida.');
-    return;
-  }
-  if (e.target.closest('[data-cm-concluir]')) {
-    fecharCardMenu();
-    concluirHoje(key);
     return;
   }
   if (e.target.closest('[data-cm-atualizar-data]')) {
@@ -2277,7 +2294,16 @@ document.addEventListener('pointerdown', e => {
   if (cardMenuKey && Date.now() > cardPeekSuppressClick && !e.target.closest('#cardMenu')) fecharCardMenu();
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && cardMenuKey) fecharCardMenu();
+  if (e.key === 'Escape') {
+    const hm = document.getElementById('det-hero-menu');
+    if (hm && !hm.hidden) {
+      hm.hidden = true;
+      document.querySelector('[data-hero-menu-btn]')?.setAttribute('aria-expanded', 'false');
+      e.preventDefault();
+      return;
+    }
+    if (cardMenuKey) fecharCardMenu();
+  }
   if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
     if (!modalAberto()) return;
     const m = document.getElementById('modal');

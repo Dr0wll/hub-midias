@@ -1029,7 +1029,10 @@ dialog#modal .sheet{
 }
 .det-hero.is-repositioning .det-hero-left{opacity:0;pointer-events:none}
 .det-hero-top{
-  position:absolute;top:16px;right:18px;z-index:3;display:flex;align-items:center;gap:8px;
+  position:absolute;top:16px;right:18px;z-index:5;display:flex;align-items:center;gap:8px;
+}
+.det-hero-menu-wrap{
+  position:relative;display:inline-flex;
 }
 .det-hero-btn{
   height:38px;padding:0 14px;border-radius:999px;cursor:pointer;font:inherit;font-size:.8rem;font-weight:600;
@@ -1038,7 +1041,29 @@ dialog#modal .sheet{
   display:inline-flex;align-items:center;gap:6px;opacity:.62;
   transition:opacity var(--dur-fast) ease,background-color var(--dur-fast) ease,border-color var(--dur-fast) ease;
 }
-.det-hero-btn:hover,.det-hero-btn:focus-visible{opacity:1;background:rgba(18,21,30,.88);border-color:rgba(255,255,255,.28)}
+.det-hero-gear{
+  width:38px;height:38px;padding:0;justify-content:center;border-radius:50%;
+}
+.det-hero-btn:hover,.det-hero-btn:focus-visible,.det-hero-gear[aria-expanded="true"]{
+  opacity:1;background:rgba(18,21,30,.9);border-color:rgba(255,255,255,.28);
+}
+.det-hero-menu{
+  position:absolute;top:calc(100% + 8px);right:0;z-index:10;min-width:214px;padding:6px;border-radius:14px;
+  background:rgba(14,17,25,.96);border:1px solid rgba(255,255,255,.14);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:0 18px 40px -10px rgba(0,0,0,.92);display:grid;gap:2px;
+  animation:popIn 140ms var(--ease-out);transform-origin:top right;
+}
+.det-hero-menu[hidden]{display:none}
+.det-hero-mi{
+  display:flex;align-items:center;gap:9px;width:100%;padding:9px 11px;border:0;border-radius:9px;
+  background:transparent;color:var(--ink);font:inherit;font-size:.83rem;font-weight:500;text-align:left;cursor:pointer;
+  transition:background-color var(--dur-fast) ease;
+}
+.det-hero-mi:hover,.det-hero-mi:focus-visible{background:rgba(255,255,255,.1)}
+.det-hero-mi span{width:16px;text-align:center;opacity:.85}
+.det-hero-msep{height:1px;margin:3px 6px;background:rgba(255,255,255,.09)}
+.det-hero.is-repositioning .det-hero-menu{display:none}
 .det-hero-btn-sutil{color:var(--ink-2);background:rgba(10,12,17,.44);border-color:rgba(255,255,255,.11);opacity:.56}
 .det-hero-btn-sutil:hover,.det-hero-btn-sutil:focus-visible{opacity:1;color:var(--ink);background:rgba(18,21,30,.86);border-color:rgba(255,255,255,.24)}
 .det-hero-x{
@@ -1975,12 +2000,13 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
 }
 @media (max-width:740px){
   dialog#modal{width:calc(100vw - 24px)}
-  .det-hero{height:320px}
+  .det-hero{height:auto;aspect-ratio:1400/650;min-height:175px}
   .det-hero-left{top:12px;left:12px}
   .det-hero-top{top:12px;right:12px}
   .det-hero-btn{height:34px;padding:0 11px;font-size:.75rem}
+  .det-hero-gear{width:34px;height:34px;padding:0}
   .det-body{padding:0 20px 24px}
-  .det,.det-stage{grid-template-columns:1fr;gap:14px;margin-top:-115px;justify-items:center;text-align:center}
+  .det,.det-stage{grid-template-columns:1fr;gap:14px;margin-top:-72px;justify-items:center;text-align:center}
   .flip-card,.det-stage .flip-card{width:min(195px,56%);margin:0 auto}
   .det-stage-info{justify-items:center;padding-bottom:0;width:100%}
   .det-badges-row,.det-chips,.det-acts-main,.det-title-row{justify-content:center}
@@ -2044,8 +2070,8 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
   #limparFiltros,#colListaLimpar,#conqListaLimpar{grid-column:1;justify-self:start;align-self:center;min-height:36px;padding:6px 12px;font-size:.8rem}
   #selecionarBtn,#colListaReordBtn{grid-column:2}
   .count{margin:12px 2px 0;font-size:.82rem}
-  .det-hero{height:275px}
-  .det-hero-posbar{top:60px;left:12px;right:12px;border-radius:14px;justify-content:space-between;gap:8px;padding:8px 10px}
+  .det-hero{height:auto;aspect-ratio:1400/650;min-height:165px}
+  .det-hero-posbar{top:54px;left:12px;right:12px;border-radius:14px;justify-content:space-between;gap:8px;padding:8px 10px}
   .det-hero-pos-hint{display:none}
   .det-hero-posbar input[type="range"]{flex:1 1 110px;min-width:80px}
   .det-body{padding:0 16px 20px}
@@ -2089,7 +2115,7 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
   dialog#modal .sheet{padding:0;max-height:88vh;max-height:88dvh}
   .acc-head{padding:12px}
   .acc-body{padding:2px 12px 14px}
-  .det,.det-stage{grid-template-columns:1fr;gap:14px;margin-top:-100px}
+  .det,.det-stage{grid-template-columns:1fr;gap:14px;margin-top:-42px}
   .fundo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .det-row,.det-meta-row{grid-template-columns:1fr;gap:5px}
   .det-dates-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -2100,7 +2126,7 @@ dialog#novo .form-foot{margin-top:10px;padding-top:10px}
   .det-acts-capa{width:100%}
   .det-acts-capa .btn,.det-acts-capa .link{flex:1 1 auto}
   .det-acts-danger .hold-button{width:100%}
-  .flip-card{width:min(220px,66%);margin:0 auto}
+  .flip-card,.det-stage .flip-card{width:min(176px,48%);margin:0 auto}
   .capa-url-row{flex-direction:column;align-items:stretch}
   .pr-star{height:34px}
   .pr-star svg{width:16px;height:16px}
