@@ -250,16 +250,19 @@ function card(i){
 }
 
 function renderGrid(){
-  const L = lista();
   const el = document.getElementById('grid');
   if (st.cat === 'saude') {
-    const q = st.q.trim().toLowerCase();
-    const base = ITEMS.filter(casaBusca);
+    const base = ITEMS.filter(i => i && i.t && CATS[i.c] && casaBusca(i));
+    const contagemTitulos = new Map();
+    base.forEach(i => {
+      const k = i.c + '|' + i.t.trim().toLowerCase();
+      contagemTitulos.set(k, (contagemTitulos.get(k) || 0) + 1);
+    });
     const grupos = [
       ['Sem capa', base.filter(i => !capaDe(i))],
       ['Concluídos sem nota', base.filter(i => grupo(i) === 'concluido' && i.n == null)],
       ['No aguardo sem data', base.filter(i => atual(i) === 'No aguardo' && !i.l)],
-      ['Possíveis duplicados', base.filter(i => base.some(o => o !== i && o.t.trim().toLowerCase() === i.t.trim().toLowerCase()))]
+      ['Possíveis duplicados', base.filter(i => contagemTitulos.get(i.c + '|' + i.t.trim().toLowerCase()) > 1)]
     ];
     const total = grupos.reduce((a, [, l]) => a + l.length, 0);
     document.getElementById('count').textContent = `${total} ${total === 1 ? 'pendência' : 'pendências'}`;
@@ -271,13 +274,14 @@ function renderGrid(){
           <svg class="acc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
-          ${itens.length ? `<div class="grid">${itens.map(card).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>'}
+          ${itens.length ? `<div class="grid">${itens.map(i => { try { return card(i); } catch { return ''; } }).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>'}
         </div></div></div>
       </div>`;
     }).join('');
     prepararFadeCapas(el);
     return;
   }
+  const L = lista();
   document.getElementById('count').textContent =
     `${L.length} ${L.length === 1 ? 'item' : 'itens'}${st.cat !== 'todos' ? ' em ' + CATS[st.cat].label : ''}`;
   el.innerHTML = L.length
@@ -458,6 +462,7 @@ function render(){
   if (typeof atualizarBotaoSocial === 'function') atualizarBotaoSocial();
   const conclOn = st.cat === 'concluidas';
   const diagOn = st.cat === 'diagnostico';
+  const saudeOn = st.cat === 'saude';
   const socialOn = st.cat === 'social';
   const conqOn = st.cat === 'conquistas';
   if (!socialOn && !conqOn && st.cat !== 'saude' && st.cat !== 'concluidas' && !diagOn) ultimaCatCatalogo = st.cat;
@@ -477,13 +482,13 @@ function render(){
   const tnWrap = document.getElementById('toggleNomesWrap');
   const conqAddBtn = document.getElementById('conqAddBtn');
   const conqSyncBtn = document.getElementById('conqSyncBtn');
-  catTools.hidden = conclOn || socialOn || conqOn || diagOn;
+  catTools.hidden = conclOn || socialOn || conqOn || diagOn || saudeOn;
   if (conqTools) conqTools.hidden = !conqOn;
   const barTopEl = document.querySelector('#barra .bar-top');
   if (barTopEl) barTopEl.classList.toggle('is-conq-bar', conqOn);
   const tipoBarEl = document.getElementById('tipoBar');
   if (tipoBarEl) tipoBarEl.hidden = !(st.cat === 'audiovisual' || st.cat === 'livro');
-  if (sep) sep.style.display = (conclOn || socialOn || diagOn) ? 'none' : '';
+  if (sep) sep.style.display = (conclOn || socialOn || diagOn || saudeOn) ? 'none' : '';
   if (conqOn) {
     const ehMob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     stWrap.style.display = 'none';
@@ -544,6 +549,19 @@ function render(){
     document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
     renderStats();
     if (typeof renderDiagnostico === 'function') renderDiagnostico();
+    requestAnimationFrame(atualizarIndicadores);
+    animarVista(vistaId);
+    return;
+  }
+  if (saudeOn) {
+    stWrap.style.display = 'none';
+    ad.hidden = true;
+    if (dlBtn) dlBtn.hidden = true;
+    if (tnWrap) tnWrap.hidden = true;
+    document.getElementById('massa').hidden = true;
+    document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+    renderStats();
+    renderGrid();
     requestAnimationFrame(atualizarIndicadores);
     animarVista(vistaId);
     return;

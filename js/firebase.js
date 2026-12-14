@@ -329,6 +329,38 @@ const FIREBASE_CONFIG_PADRAO = {
 };
 const fbCfg = FIREBASE_CONFIG_PADRAO;
 let fbAuth = null, fbDb = null, fbDocRef = null, fbUnsub = null, fbTimer = null;
+let fbConqCol = null, fbConqUnsub = null, conqSeparadas = false, conqMigracaoTentada = false;
+try { conqSeparadas = localStorage.getItem('hub-conq-separadas-v1') === '1'; } catch {}
+function marcarConqSeparadas(v){
+  conqSeparadas = !!v;
+  try { localStorage.setItem('hub-conq-separadas-v1', v ? '1' : '0'); } catch {}
+}
+/* Um documento por jogo em usuarios/{uid}/conquistas/{jogo}: nenhum jogo
+   disputa espaço com outro, e o documento principal fica leve pra sempre.
+   Só grava os jogos que mudaram desde o último envio. */
+async function enviarConquistasSeparadas(){
+  if (!fbConqCol) return false;
+  const enviadas = lerJSON('hub-conq-enviadas-v1', {});
+  const atuais = sanitizarConquistasParaSync(conquistasSync);
+  const ops = [];
+  Object.entries(atuais).forEach(([id, ent]) => {
+    const hash = JSON.stringify(ent);
+    if (enviadas[id] !== hash) ops.push({tipo: 'set', id, ent, hash});
+  });
+  Object.keys(enviadas).forEach(id => { if (!(id in atuais)) ops.push({tipo: 'del', id}); });
+  for (let i = 0; i < ops.length; i += 400) {
+    const lote = fbDb.batch();
+    ops.slice(i, i + 400).forEach(op => {
+      const ref = fbConqCol.doc(encodeURIComponent(op.id));
+      if (op.tipo === 'set') lote.set(ref, op.ent); else lote.delete(ref);
+    });
+    await lote.commit();
+  }
+  const novoRegistro = {};
+  Object.entries(atuais).forEach(([id, ent]) => { novoRegistro[id] = JSON.stringify(ent); });
+  try { localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(novoRegistro)); } catch {}
+  return true;
+}
 let fbAplicandoRemoto = false, fbPendente = false, fbEmVoo = 0, fbSeq = 0;
 const fbClientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let fbUser = null;
@@ -371,10 +403,17 @@ function enviarAgora(){
     delete cfgSemSegredo.psnKey;
     const limiteCarimbo = agoraSync() - 90 * 24 * 3600 * 1000;
     const carimbosEnvio = Object.fromEntries(Object.entries(syncCarimbos).filter(([, ts]) => ts >= limiteCarimbo));
-    const dados = JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: sanitizarConquistasParaSync(conquistasSync), conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
+    const dados = JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
     const enviados = dadosLocaisSync();
     dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
-    fbDocRef.set(dados)
+    const envioConq = conqSeparadas
+      ? enviarConquistasSeparadas().catch(err => {
+          marcarConqSeparadas(false);
+          setStatusFb('Conquistas separadas sem permissão nas regras do Firestore; voltei ao modo antigo. Atualize as regras (Configurações > Sincronização e acesso).');
+          throw err;
+        })
+      : Promise.resolve();
+    envioConq.then(() => fbDocRef.set(dados))
       .then(() => {
         fbEmVoo = Math.max(0, fbEmVoo - 1);
         syncBase = enviados;
@@ -462,9 +501,14 @@ function aplicarRemoto(d){
     gravarJSON(PERFIL_KEY, perfil);
     gravarFontes();
     aplicarCoresConta();
-    if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
-      conquistasSync = sanitizarConquistasParaSync(d.conquistas);
-      gravarJSON(CONQUISTAS_KEY, conquistasSync);
+    if (d.conquistasSeparadas) marcarConqSeparadas(true);
+    if (!d.conquistasSeparadas && d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas) && Object.keys(d.conquistas).length) {
+      const remotas = sanitizarConquistasParaSync(d.conquistas);
+      Object.entries(remotas).forEach(([id, ent]) => {
+        conquistasSync[id] = typeof mesclarEntradaConquista === 'function'
+          ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
+      });
+      try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
     }
     if (d.conquistasCfg) {
       const psnKeyLocal = conquistasCfg.psnKey || (() => { try { return (localStorage.getItem('hub-psn-key-v1') || '').trim(); } catch { return ''; } })();
@@ -492,13 +536,56 @@ function aplicarRemoto(d){
   render();
   agendarPublicacaoSocial();
   // Se a mescla guardou algo deste aparelho que a nuvem ainda não tem, envia.
-  if (JSON.stringify(dadosLocaisSync()) !== JSON.stringify(remoto)) agendarEnvio();
+  const achatadoLocal = typeof syncAchatar === 'function' ? syncAchatar(dadosLocaisSync()) : null;
+  const achatadoRemoto = typeof syncAchatar === 'function' ? syncAchatar(remoto) : null;
+  const difere = !achatadoLocal || achatadoLocal.size !== achatadoRemoto.size ||
+    [...achatadoLocal].some(([c, v]) => !syncIgual(v, achatadoRemoto.has(c) ? achatadoRemoto.get(c) : undefined));
+  if (difere) agendarEnvio();
 }
 function ligarSync(uid){
   desligarSync();
   fbDocRef = fbDb.collection('usuarios').doc(uid);
+  fbConqCol = fbDocRef.collection('conquistas');
+  fbConqUnsub = fbConqCol.onSnapshot(snap => {
+    if (snap.metadata.hasPendingWrites) return;
+    let mudou = false;
+    snap.docChanges().forEach(mudanca => {
+      const id = decodeURIComponent(mudanca.doc.id);
+      if (mudanca.type === 'removed') {
+        if (conquistasSync[id]) { delete conquistasSync[id]; mudou = true; }
+        return;
+      }
+      const ent = sanitizarConquistasParaSync({[id]: mudanca.doc.data()})[id];
+      if (!ent) return;
+      const mesclada = typeof mesclarEntradaConquista === 'function'
+        ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
+      if (JSON.stringify(mesclada) !== JSON.stringify(conquistasSync[id])) {
+        conquistasSync[id] = mesclada;
+        mudou = true;
+      }
+    });
+    if (mudou) {
+      marcarConqSeparadas(true);
+      try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
+      if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
+      render();
+    }
+  }, () => { /* sem permissão ainda: segue no modo antigo até atualizar as regras */ });
+  if (!conqSeparadas && !conqMigracaoTentada) {
+    conqMigracaoTentada = true;
+    enviarConquistasSeparadas()
+      .then(() => {
+        marcarConqSeparadas(true);
+        if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
+        agendarEnvio();
+        toast('Conquistas movidas para documentos próprios: o documento principal ficou leve.');
+      })
+      .catch(() => {
+        setStatusFb('Para separar as conquistas e nunca encher o documento, atualize as regras do Firestore (Configurações > Sincronização e acesso > Copiar regras).');
+      });
+  }
   fbUnsub = fbDocRef.onSnapshot(snap => {
-    if (snap.metadata.hasPendingWrites && snap.data()?.rev?.cli === fbClientId) { setSyncEstado('syncing', 'Sincronizando…'); return; }
+    if (snap.data()?.rev?.cli === fbClientId) { if (!snap.metadata.hasPendingWrites) setSyncEstado('ok', 'Sincronizado'); return; }
     if (!snap.exists) {
       if (!snap.metadata.fromCache) enviarAgora();
       else setSyncEstado(navigator.onLine ? 'ok' : 'off', navigator.onLine ? 'Sincronizado' : 'Offline (cache local)');
@@ -523,7 +610,8 @@ function desligarSync(){
   clearTimeout(fbTimer); fbTimer = null;
   fbPendente = false; fbEmVoo = 0;
   if (fbUnsub) fbUnsub();
-  fbUnsub = null; fbDocRef = null;
+  if (fbConqUnsub) fbConqUnsub();
+  fbUnsub = null; fbDocRef = null; fbConqCol = null; fbConqUnsub = null;
 }
 function gerarRegrasFirestoreAcesso(){
   return `rules_version = '2';
@@ -562,6 +650,9 @@ service cloud.firestore {
     }
     match /usuarios/{uid} {
       allow read, write: if acessoPermitido() && request.auth.uid == uid;
+      match /conquistas/{jogo} {
+        allow read, write: if acessoPermitido() && request.auth.uid == uid;
+      }
     }
     match /perfis/{uid} {
       allow read: if acessoPermitido();

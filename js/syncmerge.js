@@ -176,3 +176,24 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
     carimbos
   };
 }
+
+/* Conquistas sincronizadas por jogo (documentos separados no Firestore):
+   a mescla nunca rebaixa progresso nem apaga lista completa. */
+function mesclarEntradaConquista(local, remoto){
+  if (!local) return remoto;
+  if (!remoto) return local;
+  const doneL = Number(local.done || 0), doneR = Number(remoto.done || 0);
+  const listaL = typeof local.achsStr === 'string' && local.achsStr.length > 2;
+  const listaR = typeof remoto.achsStr === 'string' && remoto.achsStr.length > 2;
+  let base;
+  if (doneR > doneL) base = remoto;
+  else if (doneL > doneR) base = local;
+  else base = Number(remoto.ult || 0) >= Number(local.ult || 0) ? remoto : local;
+  const outra = base === remoto ? local : remoto;
+  const out = {...outra, ...base};
+  out.done = Math.max(doneL, doneR);
+  out.tot = Math.max(Number(local.tot || 0), Number(remoto.tot || 0));
+  if (!listaR && listaL) out.achsStr = local.achsStr;
+  if (!listaL && listaR) out.achsStr = remoto.achsStr;
+  return out;
+}

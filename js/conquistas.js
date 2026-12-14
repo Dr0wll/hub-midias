@@ -435,9 +435,12 @@ function reconstruirConquistasSync(dispararSync = true){
       if (k === CONQUISTAS_KEY) continue;
       restoBytes += byteSizeUTF8(localStorage.getItem(k) || '');
     }
+    restoBytes += byteSizeUTF8(localStorage.getItem('hub-sync-carimbos-v1') || '');
   } catch {}
+  const separadas = (() => { try { return localStorage.getItem('hub-conq-separadas-v1') === '1'; } catch { return false; } })();
   const orcamento = Math.max(180000, Math.min(820000, 880000 - restoBytes));
-  const tetoBytes = Math.max(CONQ_SYNC_MAX_BYTES, orcamento);
+  // Separadas em documentos próprios (um por jogo): nenhum teto compartilhado.
+  const tetoBytes = separadas ? Infinity : Math.max(CONQ_SYNC_MAX_BYTES, orcamento);
   // Ícones da Steam sincronizam só pelo nome do arquivo; a URL completa é
   // remontada na exibição (urlIconeSteam). Isso encolhe bastante cada lista.
   const compactarAchs = (id, achs) => {

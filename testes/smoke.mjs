@@ -145,4 +145,15 @@ teste('diagnóstico não contém segredos', () => {
   assert.ok(!JSON.stringify(ctx.coletarDiagnostico()).includes('SEGREDO'));
 });
 
+teste('conquistas separadas: mescla nunca rebaixa progresso nem apaga lista', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const local = {n: 'BG3', tot: 54, done: 20, ult: 100, achsStr: '[["a"]]'};
+  const remotoResumo = {n: 'BG3', tot: 54, done: 0, ult: 200};
+  const r = ctx.mesclarEntradaConquista(local, remotoResumo);
+  assert.equal(r.done, 20);
+  assert.equal(r.achsStr, '[["a"]]');
+  const remotoNovo = {n: 'BG3', tot: 54, done: 25, ult: 300, achsStr: '[["b"]]'};
+  assert.equal(ctx.mesclarEntradaConquista(local, remotoNovo).done, 25);
+});
+
 console.log(`\n${passaram} testes passaram${process.exitCode ? ' (com falhas acima)' : ''}.`);

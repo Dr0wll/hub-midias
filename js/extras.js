@@ -23,6 +23,9 @@ function abrirPaginaExtra(cat){
   salvarVista();
   aplicarVistaCat(cat);
   st.grp = 'todos';
+  st.q = ''; st.tag = ''; st.onde = ''; st.notaFiltro = '';
+  const qEl = document.getElementById('q');
+  if (qEl) qEl.value = '';
   render();
   window.scrollTo({top: 0, behavior: 'smooth'});
 }
@@ -112,7 +115,8 @@ function coletarDiagnostico(){
     ['Conquistas sincronizadas', typeof conquistasSync !== 'undefined' ? conquistasSync : {}],
     ['Perfil', typeof perfil !== 'undefined' ? perfil : {}]
   ].map(([nome, valor]) => ({nome, bytes: diagBytes(valor)}));
-  const docBytes = secoes.reduce((a, s) => a + s.bytes, 0);
+  const conqSeparadas = (() => { try { return localStorage.getItem('hub-conq-separadas-v1') === '1'; } catch { return false; } })();
+  const docBytes = secoes.reduce((a, s) => a + (conqSeparadas && s.nome.startsWith('Conquistas') ? 0 : s.bytes), 0);
   const docLimite = 1024 * 1024;
 
   const mapa = typeof conquistasMapa === 'function' ? conquistasMapa(true) : {};
@@ -136,7 +140,7 @@ function coletarDiagnostico(){
   localChaves.sort((a, b) => b.bytes - a.bytes);
 
   const avisos = [];
-  if (docBytes > docLimite * 0.8) avisos.push('O documento de sincronização passou de 80% do limite do Firebase. Vale separar as conquistas num documento próprio.');
+  if (docBytes > docLimite * 0.8) avisos.push(conqSeparadas ? 'O documento principal passou de 80% do limite mesmo sem as conquistas. Vale investigar as seções acima.' : 'O documento de sincronização passou de 80% do limite do Firebase. Atualize as regras do Firestore para separar as conquistas em documentos próprios.');
   if (semCapa) avisos.push(`${semCapa} ${semCapa === 1 ? 'mídia está' : 'mídias estão'} sem capa.`);
   if (duplicados) avisos.push(`${duplicados} possível(is) duplicado(s) com mesmo nome e categoria.`);
   if (pendentes) avisos.push(`${pendentes} jogo(s) com conquistas aguardando a lista completa. Use a Sincronização universal.`);
@@ -152,7 +156,7 @@ function coletarDiagnostico(){
     contaConectada: typeof fbUser !== 'undefined' && !!fbUser,
     statusSync: document.getElementById('syncDot')?.dataset.state || 'off',
     biblioteca: {total: itens.length, porCat, concluidos, semCapa, semNotaConcluido, duplicados},
-    documento: {bytes: docBytes, limite: docLimite, pct: Math.round(docBytes / docLimite * 100), secoes},
+    documento: {bytes: docBytes, limite: docLimite, pct: Math.round(docBytes / docLimite * 100), secoes, conquistasSeparadas: conqSeparadas},
     conquistas: {
       steam: steam.length, psn: psn.length, comLista: comLista.length, soResumo: soResumo.length, pendentes,
       ultimaSteam: typeof steamScanInfo !== 'undefined' ? steamScanInfo.em : null,
@@ -194,7 +198,8 @@ function renderDiagnostico(){
         ${diagLinha('Conexão', d.online ? 'Online' : 'Offline')}
         ${diagLinha('Conta Google', d.contaConectada ? 'Conectada' : 'Não conectada')}
         ${diagLinha('Estado', statusSync)}
-        ${diagLinha('Documento do Firebase', `${diagFmtBytes(d.documento.bytes)} de 1 MB (${d.documento.pct}%)`)}
+        ${diagLinha('Documento principal', `${diagFmtBytes(d.documento.bytes)} de 1 MB (${d.documento.pct}%)`)}
+        ${diagLinha('Conquistas', d.documento.conquistasSeparadas ? 'Documentos próprios, um por jogo' : 'Ainda dentro do documento principal')}
         <div class="diag-trilho diag-trilho-grande"><span style="width:${Math.min(100, d.documento.pct)}%"></span></div>
         ${secoesHtml}
       </article>
