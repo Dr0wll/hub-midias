@@ -58,6 +58,7 @@ function syncCarimbar(base, atual, agora, carimbos){
   const out = {...(carimbos || {})};
   const caminhos = new Set([...b.keys(), ...a.keys()]);
   caminhos.forEach(c => {
+    if (c.startsWith('novos|')) return; // identidade do item; edição vive em edicoes|
     const mudou = !syncIgual(b.has(c) ? b.get(c) : undefined, a.has(c) ? a.get(c) : undefined);
     if (mudou) out[c] = agora;
   });

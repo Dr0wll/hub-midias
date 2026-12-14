@@ -2,7 +2,7 @@
    Estratégia: rede primeiro para a página (versão nova chega rápido),
    cache como reserva offline; arquivos do app em cache com atualização
    em segundo plano. Ao publicar uma versão, suba o número do CACHE. */
-const CACHE = 'hub-v3';
+const CACHE = 'hub-v4';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'css/base.css', 'css/social.css', 'css/temas.css', 'css/conquistas.css', 'css/extras.css',

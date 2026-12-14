@@ -2233,3 +2233,18 @@ body.is-locked main.wrap{visibility:hidden;pointer-events:none}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+
+/* editor de capa e plano de fundo no celular: nada cortado nas bordas */
+@media (max-width:640px){
+  .capa-picker{padding:12px;min-width:0;max-width:100%}
+  .capa-picker-head,.capa-picker-acts{max-width:100%}
+  .capa-url-row{flex-wrap:wrap}
+  .capa-url-row .field{flex:1 1 160px;min-width:0}
+  .capa-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .fundo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .capa-opt{min-width:0}
+  .capa-fit-row{align-items:flex-start}
+  .capa-fit-pills{flex:1 1 100%}
+  .capa-fit-pills .fundo-fpill{flex:1 1 auto;text-align:center}
+  .fundo-filtros{max-width:100%}
+}

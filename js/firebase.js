@@ -295,6 +295,11 @@ const CONFLITOS_KEY = 'hub-sync-conflitos-v1';
 const RELOGIO_KEY = 'hub-sync-relogio-v1';
 let syncBase = lerJSON(SYNC_BASE_KEY, null);
 let syncCarimbos = lerJSON(SYNC_META_KEY, {});
+{ // poda: versões anteriores carimbaram todos os campos de todos os itens
+  const entradas = Object.entries(syncCarimbos).filter(([c]) => !c.startsWith('novos|') || c.endsWith('__excluido'));
+  entradas.sort((a, b) => b[1] - a[1]);
+  syncCarimbos = Object.fromEntries(entradas.slice(0, 3000));
+}
 let syncConflitos = lerJSON(CONFLITOS_KEY, []);
 let relogioOffset = Number(lerJSON(RELOGIO_KEY, 0)) || 0;
 const agoraSync = () => Date.now() + relogioOffset;
@@ -343,8 +348,13 @@ async function enviarConquistasSeparadas(){
   const enviadas = lerJSON('hub-conq-enviadas-v1', {});
   const atuais = sanitizarConquistasParaSync(conquistasSync);
   const ops = [];
+  const hashCurto = texto => {
+    let h = 5381;
+    for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
+    return h.toString(36) + ':' + texto.length;
+  };
   Object.entries(atuais).forEach(([id, ent]) => {
-    const hash = JSON.stringify(ent);
+    const hash = hashCurto(JSON.stringify(ent));
     if (enviadas[id] !== hash) ops.push({tipo: 'set', id, ent, hash});
   });
   Object.keys(enviadas).forEach(id => { if (!(id in atuais)) ops.push({tipo: 'del', id}); });
@@ -357,7 +367,11 @@ async function enviarConquistasSeparadas(){
     await lote.commit();
   }
   const novoRegistro = {};
-  Object.entries(atuais).forEach(([id, ent]) => { novoRegistro[id] = JSON.stringify(ent); });
+  Object.entries(atuais).forEach(([id, ent]) => {
+    let h = 5381; const texto = JSON.stringify(ent);
+    for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
+    novoRegistro[id] = h.toString(36) + ':' + texto.length;
+  });
   try { localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(novoRegistro)); } catch {}
   return true;
 }
@@ -405,6 +419,9 @@ function enviarAgora(){
     const carimbosEnvio = Object.fromEntries(Object.entries(syncCarimbos).filter(([, ts]) => ts >= limiteCarimbo));
     const dados = JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
     const enviados = dadosLocaisSync();
+    const assinatura = JSON.stringify({...dados, rev: null});
+    if (assinatura === enviarAgora._ultimaAssinatura) { fbEmVoo = Math.max(0, fbEmVoo - 1); setSyncEstado('ok', 'Sincronizado'); return; }
+    enviarAgora._ultimaAssinatura = assinatura;
     dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
     const envioConq = conqSeparadas
       ? enviarConquistasSeparadas().catch(err => {
@@ -474,7 +491,7 @@ function aplicarRemoto(d){
   if (typeof migrarIdsDados === 'function') remoto = {...remoto, ...migrarIdsDados(remoto).dados, fontes: remoto.fontes};
   const local = dadosLocaisSync();
   const base = syncBase || remoto;
-  if (!syncBase) registrarCarimbosLocais();
+  // Primeira vez sem base: não carimba tudo (inflaria o documento).
   const mescla = typeof syncMesclar === 'function'
     ? syncMesclar(base, local, remoto, syncCarimbos, d.syncMeta?.carimbos || {})
     : {dados: remoto, conflitos: [], carimbos: {}};

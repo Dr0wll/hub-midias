@@ -116,7 +116,8 @@ function coletarDiagnostico(){
     ['Perfil', typeof perfil !== 'undefined' ? perfil : {}]
   ].map(([nome, valor]) => ({nome, bytes: diagBytes(valor)}));
   const conqSeparadas = (() => { try { return localStorage.getItem('hub-conq-separadas-v1') === '1'; } catch { return false; } })();
-  const docBytes = secoes.reduce((a, s) => a + (conqSeparadas && s.nome.startsWith('Conquistas') ? 0 : s.bytes), 0);
+  const carimbosBytes = diagBytes(typeof syncCarimbos !== 'undefined' ? syncCarimbos : {});
+  const docBytes = secoes.reduce((a, s) => a + (conqSeparadas && s.nome.startsWith('Conquistas') ? 0 : s.bytes), 0) + carimbosBytes;
   const docLimite = 1024 * 1024;
 
   const mapa = typeof conquistasMapa === 'function' ? conquistasMapa(true) : {};
