@@ -196,6 +196,7 @@ function renderDiagnostico(){
     <div class="diag-grade">
       <article class="diag-card">
         <h2>Sincronização</h2>
+        ${diagLinha('Versão do Hub', (document.getElementById('hub-versao')?.textContent || '').replace('Versão do Hub: ', '') || '—')}
         ${diagLinha('Conexão', d.online ? 'Online' : 'Offline')}
         ${diagLinha('Conta Google', d.contaConectada ? 'Conectada' : 'Não conectada')}
         ${diagLinha('Estado', statusSync)}
