@@ -611,6 +611,7 @@ function ligarSync(uid){
         setStatusFb('Para separar as conquistas e nunca encher o documento, atualize as regras do Firestore (Configurações > Sincronização e acesso > Copiar regras).');
       });
   }
+  setTimeout(() => { if (fbDocRef) enviarAgora(); }, 2500);
   fbUnsub = fbDocRef.onSnapshot(snap => {
     if (snap.data()?.rev?.cli === fbClientId) { if (!snap.metadata.hasPendingWrites) setSyncEstado('ok', 'Sincronizado'); return; }
     if (!snap.exists) {
