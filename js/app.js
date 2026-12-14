@@ -18,6 +18,16 @@ montarCategorias();
 montarBusca();
 melhorarSelects(document);
 restaurarEstadoInicial();
+if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
+iniciarExtras();
+if ('serviceWorker' in navigator) {
+  const tinhaControlador = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (tinhaControlador && !recarregou) { recarregou = true; location.reload(); }
+  });
+}
 iniciarConquistasSteam();
 render();
 window.addEventListener('resize', atualizarIndicadores);

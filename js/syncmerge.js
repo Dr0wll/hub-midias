@@ -1,0 +1,178 @@
+/* ---------- sincronização segura: mescla de três vias ----------
+   Em vez de "quem sincroniza por último sobrescreve tudo", cada campo é
+   comparado com a última versão comum aos dois aparelhos (a base):
+   - só um lado mudou  -> vale a mudança desse lado;
+   - os dois mudaram campos diferentes -> as duas mudanças sobrevivem;
+   - os dois mudaram o mesmo campo -> vence a edição mais recente pelo
+     carimbo de horário da edição (não o da sincronização), e a perdedora
+     fica registrada como conflito para poder desfazer.
+   Funções puras, testadas em testes/smoke.mjs. */
+
+const SYNC_SECOES_MAPA = ['edicoes', 'capas', 'perfil', 'fontes']; // objeto; edicoes é mapa de mapas
+const SYNC_SECOES_LISTA = ['novos', 'colecoes'];                    // lista de objetos com key/id
+
+function syncIgual(a, b){
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+function syncClone(v){
+  return v == null ? v : JSON.parse(JSON.stringify(v));
+}
+
+/* Achata os dados em caminhos "secao|entidade|campo" -> valor. */
+function syncAchatar(dados){
+  const out = new Map();
+  const d = dados || {};
+  Object.entries(d.edicoes || {}).forEach(([id, campos]) => {
+    if (campos && typeof campos === 'object') {
+      Object.entries(campos).forEach(([campo, valor]) => out.set(`edicoes|${id}|${campo}`, valor));
+    }
+  });
+  Object.entries(d.capas || {}).forEach(([id, valor]) => out.set(`capas|${id}|`, valor));
+  ['perfil', 'fontes'].forEach(secao => {
+    Object.entries(d[secao] || {}).forEach(([campo, valor]) => out.set(`${secao}||${campo}`, valor));
+  });
+  SYNC_SECOES_LISTA.forEach(secao => {
+    (Array.isArray(d[secao]) ? d[secao] : []).forEach(item => {
+      if (!item || typeof item !== 'object') return;
+      const id = item.key || item.id;
+      if (!id) return;
+      Object.entries(item).forEach(([campo, valor]) => out.set(`${secao}|${id}|${campo}`, valor));
+    });
+  });
+  return out;
+}
+
+function syncEntidades(dados, secao){
+  const ids = new Set();
+  (Array.isArray(dados?.[secao]) ? dados[secao] : []).forEach(item => {
+    const id = item && (item.key || item.id);
+    if (id) ids.add(id);
+  });
+  return ids;
+}
+
+/* Carimba com `agora` os caminhos que diferem da base. Chamado a cada
+   edição local, então o carimbo é o horário da edição. */
+function syncCarimbar(base, atual, agora, carimbos){
+  const b = syncAchatar(base), a = syncAchatar(atual);
+  const out = {...(carimbos || {})};
+  const caminhos = new Set([...b.keys(), ...a.keys()]);
+  caminhos.forEach(c => {
+    const mudou = !syncIgual(b.has(c) ? b.get(c) : undefined, a.has(c) ? a.get(c) : undefined);
+    if (mudou) out[c] = agora;
+  });
+  SYNC_SECOES_LISTA.forEach(secao => {
+    const idsBase = syncEntidades(base, secao), idsAtual = syncEntidades(atual, secao);
+    idsBase.forEach(id => { if (!idsAtual.has(id)) out[`${secao}|${id}|__excluido`] = agora; });
+  });
+  return out;
+}
+
+function syncReconstruir(caminhos, ordemNovos, ordemColecoes){
+  const dados = {edicoes: {}, capas: {}, perfil: {}, fontes: {}, novos: [], colecoes: []};
+  const itens = {novos: new Map(), colecoes: new Map()};
+  caminhos.forEach((valor, caminho) => {
+    const [secao, entidade, campo] = caminho.split('|');
+    if (secao === 'edicoes') (dados.edicoes[entidade] ||= {})[campo] = syncClone(valor);
+    else if (secao === 'capas') dados.capas[entidade] = syncClone(valor);
+    else if (secao === 'perfil' || secao === 'fontes') dados[secao][campo] = syncClone(valor);
+    else if (itens[secao]) {
+      if (!itens[secao].has(entidade)) itens[secao].set(entidade, {});
+      itens[secao].get(entidade)[campo] = syncClone(valor);
+    }
+  });
+  const ordenar = (mapa, ordem) => {
+    const vistos = new Set();
+    const lista = [];
+    (ordem || []).forEach(id => { if (mapa.has(id) && !vistos.has(id)) { lista.push(mapa.get(id)); vistos.add(id); } });
+    mapa.forEach((item, id) => { if (!vistos.has(id)) lista.push(item); });
+    return lista;
+  };
+  dados.novos = ordenar(itens.novos, ordemNovos);
+  dados.colecoes = ordenar(itens.colecoes, ordemColecoes);
+  return dados;
+}
+
+/* Mescla base/local/remoto. Retorna {dados, conflitos, carimbos}. */
+function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
+  const b = syncAchatar(base), l = syncAchatar(local), r = syncAchatar(remoto);
+  const carL = carimbosLocal || {}, carR = carimbosRemoto || {};
+  const resultado = new Map();
+  const conflitos = [];
+  const carimbos = {};
+  const caminhos = new Set([...b.keys(), ...l.keys(), ...r.keys()]);
+
+  // Exclusão de item inteiro (novos/colecoes): decide antes, por entidade.
+  const entidadesExcluidas = new Set();
+  const entidadesMantidas = new Map(); // prefixo -> 'local' | 'remoto' (edição venceu a exclusão)
+  SYNC_SECOES_LISTA.forEach(secao => {
+    const idsBase = syncEntidades(base, secao);
+    const idsLocal = syncEntidades(local, secao);
+    const idsRemoto = syncEntidades(remoto, secao);
+    idsBase.forEach(id => {
+      const sumiuLocal = !idsLocal.has(id), sumiuRemoto = !idsRemoto.has(id);
+      if (sumiuLocal === sumiuRemoto) return;
+      const prefixo = `${secao}|${id}|`;
+      // Para mídias, edição/capa do mesmo id também conta como "o outro mexeu".
+      const prefixos = secao === 'novos' ? [prefixo, `edicoes|${id}|`, `capas|${id}|`] : [prefixo];
+      const relacionado = c => prefixos.some(p => c.startsWith(p));
+      const outroMudou = [...caminhos].some(c => relacionado(c) &&
+        !syncIgual(b.has(c) ? b.get(c) : undefined, (sumiuLocal ? r : l).has(c) ? (sumiuLocal ? r : l).get(c) : undefined));
+      if (!outroMudou) { prefixos.forEach(p => entidadesExcluidas.add(p)); return; }
+      const tsExclusao = (sumiuLocal ? carL : carR)[prefixo + '__excluido'] || 0;
+      const tsEdicao = Math.max(0, ...[...caminhos].filter(relacionado)
+        .map(c => (sumiuLocal ? carR : carL)[c] || 0));
+      if (tsExclusao >= tsEdicao) {
+        prefixos.forEach(p => entidadesExcluidas.add(p));
+        conflitos.push({caminho: prefixo + '__excluido', local: sumiuLocal ? null : 'editado', remoto: sumiuRemoto ? null : 'editado', vencedor: 'exclusao', em: Math.max(tsExclusao, tsEdicao)});
+      } else {
+        prefixos.forEach(p => entidadesMantidas.set(p, sumiuLocal ? 'remoto' : 'local'));
+        conflitos.push({caminho: prefixo + '__excluido', local: sumiuLocal ? null : 'editado', remoto: sumiuRemoto ? null : 'editado', vencedor: 'edicao', em: Math.max(tsExclusao, tsEdicao)});
+      }
+    });
+  });
+
+  caminhos.forEach(c => {
+    if ([...entidadesExcluidas].some(p => c.startsWith(p))) return;
+    const vb = b.has(c) ? b.get(c) : undefined;
+    const vl = l.has(c) ? l.get(c) : undefined;
+    const vr = r.has(c) ? r.get(c) : undefined;
+    const mantida = [...entidadesMantidas.entries()].find(([p]) => c.startsWith(p));
+    if (mantida) {
+      const v = mantida[1] === 'local' ? vl : vr;
+      if (v !== undefined) resultado.set(c, v);
+      const tsM = Math.max(carL[c] || 0, carR[c] || 0);
+      if (tsM) carimbos[c] = tsM;
+      return;
+    }
+    const localMudou = !syncIgual(vb, vl);
+    const remotoMudou = !syncIgual(vb, vr);
+    let vencedor;
+    if (!localMudou && !remotoMudou) vencedor = vb;
+    else if (localMudou && !remotoMudou) vencedor = vl;
+    else if (!localMudou && remotoMudou) vencedor = vr;
+    else if (syncIgual(vl, vr)) vencedor = vl;
+    else {
+      const tsL = carL[c] || 0, tsR = carR[c] || 0;
+      vencedor = tsL >= tsR ? vl : vr;
+      conflitos.push({
+        caminho: c,
+        local: vl === undefined ? null : syncClone(vl),
+        remoto: vr === undefined ? null : syncClone(vr),
+        vencedor: tsL >= tsR ? 'local' : 'remoto',
+        em: Math.max(tsL, tsR)
+      });
+    }
+    if (vencedor !== undefined) resultado.set(c, vencedor);
+    const ts = Math.max(carL[c] || 0, carR[c] || 0);
+    if (ts) carimbos[c] = ts;
+  });
+
+  const ordem = dados => (Array.isArray(dados?.novos) ? dados.novos.map(n => n.key || n.id) : []);
+  const ordemCol = dados => (Array.isArray(dados?.colecoes) ? dados.colecoes.map(n => n.id || n.key) : []);
+  return {
+    dados: syncReconstruir(resultado, [...ordem(local), ...ordem(remoto)], [...ordemCol(local), ...ordemCol(remoto)]),
+    conflitos,
+    carimbos
+  };
+}

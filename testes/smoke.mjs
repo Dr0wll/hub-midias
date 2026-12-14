@@ -1,0 +1,148 @@
+/* Testes de fumaça do Hub. Rode com: node testes/smoke.mjs
+   O commit_hub.ps1 roda isto antes de publicar e aborta se algo falhar. */
+import {readFileSync, existsSync, readdirSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+
+const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
+let passaram = 0;
+function teste(nome, fn){
+  try { fn(); passaram++; console.log('  ok  ' + nome); }
+  catch (e) { console.error('FALHOU  ' + nome + '\n  ' + e.message); process.exitCode = 1; }
+}
+
+/* 1. Sintaxe de todos os JS e referências do index.html */
+teste('sintaxe de todos os arquivos JS', () => {
+  const arquivos = [
+    ...readdirSync(join(raiz, 'js')).filter(f => f.endsWith('.js')).map(f => 'js/' + f),
+    'sw.js' /* psn-worker.js é módulo da Cloudflare, fora daqui */
+  ].filter(f => existsSync(join(raiz, f)));
+  for (const f of arquivos) new vm.Script(readFileSync(join(raiz, f), 'utf8'), {filename: f});
+});
+teste('arquivos referenciados no index.html existem', () => {
+  const html = readFileSync(join(raiz, 'index.html'), 'utf8');
+  const refs = [...html.matchAll(/(?:src|href)="(js\/[^"?]+|css\/[^"?]+|manifest\.json)[^"]*"/g)].map(m => m[1]);
+  assert.ok(refs.length > 5, 'poucas referências encontradas');
+  for (const ref of refs) assert.ok(existsSync(join(raiz, ref)), 'não existe: ' + ref);
+});
+
+/* Carrega os módulos puros num contexto isolado */
+function carregar(...arquivos){
+  const ctx = {console, crypto: globalThis.crypto};
+  vm.createContext(ctx);
+  for (const f of arquivos) vm.runInContext(readFileSync(join(raiz, f), 'utf8'), ctx, {filename: f});
+  return ctx;
+}
+
+/* 2. IDs estáveis */
+teste('migração de IDs: legado por título ganha id e referências são remapeadas', () => {
+  const ctx = carregar('js/ids.js');
+  const dados = {
+    novos: [
+      {c: 'jogo', t: 'Baldur\'s Gate 3', key: 'jogo|Baldur\'s Gate 3'},
+      {c: 'jogo', t: 'DLC X', key: 'nabc123', base: 'jogo|Baldur\'s Gate 3'}
+    ],
+    edicoes: {'jogo|Baldur\'s Gate 3': {s: 'Jogando', n: 9}},
+    capas: {'jogo|Baldur\'s Gate 3': {u: 'https://x/y.jpg'}},
+    colecoes: [{id: 'c1', nome: 'RPGs', itens: ['jogo|Baldur\'s Gate 3', 'nabc123']}],
+    perfil: {analises: {'jogo|Baldur\'s Gate 3': {texto: 'ótimo'}}, top5: ['jogo|Baldur\'s Gate 3'], revLikes: ['uid1|jogo|Baldur\'s Gate 3']}
+  };
+  const r = ctx.migrarIdsDados(dados);
+  const bg3 = r.dados.novos[0];
+  assert.ok(bg3.id && bg3.key === bg3.id && bg3.id !== 'jogo|Baldur\'s Gate 3');
+  assert.equal(r.dados.novos[1].id, 'nabc123', 'chave estável existente vira o id');
+  assert.equal(r.dados.novos[1].base, bg3.id);
+  assert.equal(r.dados.edicoes[bg3.id].n, 9);
+  assert.ok(r.dados.capas[bg3.id]);
+  assert.deepEqual([...r.dados.colecoes[0].itens], [bg3.id, 'nabc123']);
+  assert.ok(r.dados.perfil.analises[bg3.id]);
+  assert.deepEqual([...r.dados.perfil.top5], [bg3.id]);
+  assert.deepEqual([...r.dados.perfil.revLikes], ['uid1|' + bg3.id]);
+  const r2 = ctx.migrarIdsDados(r.dados);
+  assert.equal(r2.mudou, false, 'migração é idempotente');
+});
+
+teste('migração de IDs: dois aparelhos geram o mesmo id pro mesmo legado', () => {
+  const ctx = carregar('js/ids.js');
+  const mk = () => ({novos: [{c: 'jogo', t: 'Hades', key: 'jogo|Hades'}], edicoes: {}, capas: {}, colecoes: [], perfil: {}});
+  assert.equal(ctx.migrarIdsDados(mk()).dados.novos[0].id, ctx.migrarIdsDados(mk()).dados.novos[0].id);
+});
+
+/* 3. Mescla de sincronização */
+const ctxSync = carregar('js/syncmerge.js');
+const base = () => ({
+  edicoes: {m1: {s: 'Jogando', k: '2026-12-01', n: null}},
+  novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'BG3'}],
+  capas: {}, colecoes: [], perfil: {}, fontes: {}
+});
+teste('sync: mesmo campo nos dois aparelhos, vence a edição mais recente', () => {
+  // Celular editou a data às 10h (offline); PC editou às 10h05. PC vence,
+  // mesmo que o celular só sincronize depois.
+  const celular = base(); celular.edicoes.m1.k = '2026-12-10';
+  const pc = base(); pc.edicoes.m1.k = '2026-12-12';
+  const carCel = ctxSync.syncCarimbar(base(), celular, 1000, {});
+  const carPc = ctxSync.syncCarimbar(base(), pc, 1300, {});
+  const r = ctxSync.syncMesclar(base(), celular, pc, carCel, carPc);
+  assert.equal(r.dados.edicoes.m1.k, '2026-12-12');
+  assert.equal(r.conflitos.length, 1);
+  assert.equal(r.conflitos[0].local, '2026-12-10', 'perdedora fica registrada p/ desfazer');
+});
+teste('sync: campos diferentes nos dois aparelhos sobrevivem os dois', () => {
+  const celular = base(); celular.edicoes.m1.k = '2026-12-10';
+  const pc = base(); pc.edicoes.m1.n = 10;
+  const r = ctxSync.syncMesclar(base(), celular, pc,
+    ctxSync.syncCarimbar(base(), celular, 1000, {}),
+    ctxSync.syncCarimbar(base(), pc, 900, {}));
+  assert.equal(r.dados.edicoes.m1.k, '2026-12-10');
+  assert.equal(r.dados.edicoes.m1.n, 10);
+  assert.equal(r.conflitos.length, 0);
+});
+teste('sync: exclusão não ressuscita item e edição posterior vence exclusão antiga', () => {
+  const excluiu = base(); excluiu.novos = []; excluiu.edicoes = {};
+  const carExcl = ctxSync.syncCarimbar(base(), excluiu, 2000, {});
+  const r1 = ctxSync.syncMesclar(base(), excluiu, base(), carExcl, {});
+  assert.equal(r1.dados.novos.length, 0, 'item excluído não volta');
+  const editou = base(); editou.edicoes.m1.n = 8;
+  const carEdit = ctxSync.syncCarimbar(base(), editou, 3000, {});
+  const r2 = ctxSync.syncMesclar(base(), excluiu, editou, carExcl, carEdit);
+  assert.equal(r2.dados.novos.length, 1, 'edição mais nova que a exclusão mantém o item');
+  assert.equal(r2.dados.edicoes.m1.n, 8);
+});
+teste('sync: item novo criado offline aparece após a mescla', () => {
+  const celular = base();
+  celular.novos.push({key: 'm2', id: 'm2', c: 'livro', t: 'Duna'});
+  const r = ctxSync.syncMesclar(base(), celular, base(),
+    ctxSync.syncCarimbar(base(), celular, 1000, {}), {});
+  assert.equal(r.dados.novos.length, 2);
+});
+
+/* 4. Backup sem segredos */
+teste('backup exportado não contém chaves nem psnKey', () => {
+  const ctx = carregar('js/concluidas.js');
+  assert.equal(typeof ctx.montarBackup, 'function', 'montarBackup existe');
+  const backup = ctx.montarBackup({
+    edicoes: {}, novos: [], capas: {}, fontes: {}, perfil: {}, colecoes: [],
+    conquistas: {}, conquistasCfg: {psnWorker: 'https://w', psnKey: 'SEGREDO'},
+    chaves: {tmdb: 'SEGREDO2'}
+  });
+  const texto = JSON.stringify(backup);
+  assert.ok(!texto.includes('SEGREDO'), 'nenhum segredo no backup');
+  assert.ok(!('chaves' in backup), 'sem campo chaves');
+});
+
+/* 5. Diagnóstico sem segredos */
+teste('diagnóstico não contém segredos', () => {
+  const ctx = {console, TextEncoder, navigator: {onLine: true},
+    document: {getElementById: () => null, addEventListener: () => {}},
+    localStorage: {length: 0, key: () => null, getItem: () => null},
+    esc: s => String(s), ITEMS: [], edicoes: {}, novos: [], capas: {}, colecoes: [],
+    perfil: {}, conquistasSync: {}, conquistasCfg: {psnWorker: 'https://w', psnKey: 'SEGREDO'},
+    conquistasAtivo: () => true, conquistasMapa: () => ({}), pendentesListaConquistas: () => []};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/extras.js'), 'utf8'), ctx);
+  assert.ok(!JSON.stringify(ctx.coletarDiagnostico()).includes('SEGREDO'));
+});
+
+console.log(`\n${passaram} testes passaram${process.exitCode ? ' (com falhas acima)' : ''}.`);

@@ -19,7 +19,7 @@ if (-not $token) {
 
 $targetList = New-Object System.Collections.Generic.List[string]
 if ($All) {
-  foreach ($rel in @('index.html', 'psn-worker.js', 'commit_hub.ps1')) {
+  foreach ($rel in @('index.html', 'psn-worker.js', 'commit_hub.ps1', 'sw.js', 'README.md', 'testes/smoke.mjs')) {
     if (Test-Path -LiteralPath (Join-Path $PSScriptRoot $rel)) { $targetList.Add($rel) }
   }
   foreach ($dir in @('css', 'js')) {
@@ -47,6 +47,16 @@ foreach ($rel in $uniqueFiles) {
   $full = Join-Path $PSScriptRoot $rel
   if (-not (Test-Path -LiteralPath $full)) {
     Write-Error "Arquivo não encontrado: $full"
+    exit 1
+  }
+}
+
+# Testes de fumaça antes de publicar (se o Node estiver instalado)
+$smoke = Join-Path $PSScriptRoot 'testes/smoke.mjs'
+if ((Test-Path -LiteralPath $smoke) -and (Get-Command node -ErrorAction SilentlyContinue)) {
+  & node $smoke
+  if ($LASTEXITCODE -ne 0) {
+    Write-Error 'Testes de fumaça falharam. Corrija antes de publicar.'
     exit 1
   }
 }

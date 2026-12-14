@@ -1,0 +1,139 @@
+/* ---------- IDs estáveis das mídias ----------
+   Cada mídia ganha um `id` fixo que nunca muda ao renomear. Itens antigos
+   cuja chave era "categoria|título" são migrados: a chave vira o id e tudo
+   que apontava pelo nome (edições, capas, coleções, reviews) é remapeado.
+   Idempotente: rodar de novo não muda nada. Não altera a estrutura do
+   Firebase, só o conteúdo. */
+
+function novoIdMidia(semente){
+  if (semente) {
+    // Determinístico: dois aparelhos migrando o mesmo item legado geram o
+    // mesmo id, então a sincronização reconhece que é a mesma mídia.
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    const texto = String(semente);
+    for (let i = 0; i < texto.length; i++) {
+      const ch = texto.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return 'm' + (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+  }
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return 'm' + crypto.randomUUID();
+  return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+
+function chaveEhTitulo(n){
+  return !n.id && typeof n.key === 'string' && n.key === (n.c + '|' + n.t);
+}
+
+/* Migra um conjunto de dados {novos, edicoes, capas, colecoes, perfil}.
+   Retorna {dados, mudou, mapa} onde mapa é chaveAntiga -> id. */
+function migrarIdsDados(dados){
+  const novos = Array.isArray(dados.novos) ? dados.novos : [];
+  const edicoes = dados.edicoes && typeof dados.edicoes === 'object' ? dados.edicoes : {};
+  const capas = dados.capas && typeof dados.capas === 'object' ? dados.capas : {};
+  const colecoes = Array.isArray(dados.colecoes) ? dados.colecoes : [];
+  const perfil = dados.perfil && typeof dados.perfil === 'object' ? dados.perfil : {};
+  let mudou = false;
+  const mapa = {};
+  const idsUsados = new Set(novos.map(n => n.id).filter(Boolean));
+
+  novos.forEach(n => {
+    if (!n || typeof n !== 'object') return;
+    const chaveAntiga = n.key || (n.c + '|' + n.t);
+    if (!n.id) {
+      // Itens criados no app já têm chave estável ('n...'); ela vira o id.
+      // Só a chave derivada do título precisa de um id novo.
+      n.id = chaveEhTitulo(n) ? novoIdMidia(chaveAntiga) : chaveAntiga;
+      let sufixo = 2;
+      while (idsUsados.has(n.id)) n.id = novoIdMidia(chaveAntiga) + '-' + (sufixo++);
+      idsUsados.add(n.id);
+      mudou = true;
+    }
+    if (n.key !== n.id) {
+      if (!(chaveAntiga in mapa)) mapa[chaveAntiga] = n.id; // duplicado: o primeiro herda as referências
+      n.keyAntiga = chaveAntiga;
+      n.key = n.id;
+      mudou = true;
+    }
+  });
+
+  const remapearMapa = obj => {
+    Object.keys(mapa).forEach(antiga => {
+      if (antiga in obj && !(mapa[antiga] in obj)) {
+        obj[mapa[antiga]] = obj[antiga];
+        delete obj[antiga];
+        mudou = true;
+      }
+    });
+  };
+  remapearMapa(edicoes);
+  remapearMapa(capas);
+  if (perfil.analises && typeof perfil.analises === 'object') remapearMapa(perfil.analises);
+  // DLC aponta pro jogo base pela chave; top5 e curtidas de review também.
+  const remapearBase = obj => {
+    if (obj && typeof obj === 'object' && mapa[obj.base]) { obj.base = mapa[obj.base]; mudou = true; }
+  };
+  novos.forEach(remapearBase);
+  Object.values(edicoes).forEach(remapearBase);
+  ['top5', 'top5PorCat'].forEach(campo => {
+    const v = perfil[campo];
+    if (Array.isArray(v)) {
+      const novo = v.map(k => mapa[k] || k);
+      if (novo.some((k, i) => k !== v[i])) { perfil[campo] = novo; mudou = true; }
+    } else if (v && typeof v === 'object') {
+      Object.keys(v).forEach(cat => {
+        if (!Array.isArray(v[cat])) return;
+        const novo = v[cat].map(k => mapa[k] || k);
+        if (novo.some((k, i) => k !== v[cat][i])) { v[cat] = novo; mudou = true; }
+      });
+    }
+  });
+  if (Array.isArray(perfil.revLikes)) {
+    const novo = perfil.revLikes.map(s => {
+      const corte = String(s).indexOf('|');
+      if (corte < 0) return s;
+      const resto = String(s).slice(corte + 1);
+      return mapa[resto] ? String(s).slice(0, corte + 1) + mapa[resto] : s;
+    });
+    if (novo.some((k, i) => k !== perfil.revLikes[i])) { perfil.revLikes = novo; mudou = true; }
+  }
+  colecoes.forEach(c => {
+    if (!c || !Array.isArray(c.itens)) return;
+    const itens = c.itens.map(k => mapa[k] || k);
+    if (itens.some((k, i) => k !== c.itens[i])) { c.itens = [...new Set(itens)]; mudou = true; }
+  });
+
+  return {dados: {novos, edicoes, capas, colecoes, perfil}, mudou, mapa};
+}
+
+/* Aplica a migração nos globais do app e grava o que mudou. */
+function garantirIdsEstaveis(){
+  const r = migrarIdsDados({
+    novos,
+    edicoes,
+    capas,
+    colecoes: typeof colecoes !== 'undefined' ? colecoes : [],
+    perfil
+  });
+  if (!r.mudou) return false;
+  novos = r.dados.novos;
+  edicoes = r.dados.edicoes;
+  capas = r.dados.capas;
+  perfil = r.dados.perfil;
+  if (typeof colecoes !== 'undefined') colecoes = r.dados.colecoes;
+  gravarJSON(NOVOS_KEY, novos);
+  gravarEdicoes();
+  gravarJSON(CAPAS_KEY, capas);
+  gravarJSON(PERFIL_KEY, perfil);
+  if (typeof COLECOES_KEY !== 'undefined') gravarJSON(COLECOES_KEY, colecoes);
+  if (typeof notifs !== 'undefined' && Array.isArray(notifs)) {
+    let notifMudou = false;
+    notifs.forEach(n => { if (n && r.mapa[n.key]) { n.key = r.mapa[n.key]; notifMudou = true; } });
+    if (notifMudou && typeof NOTIF_KEY !== 'undefined') gravarJSON(NOTIF_KEY, notifs);
+  }
+  recarregarItens();
+  return true;
+}

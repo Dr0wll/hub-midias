@@ -372,8 +372,8 @@ function renderStats(){
     const notas = base.map(i => i.n).filter(n => n != null);
     media = notas.length ? (notas.reduce((a,b) => a+b, 0) / notas.length).toFixed(1).replace('.', ',') : '—';
     pct = total ? Math.round(concl / total * 100) : 0;
-    titulo = st.cat === 'saude' ? 'Saúde' : (st.cat === 'concluidas' ? 'Concluídas' : CATS[st.cat].label);
-    corCat = {jogo:'var(--jogo)', audiovisual:'var(--av)', livro:'var(--livro)', saude:'var(--ink-2)', concluidas:'var(--jogo)'}[st.cat] || 'var(--jogo)';
+    titulo = st.cat === 'saude' ? 'Saúde' : (st.cat === 'concluidas' ? 'Concluídas' : (st.cat === 'diagnostico' ? 'Diagnóstico' : CATS[st.cat].label));
+    corCat = {jogo:'var(--jogo)', audiovisual:'var(--av)', livro:'var(--livro)', saude:'var(--ink-2)', concluidas:'var(--jogo)', diagnostico:'var(--ink-2)'}[st.cat] || 'var(--jogo)';
   }
 
   renderTextType(document.getElementById('tituloCat'), titulo);
@@ -404,7 +404,7 @@ function renderControles(){
   if (typeof atualizarBotaoSocial === 'function') atualizarBotaoSocial();
   if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   const catItens = ITEMS.filter(doCat);
-  const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'social' || st.cat === 'conquistas';
+  const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'social' || st.cat === 'conquistas' || st.cat === 'diagnostico';
   const stSel = document.getElementById('statusSel');
   const stWrap = stSel.closest('.csel') || stSel;
   stWrap.style.display = ocultaStatus ? 'none' : '';
@@ -457,9 +457,10 @@ function render(){
   if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   if (typeof atualizarBotaoSocial === 'function') atualizarBotaoSocial();
   const conclOn = st.cat === 'concluidas';
+  const diagOn = st.cat === 'diagnostico';
   const socialOn = st.cat === 'social';
   const conqOn = st.cat === 'conquistas';
-  if (!socialOn && !conqOn && st.cat !== 'saude' && st.cat !== 'concluidas') ultimaCatCatalogo = st.cat;
+  if (!socialOn && !conqOn && st.cat !== 'saude' && st.cat !== 'concluidas' && !diagOn) ultimaCatCatalogo = st.cat;
   if (!conclOn) ultimoGraficoId = '';
   const vistaId = st.cat + '|';
   document.getElementById('hero').style.display = '';
@@ -476,13 +477,13 @@ function render(){
   const tnWrap = document.getElementById('toggleNomesWrap');
   const conqAddBtn = document.getElementById('conqAddBtn');
   const conqSyncBtn = document.getElementById('conqSyncBtn');
-  catTools.hidden = conclOn || socialOn || conqOn;
+  catTools.hidden = conclOn || socialOn || conqOn || diagOn;
   if (conqTools) conqTools.hidden = !conqOn;
   const barTopEl = document.querySelector('#barra .bar-top');
   if (barTopEl) barTopEl.classList.toggle('is-conq-bar', conqOn);
   const tipoBarEl = document.getElementById('tipoBar');
   if (tipoBarEl) tipoBarEl.hidden = !(st.cat === 'audiovisual' || st.cat === 'livro');
-  if (sep) sep.style.display = (conclOn || socialOn) ? 'none' : '';
+  if (sep) sep.style.display = (conclOn || socialOn || diagOn) ? 'none' : '';
   if (conqOn) {
     const ehMob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     stWrap.style.display = 'none';
@@ -529,6 +530,20 @@ function render(){
     document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
     renderStats();
     renderConcluidas();
+    requestAnimationFrame(atualizarIndicadores);
+    animarVista(vistaId);
+    return;
+  }
+  if (diagOn) {
+    stWrap.style.display = 'none';
+    ad.hidden = true;
+    if (dlBtn) dlBtn.hidden = true;
+    if (tnWrap) tnWrap.hidden = true;
+    document.getElementById('massa').hidden = true;
+    document.getElementById('count').style.display = 'none';
+    document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+    renderStats();
+    if (typeof renderDiagnostico === 'function') renderDiagnostico();
     requestAnimationFrame(atualizarIndicadores);
     animarVista(vistaId);
     return;

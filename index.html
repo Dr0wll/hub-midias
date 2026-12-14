@@ -14,10 +14,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=48">
+<link rel="stylesheet" href="css/base.css?v=49">
 <link rel="stylesheet" href="css/social.css?v=2">
 <link rel="stylesheet" href="css/temas.css?v=6">
 <link rel="stylesheet" href="css/conquistas.css?v=9">
+<link rel="stylesheet" href="css/extras.css?v=1">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -38,6 +39,10 @@
     <div class="acoes">
       <button id="socialBtn" class="btn quadrado social-btn" type="button" aria-label="Social e perfil" title="Social e perfil" aria-pressed="false" hidden><span class="social-btn-av" id="socialBtnAv"></span><span class="sino-n social-n" id="socialN" hidden></span></button>
       <button id="sino" class="btn quadrado" type="button" aria-label="Notificações" title="Notificações"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
+      <span class="extras-wrap">
+        <button id="extrasBtn" class="btn quadrado" type="button" aria-label="Páginas extras" title="Páginas extras" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button>
+        <span id="extrasMenu" class="extras-menu" role="menu" aria-label="Páginas extras" hidden></span>
+      </span>
       <button id="abrirConfig" class="btn quadrado" type="button" aria-label="Configurações" title="Configurações"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="sync-dot" id="syncDot" data-state="off" aria-hidden="true"></span></button>
     </div>
   </header>
@@ -298,11 +303,7 @@
           <p class="hint">Por padrão, Na fila, Jogando e No aguardo continuam mostrando DLCs. Buscas, coleções e o modal do jogo base sempre exibem todas.</p>
           <label class="switch" style="margin-top:12px"><input type="checkbox" role="switch" id="pref-feedback"> Sons e vibrações sutis</label>
           <p class="hint">Feedback sonoro discreto e vibração leve no celular ao concluir mídias, dar nota 10 e interagir.</p>
-          <div class="keys-actions" style="margin-top:12px"><div class="group">
-            <button class="btn" id="abrirSaude" type="button">Ver saúde da biblioteca</button>
-            <button class="btn" id="abrirConcluidas" type="button">Concluídas por mês</button>
-            <button class="btn" id="abrirConquistas" type="button" hidden>Conquistas</button>
-          </div></div>
+          <p class="hint" style="margin-top:12px">Saúde da biblioteca, Concluídas por mês, Conquistas e Diagnóstico ficam no menu de pontinhos, ao lado do ícone de configurações.</p>
         </div></div></div>
       </div>
 
@@ -534,13 +535,16 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js?v=20"></script>
-<script src="js/catalogo.js?v=40"></script>
+<script src="js/core.js?v=21"></script>
+<script src="js/catalogo.js?v=41"></script>
 <script src="js/midias.js?v=19"></script>
-<script src="js/firebase.js?v=11"></script>
-<script src="js/concluidas.js?v=5"></script>
+<script src="js/firebase.js?v=13"></script>
+<script src="js/concluidas.js?v=6"></script>
 <script src="js/social.js?v=4"></script>
 <script src="js/conquistas.js?v=10"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/ids.js?v=1"></script>
+<script src="js/syncmerge.js?v=1"></script>
+<script src="js/extras.js?v=2"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>

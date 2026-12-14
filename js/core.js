@@ -220,7 +220,7 @@ function aplicarOrdemStatus(cat, grp){
   sincronizarCamposToolbar();
 }
 function aplicarVistaCat(cat){
-  const catsValidas = ['jogo','audiovisual','livro','conquistas','social','concluidas','saude'];
+  const catsValidas = ['jogo','audiovisual','livro','conquistas','social','concluidas','saude','diagnostico'];
   let alvo = catsValidas.includes(cat) ? cat : 'jogo';
   if (alvo === 'social' && !socialAtivo()) alvo = 'jogo';
   if (alvo === 'conquistas' && !conquistasAtivo()) alvo = 'jogo';

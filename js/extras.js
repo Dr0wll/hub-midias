@@ -1,0 +1,282 @@
+/* ---------- menu de páginas extras + diagnóstico ----------
+   Módulo próprio (não mexe no Firebase): o menu reúne as páginas que
+   antes ficavam escondidas em Configurações > Exibição, e o diagnóstico
+   mostra tamanhos, contagens e avisos sem expor nenhuma chave. */
+
+const EXTRAS_PAGINAS = [
+  {cat: 'saude', rotulo: 'Saúde da biblioteca', desc: 'Sem capa, duplicados e pendências'},
+  {cat: 'concluidas', rotulo: 'Concluídas por mês', desc: 'Histórico e estatísticas do que você terminou'},
+  {cat: 'conquistas', rotulo: 'Conquistas', desc: 'Steam e PlayStation', soSeConquistas: true},
+  {cat: 'diagnostico', rotulo: 'Diagnóstico', desc: 'Sincronização, tamanhos e avisos'}
+];
+
+function fecharMenuExtras(){
+  const menu = document.getElementById('extrasMenu');
+  const btn = document.getElementById('extrasBtn');
+  if (menu) menu.hidden = true;
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function abrirPaginaExtra(cat){
+  fecharMenuExtras();
+  if (cat === 'conquistas' && typeof conquistasAtivo === 'function' && !conquistasAtivo()) return;
+  salvarVista();
+  aplicarVistaCat(cat);
+  st.grp = 'todos';
+  render();
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+
+function montarMenuExtras(){
+  const menu = document.getElementById('extrasMenu');
+  if (!menu) return;
+  const paginas = EXTRAS_PAGINAS.filter(p => !p.soSeConquistas || (typeof conquistasAtivo === 'function' && conquistasAtivo()));
+  menu.innerHTML = paginas.map(p =>
+    `<button class="extras-item" type="button" role="menuitem" data-extra-cat="${p.cat}" aria-current="${st.cat === p.cat ? 'page' : 'false'}">
+       <span class="extras-item-rotulo">${esc(p.rotulo)}</span>
+       <span class="extras-item-desc">${esc(p.desc)}</span>
+     </button>`
+  ).join('');
+}
+
+function iniciarExtras(){
+  const btn = document.getElementById('extrasBtn');
+  const menu = document.getElementById('extrasMenu');
+  if (!btn || !menu) return;
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const abrir = menu.hidden;
+    if (abrir) montarMenuExtras();
+    menu.hidden = !abrir;
+    btn.setAttribute('aria-expanded', String(abrir));
+    if (abrir) menu.querySelector('.extras-item')?.focus();
+  });
+  menu.addEventListener('click', e => {
+    const item = e.target.closest('[data-extra-cat]');
+    if (item) abrirPaginaExtra(item.dataset.extraCat);
+  });
+  document.addEventListener('click', e => {
+    if (!menu.hidden && !e.target.closest('.extras-wrap')) fecharMenuExtras();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !menu.hidden) { fecharMenuExtras(); btn.focus(); }
+  });
+  const grid = document.getElementById('grid');
+  if (grid) grid.addEventListener('click', e => {
+    const acao = e.target.closest('[data-diag-acao]')?.dataset.diagAcao;
+    if (acao === 'atualizar') renderDiagnostico();
+    if (acao === 'exportar') exportarDiagnostico();
+    const conf = e.target.closest('[data-diag-conflito]');
+    if (conf) restaurarConflito(Number(conf.dataset.diagConflito));
+  });
+}
+
+/* ---------- diagnóstico ---------- */
+
+function diagBytes(valor){
+  try { return new TextEncoder().encode(JSON.stringify(valor) ?? '').length; }
+  catch { return 0; }
+}
+function diagFmtBytes(n){
+  if (!Number.isFinite(n)) return '—';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1).replace('.', ',') + ' KB';
+  return (n / (1024 * 1024)).toFixed(2).replace('.', ',') + ' MB';
+}
+function diagData(ts){
+  if (!ts) return 'nunca';
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'});
+}
+
+function coletarDiagnostico(){
+  const itens = typeof ITEMS !== 'undefined' && Array.isArray(ITEMS) ? ITEMS : [];
+  const porCat = {jogo: 0, audiovisual: 0, livro: 0};
+  let concluidos = 0, semCapa = 0, semNotaConcluido = 0;
+  const chavesVistas = new Map();
+  let duplicados = 0;
+  itens.forEach(i => {
+    if (porCat[i.c] != null) porCat[i.c]++;
+    const fim = typeof grupo === 'function' && grupo(i) === 'concluido';
+    if (fim) { concluidos++; if (i.n == null) semNotaConcluido++; }
+    if (typeof capaDe === 'function' && !capaDe(i)) semCapa++;
+    const k = i.c + '|' + String(i.t || '').trim().toLowerCase();
+    if (chavesVistas.has(k)) duplicados++; else chavesVistas.set(k, 1);
+  });
+
+  const secoes = [
+    ['Edições', typeof edicoes !== 'undefined' ? edicoes : {}],
+    ['Mídias adicionadas', typeof novos !== 'undefined' ? novos : []],
+    ['Capas', typeof capas !== 'undefined' ? capas : {}],
+    ['Coleções e sequências', typeof colecoes !== 'undefined' ? colecoes : []],
+    ['Conquistas sincronizadas', typeof conquistasSync !== 'undefined' ? conquistasSync : {}],
+    ['Perfil', typeof perfil !== 'undefined' ? perfil : {}]
+  ].map(([nome, valor]) => ({nome, bytes: diagBytes(valor)}));
+  const docBytes = secoes.reduce((a, s) => a + s.bytes, 0);
+  const docLimite = 1024 * 1024;
+
+  const mapa = typeof conquistasMapa === 'function' ? conquistasMapa(true) : {};
+  const entradas = Object.values(mapa);
+  const steam = entradas.filter(e => e.fonte !== 'psn');
+  const psn = entradas.filter(e => e.fonte === 'psn');
+  const comLista = entradas.filter(e => Array.isArray(e.lista) && e.lista.length);
+  const soResumo = entradas.filter(e => !(Array.isArray(e.lista) && e.lista.length));
+  const pendentes = typeof pendentesListaConquistas === 'function' ? pendentesListaConquistas().length : 0;
+
+  let localBytes = 0;
+  const localChaves = [];
+  try {
+    for (let idx = 0; idx < localStorage.length; idx++) {
+      const chave = localStorage.key(idx);
+      const bytes = diagBytes(localStorage.getItem(chave) || '');
+      localBytes += bytes;
+      localChaves.push({chave, bytes});
+    }
+  } catch {}
+  localChaves.sort((a, b) => b.bytes - a.bytes);
+
+  const avisos = [];
+  if (docBytes > docLimite * 0.8) avisos.push('O documento de sincronização passou de 80% do limite do Firebase. Vale separar as conquistas num documento próprio.');
+  if (semCapa) avisos.push(`${semCapa} ${semCapa === 1 ? 'mídia está' : 'mídias estão'} sem capa.`);
+  if (duplicados) avisos.push(`${duplicados} possível(is) duplicado(s) com mesmo nome e categoria.`);
+  if (pendentes) avisos.push(`${pendentes} jogo(s) com conquistas aguardando a lista completa. Use a Sincronização universal.`);
+  if (typeof conquistasAtivo === 'function' && conquistasAtivo()) {
+    if (!(typeof conquistasCfg !== 'undefined' && conquistasCfg.psnWorker)) avisos.push('Worker da PlayStation não configurado neste aparelho.');
+    if (typeof steamPermissao !== 'undefined' && steamPermissao === 'prompt') avisos.push('A pasta da Steam está conectada, mas aguardando permissão de leitura neste aparelho.');
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) avisos.push('Você está offline agora: edições ficam neste aparelho até a conexão voltar.');
+
+  return {
+    geradoEm: new Date().toISOString(),
+    online: typeof navigator === 'undefined' ? null : navigator.onLine,
+    contaConectada: typeof fbUser !== 'undefined' && !!fbUser,
+    statusSync: document.getElementById('syncDot')?.dataset.state || 'off',
+    biblioteca: {total: itens.length, porCat, concluidos, semCapa, semNotaConcluido, duplicados},
+    documento: {bytes: docBytes, limite: docLimite, pct: Math.round(docBytes / docLimite * 100), secoes},
+    conquistas: {
+      steam: steam.length, psn: psn.length, comLista: comLista.length, soResumo: soResumo.length, pendentes,
+      ultimaSteam: typeof steamScanInfo !== 'undefined' ? steamScanInfo.em : null,
+      ultimaPsn: typeof psnScanInfo !== 'undefined' ? psnScanInfo.em : null,
+      pastaSteam: typeof steamPermissao !== 'undefined' ? steamPermissao : 'sem-pasta',
+      workerPsnConfigurado: !!(typeof conquistasCfg !== 'undefined' && conquistasCfg.psnWorker)
+    },
+    armazenamentoLocal: {bytes: localBytes, maioresChaves: localChaves.slice(0, 6)},
+    conflitos: typeof syncConflitos !== 'undefined' && Array.isArray(syncConflitos) ? syncConflitos.slice(-10) : [],
+    avisos
+  };
+}
+
+function diagLinha(rotulo, valor){
+  return `<div class="diag-linha"><span>${esc(rotulo)}</span><b>${esc(String(valor))}</b></div>`;
+}
+
+function renderDiagnostico(){
+  const grid = document.getElementById('grid');
+  if (!grid) return;
+  const d = coletarDiagnostico();
+  const statusSync = {ok: 'Sincronizado', syncing: 'Sincronizando…', err: 'Erro na sincronização', off: 'Desconectado'}[d.statusSync] || d.statusSync;
+  const secoesHtml = d.documento.secoes.map(s => {
+    const pct = d.documento.bytes ? Math.max(1, Math.round(s.bytes / d.documento.bytes * 100)) : 0;
+    return `<div class="diag-barra"><div class="diag-barra-topo"><span>${esc(s.nome)}</span><b>${diagFmtBytes(s.bytes)}</b></div><div class="diag-trilho"><span style="width:${pct}%"></span></div></div>`;
+  }).join('');
+  const avisosHtml = d.avisos.length
+    ? `<ul class="diag-avisos">${d.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul>`
+    : '<p class="diag-ok">Nenhum aviso no momento. Está tudo em ordem.</p>';
+
+  grid.innerHTML = `<section class="diag">
+    <div class="diag-acoes">
+      <button class="btn" type="button" data-diag-acao="atualizar">Atualizar diagnóstico</button>
+      <button class="btn" type="button" data-diag-acao="exportar">Exportar diagnóstico (sem chaves)</button>
+    </div>
+    <div class="diag-grade">
+      <article class="diag-card">
+        <h2>Sincronização</h2>
+        ${diagLinha('Conexão', d.online ? 'Online' : 'Offline')}
+        ${diagLinha('Conta Google', d.contaConectada ? 'Conectada' : 'Não conectada')}
+        ${diagLinha('Estado', statusSync)}
+        ${diagLinha('Documento do Firebase', `${diagFmtBytes(d.documento.bytes)} de 1 MB (${d.documento.pct}%)`)}
+        <div class="diag-trilho diag-trilho-grande"><span style="width:${Math.min(100, d.documento.pct)}%"></span></div>
+        ${secoesHtml}
+      </article>
+      <article class="diag-card">
+        <h2>Biblioteca</h2>
+        ${diagLinha('Mídias no total', d.biblioteca.total)}
+        ${diagLinha('Jogos', d.biblioteca.porCat.jogo)}
+        ${diagLinha('Audiovisual', d.biblioteca.porCat.audiovisual)}
+        ${diagLinha('Leitura', d.biblioteca.porCat.livro)}
+        ${diagLinha('Concluídas', d.biblioteca.concluidos)}
+        ${diagLinha('Sem capa', d.biblioteca.semCapa)}
+        ${diagLinha('Concluídas sem nota', d.biblioteca.semNotaConcluido)}
+        ${diagLinha('Possíveis duplicados', d.biblioteca.duplicados)}
+      </article>
+      <article class="diag-card">
+        <h2>Conquistas</h2>
+        ${diagLinha('Jogos Steam', d.conquistas.steam)}
+        ${diagLinha('Jogos PlayStation', d.conquistas.psn)}
+        ${diagLinha('Com lista completa', d.conquistas.comLista)}
+        ${diagLinha('Só com resumo', d.conquistas.soResumo)}
+        ${diagLinha('Aguardando lista', d.conquistas.pendentes)}
+        ${diagLinha('Última leitura Steam', diagData(d.conquistas.ultimaSteam))}
+        ${diagLinha('Última sincronização PSN', diagData(d.conquistas.ultimaPsn))}
+        ${diagLinha('Pasta Steam neste aparelho', d.conquistas.pastaSteam)}
+        ${diagLinha('Worker PSN configurado', d.conquistas.workerPsnConfigurado ? 'Sim' : 'Não')}
+      </article>
+      <article class="diag-card">
+        <h2>Este aparelho</h2>
+        ${diagLinha('Dados locais (localStorage)', diagFmtBytes(d.armazenamentoLocal.bytes))}
+        ${d.armazenamentoLocal.maioresChaves.map(c => diagLinha(c.chave, diagFmtBytes(c.bytes))).join('')}
+        ${diagLinha('Espaço do navegador', 'calculando…')}
+      </article>
+      <article class="diag-card diag-card-largo">
+        <h2>Avisos</h2>
+        ${avisosHtml}
+      </article>
+      ${d.conflitos.length ? `<article class="diag-card diag-card-largo">
+        <h2>Conflitos de sincronização resolvidos</h2>
+        <ul class="diag-avisos">${d.conflitos.map((c, i) => `<li>${esc(c.caminho)} — venceu ${c.vencedor === 'local' ? 'este aparelho' : c.vencedor === 'remoto' ? 'o outro aparelho' : c.vencedor} em ${esc(diagData(c.em))}. ${c.vencedor === 'local' || c.vencedor === 'remoto' ? `<button class="link" type="button" data-diag-conflito="${i}">Restaurar o valor que perdeu</button>` : ''}</li>`).join('')}</ul>
+      </article>` : ''}
+    </div>
+  </section>`;
+
+  if (navigator.storage && navigator.storage.estimate) {
+    navigator.storage.estimate().then(est => {
+      const linhas = grid.querySelectorAll('.diag-linha');
+      const alvo = [...linhas].find(l => l.querySelector('span')?.textContent === 'Espaço do navegador');
+      if (alvo && est.usage != null) alvo.querySelector('b').textContent = diagFmtBytes(est.usage) + (est.quota ? ' de ' + diagFmtBytes(est.quota) : '');
+    }).catch(() => {});
+  }
+}
+
+function exportarDiagnostico(){
+  const dados = coletarDiagnostico();
+  const blob = new Blob([JSON.stringify(dados, null, 2)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'hub-diagnostico-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('Diagnóstico exportado, sem nenhuma chave.');
+}
+
+/* Restaura o valor perdedor de um conflito registrado. */
+function restaurarConflito(indice){
+  const lista = typeof syncConflitos !== 'undefined' ? syncConflitos.slice(-10) : [];
+  const c = lista[indice];
+  if (!c) return;
+  const perdedor = c.vencedor === 'local' ? c.remoto : c.local;
+  const [secao, entidade, campo] = c.caminho.split('|');
+  if (secao === 'edicoes') { (edicoes[entidade] ||= {})[campo] = perdedor; gravarEdicoes(); }
+  else if (secao === 'capas') { capas[entidade] = perdedor; gravarJSON(CAPAS_KEY, capas); }
+  else if (secao === 'perfil') { perfil[campo] = perdedor; gravarJSON(PERFIL_KEY, perfil); }
+  else if (secao === 'fontes') { configFontes[campo] = perdedor; gravarFontes(); }
+  else if (secao === 'novos' || secao === 'colecoes') {
+    const listaItens = secao === 'novos' ? novos : colecoes;
+    const item = listaItens.find(x => (x.key || x.id) === entidade);
+    if (!item) return toast('Esse item não existe mais; não dá pra restaurar.');
+    item[campo] = perdedor;
+    gravarJSON(secao === 'novos' ? NOVOS_KEY : COLECOES_KEY, listaItens);
+  } else return;
+  recarregarItens();
+  toast('Valor restaurado. Ele sincroniza como uma edição nova.');
+  renderDiagnostico();
+}

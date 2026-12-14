@@ -326,22 +326,36 @@ function conclClique(e){
   if (m) { const idx = parseInt(m.dataset.mes, 10); conclUI.mes = conclUI.mes === idx ? null : idx; render(); return true; }
   return false;
 }
+/* Backup SEM segredos: chaves de API, chave do Worker PSN e código social
+   ficam só neste aparelho. Função pura, testada em testes/smoke.mjs. */
+function montarBackup(d){
+  const cfg = {...(d.conquistasCfg || {})};
+  delete cfg.psnKey;
+  const perfilLimpo = {...(d.perfil || {})};
+  delete perfilLimpo.codigo;
+  return {
+    versao: 2, escalaNotas: 10, exportado: new Date().toISOString(),
+    edicoes: d.edicoes, novos: d.novos, capas: d.capas, fontes: d.fontes,
+    perfil: perfilLimpo, colecoes: d.colecoes, conquistas: d.conquistas,
+    conquistasCfg: cfg
+  };
+}
 function exportarBackup(){
-  const dados = {versao: 1, escalaNotas: 10, exportado: new Date().toISOString(), edicoes, novos, capas, chaves, fontes: configFontes, perfil, colecoes, conquistas: conquistasSync, conquistasCfg};
+  const dados = montarBackup({edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conquistasSync, conquistasCfg});
   const blob = new Blob([JSON.stringify(dados, null, 2)], {type: 'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'hub-backup-' + new Date().toISOString().slice(0, 10) + '.json';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast('Backup exportado.');
+  toast('Backup exportado, sem nenhuma chave.');
 }
 function importarBackup(file){
   const r = new FileReader();
   r.onload = () => {
     let d;
     try { d = JSON.parse(r.result); } catch (err) { return toast('Arquivo inválido.'); }
-    if (!d || d.versao !== 1 || typeof d.edicoes !== 'object') return toast('Esse arquivo não é um backup deste site.');
+    if (!d || ![1, 2].includes(d.versao) || typeof d.edicoes !== 'object') return toast('Esse arquivo não é um backup deste site.');
     if (!confirm('Substituir os dados atuais pelo backup?')) return;
     edicoes = d.edicoes || {};
     novos = Array.isArray(d.novos) ? d.novos.map(n => ({...n, key: n.key || (n.c + '|' + n.t)})) : [];
@@ -359,7 +373,9 @@ function importarBackup(file){
       gravarJSON(CONQUISTAS_KEY, conquistasSync);
     }
     if (d.conquistasCfg) {
+      const psnKeyLocal = conquistasCfg.psnKey || '';
       conquistasCfg = normalizarConqCfg(d.conquistasCfg);
+      if (!conquistasCfg.psnKey && psnKeyLocal) conquistasCfg.psnKey = psnKeyLocal;
       try {
         if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
         else localStorage.removeItem('hub-psn-key-v1');
@@ -368,6 +384,8 @@ function importarBackup(file){
     }
     gravarEdicoes(); gravarJSON(NOVOS_KEY, novos); gravarJSON(CAPAS_KEY, capas);
     gravarFontes(); gravarJSON(PERFIL_KEY, perfil);
+    if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
+    if (typeof syncImportacaoConcluida === 'function') syncImportacaoConcluida();
     recarregarItens(); montarFontes();
     if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
     if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();
