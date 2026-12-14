@@ -166,6 +166,17 @@ function coletarDiagnostico(){
       workerPsnConfigurado: !!(typeof conquistasCfg !== 'undefined' && conquistasCfg.psnWorker)
     },
     armazenamentoLocal: {bytes: localBytes, maioresChaves: localChaves.slice(0, 6)},
+    detalheConquistas: Object.entries(mapa).map(([id, e]) => ({
+      id, n: e.n || '', done: Number(e.done || 0), tot: Number(e.tot || 0),
+      achs: Array.isArray(e.achs) ? e.achs.length : 0,
+      desbloq: Array.isArray(e.achs) ? e.achs.filter(a => a && a[5]).length : 0
+    })).sort((a, b) => (b.tot - b.done) - (a.tot - a.done)),
+    detalheSteamLocal: (typeof steamLocal !== 'undefined' && steamLocal && typeof steamLocal === 'object')
+      ? Object.entries(steamLocal).map(([id, e]) => ({
+          id, n: e?.n || '', done: Number(e?.done || 0), tot: Number(e?.tot || 0),
+          desbloq: Array.isArray(e?.achs) ? e.achs.filter(a => a && a[5]).length : 0
+        }))
+      : [],
     conflitos: typeof syncConflitos !== 'undefined' && Array.isArray(syncConflitos) ? syncConflitos.slice(-10) : [],
     avisos
   };
