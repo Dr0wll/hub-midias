@@ -107,17 +107,21 @@ function coletarDiagnostico(){
     if (chavesVistas.has(k)) duplicados++; else chavesVistas.set(k, 1);
   });
 
+  const conqSeparadas = (() => { try { return localStorage.getItem('hub-conq-separadas-v1') === '1'; } catch { return false; } })();
   const secoes = [
     ['Edições', typeof edicoes !== 'undefined' ? edicoes : {}],
     ['Mídias adicionadas', typeof novos !== 'undefined' ? novos : []],
     ['Capas', typeof capas !== 'undefined' ? capas : {}],
     ['Coleções e sequências', typeof colecoes !== 'undefined' ? colecoes : []],
     ['Conquistas sincronizadas', typeof conquistasSync !== 'undefined' ? conquistasSync : {}],
-    ['Perfil', typeof perfil !== 'undefined' ? perfil : {}]
-  ].map(([nome, valor]) => ({nome, bytes: diagBytes(valor)}));
-  const conqSeparadas = (() => { try { return localStorage.getItem('hub-conq-separadas-v1') === '1'; } catch { return false; } })();
-  const carimbosBytes = diagBytes(typeof syncCarimbos !== 'undefined' ? syncCarimbos : {});
-  const docBytes = secoes.reduce((a, s) => a + (conqSeparadas && s.nome.startsWith('Conquistas') ? 0 : s.bytes), 0) + carimbosBytes;
+    ['Perfil', typeof perfil !== 'undefined' ? perfil : {}],
+    ['Carimbos de sync', typeof syncCarimbos !== 'undefined' ? syncCarimbos : {}]
+  ].map(([nome, valor]) => ({
+    nome,
+    bytes: diagBytes(valor),
+    noDocPrincipal: !(conqSeparadas && nome.startsWith('Conquistas'))
+  }));
+  const docBytes = secoes.reduce((a, s) => a + (s.noDocPrincipal ? s.bytes : 0), 0);
   const docLimite = 1024 * 1024;
 
   const mapa = typeof conquistasMapa === 'function' ? conquistasMapa(true) : {};
@@ -191,10 +195,12 @@ function renderDiagnostico(){
   if (!grid) return;
   const d = coletarDiagnostico();
   const statusSync = {ok: 'Sincronizado', syncing: 'Sincronizando…', err: 'Erro na sincronização', off: 'Desconectado'}[d.statusSync] || d.statusSync;
-  const secoesHtml = d.documento.secoes.map(s => {
-    const pct = d.documento.bytes ? Math.max(1, Math.round(s.bytes / d.documento.bytes * 100)) : 0;
+  const secoesDoc = d.documento.secoes.filter(s => s.noDocPrincipal !== false);
+  const secoesFora = d.documento.secoes.filter(s => s.noDocPrincipal === false);
+  const secoesHtml = secoesDoc.map(s => {
+    const pct = d.documento.bytes ? Math.min(100, Math.max(1, Math.round(s.bytes / d.documento.bytes * 100))) : 0;
     return `<div class="diag-barra"><div class="diag-barra-topo"><span>${esc(s.nome)}</span><b>${diagFmtBytes(s.bytes)}</b></div><div class="diag-trilho"><span style="width:${pct}%"></span></div></div>`;
-  }).join('');
+  }).join('') + secoesFora.map(s => `<div style="margin-top:10px">${diagLinha(`${s.nome} (docs próprios)`, diagFmtBytes(s.bytes))}</div>`).join('');
   const avisosHtml = d.avisos.length
     ? `<ul class="diag-avisos">${d.avisos.map(a => `<li>${esc(a)}</li>`).join('')}</ul>`
     : '<p class="diag-ok">Nenhum aviso no momento. Está tudo em ordem.</p>';

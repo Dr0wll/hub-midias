@@ -200,4 +200,42 @@ teste('mesclarEntradaConquista nao mistura conquistas de nomes diferentes pelo i
   assert.equal(lista.find(a => a[0] === 'OutraA')[5], 1);
 });
 
+teste('diagnostico exclui conquistas separadas do documento principal e inclui syncCarimbos', () => {
+  const ctx = {console, TextEncoder, navigator: {onLine: true},
+    document: {getElementById: () => null, addEventListener: () => {}},
+    localStorage: {length: 0, key: () => null, getItem: k => k === 'hub-conq-separadas-v1' ? '1' : null},
+    esc: s => String(s), ITEMS: [], edicoes: {a: {s: 'Jogando'}}, novos: [], capas: {}, colecoes: [],
+    perfil: {}, syncCarimbos: {'edicoes|a|s': 123456},
+    conquistasSync: {'10': {n: 'Jogo', tot: 1, done: 1, ult: 1, achsStr: 'x'.repeat(2000)}},
+    conquistasCfg: {psnWorker: 'https://w'},
+    conquistasAtivo: () => true, conquistasMapa: () => ({}), pendentesListaConquistas: () => []};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/extras.js'), 'utf8'), ctx);
+  const diag = ctx.coletarDiagnostico();
+  const secConq = diag.documento.secoes.find(s => s.nome.startsWith('Conquistas'));
+  const secCar = diag.documento.secoes.find(s => s.nome === 'Carimbos de sync');
+  assert.ok(secConq && secConq.noDocPrincipal === false);
+  assert.ok(secCar && secCar.noDocPrincipal === true && secCar.bytes > 0);
+  assert.ok(diag.documento.bytes < secConq.bytes, 'conquistas separadas nao entram no total do doc principal');
+});
+
+teste('sw.js nao pre-cacheia js/ ou css/ sem ?v=', () => {
+  let arquivos = [];
+  const ctx = {
+    self: {addEventListener: () => {}, skipWaiting: () => {}, clients: {claim: () => {}}},
+    caches: {}, fetch: () => {}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'sw.js'), 'utf8') + '\nthis.__ARQ = ARQUIVOS;', ctx);
+  arquivos = ctx.__ARQ;
+  assert.ok(Array.isArray(arquivos) && arquivos.length > 0);
+  assert.equal(arquivos.some(a => /^(js|css)\//.test(a) && !a.includes('?v=')), false);
+});
+
+teste('firebase.js trava enviarAgora com fbDocPronto e sem setTimeout cego de 2500ms', () => {
+  const src = readFileSync(join(raiz, 'js/firebase.js'), 'utf8');
+  assert.ok(src.includes('if (!fbDocRef || !fbDocPronto) return;'));
+  assert.equal(/setTimeout\s*\([^)]*enviarAgora\(\)\s*,\s*2500\s*\)/.test(src), false);
+});
+
 console.log(`\n${passaram} testes passaram${process.exitCode ? ' (com falhas acima)' : ''}.`);

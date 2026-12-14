@@ -155,22 +155,6 @@ function fmtDuracaoDias(ini, fim){
 function modalAberto(){
   return !!document.getElementById('modal')?.open;
 }
-
-function concluirHoje(key){
-  const i = ITEMS.find(x => x.key === key);
-  if (!i) return;
-  const stConcl = CATS[i.c]?.concl || 'Zerado';
-  const hoje = hojeISO();
-  const patch = {s: stConcl, k: hoje};
-  if (atual(i) !== stConcl) patch.statusEm = Date.now();
-  edicoes[key] = {...(edicoes[key] || {}), ...patch};
-  gravarEdicoes();
-  recarregarItens();
-  render();
-  if (modalKey === key && modalAberto()) preencherSheet(key);
-  feedbackUI('concluir');
-  toast(`“${i.t}” marcado como ${stConcl.toLowerCase()} em ${fmtData(hoje)}.`);
-}
 function aplicarTema(){
   document.documentElement.dataset.tema = 'oled';
   const metaTheme = document.querySelector('meta[name="theme-color"]');

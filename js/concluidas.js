@@ -378,6 +378,7 @@ function importarBackup(file){
       if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
         conquistasSync = sanitizarConquistasParaSync(d.conquistas);
         gravarJSON(CONQUISTAS_KEY, conquistasSync);
+        try { localStorage.removeItem('hub-conq-enviadas-v1'); } catch {}
       }
       if (d.conquistasCfg) {
         const psnKeyLocal = conquistasCfg.psnKey || '';

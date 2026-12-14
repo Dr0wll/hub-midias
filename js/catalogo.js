@@ -1,12 +1,5 @@
 /* ---------- construção dos controles ---------- */
 let ultimaCatCatalogo = 'jogo';
-function atualizarBotoesTopo(){
-  const abConq = document.getElementById('abrirConquistas');
-  if (abConq) {
-    const ativo = typeof conquistasAtivo === 'function' && conquistasAtivo();
-    abConq.hidden = !ativo;
-  }
-}
 function montarCategorias(){
   const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Audiovisual','Audiovisual'],['livro','Leitura','Leitura']];
   const catsEl = document.getElementById('cats');
@@ -23,7 +16,6 @@ function montarCategorias(){
       render();
     });
   }
-  atualizarBotoesTopo();
 }
 function atualizarIndicador(seg, selector){
   if (!seg) return;
@@ -406,7 +398,6 @@ function renderControles(){
     if (nh) nh.textContent = cnt;
   });
   if (typeof atualizarBotaoSocial === 'function') atualizarBotaoSocial();
-  if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   const catItens = ITEMS.filter(doCat);
   const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'social' || st.cat === 'conquistas' || st.cat === 'diagnostico';
   const stSel = document.getElementById('statusSel');
@@ -458,7 +449,6 @@ function render(){
   if (st.cat === 'social' && !socialAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   if (st.cat === 'conquistas' && !conquistasAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   salvarVista();
-  if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   if (typeof atualizarBotaoSocial === 'function') atualizarBotaoSocial();
   const conclOn = st.cat === 'concluidas';
   const diagOn = st.cat === 'diagnostico';

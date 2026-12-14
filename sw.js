@@ -2,12 +2,9 @@
    Estratégia: rede primeiro para a página (versão nova chega rápido),
    cache como reserva offline; arquivos do app em cache com atualização
    em segundo plano. Ao publicar uma versão, suba o número do CACHE. */
-const CACHE = 'hub-v12';
+const CACHE = 'hub-v13';
 const ARQUIVOS = [
-  './', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
-  'css/base.css', 'css/social.css', 'css/temas.css', 'css/conquistas.css', 'css/extras.css',
-  'js/core.js', 'js/catalogo.js', 'js/midias.js', 'js/firebase.js', 'js/concluidas.js',
-  'js/social.js', 'js/conquistas.js', 'js/ids.js', 'js/syncmerge.js', 'js/extras.js', 'js/app.js'
+  './', 'index.html', 'manifest.json?v=2', 'icon-192.png', 'icon-512.png'
 ];
 
 self.addEventListener('install', e => {

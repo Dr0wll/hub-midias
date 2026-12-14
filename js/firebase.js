@@ -335,7 +335,7 @@ const FIREBASE_CONFIG_PADRAO = {
 };
 const fbCfg = FIREBASE_CONFIG_PADRAO;
 let fbAuth = null, fbDb = null, fbDocRef = null, fbUnsub = null, fbTimer = null;
-let fbConqCol = null, fbConqUnsub = null, conqSeparadas = false, conqMigracaoTentada = false, fbConqPronto = false;
+let fbConqCol = null, fbConqUnsub = null, conqSeparadas = false, conqMigracaoTentada = false, fbConqPronto = false, fbDocPronto = false;
 try { conqSeparadas = localStorage.getItem('hub-conq-separadas-v1') === '1'; } catch {}
 function marcarConqSeparadas(v){
   conqSeparadas = !!v;
@@ -408,10 +408,10 @@ function agendarEnvio(){
   clearTimeout(fbTimer);
   fbPendente = true;
   setSyncEstado('syncing', 'Sincronizando…');
-  fbTimer = setTimeout(enviarAgora, 800);
+  if (fbDocPronto) fbTimer = setTimeout(enviarAgora, 800);
 }
 function enviarAgora(){
-  if (!fbDocRef) return;
+  if (!fbDocRef || !fbDocPronto) return;
   clearTimeout(fbTimer);
   fbTimer = null;
   fbPendente = false;
@@ -575,10 +575,27 @@ function aplicarRemoto(d){
     [...achatadoLocal].some(([c, v]) => !syncIgual(v, achatadoRemoto.has(c) ? achatadoRemoto.get(c) : undefined));
   if (difere) agendarEnvio();
 }
+function tentarMigrarConquistasSeparadas(){
+  if (!fbDocRef || !fbDocPronto || conqSeparadas || conqMigracaoTentada) return;
+  conqMigracaoTentada = true;
+  const tinhaConq = Object.keys(conquistasSync || {}).length > 0;
+  enviarConquistasSeparadas()
+    .then(() => {
+      fbConqPronto = true;
+      marcarConqSeparadas(true);
+      if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
+      agendarEnvio();
+      if (tinhaConq) toast('Conquistas movidas para documentos próprios: o documento principal ficou leve.');
+    })
+    .catch(() => {
+      setStatusFb('Para separar as conquistas e nunca encher o documento, atualize as regras do Firestore (Configurações > Sincronização e acesso > Copiar regras).');
+    });
+}
 function ligarSync(uid){
   desligarSync();
   fbDocRef = fbDb.collection('usuarios').doc(uid);
   fbConqCol = fbDocRef.collection('conquistas');
+  let fbConqPrimeiroSnap = true;
   fbConqUnsub = fbConqCol.onSnapshot(snap => {
     fbConqPronto = true;
     if (snap.metadata.hasPendingWrites) return;
@@ -607,17 +624,28 @@ function ligarSync(uid){
       render();
       if (typeof modalKey !== 'undefined' && modalKey && typeof modalAberto === 'function' && modalAberto() && typeof preencherSheet === 'function') preencherSheet(modalKey);
       if (document.getElementById('conqDlg')?.open && typeof renderConquistasDlg === 'function') renderConquistasDlg();
+    } else if (typeof reconstruirConquistasSync === 'function') {
+      reconstruirConquistasSync(false);
     }
     // Reparo da nuvem: se o que ficou aqui (mescla + camada local da Steam)
     // é melhor/diferente do documento que está na nuvem — ex.: outro
     // aparelho gravou a lista zerada — reenvia a versão boa. O registro de
     // "já enviado" é invalidado nesses jogos, senão ele bloquearia o reparo
     // achando que a nuvem já tem a versão boa.
-    const reparar = Object.keys(recebidas).filter(id =>
-      !(conquistasCfg.removidos && conquistasCfg.removidos[id]) &&
-      (typeof nuvemPrecisaReparoConquista === 'function'
-        ? nuvemPrecisaReparoConquista(conquistasSync[id], recebidas[id])
-        : JSON.stringify(conquistasSync[id]) !== JSON.stringify(recebidas[id])));
+    const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
+    const idsNaNuvem = new Set(snap.docs.map(doc => decodeURIComponent(doc.id)));
+    const faltandoNaNuvem = fbConqPrimeiroSnap
+      ? Object.keys(conquistasSync || {}).filter(id => !removidos[id] && !idsNaNuvem.has(id))
+      : [];
+    fbConqPrimeiroSnap = false;
+    const reparar = [...new Set([
+      ...Object.keys(recebidas).filter(id =>
+        !removidos[id] &&
+        (typeof nuvemPrecisaReparoConquista === 'function'
+          ? nuvemPrecisaReparoConquista(conquistasSync[id], recebidas[id])
+          : JSON.stringify(conquistasSync[id]) !== JSON.stringify(recebidas[id]))),
+      ...faltandoNaNuvem
+    ])];
     if (reparar.length) {
       try {
         const enviadas = lerJSON('hub-conq-enviadas-v1', {});
@@ -627,31 +655,29 @@ function ligarSync(uid){
       agendarEnvio();
     }
   }, () => { /* sem permissão ainda: segue no modo antigo até atualizar as regras */ });
-  if (!conqSeparadas && !conqMigracaoTentada) {
-    conqMigracaoTentada = true;
-    enviarConquistasSeparadas()
-      .then(() => {
-        fbConqPronto = true;
-        marcarConqSeparadas(true);
-        if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
-        agendarEnvio();
-        toast('Conquistas movidas para documentos próprios: o documento principal ficou leve.');
-      })
-      .catch(() => {
-        setStatusFb('Para separar as conquistas e nunca encher o documento, atualize as regras do Firestore (Configurações > Sincronização e acesso > Copiar regras).');
-      });
-  }
-  setTimeout(() => { if (fbDocRef) enviarAgora(); }, 2500);
   fbUnsub = fbDocRef.onSnapshot(snap => {
-    if (snap.data()?.rev?.cli === fbClientId) { if (!snap.metadata.hasPendingWrites) setSyncEstado('ok', 'Sincronizado'); return; }
     if (!snap.exists) {
-      if (!snap.metadata.fromCache) enviarAgora();
-      else setSyncEstado(navigator.onLine ? 'ok' : 'off', navigator.onLine ? 'Sincronizado' : 'Offline (cache local)');
+      if (!snap.metadata.fromCache) {
+        fbDocPronto = true;
+        tentarMigrarConquistasSeparadas();
+        enviarAgora();
+      } else {
+        setSyncEstado(navigator.onLine ? 'ok' : 'off', navigator.onLine ? 'Sincronizado' : 'Offline (cache local)');
+      }
       return;
     }
+    fbDocPronto = true;
     const d = snap.data();
     const ehEcoProprio = !!(d && d.rev && d.rev.cli === fbClientId);
-    if (!ehEcoProprio) aplicarRemoto(d);
+    if (ehEcoProprio) {
+      if (!snap.metadata.hasPendingWrites) setSyncEstado('ok', 'Sincronizado');
+      tentarMigrarConquistasSeparadas();
+      if (fbPendente && !fbTimer) agendarEnvio();
+      return;
+    }
+    aplicarRemoto(d);
+    tentarMigrarConquistasSeparadas();
+    if (fbPendente && !fbTimer) agendarEnvio();
     if (snap.metadata.fromCache && !navigator.onLine) {
       setStatusFb('Offline · usando cache local');
       setSyncEstado('off', 'Offline (cache local)');
@@ -666,7 +692,8 @@ function ligarSync(uid){
 }
 function desligarSync(){
   clearTimeout(fbTimer); fbTimer = null;
-  fbPendente = false; fbEmVoo = 0; fbConqPronto = false;
+  fbPendente = false; fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false;
+  enviarAgora._ultimaAssinatura = null;
   if (fbUnsub) fbUnsub();
   if (fbConqUnsub) fbConqUnsub();
   fbUnsub = null; fbDocRef = null; fbConqCol = null; fbConqUnsub = null;

@@ -2372,36 +2372,50 @@ async function atualizarConquistasSteamJogo(appId){
       return true;
     }
   }
-  if (typeof fbConqCol !== 'undefined' && fbConqCol) {
+  if (typeof fbConqCol !== 'undefined' && fbConqCol || typeof fbDocRef !== 'undefined' && fbDocRef) {
     toast(`Sincronizando “${nome}” com a nuvem…`);
-    try {
-      const ref = fbConqCol.doc(encodeURIComponent(sid));
-      const snap = await ref.get({source: 'server'}).catch(() => ref.get());
-      if (snap.exists) {
-        const rem = typeof sanitizarConquistasParaSync === 'function'
-          ? sanitizarConquistasParaSync({[sid]: snap.data()})[sid]
-          : snap.data();
-        if (rem) {
-          const antesDone = Number(conquistasSync[sid]?.done || 0);
-          const antesLista = typeof conquistasSync[sid]?.achsStr === 'string' ? conquistasSync[sid].achsStr.length : 0;
-          conquistasSync[sid] = typeof mesclarEntradaConquista === 'function'
-            ? mesclarEntradaConquista(conquistasSync[sid], rem)
-            : rem;
-          try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
-          reconstruirConquistasSync(false);
-          sincronizarPlatinadosConquistas(true);
-          render();
-          if (document.getElementById('conqDlg')?.open && conqDlgUI.appId === sid) renderConquistasDlg();
-          if (modalKey && modalAberto()) preencherSheet(modalKey);
-          const dep = conquistasSync[sid];
-          const mudou = Number(dep?.done || 0) !== antesDone || (typeof dep?.achsStr === 'string' ? dep.achsStr.length : 0) !== antesLista;
-          toast(mudou
-            ? `“${nome}” atualizado (${dep.done}/${dep.tot})!`
-            : `“${nome}” já está em dia com a nuvem. Novos desbloqueios vêm da pasta Steam no PC.`);
-          return true;
+    let rem = null;
+    if (typeof fbConqCol !== 'undefined' && fbConqCol) {
+      try {
+        const ref = fbConqCol.doc(encodeURIComponent(sid));
+        const snap = await ref.get({source: 'server'}).catch(() => ref.get());
+        if (snap.exists) {
+          rem = typeof sanitizarConquistasParaSync === 'function'
+            ? sanitizarConquistasParaSync({[sid]: snap.data()})[sid]
+            : snap.data();
         }
-      }
-    } catch {}
+      } catch {}
+    }
+    if (!rem && typeof fbDocRef !== 'undefined' && fbDocRef) {
+      try {
+        const docSnap = await fbDocRef.get({source: 'server'}).catch(() => fbDocRef.get());
+        const rawDoc = docSnap.exists ? docSnap.data()?.conquistas?.[sid] : null;
+        if (rawDoc) {
+          rem = typeof sanitizarConquistasParaSync === 'function'
+            ? sanitizarConquistasParaSync({[sid]: rawDoc})[sid]
+            : rawDoc;
+        }
+      } catch {}
+    }
+    if (rem) {
+      const antesDone = Number(conquistasSync[sid]?.done || 0);
+      const antesLista = typeof conquistasSync[sid]?.achsStr === 'string' ? conquistasSync[sid].achsStr.length : 0;
+      conquistasSync[sid] = typeof mesclarEntradaConquista === 'function'
+        ? mesclarEntradaConquista(conquistasSync[sid], rem)
+        : rem;
+      try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
+      reconstruirConquistasSync(false);
+      sincronizarPlatinadosConquistas(true);
+      render();
+      if (document.getElementById('conqDlg')?.open && conqDlgUI.appId === sid) renderConquistasDlg();
+      if (modalKey && modalAberto()) preencherSheet(modalKey);
+      const dep = conquistasSync[sid];
+      const mudou = Number(dep?.done || 0) !== antesDone || (typeof dep?.achsStr === 'string' ? dep.achsStr.length : 0) !== antesLista;
+      toast(mudou
+        ? `“${nome}” atualizado (${dep.done}/${dep.tot})!`
+        : `“${nome}” já está em dia com a nuvem. Novos desbloqueios vêm da pasta Steam no PC.`);
+      return true;
+    }
   }
   const cur = conquistasMapaRaw()[sid];
   const temLista = Array.isArray(cur?.achs) && cur.achs.length > 0;
@@ -2770,7 +2784,6 @@ async function iniciarConquistasSteam(){
   }
   atualizarStatusSteamUI();
   atualizarStatusPsnUI();
-  if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   render();
   if (conquistasAtivo() && conquistasCfg.psnWorker) {
     let ultPsnSync = 0, precisaPlatMig = false;
