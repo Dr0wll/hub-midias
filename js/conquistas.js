@@ -212,6 +212,7 @@ function salvarConqCfg(dispararSync = true){
 function conquistasMapaRaw(){
   const out = {};
   const srcs = [conquistasSync, steamLocal];
+  const qtdDesbloq = achs => (Array.isArray(achs) ? achs.filter(a => a && a[5]).length : 0);
   for (const src of srcs) {
     if (!src || typeof src !== 'object') continue;
     for (const [id, ent] of Object.entries(src)) {
@@ -223,10 +224,25 @@ function conquistasMapaRaw(){
       if (!cur || temAchsEnt || !temAchsCur) {
         const merged = {...(cur || {}), ...ent};
         delete merged.achsStr;
-        if (temAchsEnt) merged.achs = achsEnt;
+        // Uma lista puxada da página pública da Steam vem sem o estado de
+        // desbloqueio (tudo zerado). Ela nunca pode apagar uma lista que já
+        // tinha conquistas desbloqueadas, nem o total de um resumo sincronizado.
+        if (temAchsEnt && temAchsCur && qtdDesbloq(achsEnt) === 0 && qtdDesbloq(cur.achs) > 0) {
+          merged.achs = cur.achs;
+          merged.done = cur.done;
+          merged.ult = Math.max(Number(cur.ult || 0), Number(ent.ult || 0));
+        } else if (temAchsEnt) merged.achs = achsEnt;
         else if (temAchsCur) merged.achs = cur.achs;
         else delete merged.achs;
+        if (cur && Number(cur.done || 0) > Number(merged.done || 0) && qtdDesbloq(merged.achs) === 0) {
+          merged.done = cur.done;
+          merged.ult = Math.max(Number(cur.ult || 0), Number(merged.ult || 0));
+        }
         out[id] = merged;
+      } else if (Number(ent.done || 0) > Number(cur.done || 0)) {
+        // Resumo sincronizado mais novo que a lista local: mantém a lista,
+        // mas não perde o progresso maior que veio da sincronização.
+        out[id] = {...cur, done: ent.done, ult: Math.max(Number(cur.ult || 0), Number(ent.ult || 0))};
       }
     }
   }
@@ -409,10 +425,47 @@ function reconstruirConquistasSync(dispararSync = true){
   };
   const novo = {};
   let usedBytes = 2;
+  // As conquistas dividem o documento do Firestore (limite de 1 MiB) com o
+  // resto dos dados. Em vez de um teto fixo, usa o espaço que sobra de verdade:
+  // estima o tamanho dos outros dados sincronizados e fica com o restante,
+  // mantendo uma margem folgada pro limite do documento.
+  let restoBytes = 0;
+  try {
+    for (const k of (typeof SYNC_KEYS_LIST !== 'undefined' ? SYNC_KEYS_LIST : [])) {
+      if (k === CONQUISTAS_KEY) continue;
+      restoBytes += byteSizeUTF8(localStorage.getItem(k) || '');
+    }
+  } catch {}
+  const orcamento = Math.max(180000, Math.min(820000, 880000 - restoBytes));
+  const tetoBytes = Math.max(CONQ_SYNC_MAX_BYTES, orcamento);
+  // Ícones da Steam sincronizam só pelo nome do arquivo; a URL completa é
+  // remontada na exibição (urlIconeSteam). Isso encolhe bastante cada lista.
+  const compactarAchs = (id, achs) => {
+    if (ehJogoPsn(id)) return achs;
+    const arqIcone = v => {
+      const s = String(v || '');
+      const m = /\/apps\/\d+\/([^/?#]+)$/.exec(s);
+      return m ? m[1] : s;
+    };
+    return achs.map(a => {
+      if (!Array.isArray(a)) return a;
+      const copia = [...a];
+      copia[2] = arqIcone(copia[2]);
+      copia[3] = arqIcone(copia[3]);
+      if (copia[3] && copia[3] === copia[2]) copia[3] = '';
+      return copia;
+    });
+  };
   const idsOrdenados = Object.keys(fonte).sort((a, b) => {
     const la = linkedIds.has(a) ? 2 : ((fonte[a]?.online || fonte[a]?.psn || ovIds.has(a)) ? 1 : 0);
     const lb = linkedIds.has(b) ? 2 : ((fonte[b]?.online || fonte[b]?.psn || ovIds.has(b)) ? 1 : 0);
     if (la !== lb) return lb - la;
+    // Dentro da mesma prioridade, jogos em andamento (com progresso, sem
+    // terminar) vêm primeiro: são os que você abre no celular pra acompanhar.
+    const andamento = e => (Number(e?.done || 0) > 0 && Number(e?.done || 0) < Number(e?.tot || 0)) ? 2
+      : (Number(e?.done || 0) > 0 ? 1 : 0);
+    const aa = andamento(fonte[a]), ab = andamento(fonte[b]);
+    if (aa !== ab) return ab - aa;
     return (fonte[b]?.ult || 0) - (fonte[a]?.ult || 0) || cmpOrd(fonte[a]?.n || a, fonte[b]?.n || b);
   });
   for (const id of idsOrdenados) {
@@ -421,15 +474,15 @@ function reconstruirConquistasSync(dispararSync = true){
     const ehLinked = linkedIds.has(id) || !!ent.online || !!ent.psn || ovIds.has(id);
     const resumo = resumoDe(ent);
     const full = (ehLinked && Array.isArray(ent.achs) && ent.achs.length)
-      ? {...resumo, achsStr: JSON.stringify(ent.achs)}
+      ? {...resumo, achsStr: JSON.stringify(compactarAchs(id, ent.achs))}
       : resumo;
     const chunkFull = byteSizeUTF8(JSON.stringify(id) + ':' + JSON.stringify(full) + ',');
-    if (usedBytes + chunkFull <= CONQ_SYNC_MAX_BYTES) {
+    if (usedBytes + chunkFull <= tetoBytes) {
       novo[id] = full;
       usedBytes += chunkFull;
     } else {
       const chunkRes = byteSizeUTF8(JSON.stringify(id) + ':' + JSON.stringify(resumo) + ',');
-      if (usedBytes + chunkRes <= CONQ_SYNC_MAX_BYTES + 20000) {
+      if (usedBytes + chunkRes <= tetoBytes + 20000) {
         novo[id] = resumo;
         usedBytes += chunkRes;
       }
@@ -970,6 +1023,15 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
     return a;
   });
   const nomeFinal = parsed.nome || anterior?.n || `App ${sid}`;
+  // A página pública da Steam só traz a lista de conquistas, sem dizer quais
+  // você já desbloqueou. Se a sincronização já sabe que há progresso, mas a
+  // lista completa ainda não chegou neste aparelho, importar agora zeraria o
+  // jogo (e sincronizaria o zero de volta). Nesse caso, não sobrescreve nada.
+  const doneAnterior = Number(anterior?.done || 0);
+  const desbloqAnterior = prevAchs.filter(a => a && a[5]).length;
+  if (doneAnterior > 0 && done < doneAnterior && desbloqAnterior < doneAnterior) {
+    return {ok: false, msg: `Você já tem ${doneAnterior}/${anterior.tot} em “${nomeFinal}”, mas a lista completa ainda não sincronizou neste aparelho. Abra o Hub no PC uma vez pra ele enviar a lista — não sobrescrevi seu progresso.`};
+  }
   if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
   steamLocal[sid] = {n: nomeFinal, tot: achs.length, done, ult: ult || Math.floor(Date.now() / 1000), online: 1, achs};
   if (silenciosoLote) {
@@ -2451,6 +2513,12 @@ async function iniciarConquistasSteam(){
   const cacheLocal = await idbLerSteam('localData');
   if (cacheLocal && typeof cacheLocal === 'object' && !Array.isArray(cacheLocal)) {
     steamLocal = cacheLocal;
+    // Se este aparelho tem a lista completa com desbloqueios (ex.: o PC que
+    // lê a pasta da Steam), garante que a versão sincronizada reflita isso,
+    // mesmo sem uma nova leitura da pasta.
+    if (Object.values(steamLocal).some(e => Array.isArray(e?.achs) && e.achs.some(a => a && a[5]))) {
+      reconstruirConquistasSync(true);
+    }
   }
   if ('showDirectoryPicker' in window) {
     const handle = await idbLerSteam('dirHandle');

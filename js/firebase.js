@@ -416,6 +416,14 @@ function aplicarRemoto(d){
   } finally { fbAplicandoRemoto = false; }
   if (migrou) agendarEnvio();
   recarregarItens();
+  // Se este aparelho guarda listas completas com desbloqueios (o PC que lê a
+  // pasta da Steam) e o que veio da nuvem estava resumido/truncado, reconstrói
+  // e reenvia a versão completa. Só envia se algo realmente mudar.
+  if (typeof reconstruirConquistasSync === 'function'
+      && typeof steamLocal !== 'undefined' && steamLocal
+      && Object.values(steamLocal).some(e => Array.isArray(e?.achs) && e.achs.some(a => a && a[5]))) {
+    reconstruirConquistasSync(true);
+  }
   montarFontes();
   if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
   if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();
