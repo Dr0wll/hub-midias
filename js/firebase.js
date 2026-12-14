@@ -578,6 +578,7 @@ function ligarSync(uid){
   fbConqUnsub = fbConqCol.onSnapshot(snap => {
     if (snap.metadata.hasPendingWrites) return;
     let mudou = false;
+    const recebidas = {};
     snap.docChanges().forEach(mudanca => {
       const id = decodeURIComponent(mudanca.doc.id);
       if (mudanca.type === 'removed') {
@@ -586,11 +587,23 @@ function ligarSync(uid){
       }
       const ent = sanitizarConquistasParaSync({[id]: mudanca.doc.data()})[id];
       if (!ent) return;
+      recebidas[id] = ent;
       const mesclada = typeof mesclarEntradaConquista === 'function'
         ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
       if (JSON.stringify(mesclada) !== JSON.stringify(conquistasSync[id])) {
         conquistasSync[id] = mesclada;
         mudou = true;
+      }
+      // A nuvem está pior que a mescla (ex.: outro aparelho sobrescreveu com
+      // lista zerada): invalida o registro de "já enviado" pra este aparelho
+      // reenviar a versão boa e reparar o documento na nuvem.
+      if (JSON.stringify(mesclada) !== JSON.stringify(ent)) {
+        try {
+          const reg = lerJSON('hub-conq-enviadas-v1', {});
+          if (reg[id]) { delete reg[id]; localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(reg)); }
+        } catch {}
+        mudou = true;
+        setTimeout(() => { if (fbDocRef) enviarAgora(); }, 1200);
       }
     });
     if (mudou) {
@@ -598,6 +611,24 @@ function ligarSync(uid){
       try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
       if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
       render();
+    }
+    // Reparo da nuvem: se o que ficou aqui (mescla + camada local da Steam)
+    // é melhor/diferente do documento que está na nuvem — ex.: outro
+    // aparelho gravou a lista zerada — reenvia a versão boa. O registro de
+    // "já enviado" é invalidado nesses jogos, senão ele bloquearia o reparo
+    // achando que a nuvem já tem a versão boa.
+    const reparar = Object.keys(recebidas).filter(id =>
+      !(conquistasCfg.removidos && conquistasCfg.removidos[id]) &&
+      (typeof nuvemPrecisaReparoConquista === 'function'
+        ? nuvemPrecisaReparoConquista(conquistasSync[id], recebidas[id])
+        : JSON.stringify(conquistasSync[id]) !== JSON.stringify(recebidas[id])));
+    if (reparar.length) {
+      try {
+        const enviadas = lerJSON('hub-conq-enviadas-v1', {});
+        reparar.forEach(id => { delete enviadas[id]; });
+        localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(enviadas));
+      } catch {}
+      agendarEnvio();
     }
   }, () => { /* sem permissão ainda: segue no modo antigo até atualizar as regras */ });
   if (!conqSeparadas && !conqMigracaoTentada) {
