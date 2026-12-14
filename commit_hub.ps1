@@ -53,13 +53,20 @@ foreach ($rel in $uniqueFiles) {
 
 # Testes de fumaça antes de publicar (se o Node estiver instalado)
 $smoke = Join-Path $PSScriptRoot 'testes/smoke.mjs'
-if ((Test-Path -LiteralPath $smoke) -and (Get-Command node -ErrorAction SilentlyContinue)) {
-  & node $smoke
-  if ($LASTEXITCODE -ne 0) {
-    Write-Error 'Testes de fumaça falharam. Corrija antes de publicar.'
-    exit 1
+if (Test-Path -LiteralPath $smoke) {
+  if (Get-Command node -ErrorAction SilentlyContinue) {
+    Write-Host 'Rodando testes de fumaca...' -ForegroundColor Cyan
+    & node $smoke
+    if ($LASTEXITCODE -ne 0) {
+      Write-Error 'Testes de fumaca falharam. Corrija antes de publicar.'
+      exit 1
+    }
+  } else {
+    Write-Host 'AVISO: Node nao encontrado - testes de fumaca foram PULADOS.' -ForegroundColor Yellow
+    Write-Host 'Instale em https://nodejs.org (versao LTS) pra eles rodarem antes de publicar.' -ForegroundColor Yellow
   }
 }
+Write-Host 'Publicando no GitHub...' -ForegroundColor Cyan
 
 $repo = 'Dr0wll/hub-midias'
 $baseUrl = "https://api.github.com/repos/$repo"

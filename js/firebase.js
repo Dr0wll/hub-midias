@@ -346,6 +346,7 @@ function marcarConqSeparadas(v){
    Só grava os jogos que mudaram desde o último envio. */
 async function enviarConquistasSeparadas(){
   if (!fbConqCol) return false;
+  if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
   const enviadas = lerJSON('hub-conq-enviadas-v1', {});
   const atuais = sanitizarConquistasParaSync(conquistasSync);
   const ops = [];

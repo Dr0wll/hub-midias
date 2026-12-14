@@ -124,8 +124,8 @@ function coletarDiagnostico(){
   const entradas = Object.values(mapa);
   const steam = entradas.filter(e => e.fonte !== 'psn');
   const psn = entradas.filter(e => e.fonte === 'psn');
-  const comLista = entradas.filter(e => Array.isArray(e.lista) && e.lista.length);
-  const soResumo = entradas.filter(e => !(Array.isArray(e.lista) && e.lista.length));
+  const comLista = entradas.filter(e => Array.isArray(e.achs) && e.achs.length);
+  const soResumo = entradas.filter(e => !(Array.isArray(e.achs) && e.achs.length));
   const pendentes = typeof pendentesListaConquistas === 'function' ? pendentesListaConquistas().length : 0;
 
   let localBytes = 0;
