@@ -1063,6 +1063,7 @@ const PSN_PLAT_MIG_KEY = 'hub-psn-plat-sync-v1';
 const PSN_AUTO_SYNC_MS = 10 * 60 * 1000;
 let psnScanInfo = {lendo: false, ultimoEm: 0, jogos: 0, erro: ''};
 let conqLoteInfo = {ativo: false, atual: 0, total: 0, ok: 0, falhas: 0, nomeAtual: '', cancelar: false};
+let conqUniversalInfo = {ativo: false, etapa: ''};
 
 function unixParaISO(ts){
   const n = Number(ts || 0);
@@ -1354,7 +1355,7 @@ async function buscarTrofeusPsnPorId(psnKey){
   }
   const ent = conquistasMapaRaw()[sid];
   const nome = ent?.n || idPsnLimpo(sid);
-  const svc = ent?.svc || (/PS5/i.test(ent?.plat || '') ? 'trophy2' : 'trophy');
+  const svc = ent?.svc || (!ent || /PS5/i.test(ent?.plat || '') ? 'trophy2' : 'trophy');
   try {
     const resp = await fetch(`${workerUrl}/trophies?id=${encodeURIComponent(idPsnLimpo(sid))}&svc=${encodeURIComponent(svc)}`, {
       method: 'GET',
@@ -1435,11 +1436,25 @@ function pendentesListaConquistas(){
       ult: Number(ent.ult || 0)
     });
   }
+  // Jogos do catálogo já vinculados a Steam/PSN, mas que ainda não têm
+  // nenhuma entrada nas conquistas, também entram na fila.
+  const naFila = new Set(fila.map(x => x.appId));
+  const ocultos = new Set(conquistasCfg.ocultos || []);
+  for (const jogo of ITEMS) {
+    if (jogo.c !== 'jogo') continue;
+    for (const appId of idsConquistaDe(jogo)) {
+      if (mapa[appId] || naFila.has(appId) || ocultos.has(appId)) continue;
+      const psn = ehJogoPsn(appId);
+      if (psn && !temWorkerPsn) continue;
+      naFila.add(appId);
+      fila.push({appId, ehPsn: psn, nome: jogo.t, ult: 0});
+    }
+  }
   fila.sort((a, b) => b.ult - a.ult || cmpOrd(a.nome, b.nome));
   return fila;
 }
 
-async function carregarListasConquistasPendentes(silenciosoSeVazio = false){
+async function carregarListasConquistasPendentes(silenciosoSeVazio = false, silenciosoFinal = false){
   if (conqLoteInfo.ativo) return 0;
   const fila = pendentesListaConquistas();
   if (!fila.length) {
@@ -1492,13 +1507,15 @@ async function carregarListasConquistasPendentes(silenciosoSeVazio = false){
     const falhas = conqLoteInfo.falhas;
     await idbGravarSteam('localData', steamLocal);
     reconstruirConquistasSync(true);
-    sincronizarPlatinadosConquistas(false);
+    sincronizarPlatinadosConquistas(silenciosoFinal);
     conqLoteInfo.ativo = false;
     atualizarStatusSteamUI();
     atualizarStatusPsnUI();
     renderControlesConquistas();
     render();
-    if (abortadoAuth) {
+    if (silenciosoFinal && !abortadoAuth) {
+      // Quem chamou (sincronização universal) mostra o resumo final.
+    } else if (abortadoAuth) {
       toast('NPSSO expirado no Worker PSN. Atualize o NPSSO em Configurações → Conquistas.');
     } else if (cancelado) {
       toast(`Busca interrompida. ${carregados} jogo${carregados === 1 ? '' : 's'} salvo${carregados === 1 ? '' : 's'}.`);
@@ -1509,6 +1526,112 @@ async function carregarListasConquistasPendentes(silenciosoSeVazio = false){
     }
   }
   return conqLoteInfo.ok;
+}
+
+function atualizarBotaoUniversalConquistas(){
+  const btn = document.getElementById('conqUniversalBtn');
+  if (!btn) return;
+  const ocupado = Boolean(conqUniversalInfo.ativo || steamScanInfo.lendo || psnScanInfo.lendo || conqLoteInfo.ativo);
+  btn.disabled = ocupado;
+  btn.classList.toggle('is-busy', ocupado);
+  const rotulo = btn.querySelector('span');
+  if (rotulo) {
+    rotulo.textContent = conqUniversalInfo.ativo
+      ? (conqUniversalInfo.etapa || 'Sincronizando…')
+      : 'Sincronização universal';
+  }
+  btn.title = conqUniversalInfo.ativo
+    ? 'Sincronização universal em andamento…'
+    : 'Sincronizar conquistas da Steam e da PlayStation de todos os jogos';
+  btn.setAttribute('aria-label', btn.title);
+}
+
+// Um botão pra tudo: relê a pasta da Steam (todos os jogos), sincroniza os
+// títulos da PlayStation pelo Worker e carrega as listas que faltam
+// (Steam sem lista e troféus PSN), incluindo jogos do catálogo já vinculados
+// que ainda não tinham entrada nas conquistas. No fim, reconstrói a versão
+// sincronizada e mostra um resumo do que aconteceu em cada serviço.
+async function sincronizacaoUniversalConquistas(){
+  if (conqUniversalInfo.ativo || steamScanInfo.lendo || psnScanInfo.lendo || conqLoteInfo.ativo) return;
+  conqUniversalInfo = {ativo: true, etapa: 'Sincronizando…'};
+  atualizarBotaoUniversalConquistas();
+  renderControlesConquistas();
+  if (st.cat === 'conquistas') renderConquistas();
+  const resultados = [];
+  const definirEtapa = etapa => {
+    conqUniversalInfo.etapa = etapa;
+    atualizarBotaoUniversalConquistas();
+    renderControlesConquistas();
+    if (st.cat === 'conquistas') renderConquistas();
+  };
+  try {
+    // 1) Steam: pasta local com o estado real de desbloqueio de todos os jogos.
+    definirEtapa('Sincronizando Steam…');
+    if (steamDirHandle) {
+      if (steamPermEstado === 'prompt') {
+        try {
+          const p = await steamDirHandle.requestPermission({mode: 'read'});
+          steamPermEstado = p === 'granted' ? 'granted' : 'prompt';
+        } catch { steamPermEstado = 'prompt'; }
+      }
+      if (steamPermEstado === 'granted') {
+        await escanearPastaSteam(steamDirHandle, true);
+        resultados.push(steamScanInfo.erro
+          ? `Steam: ${steamScanInfo.erro}`
+          : `Steam: ${steamScanInfo.jogos} ${steamScanInfo.jogos === 1 ? 'jogo' : 'jogos'}`);
+      } else {
+        resultados.push('Steam: permissão da pasta recusada');
+      }
+    } else if ('showDirectoryPicker' in window) {
+      await conectarPastaSteam();
+      resultados.push(steamDirHandle && !steamScanInfo.erro
+        ? `Steam: ${steamScanInfo.jogos} ${steamScanInfo.jogos === 1 ? 'jogo' : 'jogos'}`
+        : 'Steam: pasta não conectada');
+    } else {
+      resultados.push('Steam: sincronize pelo PC (pasta local)');
+    }
+
+    // 2) PlayStation: títulos e progresso pelo Worker.
+    definirEtapa('Sincronizando PlayStation…');
+    if (conquistasCfg.psnWorker) {
+      const okPsn = await sincronizarPSN(true);
+      resultados.push(okPsn
+        ? `PlayStation: ${psnScanInfo.jogos} ${psnScanInfo.jogos === 1 ? 'jogo' : 'jogos'}`
+        : `PlayStation: ${psnScanInfo.erro || 'falha ao sincronizar'}`);
+    } else {
+      resultados.push('PlayStation: Worker não configurado');
+    }
+
+    // 3) Listas que faltam: definições/ícones da Steam e troféus PSN de
+    // todos os jogos pendentes, inclusive vinculados sem entrada ainda.
+    const pendQtd = pendentesListaConquistas().length;
+    if (pendQtd) {
+      definirEtapa(`Carregando listas (${pendQtd})…`);
+      await carregarListasConquistasPendentes(true, true);
+      const {ok, falhas, cancelar} = conqLoteInfo;
+      resultados.push(cancelar
+        ? `Listas: interrompido (${ok} carregadas)`
+        : `Listas: ${ok} carregada${ok === 1 ? '' : 's'}${falhas ? `, ${falhas} falha${falhas === 1 ? '' : 's'}` : ''}`);
+    }
+
+    reconstruirConquistasSync(true);
+    const platQtd = sincronizarPlatinadosConquistas(true);
+    if (platQtd) resultados.push(`${platQtd} ${platQtd === 1 ? 'jogo marcado' : 'jogos marcados'} como Platinado`);
+    atualizarStatusSteamUI();
+    atualizarStatusPsnUI();
+    render();
+    toast(`Sincronização universal concluída · ${resultados.join(' · ')}`);
+    const toastEl = document.getElementById('toast');
+    if (toastEl && typeof toast._t !== 'undefined') {
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => toastEl.classList.remove('on'), 7000);
+    }
+  } finally {
+    conqUniversalInfo = {ativo: false, etapa: ''};
+    atualizarBotaoUniversalConquistas();
+    renderControlesConquistas();
+    if (st.cat === 'conquistas') renderConquistas();
+  }
 }
 
 function desconectarPSN(){
@@ -1795,7 +1918,7 @@ function renderControlesConquistas(){
   if (syncBtn) {
     const temPsn = Boolean(conquistasCfg.psnWorker);
     const pendQtd = pendentesListaConquistas().length;
-    const ocupado = Boolean(steamScanInfo.lendo || psnScanInfo.lendo || conqLoteInfo.ativo);
+    const ocupado = Boolean(conqUniversalInfo.ativo || steamScanInfo.lendo || psnScanInfo.lendo || conqLoteInfo.ativo);
     syncBtn.classList.toggle('is-mobile-on', temPsn || pendQtd > 0);
     syncBtn.classList.toggle('is-busy', ocupado);
     syncBtn.disabled = ocupado;
@@ -1819,6 +1942,7 @@ function renderControlesConquistas(){
     }
     syncBtn.setAttribute('aria-label', syncBtn.title);
   }
+  atualizarBotaoUniversalConquistas();
   atualizarStatusPsnUI();
 }
 
@@ -1878,6 +2002,8 @@ function renderConquistas(){
     const pctLote = conqLoteInfo.total ? Math.round((conqLoteInfo.atual / conqLoteInfo.total) * 100) : 0;
     const subLote = conqLoteInfo.cancelar ? 'Finalizando os atuais…' : (conqLoteInfo.nomeAtual || 'Buscando listas e ícones…');
     bannerHtml = `<div class="conq-banner"><div class="conq-banner-txt"><b>Carregando conquistas e ícones (${conqLoteInfo.atual}/${conqLoteInfo.total})</b><small>${esc(subLote)}</small></div><div class="keys-actions"><div class="group"><button class="btn" type="button" data-conq-lote-cancelar${conqLoteInfo.cancelar ? ' disabled' : ''}>${conqLoteInfo.cancelar ? 'Parando…' : 'Cancelar'}</button></div></div><div class="conq-banner-bar"><i style="width:${pctLote}%"></i></div></div>`;
+  } else if (conqUniversalInfo.ativo) {
+    bannerHtml = `<div class="conq-banner"><div class="conq-banner-txt"><b>Sincronização universal</b><small>${esc(conqUniversalInfo.etapa || 'Sincronizando Steam e PlayStation…')}</small></div></div>`;
   } else if (psnScanInfo.lendo) {
     bannerHtml = `<div class="conq-banner"><div class="conq-banner-txt"><b>Sincronizando troféus PlayStation…</b><small>Consultando sua lista na PSN pelo Worker.</small></div></div>`;
   } else if (steamScanInfo.lendo) {
@@ -2346,22 +2472,8 @@ async function iniciarConquistasSteam(){
     renderConquistas();
   });
   document.getElementById('conqAddBtn')?.addEventListener('click', () => abrirAddConqDlg(null));
-  document.getElementById('conqSyncBtn')?.addEventListener('click', async () => {
-    if (steamScanInfo.lendo || psnScanInfo.lendo || conqLoteInfo.ativo) return;
-    if (steamDirHandle) await escanearPastaSteam(steamDirHandle, false);
-    if (conquistasCfg.psnWorker) await sincronizarPSN(false);
-    if (!steamDirHandle && !conquistasCfg.psnWorker) {
-      if (pendentesListaConquistas().length) {
-        await carregarListasConquistasPendentes(false);
-      } else {
-        conectarPastaSteam();
-      }
-      return;
-    }
-    if (pendentesListaConquistas().length) {
-      await carregarListasConquistasPendentes(true);
-    }
-  });
+  document.getElementById('conqSyncBtn')?.addEventListener('click', sincronizacaoUniversalConquistas);
+  document.getElementById('conqUniversalBtn')?.addEventListener('click', sincronizacaoUniversalConquistas);
   const psnKeyInp = document.getElementById('psn-worker-key');
   if (psnKeyInp) {
     let kInit = String(conquistasCfg.psnKey || '').trim();
