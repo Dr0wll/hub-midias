@@ -559,6 +559,7 @@ function render(){
     if (dlBtn) dlBtn.hidden = true;
     if (tnWrap) tnWrap.hidden = true;
     document.getElementById('massa').hidden = true;
+    document.getElementById('count').style.display = '';
     document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
     renderStats();
     renderGrid();
@@ -1699,7 +1700,9 @@ function preencherSheet(key){
 
   sheet.innerHTML = `
     <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}${fundoFlipSalvo ? ' is-flipped-x' : ''}">
-      ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
+      <div class="det-hero-media">
+        ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
+      </div>
       <div class="det-hero-top">
         <div class="det-hero-menu-wrap">
           <button class="det-hero-btn det-hero-gear" type="button" data-hero-menu-btn aria-expanded="false" aria-haspopup="menu" aria-label="Opções da mídia" title="Detalhes, edição, capa e fundo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -1864,14 +1867,18 @@ function preencherSheet(key){
     if (!heroMenu) return;
     setHeroMenuOpen(heroMenu.hidden);
   });
-  sheet.addEventListener('click', e => {
-    if (heroMenu && !heroMenu.hidden) {
+  if (!sheet._heroMenuClickBound) {
+    sheet._heroMenuClickBound = true;
+    sheet.addEventListener('click', e => {
+      const hm = document.getElementById('det-hero-menu');
+      if (!hm || hm.hidden) return;
       if (e.target.closest('[data-hero-menu-btn]')) return;
-      if (e.target.closest('#det-hero-menu button') || !heroMenu.contains(e.target)) {
-        setHeroMenuOpen(false);
+      if (e.target.closest('#det-hero-menu button') || !hm.contains(e.target)) {
+        hm.hidden = true;
+        sheet.querySelector('[data-hero-menu-btn]')?.setAttribute('aria-expanded', 'false');
       }
-    }
-  });
+    });
+  }
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
   sheet.querySelector('[data-detalhes]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirDetalhesDlg(key); });
   sheet.querySelector('[data-det-editar]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirForm(key); });

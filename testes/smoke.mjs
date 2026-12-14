@@ -169,4 +169,35 @@ teste('conquistas acumulativas: leitura vazia nunca apaga desbloqueio', () => {
   assert.equal(JSON.parse(r2.achsStr).filter(a => a[5]).length, 2);
 });
 
+teste('nuvemPrecisaReparoConquista detecta resumo ou lista zerada na nuvem', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const boa = {n: 'BG3', tot: 2, done: 1, ult: 100, achsStr: JSON.stringify([['a','','','',0,1,50],['b','','','',0,0,0]])};
+  const zerada = {n: 'BG3', tot: 2, done: 0, ult: 200, achsStr: JSON.stringify([['a','','','',0,0,0],['b','','','',0,0,0]])};
+  const resumo = {n: 'BG3', tot: 2, done: 1, ult: 100};
+  assert.equal(ctx.nuvemPrecisaReparoConquista(boa, zerada), true);
+  assert.equal(ctx.nuvemPrecisaReparoConquista(boa, resumo), true);
+  assert.equal(ctx.nuvemPrecisaReparoConquista(boa, boa), false);
+});
+
+teste('syncMesclar preserva chaves legadas contendo | sem corromper edicoes ou capas', () => {
+  const b = {edicoes: {'jogo|Hades': {n: 9}}, capas: {'jogo|Hades': {u: 'https://a'}}, novos: [], colecoes: [], perfil: {}, fontes: {}};
+  const l = {edicoes: {'jogo|Hades': {n: 10}}, capas: {'jogo|Hades': {u: 'https://b'}}, novos: [], colecoes: [], perfil: {}, fontes: {}};
+  const carL = ctxSync.syncCarimbar(b, l, 2000, {});
+  const res = ctxSync.syncMesclar(b, l, b, carL, {});
+  assert.equal(res.dados.edicoes['jogo|Hades'].n, 10);
+  assert.equal(res.dados.capas['jogo|Hades'].u, 'https://b');
+});
+
+teste('mesclarEntradaConquista nao mistura conquistas de nomes diferentes pelo indice', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const loc = {n: 'X', tot: 2, done: 1, ult: 100, achsStr: JSON.stringify([['Primeira','','','',0,1,50],['Segunda','','','',0,0,0]])};
+  const rem = {n: 'X', tot: 3, done: 1, ult: 200, achsStr: JSON.stringify([['OutraA','','','',0,1,60],['Primeira','','','',0,0,0],['Terceira','','','',0,0,0]])};
+  const res = ctx.mesclarEntradaConquista(loc, rem);
+  const lista = JSON.parse(res.achsStr);
+  const segunda = lista.find(a => a[0] === 'Segunda');
+  assert.equal(segunda[5], 0, 'nao pode desbloquear Segunda por indice');
+  assert.equal(lista.find(a => a[0] === 'Primeira')[5], 1);
+  assert.equal(lista.find(a => a[0] === 'OutraA')[5], 1);
+});
+
 console.log(`\n${passaram} testes passaram${process.exitCode ? ' (com falhas acima)' : ''}.`);

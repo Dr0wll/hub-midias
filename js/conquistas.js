@@ -222,28 +222,57 @@ function conquistasMapaRaw(){
       const achsEnt = decodificarAchs(ent);
       const temAchsEnt = Array.isArray(achsEnt) && achsEnt.length > 0;
       const temAchsCur = cur && Array.isArray(cur.achs) && cur.achs.length > 0;
-      if (!cur || temAchsEnt || !temAchsCur) {
-        const merged = {...(cur || {}), ...ent};
+      if (!cur) {
+        const cloned = {...ent};
+        delete cloned.achsStr;
+        if (temAchsEnt) cloned.achs = achsEnt;
+        else delete cloned.achs;
+        out[id] = cloned;
+      } else if (temAchsCur && temAchsEnt) {
+        const dCur = qtdDesbloq(cur.achs);
+        const dEnt = qtdDesbloq(achsEnt);
+        const maior = achsEnt.length > cur.achs.length || (achsEnt.length === cur.achs.length && dEnt > dCur) ? achsEnt : cur.achs;
+        const menor = maior === achsEnt ? cur.achs : achsEnt;
+        const porNome = new Map(menor.filter(a => a && a[0]).map(a => [String(a[0]).toLowerCase(), a]));
+        const temMatchPorNome = maior.some(a => a && a[0] && porNome.has(String(a[0]).toLowerCase()));
+        const usarFallbackIndice = !temMatchPorNome && maior.length === menor.length;
+        const uniao = maior.map((a, idx) => {
+          if (!Array.isArray(a)) return a;
+          const b = porNome.get(String(a[0] || '').toLowerCase()) || (usarFallbackIndice ? menor[idx] : null);
+          if (!Array.isArray(b)) return a;
+          const copia = [...a];
+          if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
+          else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
+          for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
+          return copia;
+        });
+        const merged = (Number(ent.done || 0) > Number(cur.done || 0)) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
-        // Uma lista puxada da página pública da Steam vem sem o estado de
-        // desbloqueio (tudo zerado). Ela nunca pode apagar uma lista que já
-        // tinha conquistas desbloqueadas, nem o total de um resumo sincronizado.
-        if (temAchsEnt && temAchsCur && qtdDesbloq(achsEnt) === 0 && qtdDesbloq(cur.achs) > 0) {
-          merged.achs = cur.achs;
-          merged.done = cur.done;
-          merged.ult = Math.max(Number(cur.ult || 0), Number(ent.ult || 0));
-        } else if (temAchsEnt) merged.achs = achsEnt;
-        else if (temAchsCur) merged.achs = cur.achs;
-        else delete merged.achs;
-        if (cur && Number(cur.done || 0) > Number(merged.done || 0) && qtdDesbloq(merged.achs) === 0) {
-          merged.done = cur.done;
-          merged.ult = Math.max(Number(cur.ult || 0), Number(merged.ult || 0));
-        }
+        merged.achs = uniao;
+        merged.done = Math.max(Number(cur.done || 0), Number(ent.done || 0), qtdDesbloq(uniao));
+        merged.tot = Math.max(Number(cur.tot || 0), Number(ent.tot || 0), uniao.length);
+        merged.ult = Math.max(Number(cur.ult || 0), Number(ent.ult || 0));
+        if (cur.platina || ent.platina) merged.platina = 1;
         out[id] = merged;
-      } else if (Number(ent.done || 0) > Number(cur.done || 0)) {
-        // Resumo sincronizado mais novo que a lista local: mantém a lista,
-        // mas não perde o progresso maior que veio da sincronização.
-        out[id] = {...cur, done: ent.done, ult: Math.max(Number(cur.ult || 0), Number(ent.ult || 0))};
+      } else if (temAchsEnt && !temAchsCur) {
+        const merged = {...cur, ...ent};
+        delete merged.achsStr;
+        merged.achs = achsEnt;
+        merged.done = Math.max(Number(cur.done || 0), Number(ent.done || 0), qtdDesbloq(achsEnt));
+        merged.tot = Math.max(Number(cur.tot || 0), Number(ent.tot || 0), achsEnt.length);
+        merged.ult = Math.max(Number(cur.ult || 0), Number(ent.ult || 0));
+        if (cur.platina || ent.platina) merged.platina = 1;
+        out[id] = merged;
+      } else {
+        const merged = (Number(ent.done || 0) > Number(cur.done || 0)) ? {...cur, ...ent} : {...ent, ...cur};
+        delete merged.achsStr;
+        if (temAchsCur) merged.achs = cur.achs;
+        else delete merged.achs;
+        merged.done = Math.max(Number(cur.done || 0), Number(ent.done || 0));
+        merged.tot = Math.max(Number(cur.tot || 0), Number(ent.tot || 0));
+        merged.ult = Math.max(Number(cur.ult || 0), Number(ent.ult || 0));
+        if (cur.platina || ent.platina) merged.platina = 1;
+        out[id] = merged;
       }
     }
   }
@@ -2218,7 +2247,9 @@ function renderConquistasDlg(){
               <span class="conq-dlg-pct${ehPlat ? ' is-100' : ''}">${ent.done}/${ent.tot} · ${pct}%${ehPlat && pct < 100 ? ' · Platina' : ''}</span>
               <span>·</span>
               <button class="conq-sub-link" type="button" data-conq-dlg-vinc="${esc(appId)}">${jogo ? 'Trocar vínculo' : 'Vincular'}</button>
-              ${ehPsn ? `<span>·</span><button class="conq-sub-link" type="button" data-conq-dlg-psn-sync="${esc(appId)}">Atualizar</button>` : ''}
+              ${ehPsn
+                ? `<span>·</span><button class="conq-sub-link" type="button" data-conq-dlg-psn-sync="${esc(appId)}">Atualizar</button>`
+                : `<span>·</span><button class="conq-sub-link" type="button" data-conq-dlg-steam-sync="${esc(appId)}">Atualizar</button>`}
               ${jogo ? `<span>·</span><button class="conq-sub-link" type="button" data-conq-dlg-abrir="${esc(jogo.key)}">Detalhes</button>` : ''}
             </div>
           </div>
@@ -2319,6 +2350,69 @@ function renderConquistasDlg(){
     const novo = document.getElementById('conqDlgBusca');
     if (novo) { novo.focus(); try { novo.setSelectionRange(pos, pos); } catch {} }
   });
+}
+
+async function atualizarConquistasSteamJogo(appId){
+  const sid = String(appId || '');
+  if (!sid || ehJogoPsn(sid)) return false;
+  const entAtual = conquistasMapaRaw()[sid];
+  const nome = jogoPorSteamId(sid)?.t || entAtual?.n || `App ${sid}`;
+  if (steamDirHandle) {
+    if (steamPermEstado === 'prompt') {
+      try {
+        const p = await steamDirHandle.requestPermission({mode: 'read'});
+        steamPermEstado = p === 'granted' ? 'granted' : 'prompt';
+      } catch { steamPermEstado = 'prompt'; }
+    }
+    if (steamPermEstado === 'granted') {
+      await escanearPastaSteam(steamDirHandle, false);
+      if (typeof fbDocRef !== 'undefined' && fbDocRef && typeof enviarAgora === 'function') enviarAgora();
+      if (document.getElementById('conqDlg')?.open && conqDlgUI.appId === sid) renderConquistasDlg();
+      if (modalKey && modalAberto()) preencherSheet(modalKey);
+      return true;
+    }
+  }
+  if (typeof fbConqCol !== 'undefined' && fbConqCol) {
+    toast(`Sincronizando “${nome}” com a nuvem…`);
+    try {
+      const ref = fbConqCol.doc(encodeURIComponent(sid));
+      const snap = await ref.get({source: 'server'}).catch(() => ref.get());
+      if (snap.exists) {
+        const rem = typeof sanitizarConquistasParaSync === 'function'
+          ? sanitizarConquistasParaSync({[sid]: snap.data()})[sid]
+          : snap.data();
+        if (rem) {
+          const antesDone = Number(conquistasSync[sid]?.done || 0);
+          const antesLista = typeof conquistasSync[sid]?.achsStr === 'string' ? conquistasSync[sid].achsStr.length : 0;
+          conquistasSync[sid] = typeof mesclarEntradaConquista === 'function'
+            ? mesclarEntradaConquista(conquistasSync[sid], rem)
+            : rem;
+          try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
+          reconstruirConquistasSync(false);
+          sincronizarPlatinadosConquistas(true);
+          render();
+          if (document.getElementById('conqDlg')?.open && conqDlgUI.appId === sid) renderConquistasDlg();
+          if (modalKey && modalAberto()) preencherSheet(modalKey);
+          const dep = conquistasSync[sid];
+          const mudou = Number(dep?.done || 0) !== antesDone || (typeof dep?.achsStr === 'string' ? dep.achsStr.length : 0) !== antesLista;
+          toast(mudou
+            ? `“${nome}” atualizado (${dep.done}/${dep.tot})!`
+            : `“${nome}” já está em dia com a nuvem. Novos desbloqueios vêm da pasta Steam no PC.`);
+          return true;
+        }
+      }
+    } catch {}
+  }
+  const cur = conquistasMapaRaw()[sid];
+  const temLista = Array.isArray(cur?.achs) && cur.achs.length > 0;
+  if (!temLista && !Number(cur?.done || 0)) {
+    const res = await importarConquistasSteamOnline(sid, nome, jogoPorSteamId(sid)?.key || null, false);
+    if (res.ok && document.getElementById('conqDlg')?.open && conqDlgUI.appId === sid) renderConquistasDlg();
+    toast(res.ok ? `${res.tot} conquistas de “${res.nome}” carregadas!` : (res.msg || 'Não foi possível atualizar agora.'));
+    return res.ok;
+  }
+  toast(steamDirHandle ? 'Autorize a pasta Steam no PC para reler os arquivos.' : 'Sincronizado localmente. Novos desbloqueios da Steam precisam ser lidos no PC.');
+  return false;
 }
 
 function abrirConquistasDlg(appId){
@@ -2545,6 +2639,8 @@ async function iniciarConquistasSteam(){
     }
     const psnBtn = e.target.closest('[data-conq-dlg-psn-sync]');
     if (psnBtn) { puxarTrofeusPsnJogo(psnBtn.dataset.conqDlgPsnSync, false); return; }
+    const stBtn = e.target.closest('[data-conq-dlg-steam-sync]');
+    if (stBtn) { atualizarConquistasSteamJogo(stBtn.dataset.conqDlgSteamSync); return; }
     const aBtn = e.target.closest('[data-conq-dlg-abrir]');
     if (aBtn) {
       fecharDialogo(conqDlg);

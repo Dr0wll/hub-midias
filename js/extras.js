@@ -147,7 +147,7 @@ function coletarDiagnostico(){
   if (pendentes) avisos.push(`${pendentes} jogo(s) com conquistas aguardando a lista completa. Use a Sincronização universal.`);
   if (typeof conquistasAtivo === 'function' && conquistasAtivo()) {
     if (!(typeof conquistasCfg !== 'undefined' && conquistasCfg.psnWorker)) avisos.push('Worker da PlayStation não configurado neste aparelho.');
-    if (typeof steamPermissao !== 'undefined' && steamPermissao === 'prompt') avisos.push('A pasta da Steam está conectada, mas aguardando permissão de leitura neste aparelho.');
+    if (typeof steamPermEstado !== 'undefined' && steamPermEstado === 'prompt') avisos.push('A pasta da Steam está conectada, mas aguardando permissão de leitura neste aparelho.');
   }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) avisos.push('Você está offline agora: edições ficam neste aparelho até a conexão voltar.');
 
@@ -160,9 +160,9 @@ function coletarDiagnostico(){
     documento: {bytes: docBytes, limite: docLimite, pct: Math.round(docBytes / docLimite * 100), secoes, conquistasSeparadas: conqSeparadas},
     conquistas: {
       steam: steam.length, psn: psn.length, comLista: comLista.length, soResumo: soResumo.length, pendentes,
-      ultimaSteam: typeof steamScanInfo !== 'undefined' ? steamScanInfo.em : null,
-      ultimaPsn: typeof psnScanInfo !== 'undefined' ? psnScanInfo.em : null,
-      pastaSteam: typeof steamPermissao !== 'undefined' ? steamPermissao : 'sem-pasta',
+      ultimaSteam: typeof steamScanInfo !== 'undefined' ? steamScanInfo.ultimoEm : null,
+      ultimaPsn: typeof psnScanInfo !== 'undefined' ? psnScanInfo.ultimoEm : null,
+      pastaSteam: typeof steamPermEstado !== 'undefined' ? steamPermEstado : 'sem-pasta',
       workerPsnConfigurado: !!(typeof conquistasCfg !== 'undefined' && conquistasCfg.psnWorker)
     },
     armazenamentoLocal: {bytes: localBytes, maioresChaves: localChaves.slice(0, 6)},
@@ -282,8 +282,14 @@ function restaurarConflito(indice){
   const lista = typeof syncConflitos !== 'undefined' ? syncConflitos.slice(-10) : [];
   const c = lista[indice];
   if (!c) return;
+  const [secao, entidade, campo] = typeof syncSplitCaminho === 'function'
+    ? syncSplitCaminho(c.caminho)
+    : (() => {
+        const s = String(c.caminho || ''), p1 = s.indexOf('|'), p2 = s.lastIndexOf('|');
+        return (p1 < 0 || p2 <= p1) ? [s, '', ''] : [s.slice(0, p1), s.slice(p1 + 1, p2), s.slice(p2 + 1)];
+      })();
+  if (campo === '__excluido') return toast('Conflitos de exclusão devem ser ajustados editando ou removendo o item manualmente.');
   const perdedor = c.vencedor === 'local' ? c.remoto : c.local;
-  const [secao, entidade, campo] = c.caminho.split('|');
   if (secao === 'edicoes') { (edicoes[entidade] ||= {})[campo] = perdedor; gravarEdicoes(); }
   else if (secao === 'capas') { capas[entidade] = perdedor; gravarJSON(CAPAS_KEY, capas); }
   else if (secao === 'perfil') { perfil[campo] = perdedor; gravarJSON(PERFIL_KEY, perfil); }
@@ -295,6 +301,11 @@ function restaurarConflito(indice){
     item[campo] = perdedor;
     gravarJSON(secao === 'novos' ? NOVOS_KEY : COLECOES_KEY, listaItens);
   } else return;
+  const idxReal = typeof syncConflitos !== 'undefined' ? syncConflitos.indexOf(c) : -1;
+  if (idxReal >= 0) {
+    syncConflitos.splice(idxReal, 1);
+    if (typeof gravarSyncLocal === 'function') gravarSyncLocal();
+  }
   recarregarItens();
   toast('Valor restaurado. Ele sincroniza como uma edição nova.');
   renderDiagnostico();

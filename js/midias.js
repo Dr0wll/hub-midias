@@ -1288,6 +1288,7 @@ function abrirFormLote(){
       } else {
         const nk = 'n' + (baseTs + idx).toString(36) + idx.toString(36) + Math.random().toString(36).slice(2, 5);
         const novoObj = {
+          id: nk,
           key: nk,
           t: it.t,
           tOrd: null,
@@ -1515,7 +1516,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
     edicoes[key] = dados;
   } else {
     const nk = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    novos.push({key: nk, ...dados, adicionadoEm: Date.now()});
+    novos.push({id: nk, key: nk, ...dados, adicionadoEm: Date.now()});
     gravarJSON(NOVOS_KEY, novos);
     if (colDestinoId) {
       const col = colecoes.find(x => x.id === colDestinoId);

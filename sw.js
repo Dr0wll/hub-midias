@@ -2,7 +2,7 @@
    Estratégia: rede primeiro para a página (versão nova chega rápido),
    cache como reserva offline; arquivos do app em cache com atualização
    em segundo plano. Ao publicar uma versão, suba o número do CACHE. */
-const CACHE = 'hub-v11';
+const CACHE = 'hub-v12';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'css/base.css', 'css/social.css', 'css/temas.css', 'css/conquistas.css', 'css/extras.css',
@@ -32,6 +32,25 @@ self.addEventListener('fetch', e => {
           return resp;
         })
         .catch(() => caches.match('index.html', {ignoreSearch: true}))
+    );
+    return;
+  }
+  if (url.searchParams.has('v')) {
+    e.respondWith(
+      caches.match(e.request).then(exato => {
+        if (exato) return exato;
+        return fetch(e.request).then(resp => {
+          if (resp.ok) {
+            const copia = resp.clone();
+            caches.open(CACHE).then(async c => {
+              const keys = await c.keys();
+              await Promise.all(keys.filter(k => new URL(k.url).pathname === url.pathname).map(k => c.delete(k)));
+              await c.put(e.request, copia);
+            });
+          }
+          return resp;
+        }).catch(() => caches.match(e.request, {ignoreSearch: true}));
+      })
     );
     return;
   }

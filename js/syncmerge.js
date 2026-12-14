@@ -69,11 +69,19 @@ function syncCarimbar(base, atual, agora, carimbos){
   return out;
 }
 
+function syncSplitCaminho(caminho){
+  const s = String(caminho || '');
+  const p1 = s.indexOf('|');
+  const p2 = s.lastIndexOf('|');
+  if (p1 < 0 || p2 <= p1) return [s, '', ''];
+  return [s.slice(0, p1), s.slice(p1 + 1, p2), s.slice(p2 + 1)];
+}
+
 function syncReconstruir(caminhos, ordemNovos, ordemColecoes){
   const dados = {edicoes: {}, capas: {}, perfil: {}, fontes: {}, novos: [], colecoes: []};
   const itens = {novos: new Map(), colecoes: new Map()};
   caminhos.forEach((valor, caminho) => {
-    const [secao, entidade, campo] = caminho.split('|');
+    const [secao, entidade, campo] = syncSplitCaminho(caminho);
     if (secao === 'edicoes') (dados.edicoes[entidade] ||= {})[campo] = syncClone(valor);
     else if (secao === 'capas') dados.capas[entidade] = syncClone(valor);
     else if (secao === 'perfil' || secao === 'fontes') dados[secao][campo] = syncClone(valor);
@@ -178,11 +186,29 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
   };
 }
 
+function canonizarEntradaConquista(ent){
+  if (!ent || typeof ent !== 'object') return ent;
+  const out = {
+    n: String(ent.n || ''),
+    tot: Number(ent.tot || 0),
+    done: Number(ent.done || 0),
+    ult: Number(ent.ult || 0)
+  };
+  if (ent.online) out.online = 1;
+  if (ent.psn) out.psn = 1;
+  if (ent.platina) out.platina = 1;
+  if (ent.plat) out.plat = String(ent.plat);
+  if (ent.svc) out.svc = String(ent.svc);
+  if (ent.img) out.img = String(ent.img);
+  if (typeof ent.achsStr === 'string' && ent.achsStr) out.achsStr = ent.achsStr;
+  return out;
+}
+
 /* Conquistas sincronizadas por jogo (documentos separados no Firestore):
    a mescla nunca rebaixa progresso nem apaga lista completa. */
 function mesclarEntradaConquista(local, remoto){
-  if (!local) return remoto;
-  if (!remoto) return local;
+  if (!local) return canonizarEntradaConquista(remoto);
+  if (!remoto) return canonizarEntradaConquista(local);
   const doneL = Number(local.done || 0), doneR = Number(remoto.done || 0);
   const listaL = typeof local.achsStr === 'string' && local.achsStr.length > 2;
   const listaR = typeof remoto.achsStr === 'string' && remoto.achsStr.length > 2;
@@ -194,6 +220,7 @@ function mesclarEntradaConquista(local, remoto){
   const out = {...outra, ...base};
   out.done = Math.max(doneL, doneR);
   out.tot = Math.max(Number(local.tot || 0), Number(remoto.tot || 0));
+  if (local.platina || remoto.platina) out.platina = 1;
   if (!listaR && listaL) out.achsStr = local.achsStr;
   if (!listaL && listaR) out.achsStr = remoto.achsStr;
   if (listaL && listaR) {
@@ -206,9 +233,11 @@ function mesclarEntradaConquista(local, remoto){
         const maior = aL.length >= aR.length ? aL : aR;
         const menor = maior === aL ? aR : aL;
         const porNome = new Map(menor.filter(a => a && a[0]).map(a => [String(a[0]).toLowerCase(), a]));
+        const temMatchPorNome = maior.some(a => a && a[0] && porNome.has(String(a[0]).toLowerCase()));
+        const usarFallbackIndice = !temMatchPorNome && maior.length === menor.length;
         const uniao = maior.map((a, idx) => {
           if (!Array.isArray(a)) return a;
-          const b = porNome.get(String(a[0] || '').toLowerCase()) || menor[idx];
+          const b = porNome.get(String(a[0] || '').toLowerCase()) || (usarFallbackIndice ? menor[idx] : null);
           if (!Array.isArray(b)) return a;
           const copia = [...a];
           if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
@@ -217,12 +246,35 @@ function mesclarEntradaConquista(local, remoto){
           return copia;
         });
         const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
-        menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
+        if (!usarFallbackIndice) {
+          menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
+        }
         out.achsStr = JSON.stringify(uniao);
         out.done = Math.max(out.done, uniao.filter(a => a && a[5]).length);
         out.tot = Math.max(out.tot, uniao.length);
       }
     } catch {}
   }
-  return out;
+  return canonizarEntradaConquista(out);
+}
+
+function nuvemPrecisaReparoConquista(local, remoto){
+  if (!local) return false;
+  if (!remoto) return true;
+  if (Number(local.done || 0) > Number(remoto.done || 0)) return true;
+  if (local.platina && !remoto.platina) return true;
+  const listaL = typeof local.achsStr === 'string' && local.achsStr.length > 2;
+  const listaR = typeof remoto.achsStr === 'string' && remoto.achsStr.length > 2;
+  if (listaL && !listaR) return true;
+  if (listaL && listaR) {
+    try {
+      const aL = JSON.parse(local.achsStr), aR = JSON.parse(remoto.achsStr);
+      if (Array.isArray(aL) && Array.isArray(aR)) {
+        const dL = aL.filter(a => a && a[5]).length;
+        const dR = aR.filter(a => a && a[5]).length;
+        if (dL > dR) return true;
+      }
+    } catch {}
+  }
+  return false;
 }

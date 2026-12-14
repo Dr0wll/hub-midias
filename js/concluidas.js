@@ -357,34 +357,44 @@ function importarBackup(file){
     try { d = JSON.parse(r.result); } catch (err) { return toast('Arquivo inválido.'); }
     if (!d || ![1, 2].includes(d.versao) || typeof d.edicoes !== 'object') return toast('Esse arquivo não é um backup deste site.');
     if (!confirm('Substituir os dados atuais pelo backup?')) return;
-    edicoes = d.edicoes || {};
-    novos = Array.isArray(d.novos) ? d.novos.map(n => ({...n, key: n.key || (n.c + '|' + n.t)})) : [];
-    capas = d.capas || {};
-    if (d.escalaNotas !== 10) migrarNotasObjeto(edicoes, novos);
-    if (d.chaves && typeof d.chaves === 'object' && !Array.isArray(d.chaves)) {
-      chaves = typeof normalizarChaves === 'function' ? normalizarChaves(d.chaves) : d.chaves;
-      gravarJSON(KEYS_KEY, chaves);
+    const prevAntigo = typeof fbAplicandoRemoto !== 'undefined' ? fbAplicandoRemoto : false;
+    if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = true;
+    try {
+      const codigoAntigo = perfil?.codigo || null;
+      edicoes = d.edicoes || {};
+      novos = Array.isArray(d.novos) ? d.novos.map(n => ({...n, key: n.key || (n.c + '|' + n.t)})) : [];
+      capas = d.capas || {};
+      if (d.escalaNotas !== 10) migrarNotasObjeto(edicoes, novos);
+      if (d.chaves && typeof d.chaves === 'object' && !Array.isArray(d.chaves)) {
+        chaves = typeof normalizarChaves === 'function' ? normalizarChaves(d.chaves) : d.chaves;
+        gravarJSON(KEYS_KEY, chaves);
+      }
+      if (d.fontes) { configFontes = {...configFontes, ...d.fontes}; normalizarFontes(); }
+      if (d.perfil) {
+        perfil = {...d.perfil};
+        if (!perfil.codigo && codigoAntigo) perfil.codigo = codigoAntigo;
+      }
+      if (Array.isArray(d.colecoes)) { colecoes = d.colecoes; gravarJSON(COLECOES_KEY, colecoes); }
+      if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
+        conquistasSync = sanitizarConquistasParaSync(d.conquistas);
+        gravarJSON(CONQUISTAS_KEY, conquistasSync);
+      }
+      if (d.conquistasCfg) {
+        const psnKeyLocal = conquistasCfg.psnKey || '';
+        conquistasCfg = normalizarConqCfg(d.conquistasCfg);
+        if (!conquistasCfg.psnKey && psnKeyLocal) conquistasCfg.psnKey = psnKeyLocal;
+        try {
+          if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
+          else localStorage.removeItem('hub-psn-key-v1');
+        } catch {}
+        gravarJSON(CONQ_CFG_KEY, conquistasCfg);
+      }
+      gravarEdicoes(); gravarJSON(NOVOS_KEY, novos); gravarJSON(CAPAS_KEY, capas);
+      gravarFontes(); gravarJSON(PERFIL_KEY, perfil);
+      if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
+    } finally {
+      if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = prevAntigo;
     }
-    if (d.fontes) { configFontes = {...configFontes, ...d.fontes}; normalizarFontes(); }
-    if (d.perfil) perfil = d.perfil;
-    if (Array.isArray(d.colecoes)) { colecoes = d.colecoes; gravarJSON(COLECOES_KEY, colecoes); }
-    if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
-      conquistasSync = sanitizarConquistasParaSync(d.conquistas);
-      gravarJSON(CONQUISTAS_KEY, conquistasSync);
-    }
-    if (d.conquistasCfg) {
-      const psnKeyLocal = conquistasCfg.psnKey || '';
-      conquistasCfg = normalizarConqCfg(d.conquistasCfg);
-      if (!conquistasCfg.psnKey && psnKeyLocal) conquistasCfg.psnKey = psnKeyLocal;
-      try {
-        if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
-        else localStorage.removeItem('hub-psn-key-v1');
-      } catch {}
-      gravarJSON(CONQ_CFG_KEY, conquistasCfg);
-    }
-    gravarEdicoes(); gravarJSON(NOVOS_KEY, novos); gravarJSON(CAPAS_KEY, capas);
-    gravarFontes(); gravarJSON(PERFIL_KEY, perfil);
-    if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
     if (typeof syncImportacaoConcluida === 'function') syncImportacaoConcluida();
     recarregarItens(); montarFontes();
     if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
