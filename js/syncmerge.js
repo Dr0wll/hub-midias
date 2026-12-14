@@ -196,5 +196,33 @@ function mesclarEntradaConquista(local, remoto){
   out.tot = Math.max(Number(local.tot || 0), Number(remoto.tot || 0));
   if (!listaR && listaL) out.achsStr = local.achsStr;
   if (!listaL && listaR) out.achsStr = remoto.achsStr;
+  if (listaL && listaR) {
+    // Acumulativo: conquista desbloqueada em qualquer aparelho fica
+    // desbloqueada pra sempre (só edição manual do Pedro desfaz, via
+    // travados). Lista vazia/zerada nunca apaga o que já existia.
+    try {
+      const aL = JSON.parse(local.achsStr), aR = JSON.parse(remoto.achsStr);
+      if (Array.isArray(aL) && Array.isArray(aR)) {
+        const maior = aL.length >= aR.length ? aL : aR;
+        const menor = maior === aL ? aR : aL;
+        const porNome = new Map(menor.filter(a => a && a[0]).map(a => [String(a[0]).toLowerCase(), a]));
+        const uniao = maior.map((a, idx) => {
+          if (!Array.isArray(a)) return a;
+          const b = porNome.get(String(a[0] || '').toLowerCase()) || menor[idx];
+          if (!Array.isArray(b)) return a;
+          const copia = [...a];
+          if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
+          else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
+          for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
+          return copia;
+        });
+        const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
+        menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
+        out.achsStr = JSON.stringify(uniao);
+        out.done = Math.max(out.done, uniao.filter(a => a && a[5]).length);
+        out.tot = Math.max(out.tot, uniao.length);
+      }
+    } catch {}
+  }
   return out;
 }

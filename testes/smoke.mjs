@@ -156,4 +156,17 @@ teste('conquistas separadas: mescla nunca rebaixa progresso nem apaga lista', ()
   assert.equal(ctx.mesclarEntradaConquista(local, remotoNovo).done, 25);
 });
 
+teste('conquistas acumulativas: leitura vazia nunca apaga desbloqueio', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const cheia = {n: 'BG3', tot: 3, done: 2, ult: 100,
+    achsStr: JSON.stringify([['a','','','',0,1,50],['b','','','',0,1,60],['c','','','',0,0,0]])};
+  const vazia = {n: 'BG3', tot: 3, done: 0, ult: 999,
+    achsStr: JSON.stringify([['a','','','',0,0,0],['b','','','',0,0,0],['c','','','',0,0,0]])};
+  const r = ctx.mesclarEntradaConquista(cheia, vazia);
+  assert.equal(r.done, 2);
+  assert.equal(JSON.parse(r.achsStr).filter(a => a[5]).length, 2);
+  const r2 = ctx.mesclarEntradaConquista(vazia, cheia);
+  assert.equal(JSON.parse(r2.achsStr).filter(a => a[5]).length, 2);
+});
+
 console.log(`\n${passaram} testes passaram${process.exitCode ? ' (com falhas acima)' : ''}.`);

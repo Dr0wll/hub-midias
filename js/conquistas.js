@@ -217,6 +217,7 @@ function conquistasMapaRaw(){
     if (!src || typeof src !== 'object') continue;
     for (const [id, ent] of Object.entries(src)) {
       if (!ent || typeof ent !== 'object') continue;
+      if (conquistasCfg.removidos && conquistasCfg.removidos[id]) continue;
       const cur = out[id];
       const achsEnt = decodificarAchs(ent);
       const temAchsEnt = Array.isArray(achsEnt) && achsEnt.length > 0;
@@ -383,6 +384,8 @@ async function removerJogoSteam(appId){
     gravarJSON(CONQUISTAS_KEY, conquistasSync);
   }
   conquistasCfg.ocultos = (conquistasCfg.ocultos || []).filter(x => x !== sid);
+  if (!conquistasCfg.removidos) conquistasCfg.removidos = {};
+  conquistasCfg.removidos[sid] = Math.floor(Date.now() / 1000);
   delete conquistasCfg.destravados[sid];
   delete conquistasCfg.travados[sid];
   if (conquistasCfg.banners) delete conquistasCfg.banners[sid];
@@ -476,7 +479,7 @@ function reconstruirConquistasSync(dispararSync = true){
     if (!ent || !ent.tot) continue;
     const ehLinked = linkedIds.has(id) || !!ent.online || !!ent.psn || ovIds.has(id);
     const resumo = resumoDe(ent);
-    const full = (ehLinked && Array.isArray(ent.achs) && ent.achs.length)
+    const full = ((separadas || ehLinked) && Array.isArray(ent.achs) && ent.achs.length)
       ? {...resumo, achsStr: JSON.stringify(compactarAchs(id, ent.achs))}
       : resumo;
     const chunkFull = byteSizeUTF8(JSON.stringify(id) + ':' + JSON.stringify(full) + ',');
@@ -491,6 +494,17 @@ function reconstruirConquistasSync(dispararSync = true){
       }
     }
   }
+  // Acumulativo: o que já estava sincronizado nunca some daqui — jogo que
+  // não veio na fonte (pasta vazia, aparelho sem Steam) continua existindo,
+  // e lista/progresso só crescem. Só sai quem o Pedro removeu manualmente.
+  const removidos = conquistasCfg.removidos || {};
+  for (const [id, entAntes] of Object.entries(conquistasSync || {})) {
+    if (removidos[id]) { delete novo[id]; continue; }
+    novo[id] = novo[id] && typeof mesclarEntradaConquista === 'function'
+      ? mesclarEntradaConquista(novo[id], entAntes)
+      : (novo[id] || entAntes);
+  }
+  for (const id of Object.keys(removidos)) delete novo[id];
   const depoisStr = JSON.stringify(novo);
   if (antesStr !== depoisStr) {
     conquistasSync = novo;
@@ -640,6 +654,12 @@ async function processarArquivosSteam(arquivos, silencioso = false){
       } catch {}
     }
     steamLocal = mapa;
+    // Jogo que voltou a aparecer na pasta deixa de ser "removido".
+    if (conquistasCfg.removidos) {
+      let mudouRem = false;
+      for (const appId of schemas.keys()) if (conquistasCfg.removidos[appId]) { delete conquistasCfg.removidos[appId]; mudouRem = true; }
+      if (mudouRem) salvarConqCfg(false);
+    }
     await idbGravarSteam('localData', steamLocal);
     reconstruirConquistasSync(true);
     const platQtd = sincronizarPlatinadosConquistas(silencioso);

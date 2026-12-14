@@ -269,6 +269,7 @@ function normalizarConqCfg(v){
     ocultos: Array.isArray(o.ocultos) ? [...new Set(o.ocultos.map(String))] : [],
     destravados: (o.destravados && typeof o.destravados === 'object' && !Array.isArray(o.destravados)) ? o.destravados : {},
     travados: (o.travados && typeof o.travados === 'object' && !Array.isArray(o.travados)) ? o.travados : {},
+    removidos: (o.removidos && typeof o.removidos === 'object' && !Array.isArray(o.removidos)) ? o.removidos : {},
     banners,
     psnWorker,
     psnKey,
