@@ -353,29 +353,33 @@ async function enviarConquistasSeparadas(){
     for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
     return h.toString(36) + ':' + texto.length;
   };
-  Object.entries(atuais).forEach(([id, ent]) => {
+  Object.entries(atuais).forEach(([id, entBruta]) => {
+    const ent = JSON.parse(JSON.stringify(entBruta)); // tira undefined, que o Firestore recusa
     const hash = hashCurto(JSON.stringify(ent));
     if (enviadas[id] !== hash) ops.push({tipo: 'set', id, ent, hash});
   });
   Object.keys(enviadas).forEach(id => { if (!(id in atuais)) ops.push({tipo: 'del', id}); });
-  for (let i = 0; i < ops.length; i += 400) {
-    const lote = fbDb.batch();
-    ops.slice(i, i + 400).forEach(op => {
+  const falhas = [];
+  for (const op of ops) {
+    try {
       const ref = fbConqCol.doc(encodeURIComponent(op.id));
-      if (op.tipo === 'set') lote.set(ref, op.ent); else lote.delete(ref);
-    });
-    await lote.commit();
+      if (op.tipo === 'set') await ref.set(op.ent); else await ref.delete();
+    } catch (err) {
+      falhas.push(op.id + ': ' + (err.code || err.message || err));
+      if (err.code === 'permission-denied') throw err;
+    }
   }
-  const novoRegistro = {};
-  Object.entries(atuais).forEach(([id, ent]) => {
-    let h = 5381; const texto = JSON.stringify(ent);
-    for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
-    novoRegistro[id] = h.toString(36) + ':' + texto.length;
+  if (falhas.length) syncUltimoErro = 'Conquistas não enviadas (' + falhas.length + '): ' + falhas.slice(0, 3).join(' · ');
+  const novoRegistro = {...enviadas};
+  ops.forEach(op => {
+    if (falhas.some(f => f.startsWith(op.id + ':'))) return;
+    if (op.tipo === 'set') novoRegistro[op.id] = op.hash; else delete novoRegistro[op.id];
   });
   try { localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(novoRegistro)); } catch {}
   return true;
 }
 let fbAplicandoRemoto = false, fbPendente = false, fbEmVoo = 0, fbSeq = 0;
+let syncUltimoErro = '';
 const fbClientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let fbUser = null;
 const ACCESS_LOCK_KEY = 'hub-acesso-restrito-v1';
@@ -421,17 +425,20 @@ function enviarAgora(){
     const enviados = dadosLocaisSync();
     const assinatura = JSON.stringify({...dados, rev: null});
     if (assinatura === enviarAgora._ultimaAssinatura) { fbEmVoo = Math.max(0, fbEmVoo - 1); setSyncEstado('ok', 'Sincronizado'); return; }
-    enviarAgora._ultimaAssinatura = assinatura;
     dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
     const envioConq = conqSeparadas
       ? enviarConquistasSeparadas().catch(err => {
-          marcarConqSeparadas(false);
-          setStatusFb('Conquistas separadas sem permissão nas regras do Firestore; voltei ao modo antigo. Atualize as regras (Configurações > Sincronização e acesso).');
-          throw err;
+          syncUltimoErro = 'Conquistas separadas: ' + (err.code || '') + ' ' + (err.message || err);
+          if (err.code === 'permission-denied') {
+            marcarConqSeparadas(false);
+            setStatusFb('Conquistas separadas sem permissão nas regras do Firestore; voltei ao modo antigo. Atualize as regras (Configurações > Sincronização e acesso).');
+          }
         })
       : Promise.resolve();
     envioConq.then(() => fbDocRef.set(dados))
       .then(() => {
+        enviarAgora._ultimaAssinatura = assinatura;
+        syncUltimoErro = syncUltimoErro.startsWith('Conquistas não enviadas') ? syncUltimoErro : '';
         fbEmVoo = Math.max(0, fbEmVoo - 1);
         syncBase = enviados;
         gravarSyncLocal();
@@ -443,6 +450,7 @@ function enviarAgora(){
       })
       .catch(err => {
         fbEmVoo = Math.max(0, fbEmVoo - 1);
+        syncUltimoErro = (err.code || '') + ' ' + (err.message || err);
         setStatusFb('Erro ao sincronizar: ' + err.message);
         setSyncEstado('err', 'Erro ao sincronizar');
       });

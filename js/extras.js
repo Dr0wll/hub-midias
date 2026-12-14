@@ -199,6 +199,7 @@ function renderDiagnostico(){
         ${diagLinha('Conexão', d.online ? 'Online' : 'Offline')}
         ${diagLinha('Conta Google', d.contaConectada ? 'Conectada' : 'Não conectada')}
         ${diagLinha('Estado', statusSync)}
+        ${(typeof syncUltimoErro !== 'undefined' && syncUltimoErro) ? diagLinha('Último erro', syncUltimoErro) : ''}
         ${diagLinha('Documento principal', `${diagFmtBytes(d.documento.bytes)} de 1 MB (${d.documento.pct}%)`)}
         ${diagLinha('Conquistas', d.documento.conquistasSeparadas ? 'Documentos próprios, um por jogo' : 'Ainda dentro do documento principal')}
         <div class="diag-trilho diag-trilho-grande"><span style="width:${Math.min(100, d.documento.pct)}%"></span></div>
