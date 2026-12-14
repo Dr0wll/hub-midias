@@ -426,7 +426,6 @@ function enviarAgora(){
     const dados = JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
     const enviados = dadosLocaisSync();
     const assinatura = JSON.stringify({...dados, rev: null});
-    if (assinatura === enviarAgora._ultimaAssinatura) { fbEmVoo = Math.max(0, fbEmVoo - 1); setSyncEstado('ok', 'Sincronizado'); return; }
     dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
     const envioConq = conqSeparadas
       ? enviarConquistasSeparadas().catch(err => {
@@ -437,7 +436,10 @@ function enviarAgora(){
           }
         })
       : Promise.resolve();
-    envioConq.then(() => fbDocRef.set(dados))
+    // Conquistas vão sempre (elas têm documentos próprios e podem ter
+    // mudado mesmo sem edição no resto); só o documento principal é
+    // pulado quando nada mudou desde o último envio.
+    envioConq.then(() => assinatura === enviarAgora._ultimaAssinatura ? null : fbDocRef.set(dados))
       .then(() => {
         enviarAgora._ultimaAssinatura = assinatura;
         syncUltimoErro = syncUltimoErro.startsWith('Conquistas não enviadas') ? syncUltimoErro : '';
