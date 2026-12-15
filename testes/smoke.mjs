@@ -2051,4 +2051,68 @@ teste('conflitos: expira >30 dias/sem data na carga, registrar poda, limpar e di
   assert.equal(JSON.parse(ctx.__store.get('hub-sync-conflitos-v1')).length, 0, 'limpar persiste');
 });
 
+teste('NAODUP-1: marcar some da Saude, terceiro volta a apontar, desfazer volta, exclusao nao quebra', () => {
+  const ctx = carregar('js/ids.js');
+  const itens = [
+    {key: 'm1', c: 'jogo', t: 'Hades'},
+    {key: 'm2', c: 'jogo', t: 'hades '},
+    {key: 'm3', c: 'livro', t: 'Hades'}
+  ];
+  assert.equal(ctx.gruposPossiveisDuplicados(itens, undefined).length, 1, 'par mesmo nome+categoria apontado');
+  let marcas = ctx.marcarNaoDuplicados(undefined, ['m2', 'm1']);
+  assert.deepEqual(JSON.parse(JSON.stringify(marcas)), [['m1', 'm2']]);
+  assert.equal(ctx.gruposPossiveisDuplicados(itens, marcas).length, 0, 'marcado some');
+  const comTerceiro = [...itens, {key: 'm4', c: 'jogo', t: 'Hades'}];
+  const grupos = ctx.gruposPossiveisDuplicados(comTerceiro, marcas);
+  assert.equal(grupos.length, 1, 'terceiro com mesmo nome volta a ser apontado');
+  assert.equal(grupos[0].length, 3);
+  marcas = ctx.desmarcarNaoDuplicados(marcas, ['m1', 'm2']);
+  assert.deepEqual(JSON.parse(JSON.stringify(marcas)), [], 'desfazer esvazia (lista vazia propaga)');
+  assert.equal(ctx.gruposPossiveisDuplicados(itens, marcas).length, 1, 'desfeito volta a apontar');
+  // Trio marcado, um excluído: par restante continua coberto e órfão poda.
+  const trio = ctx.marcarNaoDuplicados(undefined, ['m1', 'm2', 'm4']);
+  assert.equal(ctx.gruposPossiveisDuplicados(itens, trio).length, 0, 'subconjunto do trio nao reaponta');
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.podarMarcasNaoDuplicados(trio, ['m1', 'm2']))), [['m1', 'm2']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.podarMarcasNaoDuplicados(trio, ['m1']))), [], 'orfao total some');
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.desmarcarNaoDuplicados(trio, ['m1', 'm2']))), [], 'desfazer pelo conjunto podado remove a marca');
+  // Entrada maliciosa/quebrada não quebra nem polui.
+  assert.equal(ctx.normalizarNaoDuplicados('x'), undefined, 'ausente/invalido = undefined');
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.normalizarNaoDuplicados([['__proto__', 'm1'], ['m1'], 'lixo', ['m2', 'm1', 'm1']]))), [['m1', 'm2']]);
+  assert.equal({}.polluted, undefined);
+});
+
+teste('NAODUP-2: marca sobrevive a sync (mescla), backup round-trip e aparelho antigo nao apaga', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const marcas = [['m1', 'm2']];
+  // Perfil: presente preserva (mesmo vazio), ausente continua ausente.
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.limparPerfilMinimo({naoDuplicados: marcas}))), {naoDuplicados: marcas});
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.limparPerfilMinimo({naoDuplicados: []}))), {naoDuplicados: []});
+  assert.ok(!Object.hasOwn(ctx.limparPerfilMinimo({coresAbas: {}}), 'naoDuplicados'), 'ausente nao inventa campo');
+  // Mescla de sync: marca nova num aparelho chega no outro.
+  const dados = perfil => ({edicoes: {}, novos: [], capas: {}, colecoes: [], perfil, fontes: {}});
+  const baseD = dados({});
+  const localD = dados({naoDuplicados: marcas});
+  const r = ctx.syncMesclar(baseD, localD, dados({}),
+    ctx.syncCarimbar(baseD, localD, 1000, {}), {});
+  assert.deepEqual(JSON.parse(JSON.stringify(r.dados.perfil.naoDuplicados)), marcas, 'marca mescla entre aparelhos');
+  // Backup: exporta e importa de volta; backup antigo sem o campo preserva.
+  const backup = ctx.montarBackup({edicoes: {}, novos: [], capas: {}, fontes: {}, perfil: {naoDuplicados: marcas}, colecoes: [], conquistas: {}, conquistasCfg: {}});
+  assert.deepEqual(JSON.parse(JSON.stringify(backup.perfil.naoDuplicados)), marcas, 'backup leva a marca');
+  const limpos = ctx.sanitizarDadosEntrada(backup, {}).dados;
+  assert.deepEqual(JSON.parse(JSON.stringify(limpos.perfil.naoDuplicados)), marcas, 'importacao le a marca');
+  ctx.__set({perfil: {naoDuplicados: marcas}, conquistasSync: {}, conquistasCfg: ctx.__get('conquistasCfg')});
+  ctx.aplicarDadosBackup({versao: 2, escalaNotas: 10, edicoes: {}, novos: [], capas: {}, perfil: {coresAbas: {}}, colecoes: []}, {confirmar: () => true});
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.__get('perfil').naoDuplicados)), marcas, 'backup antigo nao apaga marcas');
+  // Aparelho antigo via sync: remoto sem o campo nao apaga a marca local.
+  ctx.__set({
+    perfil: {naoDuplicados: marcas},
+    syncBase: dados({naoDuplicados: marcas}),
+    syncCarimbos: {}, novos: [], edicoes: {}, capas: {}, colecoes: []
+  });
+  ctx.aplicarRemoto({escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}, syncMeta: {carimbos: {}}});
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.__get('perfil').naoDuplicados)), marcas, 'remoto antigo sem campo nao deleta a marca');
+});
+
 rodarTestes();

@@ -333,6 +333,10 @@ function montarBackup(d){
   delete cfg.psnKey;
   const perfilSrc = d.perfil && typeof d.perfil === 'object' ? d.perfil : {};
   const perfilLimpo = perfilSrc.coresAbas ? {coresAbas: perfilSrc.coresAbas} : {};
+  if (Object.hasOwn(perfilSrc, 'naoDuplicados') && typeof normalizarNaoDuplicados === 'function') {
+    const marcas = normalizarNaoDuplicados(perfilSrc.naoDuplicados);
+    if (marcas !== undefined) perfilLimpo.naoDuplicados = marcas;
+  }
   return {
     versao: 2, escalaNotas: 10, exportado: new Date().toISOString(),
     edicoes: d.edicoes, novos: d.novos, capas: d.capas, fontes: d.fontes,
@@ -427,7 +431,12 @@ function sanitizarDadosEntrada(d, opts = {}){
         const ca = p.coresAbas && typeof p.coresAbas === 'object' && !Array.isArray(p.coresAbas)
           ? limparMapaSeguro(p.coresAbas)
           : {};
-        return Object.keys(ca).length ? {coresAbas: ca} : {};
+        const outP = Object.keys(ca).length ? {coresAbas: ca} : {};
+        if (Object.hasOwn(p, 'naoDuplicados') && typeof normalizarNaoDuplicados === 'function') {
+          const marcas = normalizarNaoDuplicados(p.naoDuplicados);
+          if (marcas !== undefined) outP.naoDuplicados = marcas;
+        }
+        return outP;
       });
   const edicoesLimpas = limparMapaSeguro(o.edicoes, {validarEdicao: true});
   const valNovos = validarItensBackup(o.novos);
@@ -606,7 +615,12 @@ function aplicarDadosBackup(d, opts = {}){
       normalizarFontes();
     }
     if (d.perfil && typeof d.perfil === 'object' && !Array.isArray(d.perfil)) {
+      // Backup antigo sem naoDuplicados não apaga as marcas atuais.
+      const marcasAtuais = (perfil && Object.hasOwn(perfil, 'naoDuplicados')) ? perfil.naoDuplicados : undefined;
       perfil = limpos.perfil;
+      if (!Object.hasOwn(perfil, 'naoDuplicados') && marcasAtuais !== undefined) {
+        perfil = {...perfil, naoDuplicados: marcasAtuais};
+      }
     }
     if (Array.isArray(d.colecoes)) {
       colecoes = limpos.colecoes;

@@ -161,15 +161,11 @@ function coletarDiagnostico(){
   const itens = typeof ITEMS !== 'undefined' && Array.isArray(ITEMS) ? ITEMS : [];
   const porCat = {jogo: 0, audiovisual: 0, livro: 0};
   let concluidos = 0, semCapa = 0, semNotaConcluido = 0;
-  const chavesVistas = new Map();
-  let duplicados = 0;
   itens.forEach(i => {
     if (porCat[i.c] != null) porCat[i.c]++;
     const fim = typeof grupo === 'function' && grupo(i) === 'concluido';
     if (fim) { concluidos++; if (i.n == null) semNotaConcluido++; }
     if (typeof capaDe === 'function' && !capaDe(i)) semCapa++;
-    const k = i.c + '|' + String(i.t || '').trim().toLowerCase();
-    if (chavesVistas.has(k)) duplicados++; else chavesVistas.set(k, 1);
   });
 
   const conqSeparadas = (() => { try { return localStorage.getItem('hub-conq-separadas-v1') === '1'; } catch { return false; } })();
@@ -241,7 +237,6 @@ function coletarDiagnostico(){
   const avisos = [];
   if (docBytes > docLimite * 0.8) avisos.push(itensSeparados && conqSeparadas ? 'O documento principal passou de 80% do limite mesmo com itens e conquistas separados. Vale investigar as seções acima.' : 'O documento de sincronização passou de 80% do limite do Firebase. Atualize as regras do Firestore para separar itens e conquistas em documentos próprios.');
   if (semCapa) avisos.push(`${semCapa} ${semCapa === 1 ? 'mídia está' : 'mídias estão'} sem capa.`);
-  if (duplicados) avisos.push(`${duplicados} possível(is) duplicado(s) com mesmo nome e categoria.`);
   if (pendentes) avisos.push(`${pendentes} jogo(s) com conquistas aguardando a lista completa. Use a Sincronização universal.`);
   if (typeof conquistasAtivo === 'function' && conquistasAtivo()) {
     if (!(typeof conquistasCfg !== 'undefined' && conquistasCfg.psnWorker)) avisos.push('Worker da PlayStation não configurado neste aparelho.');
@@ -266,7 +261,7 @@ function coletarDiagnostico(){
     online: typeof navigator === 'undefined' ? null : navigator.onLine,
     contaConectada: typeof fbUser !== 'undefined' && !!fbUser,
     statusSync: document.getElementById('syncDot')?.dataset.state || 'off',
-    biblioteca: {total: itens.length, porCat, concluidos, semCapa, semNotaConcluido, duplicados},
+    biblioteca: {total: itens.length, porCat, concluidos, semCapa, semNotaConcluido},
     documento: {bytes: docBytes, limite: docLimite, pct: Math.round(docBytes / docLimite * 100), secoes, conquistasSeparadas: conqSeparadas, itensSeparados, colecoes: colecoesDiag},
     conquistas: {
       steam: steam.length, psn: psn.length, comLista: comLista.length, soResumo: soResumo.length, pendentes,
@@ -339,7 +334,6 @@ function renderDiagnostico(){
         ${diagLinha('Concluídas', d.biblioteca.concluidos)}
         ${diagLinha('Sem capa', d.biblioteca.semCapa)}
         ${diagLinha('Concluídas sem nota', d.biblioteca.semNotaConcluido)}
-        ${diagLinha('Possíveis duplicados', d.biblioteca.duplicados)}
       </article>
       <article class="diag-card">
         <h2>Conquistas</h2>

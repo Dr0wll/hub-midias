@@ -246,31 +246,50 @@ function renderGrid(){
   const el = document.getElementById('grid');
   if (st.cat === 'saude') {
     const base = ITEMS.filter(i => i && i.t && CATS[i.c] && casaBusca(i));
-    const contagemTitulos = new Map();
-    base.forEach(i => {
-      const k = i.c + '|' + i.t.trim().toLowerCase();
-      contagemTitulos.set(k, (contagemTitulos.get(k) || 0) + 1);
-    });
+    const marcasDup = (typeof perfil !== 'undefined' && perfil) ? perfil.naoDuplicados : undefined;
+    const gruposDup = typeof gruposPossiveisDuplicados === 'function'
+      ? gruposPossiveisDuplicados(base, marcasDup) : [];
+    const dupItens = gruposDup.flat();
     const grupos = [
       ['Sem capa', base.filter(i => !capaDe(i))],
       ['Concluídos sem nota', base.filter(i => grupo(i) === 'concluido' && i.n == null)],
       ['No aguardo sem data', base.filter(i => atual(i) === 'No aguardo' && !i.l)],
-      ['Possíveis duplicados', base.filter(i => contagemTitulos.get(i.c + '|' + i.t.trim().toLowerCase()) > 1)]
+      ['Possíveis duplicados', dupItens]
     ];
     const total = grupos.reduce((a, [, l]) => a + l.length, 0);
     document.getElementById('count').textContent = `${total} ${total === 1 ? 'pendência' : 'pendências'}`;
-    el.innerHTML = grupos.map(([titulo, itens]) => {
-      const open = itens.length > 0;
+    const accHtml = (titulo, qtd, corpo) => {
+      const open = qtd > 0;
       return `<div class="acc saude-acc${open ? ' is-open' : ''}">
         <button class="acc-head" type="button" data-acc-toggle aria-expanded="${open}">
-          <span class="acc-title">${esc(titulo)} <span class="acc-count">${itens.length}</span></span>
+          <span class="acc-title">${esc(titulo)} <span class="acc-count">${qtd}</span></span>
           <svg class="acc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
-        <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
-          ${itens.length ? `<div class="grid">${itens.map(i => { try { return card(i); } catch { return ''; } }).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>'}
-        </div></div></div>
+        <div class="acc-panel"><div class="acc-inner"><div class="acc-body">${corpo}</div></div></div>
       </div>`;
+    };
+    const cardsHtml = itens => `<div class="grid">${itens.map(i => { try { return card(i); } catch { return ''; } }).join('')}</div>`;
+    const dupCorpo = gruposDup.length ? gruposDup.map(g => {
+      const ids = g.map(i => String(i.key || i.id));
+      return `<div class="saude-dup-grupo">
+        <div class="saude-dup-cab"><b>${esc(g[0].t)}</b><span>${g.length} mídias com o mesmo nome</span>
+        <button type="button" class="link" data-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Não são duplicados</button></div>
+        ${cardsHtml(g)}
+      </div>`;
+    }).join('') : '<p class="saude-vazio">Nada aqui.</p>';
+    // Marcados como não duplicados: lista discreta pra poder desfazer.
+    const porId = new Map(ITEMS.map(i => [String(i.key || i.id), i]));
+    const marcasValidas = typeof podarMarcasNaoDuplicados === 'function'
+      ? podarMarcasNaoDuplicados(marcasDup, [...porId.keys()]) : [];
+    const marcasCorpo = marcasValidas.map(ids => {
+      const primeiro = porId.get(ids[0]);
+      return `<div class="saude-dup-marca"><span><b>${esc(primeiro?.t || ids[0])}</b><small>${ids.length} mídias marcadas como diferentes</small></span>
+        <button type="button" class="link" data-desfazer-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Desfazer</button></div>`;
     }).join('');
+    el.innerHTML = grupos.map(([titulo, itens]) => accHtml(titulo, itens.length,
+      titulo === 'Possíveis duplicados' ? dupCorpo
+        : (itens.length ? cardsHtml(itens) : '<p class="saude-vazio">Nada aqui.</p>'))).join('')
+      + (marcasValidas.length ? accHtml('Marcados como não duplicados', marcasValidas.length, marcasCorpo) : '');
     prepararFadeCapas(el);
     return;
   }
@@ -2325,6 +2344,21 @@ document.addEventListener('keydown', e => {
 window.addEventListener('scroll', () => { if (cardMenuKey) fecharCardMenu(); }, {passive: true});
 window.addEventListener('resize', () => { if (cardMenuKey) fecharCardMenu(); });
 gridEl.addEventListener('click', e => {
+  const btnNaoDup = e.target.closest('[data-nao-duplicados],[data-desfazer-nao-duplicados]');
+  if (btnNaoDup) {
+    let ids = [];
+    try { ids = JSON.parse(decodeURIComponent(btnNaoDup.dataset.naoDuplicados || btnNaoDup.dataset.desfazerNaoDuplicados || '[]')); } catch {}
+    if (Array.isArray(ids) && ids.length >= 2 && typeof perfil !== 'undefined') {
+      const marcar = btnNaoDup.hasAttribute('data-nao-duplicados');
+      perfil.naoDuplicados = marcar
+        ? marcarNaoDuplicados(perfil.naoDuplicados, ids)
+        : desmarcarNaoDuplicados(perfil.naoDuplicados, ids);
+      gravarJSON(PERFIL_KEY, perfil);
+      toast(marcar ? 'Marcados como não duplicados.' : 'Marca removida; voltam a ser apontados se tiverem o mesmo nome.');
+      render();
+    }
+    return;
+  }
   const elEmptyNovo = e.target.closest('[data-empty-novo]');
   if (elEmptyNovo) { abrirNovo(); return; }
   const elEmptyLogin = e.target.closest('[data-empty-login]');

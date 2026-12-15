@@ -103,6 +103,12 @@ function migrarIdsDados(dados){
     });
     if (novo.some((k, i) => k !== perfil.revLikes[i])) { perfil.revLikes = novo; mudou = true; }
   }
+  if (Array.isArray(perfil.naoDuplicados)) {
+    perfil.naoDuplicados = perfil.naoDuplicados.map(grupo =>
+      Array.isArray(grupo)
+        ? grupo.map(k => (typeof k === 'string' && Object.hasOwn(mapa, k)) ? mapa[k] : k)
+        : grupo);
+  }
   colecoes.forEach(c => {
     if (!c || !Array.isArray(c.itens)) return;
     const itens = c.itens.map(k => (typeof k === 'string' && Object.hasOwn(mapa, k)) ? mapa[k] : k);
@@ -139,4 +145,70 @@ function garantirIdsEstaveis(){
   }
   recarregarItens();
   return true;
+}
+
+/* ---------- "não são duplicados" (Saúde da biblioteca) ----------
+   Marca em perfil.naoDuplicados: lista de conjuntos exatos de ids que o
+   Pedro confirmou serem mídias diferentes com o mesmo nome+categoria.
+   Campo AUSENTE = aparelho/backup antigo que não conhece a marca (nunca
+   apagar por ausência); lista vazia = desmarcou tudo (propaga). */
+function normalizarNaoDuplicados(v){
+  if (!Array.isArray(v)) return undefined;
+  const proib = new Set(['__proto__', 'constructor', 'prototype']);
+  const vistos = new Set();
+  const out = [];
+  for (const grupo of v.slice(0, 500)) {
+    if (!Array.isArray(grupo)) continue;
+    const ids = [...new Set(grupo
+      .filter(x => typeof x === 'string' && x && x.length <= 160 && !proib.has(x)))]
+      .sort().slice(0, 50);
+    if (ids.length < 2) continue;
+    const chave = ids.join('\n');
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    out.push(ids);
+  }
+  return out;
+}
+function grupoCobertoNaoDuplicado(ids, marcas){
+  const conjunto = new Set(ids);
+  return (normalizarNaoDuplicados(marcas) || [])
+    .some(m => [...conjunto].every(id => m.includes(id)));
+}
+/* Grupos de mesmo nome+categoria ainda apontados: some o conjunto exato
+   marcado (ou subconjunto dele, ex.: um do trio foi excluído); um terceiro
+   com o mesmo nome volta a ser apontado. */
+function gruposPossiveisDuplicados(itens, marcas){
+  const porTitulo = new Map();
+  (Array.isArray(itens) ? itens : []).forEach(i => {
+    if (!i || !i.t || !i.c) return;
+    const k = i.c + '|' + String(i.t).trim().toLowerCase();
+    if (!porTitulo.has(k)) porTitulo.set(k, []);
+    porTitulo.get(k).push(i);
+  });
+  return [...porTitulo.values()]
+    .filter(g => g.length > 1)
+    .filter(g => !grupoCobertoNaoDuplicado(g.map(i => String(i.key || i.id)), marcas))
+    .sort((a, b) => String(a[0].t).localeCompare(String(b[0].t), 'pt-BR'));
+}
+function marcarNaoDuplicados(marcas, ids){
+  const atual = normalizarNaoDuplicados(marcas) || [];
+  const novo = normalizarNaoDuplicados([ids]) || [];
+  if (!novo.length) return atual;
+  if (grupoCobertoNaoDuplicado(novo[0], atual)) return atual;
+  return [...atual, novo[0]];
+}
+function desmarcarNaoDuplicados(marcas, ids){
+  const alvo = new Set((Array.isArray(ids) ? ids : []).map(String));
+  // Remove a marca que cobre o conjunto exibido (podado de órfãos incluso).
+  return (normalizarNaoDuplicados(marcas) || [])
+    .filter(m => ![...alvo].every(id => m.includes(id)));
+}
+/* Marcas podadas aos ids que ainda existem (órfãs somem da lista de
+   desfazer; grupo que cai pra menos de 2 deixa de existir). */
+function podarMarcasNaoDuplicados(marcas, idsExistentes){
+  const existem = new Set((idsExistentes || []).map(String));
+  return (normalizarNaoDuplicados(marcas) || [])
+    .map(m => m.filter(id => existem.has(id)))
+    .filter(m => m.length >= 2);
 }

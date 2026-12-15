@@ -847,7 +847,14 @@ function enviarAgora(){
 function limparPerfilMinimo(p){
   if (!p || typeof p !== 'object' || Array.isArray(p)) return {};
   const norm = typeof normalizarCoresAbas === 'function' ? normalizarCoresAbas(p.coresAbas) : (p.coresAbas && typeof p.coresAbas === 'object' ? {...p.coresAbas} : {});
-  return Object.keys(norm).length ? {coresAbas: norm} : {};
+  const out = Object.keys(norm).length ? {coresAbas: norm} : {};
+  // naoDuplicados: ausente = aparelho/backup antigo (não inventar nem
+  // apagar); presente (mesmo vazio) = estado conhecido, preserva.
+  if (Object.hasOwn(p, 'naoDuplicados') && typeof normalizarNaoDuplicados === 'function') {
+    const marcas = normalizarNaoDuplicados(p.naoDuplicados);
+    if (marcas !== undefined) out.naoDuplicados = marcas;
+  }
+  return out;
 }
 let renderPrefsCoresAbasFn = null;
 function obterCoresAbasAtuais(){
@@ -895,6 +902,13 @@ function aplicarRemoto(d){
     };
     if (d.escalaNotas !== 10) migrarNotasObjeto(remoto.edicoes, remoto.novos);
     if (typeof migrarIdsDados === 'function') remoto = {...remoto, ...migrarIdsDados(remoto).dados, fontes: remoto.fontes};
+  }
+  // Aparelho antigo não conhece perfil.naoDuplicados e manda o perfil sem
+  // o campo: ausência não é deleção — trata como "não mudou" pra marca
+  // local não ser apagada (desmarcar de verdade manda lista vazia).
+  if (remoto.perfil && !Object.hasOwn(remoto.perfil, 'naoDuplicados')
+      && typeof perfil !== 'undefined' && perfil && Object.hasOwn(perfil, 'naoDuplicados')) {
+    remoto.perfil = {...remoto.perfil, naoDuplicados: syncClone(perfil.naoDuplicados)};
   }
   const local = dadosLocaisSync();
   const remCfgPrelim = d.conquistasCfg ? normalizarConqCfg(d.conquistasCfg) : null;
