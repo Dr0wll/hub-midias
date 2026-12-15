@@ -416,9 +416,11 @@ function nomeSegredoEntrada(k){
 }
 function limparValoresSegredoEntrada(texto){
   if (typeof texto !== 'string' || !texto) return texto;
-  return texto
+  const temCodif = /\\["']|&(?:quot|#34|#39|#x27);|%3[dDaA]/i.test(texto);
+  const prePass = s => s
     .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[oculto]')
-    .replace(/\b((?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{4,}/gi, '$1[oculto]')
+    .replace(/\b((?:Bearer|Basic)\s+|(?:Authorization|Auth):\s*(?:Token|ApiKey|Digest|Bot|OAuth)\s+)[A-Za-z0-9._~+/=-]{2,}/gi, '$1[oculto]')
+    .replace(/\b((?:Token|ApiKey|Digest|Bot|OAuth)\s+)(?=[A-Za-z0-9._~+/=-]*(?:\d|[._~+/=-])|[A-Za-z0-9]{12,})[A-Za-z0-9._~+/=-]{2,}/gi, '$1[oculto]')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[oculto]')
     .replace(/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g, '[oculto]')
     .replace(/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}\b/g, '[oculto]')
@@ -428,15 +430,42 @@ function limparValoresSegredoEntrada(texto){
     .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[oculto]')
     .replace(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, '[oculto]')
     .replace(/(?<![A-Za-z0-9-])((?:Set-)?Cookie\s*:\s*)[^\r\n|]+/gi, '$1[oculto]')
-    .replace(/(?<![A-Za-z0-9-])((?:X-(?:Api|Auth|Hub|SGDB|Secret|Access|Session|Token)[A-Za-z0-9-]*|Authorization)\s*:\s*)[^\s\r\n"'|]+/gi, '$1[oculto]')
-    .replace(/(?<![A-Za-z0-9_])(otp|pin|totp|mfa|2fa|c[oó]digo(?:\s+(?:de\s+)?(?:verifica[cç][aã]o|acesso|seguran[cç]a))?)\s+(?:[:=#-]\s*)?(\d{4,10})\b/gi, '$1 [oculto]')
-    .replace(/(?<![A-Za-z0-9_-])(["']?)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9_-]{1,48})\1(\s*[:=]\s*)(?:"([^"\r\n]{4,})"|'([^'\r\n]{4,})'|([^\s"'`,;)}\]|]{4,}))/g,
+    .replace(/(?<![A-Za-z0-9-])((?:X-(?:Api|Auth|Hub|SGDB|Secret|Access|Session|Token)[A-Za-z0-9-]*|Authorization)\s*:\s*(?:(?:Bearer|Basic|Token|ApiKey|Digest|Bot|OAuth|AWS4-HMAC-SHA256)\s+)?)[^\s\r\n"'|]+/gi, '$1[oculto]')
+    .replace(/(?<![A-Za-z0-9_])(otp|pin|totp|mfa|2fa|verification\s+code|c[oó]digo(?:\s+(?:de\s+)?(?:verifica[cç][aã]o|acesso|seguran[cç]a))?)\s*(?:[:=#-]\s*|\s+)(\d{4,10})\b/gi, '$1 [oculto]')
+    .replace(/(?<![A-Za-z0-9.-])((?:pass[-_]?phrase|seed[-_]?phrase|recovery[-_]?phrase|secret[-_]?phrase|mnemonic|backup[-_]?codes|recovery[-_]?codes)\s*(?::|=)\s*)(?:"[^"\r\n]+"|'[^'\r\n]+'|[^\r\n;|}\]]+)/gi, '$1[oculto]')
+    .replace(/(?<![A-Za-z0-9.-])(["']?)([_A-Za-zÀ-ÿ][_A-Za-zÀ-ÿ0-9.-]{1,119})\1(\s*(?::|=)\s*)(?:"([^"\r\n]{1,})"|'([^'\r\n]{1,})'|([^\s"'`,;)}\]|]{1,}))/g,
       (m, aspa, chave, sep, v1, v2, v3) => {
         if (!nomeSegredoEntrada(chave)) return m;
+        const val = v1 ?? v2 ?? v3 ?? '';
+        if (!v1 && !v2 && /^(?:null|true|false|undefined|\[oculto\])$/i.test(val)) return m;
+        if (!aspa && !v1 && !v2 && /^\s*:/.test(sep)
+            && /^(?:session|cookie|login|code|key|secret|token|pin|pass|chave)$/i.test(chave)
+            && !/(?:\d|[_~+/=-])/.test(val) && val.length < 12) return m;
         if (v1 !== undefined) return `${aspa}${chave}${aspa}${sep}"[oculto]"`;
         if (v2 !== undefined) return `${aspa}${chave}${aspa}${sep}'[oculto]'`;
         return `${aspa}${chave}${aspa}${sep}[oculto]`;
-      });
+      })
+    .replace(/(?<![_A-Za-zÀ-ÿ0-9-])((?:senha|password|passwd|passphrase|secret|segredo|token|apikey|api_key|chave|credencial|credential|contrase[nñ]a|pin|otp|tkn|pwd|pw)(?:\s+(?:é|e|is|was|foi))?)[ \t]+(?!de\b|da\b|do\b|dos\b|das\b|of\b|the\b|and\b|or\b|in\b|on\b|at\b|for\b|to\b|a\b|o\b|e\b|em\b|no\b|na\b|ring\b|game\b|review\b|guide\b|tutorial\b|manager\b|vault\b|reset\b|hint\b|policy\b|status\b|mode\b|list\b|type\b|null\b|true\b|false\b|undefined\b|\[oculto\])(?:(?=\S*\d)[^\s"'`,;)}\]|]{2,}|[^\s"'`,;)}\]|]{3,})/gi,
+      '$1 [oculto]')
+    .replace(/(?<![A-Za-z0-9.-])([_A-Za-z0-9.-]*(?:secret|token|password|senha|apikey|chave|credencial|credential|cookie|session|tkn|pwd|pw)(?:\s+(?:é|e|is|was|foi))?)[ \t]+(?=[A-Za-z0-9._~+/=-]*(?:\d|[_~+/=-])|[A-Za-z0-9]{12,})[^\s"'`,;)}\]|]{2,}/gi,
+      '$1 [oculto]');
+  let res = prePass(texto);
+  if (temCodif) {
+    const decod = res
+      .replace(/\\"/g, '"').replace(/\\'/g, "'")
+      .replace(/&quot;|&#34;/gi, '"').replace(/&#39;|&#x27;/gi, "'")
+      .replace(/%3D/gi, '=').replace(/%3A/gi, ':');
+    const limpoDecod = prePass(decod);
+    if (limpoDecod !== decod) res = limpoDecod;
+  }
+  return res;
+}
+function ehIdSegredoEntrada(id){
+  if (typeof id !== 'string' || !id) return false;
+  if (limparUrlSegredoEntrada(id) !== id) return true;
+  if (/^(?:jogo|av|livro)\|/i.test(id) || /^\d+$/.test(id) || /^psn:[A-Za-z0-9_-]+$/i.test(id) || /^col-[a-z0-9-]+$/i.test(id)) return false;
+  if (!/\s/.test(id) && (nomeSegredoEntrada(id) || /[_a-z0-9-]\s*[:=]\s*[^\s]/i.test(id))) return true;
+  return false;
 }
 /* URL conhecida (psnWorker/banner/capa/video) com userinfo ou parametro
    sensivel (?api_key=) nao vaza: limpa userinfo, parametros sensiveis e
@@ -472,7 +501,7 @@ function limparUrlSegredoEntrada(v){
     if (query) {
       const params = query.split(/[&;]/).filter(p => {
         if (!p) return false;
-        const nome = p.split('=')[0];
+        const nome = p.split(/=|%3[dD]/)[0];
         let dec = nome;
         try { dec = decodeURIComponent(nome.replace(/\+/g, ' ')); } catch {}
         const norm = dec.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -544,26 +573,67 @@ function mapaEntidadesSemSegredosEntrada(mapa){
   const out = {};
   if (!mapa || typeof mapa !== 'object' || Array.isArray(mapa)) return out;
   for (const [id, ent] of Object.entries(mapa)) {
+    if (ehIdSegredoEntrada(id)) continue;
     definirEntrada(out, id, clonarSemSegredosEntrada(ent));
   }
   return out;
 }
 function cfgSemSegredosEntrada(cfg){
   const mapasId = new Set(['destravados', 'travados', 'destravadosId',
-    'travadosId', 'removidos', 'banners', 'prioridade']);
+    'travadosId', 'removidos', 'banners']);
   const out = {};
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return out;
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'psnKey' || nomeSegredoEntrada(k)) continue;
-    if (mapasId.has(k) && v && typeof v === 'object' && !Array.isArray(v)) {
-      const m = {};
-      for (const [id, val] of Object.entries(v)) definirEntrada(m, id, clonarSemSegredosEntrada(val));
-      definirEntrada(out, k, m);
-    } else if (k === 'psnWorker') {
-      definirEntrada(out, k, typeof v === 'string' ? limparUrlSegredoEntrada(v) : v);
-    } else {
-      definirEntrada(out, k, clonarSemSegredosEntrada(v));
+    if (k === 'prioridade') {
+      if (v === 'steam' || v === 'psn' || v === 'melhor') definirEntrada(out, k, v);
+      continue;
     }
+    if (k === 'ocultos') {
+      if (Array.isArray(v)) definirEntrada(out, k, v.filter(x => (typeof x === 'string' || typeof x === 'number') && !ehIdSegredoEntrada(String(x))).map(String));
+      continue;
+    }
+    if (k === 'psnWorker') {
+      definirEntrada(out, k, typeof v === 'string' ? limparUrlSegredoEntrada(v) : '');
+      continue;
+    }
+    if (k === 'banners') {
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        const m = {};
+        for (const [id, val] of Object.entries(v)) {
+          if (ehIdSegredoEntrada(id) || typeof val !== 'string') continue;
+          definirEntrada(m, id, limparUrlSegredoEntrada(val));
+        }
+        definirEntrada(out, k, m);
+      }
+      continue;
+    }
+    if (k === 'removidos') {
+      if (Array.isArray(v)) {
+        definirEntrada(out, k, v.filter(x => (typeof x === 'string' || typeof x === 'number') && !ehIdSegredoEntrada(String(x))).map(String));
+      } else if (v && typeof v === 'object') {
+        const m = {};
+        for (const [id, val] of Object.entries(v)) {
+          if (ehIdSegredoEntrada(id)) continue;
+          const n = Number(val);
+          if (Number.isFinite(n) && n > 0) definirEntrada(m, id, Math.floor(n));
+        }
+        definirEntrada(out, k, m);
+      }
+      continue;
+    }
+    if (mapasId.has(k)) {
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        const m = {};
+        for (const [id, val] of Object.entries(v)) {
+          if (ehIdSegredoEntrada(id)) continue;
+          definirEntrada(m, id, clonarSemSegredosEntrada(val));
+        }
+        definirEntrada(out, k, m);
+      }
+      continue;
+    }
+    definirEntrada(out, k, clonarSemSegredosEntrada(v));
   }
   return out;
 }
@@ -630,17 +700,32 @@ function sanitizarConquistasBackupEntrada(obj){
 }
 function montarBackup(d){
   const perfilSrc = d.perfil && typeof d.perfil === 'object' ? d.perfil : {};
-  const perfilLimpo = typeof limparPerfilMinimo === 'function'
-    ? limparPerfilMinimo(perfilSrc)
-    : sanitizarPerfilEntrada(perfilSrc);
+  const perfilLimpo = sanitizarPerfilEntrada(
+    typeof limparPerfilMinimo === 'function' ? limparPerfilMinimo(perfilSrc) : perfilSrc);
+  const limparItemBkp = n => {
+    const out = clonarSemSegredosEntrada(n);
+    if (out && typeof out === 'object') {
+      const k = Object.hasOwn(out, 'key') ? out.key : out.id;
+      if (typeof k === 'string' && ehIdSegredoEntrada(k)) return null;
+    }
+    return out;
+  };
+  const limparColBkp = c => {
+    const out = clonarSemSegredosEntrada(c);
+    if (!out || typeof out !== 'object') return null;
+    const itensLimpos = Array.isArray(out.itens) ? out.itens.filter(m => typeof m === 'string' && !ehIdSegredoEntrada(m)) : [];
+    const idCol = (typeof out.id === 'string' && out.id && !ehIdSegredoEntrada(out.id))
+      ? out.id : 'col-' + hashEntradaTexto((out.nome || '') + '\n' + itensLimpos.join('\n'));
+    return {...out, id: idCol, itens: itensLimpos};
+  };
   return {
     versao: 2, escalaNotas: 10, exportado: new Date().toISOString(),
     edicoes: mapaEntidadesSemSegredosEntrada(d.edicoes),
-    novos: Array.isArray(d.novos) ? d.novos.map(n => clonarSemSegredosEntrada(n)) : d.novos,
+    novos: Array.isArray(d.novos) ? d.novos.map(limparItemBkp).filter(Boolean) : d.novos,
     capas: mapaEntidadesSemSegredosEntrada(d.capas),
     fontes: fontesSemSegredosEntrada(d.fontes),
     perfil: perfilLimpo,
-    colecoes: Array.isArray(d.colecoes) ? d.colecoes.map(c => clonarSemSegredosEntrada(c)) : d.colecoes,
+    colecoes: Array.isArray(d.colecoes) ? d.colecoes.map(limparColBkp).filter(Boolean) : d.colecoes,
     conquistas: sanitizarConquistasBackupEntrada(d.conquistas),
     conquistasCfg: cfgSemSegredosEntrada(d.conquistasCfg)
   };
@@ -671,9 +756,10 @@ const FONTE_ID_OK = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
 function campoDesconhecidoOk(k){
   return typeof k === 'string' && k.length <= 16384 && !k.includes('|') && !nomeSegredoEntrada(k);
 }
+const _ENC_UTF8_ENTRADA = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 function bytesUtf8CampoEntrada(s){
   if (typeof s !== 'string' || !s) return 0;
-  try { return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(s).length : unescape(encodeURIComponent(s)).length; } catch { return s.length * 3; }
+  try { return _ENC_UTF8_ENTRADA ? _ENC_UTF8_ENTRADA.encode(s).length : unescape(encodeURIComponent(s)).length; } catch { return s.length * 3; }
 }
 function custoChaveCampoEntrada(k){
   const b = bytesUtf8CampoEntrada(k);
@@ -739,8 +825,13 @@ function sanitizarPerfilEntrada(p){
     const ca = typeof normalizarCoresAbas === 'function' ? normalizarCoresAbas(p.coresAbas) : limparMapaSeguro(p.coresAbas);
     if (Object.keys(ca).length) out.coresAbas = ca;
   }
-  if (Object.hasOwn(p, 'naoDuplicados') && typeof normalizarNaoDuplicados === 'function') {
-    const marcas = normalizarNaoDuplicados(p.naoDuplicados);
+  if (Object.hasOwn(p, 'naoDuplicados')) {
+    let rawNd = p.naoDuplicados;
+    if (Array.isArray(rawNd)) {
+      rawNd = rawNd.map(g => Array.isArray(g) ? g.filter(id => !ehIdSegredoEntrada(String(id || '')))
+        : (g && typeof g === 'object' && Array.isArray(g.ids) ? {...g, ids: g.ids.filter(id => !ehIdSegredoEntrada(String(id || '')))} : g));
+    }
+    const marcas = typeof normalizarNaoDuplicados === 'function' ? normalizarNaoDuplicados(rawNd) : undefined;
     if (marcas !== undefined) out.naoDuplicados = marcas;
   }
   const conhecidos = new Set(['coresAbas', 'naoDuplicados', ...CAMPOS_SOCIAIS_PERFIL]);
@@ -833,25 +924,36 @@ function sanitizarColecoes(raw, meta = null){
     if (bytesFsRestantes < 128) { truncou = true; break; }
     const nome = (typeof c.nome === 'string' && c.nome.trim())
       ? corteBemFormadoEntrada(limparUrlSegredoEntrada(c.nome.trim().slice(0, 120))) : 'Coleção sem nome';
+    const rawId = (typeof c.id === 'string' && c.id.length <= 80 && (c.id === '' || c.id.trim()) && !ehIdSegredoEntrada(c.id))
+      ? c.id : '';
+    const outCBase = {id: rawId || 'col-tmp', nome, itens: []};
+    preservarDesconhecidosEntrada(c, outCBase, new Set(['id', 'nome', 'itens']), Math.min(4096, orcamentoDesconhecidos.restante));
+    const baseTam = tamFsEntrada(outCBase);
+    let itensTam = 0;
     let itens = [];
     if (Array.isArray(c.itens)) {
       const limItens = Math.max(0, Math.min(2000, 20000 - totalItens));
-      const unicos = [...new Set(c.itens.filter(x => typeof x === 'string' && x.length <= 500 && x !== '__proto__'))];
-      if (unicos.length > limItens) truncou = true;
-      itens = unicos.slice(0, limItens);
+      const vistosItem = new Set();
+      for (const rawIt of c.itens) {
+        if (typeof rawIt !== 'string' || rawIt.length > 500 || rawIt === '__proto__' || ehIdSegredoEntrada(rawIt)) continue;
+        if (vistosItem.has(rawIt)) continue;
+        vistosItem.add(rawIt);
+        if (itens.length >= limItens) { truncou = true; break; }
+        const custoItem = bytesUtf8CampoEntrada(rawIt) + 1;
+        if (baseTam + itensTam + custoItem > bytesFsRestantes) { truncou = true; break; }
+        itensTam += custoItem;
+        itens.push(rawIt);
+      }
       totalItens += itens.length;
     }
-    let id = (typeof c.id === 'string' && c.id.length <= 80 && (c.id === '' || c.id.trim()))
-      ? c.id : 'col-' + hashEntradaTexto(nome + '\n' + [...itens].sort().join('\n'));
+    let id = rawId || ('col-' + hashEntradaTexto(nome + '\n' + [...itens].sort().join('\n')));
     if (idsVistos.has(id)) {
       let sufixo = 2;
       while (idsVistos.has(id + '-' + sufixo)) sufixo++;
       id = id + '-' + sufixo;
     }
     idsVistos.add(id);
-    const outC = {id, nome, itens};
-    preservarDesconhecidosEntrada(c, outC, new Set(['id', 'nome', 'itens']), Math.min(4096, orcamentoDesconhecidos.restante));
-    while (tamFsEntrada(outC) > bytesFsRestantes && outC.itens.length > 0) { outC.itens.pop(); truncou = true; }
+    const outC = {...outCBase, id, itens};
     const fsTam = tamFsEntrada(outC);
     if (fsTam > bytesFsRestantes) { truncou = true; break; }
     bytesFsRestantes -= fsTam;
@@ -869,7 +971,7 @@ function sanitizarCapasEntrada(raw){
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   let n = 0;
   for (const [k, v] of Object.entries(raw)) {
-    if (PROIBIDAS_MAPA.has(k) || k.length > 500) continue;
+    if (PROIBIDAS_MAPA.has(k) || k.length > 500 || ehIdSegredoEntrada(k)) continue;
     if (++n > 10000) break;
     if (v === null) { definirEntrada(out, k, null); continue; }
     if (typeof v === 'string') {
@@ -907,7 +1009,8 @@ function sanitizarDadosEntrada(d, opts = {}){
   const edicoesLimpas = limparMapaSeguro(o.edicoes, {validarEdicao: true});
   const valNovos = validarItensBackup(o.novos);
   const capasLimpas = sanitizarCapasEntrada(o.capas);
-  const metaSan = {truncadas: []};
+  const trEntrada = Array.isArray(o?.meta?.truncadas) ? o.meta.truncadas : (Array.isArray(o?.truncadas) ? o.truncadas : []);
+  const metaSan = {truncadas: trEntrada.filter(s => typeof s === 'string' && ['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes'].includes(s))};
   const colecoesLimpas = sanitizarColecoes(o.colecoes, metaSan);
   const perfilLimpo = typeof limparPerfilMinimo === 'function' ? limparPerfilMinimo(o.perfil) : sanitizarPerfilEntrada(o.perfil);
   const fontesLimpas = sanitizarFontes(o.fontes, opts.fontesBase || null);
@@ -1018,7 +1121,7 @@ function limparMapaSeguro(obj, {preservarNulos = false, validarEdicao = false} =
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
   let n = 0;
   for (const [k, v] of Object.entries(obj)) {
-    if (PROIBIDAS_MAPA.has(k) || typeof k !== 'string' || k.length > 500) continue;
+    if (PROIBIDAS_MAPA.has(k) || typeof k !== 'string' || k.length > 500 || ehIdSegredoEntrada(k)) continue;
     if (++n > 10000) break;
     if (v == null) {
       if (preservarNulos) definirEntrada(out, k, null);
@@ -1065,9 +1168,9 @@ function validarItensBackup(novosArr){
     }
     const item = sanitizarCamposMidia(raw, {c: raw.c});
     item.t = item.t || raw.t.trim().slice(0, 300);
-    const kLimpa = typeof raw.key === 'string'
+    const kLimpa = typeof raw.key === 'string' && !ehIdSegredoEntrada(raw.key)
       ? limparUrlSegredoEntrada(raw.key).slice(0, 500) : '';
-    const kRaw = kLimpa && !PROIBIDAS_MAPA.has(kLimpa)
+    const kRaw = kLimpa && !PROIBIDAS_MAPA.has(kLimpa) && !ehIdSegredoEntrada(kLimpa)
       ? kLimpa
       : (item.c + '|' + item.t);
     if (PROIBIDAS_MAPA.has(kRaw) || chavesVistas.has(kRaw)) {
@@ -1076,9 +1179,9 @@ function validarItensBackup(novosArr){
     }
     chavesVistas.add(kRaw);
     item.key = kRaw;
-    if (typeof raw.id === 'string' && raw.id) {
+    if (typeof raw.id === 'string' && raw.id && !ehIdSegredoEntrada(raw.id)) {
       const idLimpo = limparUrlSegredoEntrada(raw.id).slice(0, 500);
-      if (idLimpo && !PROIBIDAS_MAPA.has(idLimpo)) item.id = idLimpo;
+      if (idLimpo && !PROIBIDAS_MAPA.has(idLimpo) && !ehIdSegredoEntrada(idLimpo)) item.id = idLimpo;
     }
     validos.push(item);
   }
@@ -1096,8 +1199,8 @@ function aplicarDadosBackup(d, opts = {}){
   const chavesIgnoradas = !!(d.chaves && typeof d.chaves === 'object');
 
   /* ---- fase 1: computar tudo, sem efeito colateral ---- */
-  const {dados: limpos, descartados, ausentes} = sanitizarDadosEntrada(d, {fontesBase: typeof configFontes !== 'undefined' ? configFontes : null});
-  const ausente = secao => ausentes.includes(secao);
+  const {dados: limpos, descartados, ausentes, truncadas} = sanitizarDadosEntrada(d, {fontesBase: typeof configFontes !== 'undefined' ? configFontes : null});
+  const ausente = secao => ausentes.includes(secao) || (Array.isArray(truncadas) && truncadas.includes(secao));
   const novoEstado = {
     edicoes: ausente('edicoes') ? edicoes : limpos.edicoes,
     novos: ausente('novos') ? novos : limpos.novos,
@@ -1351,7 +1454,7 @@ function aplicarDadosBackup(d, opts = {}){
     envioLiberado = true;
     if (typeof agendarEnvio === 'function') agendarEnvio();
   };
-  return {ok: true, descartados, chavesIgnoradas, tsBackup, desfazer, agendarEnvioImport};
+  return {ok: true, descartados, chavesIgnoradas, truncadas: truncadas || [], tsBackup, desfazer, agendarEnvioImport};
 }
 /* Boot com corrupcao aninhada (tags string, colecao.itens string, capa
    numero): sanitiza leve as secoes locais antes de qualquer render,
@@ -1465,7 +1568,7 @@ function importarBackup(file){
         ? 'Importação falhou e NÃO consegui desfazer tudo: confira a biblioteca e, se preciso, importe o backup de novo.'
         : 'Importação cancelada: o armazenamento local falhou no meio e nada foi alterado.');
     }
-    const {descartados, chavesIgnoradas} = resultado;
+    const {descartados, chavesIgnoradas, truncadas} = resultado;
     // No IndexedDB a escrita é assíncrona: só comemora depois de confirmar.
     // Se a confirmação falhar, desfaz tudo (rollback) em vez de deixar
     // estado misto com toast de sucesso.
@@ -1494,6 +1597,7 @@ function importarBackup(file){
     render();
     const notasToast = [];
     if (descartados > 0) notasToast.push(`${descartados} item(ns) inválido(s) ignorado(s)`);
+    if (Array.isArray(truncadas) && truncadas.length) notasToast.push(`${truncadas.join(', ')} acima do teto preservadas localmente`);
     if (chavesIgnoradas) notasToast.push('chaves de API ignoradas por segurança');
     toast(notasToast.length ? `Backup importado (${notasToast.join('; ')}).` : 'Backup importado.');
   };
@@ -1544,16 +1648,27 @@ function aplicarMassaStatus(){
     }
     edicoes[key] = {...(edicoes[key] || {}), ...patch}; n++;
   }
+  if (n && typeof registrarProvaAcaoLote === 'function') {
+    const camLote = [];
+    for (const key of st.selecionados) {
+      if (edicoes[key]) camLote.push(`edicoes|${key}|s`);
+    }
+    registrarProvaAcaoLote(camLote, agora);
+  }
   gravarEdicoes(); recarregarItens(); render();
   toast(`${n} atualizada(s).` + (pulados ? ` ${pulados} não tem esse status na categoria.` : ''));
 }
 function aplicarMassaTag(){
   const t = document.getElementById('massaTag').value.trim();
   if (!t) return;
+  const agoraTag = Date.now();
+  const camTag = [];
   for (const key of st.selecionados){
     const it = ITEMS.find(x => x.key === key); if (!it) continue;
     edicoes[key] = {...(edicoes[key] || {}), tags: [...new Set([...(it.tags || []), t])]};
+    camTag.push(`edicoes|${key}|tags`);
   }
+  if (camTag.length && typeof registrarProvaAcaoLote === 'function') registrarProvaAcaoLote(camTag, agoraTag);
   registrarTagRecente(t);
   gravarEdicoes(); recarregarItens();
   document.getElementById('massaTag').value = '';

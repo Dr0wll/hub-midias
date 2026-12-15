@@ -318,6 +318,16 @@ function coletarDiagnostico(){
     if (typeof nomeSegredoFb === 'function' && nomeSegredoFb(k)) return true;
     return false;
   };
+  const ehIdSegredoDiag = id => {
+    if (typeof ehIdSegredoSync === 'function' && ehIdSegredoSync(id)) return true;
+    if (typeof ehIdSegredoEntrada === 'function' && ehIdSegredoEntrada(id)) return true;
+    if (typeof ehIdSegredoFb === 'function' && ehIdSegredoFb(id)) return true;
+    return false;
+  };
+  const limparCaminhoDiag = cam => String(cam || '').split('|').map((seg, i) => {
+    if (i === 1 && ehIdSegredoDiag(seg)) return '[oculto]';
+    return limparDiagTexto(seg);
+  }).join('|');
   const DIAG_ESTRUTURA = new Set(['maioresChaves', 'chavesFaltando', 'chave']);
   const sanitizarDiagValor = (v, prof = 0) => {
     if (typeof v === 'string') return limparDiagTexto(v);
@@ -326,7 +336,11 @@ function coletarDiagnostico(){
       if (prof >= 12) return {};
       const out = {};
       for (const [k, val] of Object.entries(v)) {
-        out[k] = (!DIAG_ESTRUTURA.has(k) && ehNomeSegredoDiag(k)) ? '[oculto]' : sanitizarDiagValor(val, prof + 1);
+        if (DIAG_ESTRUTURA.has(k) && k === 'chave' && typeof val === 'string') {
+          out[k] = ehIdSegredoDiag(val) ? '[oculto]' : limparDiagTexto(val);
+        } else {
+          out[k] = (!DIAG_ESTRUTURA.has(k) && ehNomeSegredoDiag(k)) ? '[oculto]' : sanitizarDiagValor(val, prof + 1);
+        }
       }
       return out;
     }
@@ -365,20 +379,20 @@ function coletarDiagnostico(){
       maioresChaves: localChaves.slice(0, 6)
     },
     detalheConquistas: Object.entries(mapa).map(([id, e]) => ({
-      id, n: e.n || '', done: Number(e.done || 0), tot: Number(e.tot || 0),
+      id: ehIdSegredoDiag(id) ? '[oculto]' : limparDiagTexto(id), n: e.n || '', done: Number(e.done || 0), tot: Number(e.tot || 0),
       achs: Array.isArray(e.achs) ? e.achs.length : 0,
       desbloq: Array.isArray(e.achs) ? e.achs.filter(a => a && a[5]).length : 0
     })).sort((a, b) => (b.tot - b.done) - (a.tot - a.done)),
     detalheSteamLocal: (typeof steamLocal !== 'undefined' && steamLocal && typeof steamLocal === 'object')
       ? Object.entries(steamLocal).map(([id, e]) => ({
-          id, n: e?.n || '', done: Number(e?.done || 0), tot: Number(e?.tot || 0),
+          id: ehIdSegredoDiag(id) ? '[oculto]' : limparDiagTexto(id), n: e?.n || '', done: Number(e?.done || 0), tot: Number(e?.tot || 0),
           desbloq: Array.isArray(e?.achs) ? e.achs.filter(a => a && a[5]).length : 0
         }))
       : [],
     conflitos: podarConflitosDiag().slice(-10).map(c => {
       const campo = String(c?.caminho || '').split('|').pop() || '';
-      if (ehNomeSegredoDiag(campo)) return {...c, caminho: limparDiagTexto(c.caminho), local: '[oculto]', remoto: '[oculto]'};
-      return {...c, caminho: limparDiagTexto(c.caminho), local: sanitizarDiagValor(c.local), remoto: sanitizarDiagValor(c.remoto)};
+      if (ehNomeSegredoDiag(campo)) return {...c, caminho: limparCaminhoDiag(c.caminho), local: '[oculto]', remoto: '[oculto]'};
+      return {...c, caminho: limparCaminhoDiag(c.caminho), local: sanitizarDiagValor(c.local), remoto: sanitizarDiagValor(c.remoto)};
     }),
     avisos
   });

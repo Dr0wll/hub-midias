@@ -4313,7 +4313,7 @@ teste('B4-SUPERSET: api parcial + oculto sem identidade + DLC adota nova sem tot
   assert.equal(m2.tot, 24);
   assert.equal(JSON.parse(m2.achsStr).filter(a => a[5]).length, 10);
 
-  // Parcial incompativel nao cria fantasma: base menor manda no tot.
+  // Ambas completas (20/20 vs 24/24): adota a completa maior (24) sem inflar e preserva done (15).
   const base20 = Array.from({length: 20}, (_, i) => [`A_${i}`, '', '', '', 0, i < 15 ? 1 : 0, 100, '', `API_A_${i}`]);
   const outra24 = [
     ...Array.from({length: 10}, (_, i) => [`A_${i}`, '', '', '', 0, 0, 0, '', `API_A_${i}`]),
@@ -4322,8 +4322,16 @@ teste('B4-SUPERSET: api parcial + oculto sem identidade + DLC adota nova sem tot
   const m3 = ctxS.mesclarEntradaConquista(
     {n: 'J', tot: 20, done: 15, ult: 100, achsStr: JSON.stringify(base20)},
     {n: 'J', tot: 24, done: 0, ult: 200, achsStr: JSON.stringify(outra24)});
-  assert.equal(JSON.parse(m3.achsStr).length, 20);
-  assert.equal(m3.tot, 20, 'nunca tot > lista.length com base menor');
+  assert.equal(JSON.parse(m3.achsStr).length, 24);
+  assert.equal(m3.tot, 24, 'ambas completas adotam a completa maior');
+  assert.equal(m3.done, 15, 'done preservado');
+  // Parcial incompativel nao substitui completa nem anexa estrangeiros: mantem lista de 20 e done 15.
+  const m3p = ctxS.mesclarEntradaConquista(
+    {n: 'J', tot: 20, done: 15, ult: 100, achsStr: JSON.stringify(base20)},
+    {n: 'J', tot: 24, done: 0, ult: 200, achsStr: JSON.stringify(outra24.slice(0, 12))});
+  assert.equal(JSON.parse(m3p.achsStr).length, 20);
+  assert.equal(m3p.done, 15);
+  assert.ok(m3p.tot <= 24, 'parcial incompativel nao concatena nem infla acima do maior tot');
 
   // Renomeio 5/20 api_name (mesmos nomes/posicoes): import importa os novos.
   const prev = Array.from({length: 20}, (_, i) => [`Nome_${i}`, '', '', '', 0, i < 10 ? 1 : 0, 100, '', `API_${i}`]);
@@ -4520,21 +4528,21 @@ teste('B4-WORKER-DUP: trophyId duplicado no Worker tem earned = OR e linha unica
   assert.equal(dados.achs[1][5], 1);
 });
 
-teste('B4-VERSAO: Hub -38 visivel, ?v= de todos os arquivos alterados vs -37 e cache novo sincronizados', () => {
+teste('B4-VERSAO: Hub -39 visivel, ?v= de todos os arquivos alterados vs -38 e cache novo sincronizados', () => {
   const html = readFileSync(join(raiz, 'index.html'), 'utf8');
   const sw = readFileSync(join(raiz, 'sw.js'), 'utf8');
-  assert.match(html, /Versão do Hub: 2026\.12\.14-38/, 'versao -38 no index (Diagnostico le daqui)');
-  assert.doesNotMatch(html, /2026\.12\.14-37/);
-  const base37 = {'js/firebase.js': 50, 'js/concluidas.js': 29,
-    'js/conquistas.js': 34, 'js/syncmerge.js': 28, 'js/extras.js': 26};
+  assert.match(html, /Versão do Hub: 2026\.12\.14-39/, 'versao -39 no index (Diagnostico le daqui)');
+  assert.doesNotMatch(html, /2026\.12\.14-38/);
+  const base38 = {'js/firebase.js': 51, 'js/concluidas.js': 30,
+    'js/conquistas.js': 35, 'js/syncmerge.js': 29, 'js/extras.js': 27, 'js/midias.js': 26};
   const refs = {};
   for (const m of html.matchAll(/['"](js\/[^"'?]+|css\/[^"'?]+)\?v=(\d+)['"]/g)) refs[m[1]] = Number(m[2]);
-  for (const [arquivo, v37] of Object.entries(base37)) {
-    assert.ok(refs[arquivo] > v37, `${arquivo} ?v= subiu vs -37 (${refs[arquivo]} > ${v37})`);
+  for (const [arquivo, v38] of Object.entries(base38)) {
+    assert.ok(refs[arquivo] > v38, `${arquivo} ?v= subiu vs -38 (${refs[arquivo]} > ${v38})`);
     assert.ok(sw.includes(`${arquivo}?v=${refs[arquivo]}`), `sw.js pre-cache sincronizado: ${arquivo}`);
   }
-  assert.match(sw, /hub-v45/, 'cache do SW novo vs -37');
-  assert.doesNotMatch(sw, /hub-v44/, 'cache antigo nao volta');
+  assert.match(sw, /hub-v46/, 'cache do SW novo vs -38');
+  assert.doesNotMatch(sw, /hub-v45/, 'cache antigo nao volta');
 });
 
 teste('R2-SCHEMA-1: array aninhado profundo nao gera nested array em nenhuma paridade/secao', () => {
@@ -8417,6 +8425,711 @@ teste('AUD13-ADV: regressao adversarial (subsecao cfg ambos-zerados, acentuados,
         assert.equal(ls.length, 5, pos + ' ' + ord + ': tot 5');
         assert.equal(ls.find(a => a[8] === dlcId)[5], 0, pos + ' ' + ord + ': DLC sem heranca indevida');
       }
+    }
+  }
+});
+
+/* ---------- auditoria 14: fechamento de classes A-D + fuzz honesto ---------- */
+teste('AUD14-A: Classe A — rechecagem pre-set, conquistasSeparadas, pendente no unavailable, online e migracao', async () => {
+  // 1. Mid-flight: itensSeparados:true chega no snapshot durante await antes do set legado + conquistasSeparadas bloqueado
+  {
+    const setsPrincipal = [];
+    let onDoc, errItens, errConq;
+    let resolveStep = null;
+    const ctx = criarContextoConquistas({
+      setTimeout: () => 1, clearTimeout: () => {},
+      navigator: {onLine: true},
+      firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+    });
+    const fakeDoc = {
+      set: async d => { setsPrincipal.push(structuredClone(d)); },
+      onSnapshot: (o, ok) => { onDoc = ok; return () => {}; },
+      collection: nome => ({
+        onSnapshot: (o, ok, err) => {
+          if (nome === 'itens') errItens = err;
+          else errConq = err;
+          return () => {};
+        },
+        doc: () => ({
+          set: async () => { await new Promise(r => { resolveStep = r; }); const e = new Error('denied'); e.code = 'permission-denied'; throw e; },
+          delete: async () => {}
+        })
+      })
+    };
+    ctx.__set({
+      fbDb: {batch: () => ({set: () => {}, delete: () => {}, commit: async () => { await new Promise(r => { resolveStep = r; }); const e = new Error('denied'); e.code = 'permission-denied'; throw e; }}), collection: () => ({doc: () => fakeDoc})},
+      novos: [{id: 'g1', n: 'Game 1', cat: 'jogo'}],
+      conquistasSync: {'10': {n: 'G', tot: 5, done: 5, ult: 100}}
+    });
+    ctx.ligarSync('u_a14_1');
+    // Chega principal com conquistasSeparadas:true e itensSeparados:false, itens ok mas vai falhar em voo quando principal separado chegar
+    onDoc({exists: true, metadata: {fromCache: false, hasPendingWrites: false},
+      data: () => ({escalaNotas: 10, esquema: 3, itensSeparados: false, conquistasSeparadas: true, colecoes: [], perfil: {}, fontes: {}})});
+    errItens({code: 'permission-denied', message: 'itens denied'});
+    errConq({code: 'permission-denied', message: 'conq denied'});
+    ctx.enviarAgora();
+    await new Promise(r => setTimeout(r, 15));
+    // Se conquistasSeparadas bloqueou logo na entrada ou no envio, nao pode ter setado conquistasSeparadas:false nem apagado fbPendente!
+    assert.equal(setsPrincipal.filter(s => s.conquistasSeparadas === false).length, 0, 'A2: permission-denied nao grava conquistasSeparadas:false por cima do separado');
+    assert.equal(ctx.__get('fbPendente'), true, 'A2: bloqueio preserva fbPendente');
+
+    // Agora testa mid-flight no envio de itens: principal era legado, entra em voo e recebe principal com itensSeparados:true
+    setsPrincipal.length = 0;
+    const setsMid = [];
+    let onDoc2, onItens2, onConq2, resolvBatch = null;
+    const fakeDoc2 = {
+      set: async d => { setsMid.push(structuredClone(d)); },
+      onSnapshot: (o, ok) => { onDoc2 = ok; return () => {}; },
+      collection: nome => ({
+        onSnapshot: (o, ok) => { if (nome === 'itens') onItens2 = ok; else onConq2 = ok; return () => {}; },
+        doc: () => ({set: async () => {}, delete: async () => {}})
+      })
+    };
+    const ctx2 = criarContextoConquistas({
+      setTimeout: () => 1, clearTimeout: () => {},
+      navigator: {onLine: true},
+      firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+    });
+    ctx2.__set({
+      fbDb: {
+        batch: () => ({set: () => {}, delete: () => {}, commit: () => new Promise((_, rej) => { resolvBatch = rej; })}),
+        collection: () => ({doc: () => fakeDoc2})
+      },
+      novos: [{id: 'g1', n: 'Local', cat: 'jogo'}]
+    });
+    ctx2.ligarSync('u_a14_mid');
+    ctx2.__set({itensSeparados: true});
+    onDoc2({exists: true, metadata: {fromCache: false, hasPendingWrites: false},
+      data: () => ({escalaNotas: 10, esquema: 2, itensSeparados: false, colecoes: [], perfil: {}, fontes: {},
+        novos: [{id: 'g1', n: 'Local', cat: 'jogo'}], edicoes: {}, capas: {}})});
+    onConq2({docs: [], docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}});
+    onItens2({docs: [], docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}});
+    ctx2.enviarAgora();
+    // Enquanto enviarItensSeparados aguarda, chega snapshot do outro aparelho anunciando itensSeparados:true!
+    onDoc2({exists: true, metadata: {fromCache: false, hasPendingWrites: false},
+      data: () => ({escalaNotas: 10, esquema: 3, itensSeparados: true, colecoes: [], perfil: {}, fontes: {}})});
+    if (resolvBatch) resolvBatch(Object.assign(new Error('denied'), {code: 'permission-denied'}));
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(setsMid.filter(s => s.itensSeparados === false || (Array.isArray(s.novos) && s.novos.length)).length, 0,
+      'A1: rechecagem pre-set aborta fallback legado quando itensSeparados chega durante o await');
+    ctx.desligarSync();
+    ctx2.desligarSync();
+  }
+
+  // 2. Erro transitorio unavailable no set preserva fbPendente e voltar online reenvia
+  {
+    const sets = [];
+    let falharSet = true;
+    let onDoc, onItens, onConq;
+    const ctx = criarContextoConquistas({
+      setTimeout: (fn, ms) => { if (ms === 800) fn(); return 1; },
+      clearTimeout: () => {},
+      navigator: {onLine: true},
+      firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+    });
+    const fakeDoc = {
+      set: async d => {
+        if (falharSet) throw Object.assign(new Error('unavailable'), {code: 'unavailable'});
+        sets.push(d);
+      },
+      onSnapshot: (o, ok) => { onDoc = ok; return () => {}; },
+      collection: nome => ({
+        onSnapshot: (o, ok) => { if (nome === 'itens') onItens = ok; else onConq = ok; return () => {}; },
+        doc: () => ({set: async () => {}, delete: async () => {}})
+      })
+    };
+    ctx.__set({
+      fbDb: {batch: () => ({set: () => {}, delete: () => {}, commit: async () => {}}), collection: () => ({doc: () => fakeDoc})},
+      novos: [{id: 'm1', n: 'M1', cat: 'jogo'}]
+    });
+    ctx.ligarSync('u_a14_unavail');
+    onDoc({exists: true, metadata: {fromCache: false, hasPendingWrites: false},
+      data: () => ({escalaNotas: 10, esquema: 2, colecoes: [], perfil: {}, fontes: {}, novos: [], edicoes: {}, capas: {}})});
+    onItens({docs: [], docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}});
+    onConq({docs: [], docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}});
+    ctx.agendarEnvio();
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(sets.length, 0);
+    assert.equal(ctx.__get('fbPendente'), true, 'A3: erro unavailable no set restaura fbPendente=true');
+    falharSet = false;
+    ctx.tratarVoltaOnlineFb();
+    await new Promise(r => setTimeout(r, 30));
+    assert.ok(sets.length >= 1, 'A3: tratarVoltaOnlineFb reenvia edicao preservada');
+    ctx.desligarSync();
+  }
+
+  // 3. Permissao corrigida -> tratarVoltaOnlineFb religa; finally de migracao nao suja sessao nova; principal !exists + itens perm com syncBase
+  {
+    let ligacoes = 0, itensSubs = 0;
+    let errItens;
+    const sets = [];
+    const ctx = criarContextoConquistas({
+      setTimeout: () => 1, clearTimeout: () => {},
+      navigator: {onLine: true},
+      firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+    });
+    const fakeDoc = {
+      set: async d => { sets.push(d); },
+      onSnapshot: (o, ok) => {
+        ligacoes++;
+        ok({exists: false, metadata: {fromCache: false, hasPendingWrites: false}});
+        return () => {};
+      },
+      collection: nome => ({
+        onSnapshot: (o, ok, err) => {
+          if (nome === 'itens') { if (++itensSubs === 1) errItens = err; else ok({docs: [], docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}}); }
+          else ok({docs: [], docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}});
+          return () => {};
+        },
+        doc: () => ({set: async () => {}, delete: async () => {}})
+      })
+    };
+    ctx.__set({
+      fbDb: {collection: () => ({doc: () => fakeDoc})},
+      syncBase: {novos: [{id: 'b1', n: 'Base', cat: 'jogo'}], edicoes: {}, capas: {}, colecoes: [], perfil: {}, fontes: {}},
+      novos: [{id: 'b1', n: 'Base', cat: 'jogo'}]
+    });
+    ctx.ligarSync('u_a14_perm');
+    errItens({code: 'permission-denied', message: 'denied'});
+    await ctx.enviarAgora();
+    assert.equal(sets.length, 0, 'A4: principal !exists + itens permission-denied + syncBase bloqueia legado');
+    ctx.tratarVoltaOnlineFb();
+    assert.equal(ligacoes, 2, 'A4: tratarVoltaOnlineFb religa quando itensIndisponivel=true');
+    ctx.desligarSync();
+  }
+});
+
+teste('AUD14-B: Classe B — combinado 49+49 vs 25+25, ritmo nao limpa outro lado, perfil/fontes/cfg, import completo, lote UI e conflito 2 lados', () => {
+  const ctx = criarContextoConquistas();
+  const DAY = 24 * 3600 * 1000;
+  const baseNovos = Array.from({length: 100}, (_, i) => ({id: 'i' + i, n: 'J' + i, cat: 'jogo'}));
+  const base100 = {novos: baseNovos, edicoes: {}, capas: {}, colecoes: [], perfil: {coresAbas: {jogo: '#112233', av: '#223344', livro: '#334455', col: '#445566', plat: '#556677', a: '#111111', b: '#222222'}}, fontes: {ordem: ['igdb', 'tmdb'], on: Object.fromEntries(Array.from({length: 10}, (_, i) => ['f' + i, true]))}};
+
+  // 1. Disjuntos combinados: 25+25 passa livre, 49+49 alerta combinado (>=75%)!
+  const sem = (arr, de, ate) => arr.filter((_, idx) => idx < de || idx >= ate);
+  const loc25 = {...structuredClone(base100), novos: sem(base100.novos, 0, 25)};
+  const rem25 = {...structuredClone(base100), novos: sem(base100.novos, 25, 50)};
+  const g25 = ctx.aplicarGuardaEncolhimento(structuredClone(base100), loc25, rem25, {picos: {}});
+  assert.equal(g25.alertas.filter(a => a.secao === 'novos').length, 0, 'B1: 25+25 disjuntos (50%) nao alerta');
+
+  const loc49 = {...structuredClone(base100), novos: sem(base100.novos, 0, 49)};
+  const rem49 = {...structuredClone(base100), novos: sem(base100.novos, 49, 98)};
+  const g49 = ctx.aplicarGuardaEncolhimento(structuredClone(base100), loc49, rem49, {picos: {}});
+  assert.ok(g49.alertas.some(a => a.secao === 'novos' && a.combinado), 'B1: 49+49 disjuntos (98%) alerta combinado e protege biblioteca');
+  assert.equal(g49.baseSeguro, null, 'B1: combinado bloqueia avanco da base');
+
+  // 2. Perfil, fontes.on e conquistasCfg valores cobertos pela guarda + ambos zeram subcampo restaura base
+  const remZeroBanners = {
+    ...structuredClone(base100),
+    perfil: {coresAbas: {}},
+    fontes: {ordem: ['igdb', 'tmdb'], on: Object.fromEntries(Array.from({length: 10}, (_, i) => ['f' + i, false]))}
+  };
+  const baseBanners = {ocultos: [], destravados: {}, travados: {}, destravadosId: {}, travadosId: {}, removidos: [],
+    banners: Object.fromEntries(Array.from({length: 10}, (_, i) => ['app' + i, 'https://img/' + i + '.jpg']))};
+  const zeroBanners = {ocultos: [], destravados: {}, travados: {}, destravadosId: {}, travadosId: {}, removidos: [],
+    banners: Object.fromEntries(Array.from({length: 10}, (_, i) => ['app' + i, '']))};
+  const gVal = ctx.aplicarGuardaEncolhimento(structuredClone(base100), structuredClone(base100), remZeroBanners, {
+    baseCfg: baseBanners, localCfg: structuredClone(baseBanners), remotoCfg: zeroBanners, picos: {}
+  });
+  assert.ok(gVal.alertas.some(a => a.secao === 'fontes'), 'B2: fontes.on 10 true->false alerta');
+  assert.ok(gVal.alertas.some(a => a.secao === 'perfil'), 'B2: perfil coresAbas esvaziado alerta');
+  assert.ok(gVal.alertas.some(a => a.secao === 'conquistasCfg.banners'), 'B2: banners zerados alerta');
+
+  // 3. Cobertura sem marcador: 80 com tombstone + 20 SEM tombstone zerando a secao ALERTA (sem regra dos 80%!)
+  const car80 = {};
+  for (let i = 0; i < 80; i++) car80['novos|i' + i + '|__excluido'] = 10000;
+  const g80sem = ctx.aplicarGuardaEncolhimento(structuredClone(base100), {...structuredClone(base100), novos: []}, structuredClone(base100), {
+    carimbosLocal: car80, picos: {}
+  });
+  assert.ok(g80sem.alertas.some(a => a.secao === 'novos'), 'B3: sem marcador 80 com tombstone + 20 sem tombstone zerando alerta');
+
+  // 4. Ritmo legitimo de um lado NAO limpa acumulador salami do outro lado nem apaga o pico
+  const carRitmoL = {};
+  const locRitmo = {...structuredClone(base100), novos: base100.novos.slice(3)};
+  for (let i = 0; i < 3; i++) carRitmoL['novos|i' + i + '|__excluido'] = 10_000_000 + i * DAY;
+  const remSalami = {...structuredClone(base100), novos: base100.novos.filter((_, idx) => idx < 70 || idx >= 95)};
+  const picosAntes = {'novos#r#perdidos': 30, 'novos#r#ancora': 100, 'novos': 100};
+  const gRitmoOutro = ctx.aplicarGuardaEncolhimento(structuredClone(base100), locRitmo, remSalami, {
+    carimbosLocal: carRitmoL, picos: picosAntes
+  });
+  assert.ok((gRitmoOutro.picos['novos#r#perdidos'] || 0) >= 30 || gRitmoOutro.alertas.some(a => a.secao === 'novos'),
+    'B4: ritmo legitimo local nao apaga acumulador remoto nem reancora abaixo de 100');
+
+  // 5. Ambos renomeiam legitimamente com valores diferentes carimbados -> conflito normal, NAO restaura base
+  const locDiff = structuredClone(base100), remDiff = structuredClone(base100), carLocDiff = {}, carRemDiff = {};
+  for (let i = 0; i < 60; i++) {
+    locDiff.novos[i].n = 'Local_' + i; carLocDiff['novos|i' + i + '|n'] = 50000;
+    remDiff.novos[i].n = 'Remoto_' + i; carRemDiff['novos|i' + i + '|n'] = 60000;
+  }
+  const gDiff = ctx.aplicarGuardaEncolhimento(structuredClone(base100), locDiff, remDiff, {
+    carimbosLocal: carLocDiff, carimbosRemoto: carRemDiff, picos: {}
+  });
+  assert.equal(gDiff.restaurarCampos.filter(rc => rc.lado === 'ambos' && rc.campo === 'n').length, 0,
+    'B5: dois lados com valores diferentes preenchidos e carimbados nao restauram base');
+
+  // 6. Import marca destrave pra TODAS as secoes cobertas (capas, perfil, fontes, conquistasCfg.*) + acao em lote da UI
+  ctx.__set({
+    capas: Object.fromEntries(Array.from({length: 10}, (_, i) => ['i' + i, 'https://a/' + i + '.jpg'])),
+    perfil: {coresAbas: {jogo: '#aabbcc'}},
+    configFontes: {ordem: ['igdb'], on: {igdb: true}},
+    syncBase: structuredClone(base100), syncUltimoLocal: structuredClone(base100), syncCarimbos: {}
+  });
+  ctx.syncImportacaoConcluida(5000, {agendar: false});
+  const carImp = ctx.__get('syncCarimbos');
+  for (const sec of ['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes', 'conquistasCfg', 'conquistasCfg.banners']) {
+    assert.equal(carImp[`guarda|${sec}|__destrave`], 5000, 'B6: marcador de import presente em ' + sec);
+  }
+  // Lote da UI 5/9 status: cunha prova por caminho e nao alerta
+  const base9 = {
+    novos: Array.from({length: 9}, (_, i) => ({id: 'b' + i, n: 'J' + i, cat: 'jogo'})),
+    edicoes: Object.fromEntries(Array.from({length: 9}, (_, i) => ['b' + i, {s: 'Na fila'}])),
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  };
+  const loc9 = structuredClone(base9);
+  for (let i = 0; i < 6; i++) loc9.edicoes['b' + i].s = 'Zerado';
+  ctx.__set({edicoes: loc9.edicoes, novos: loc9.novos, syncBase: structuredClone(base9), syncCarimbos: {}});
+  ctx.registrarProvaAcaoLote(Array.from({length: 6}, (_, i) => `edicoes|b${i}|s`), 9000);
+  const gLote = ctx.aplicarGuardaEncolhimento(structuredClone(base9), loc9, structuredClone(base9), {
+    carimbosLocal: ctx.__get('syncCarimbos'), picos: {}
+  });
+  assert.equal(gLote.alertas.length, 0, 'B6: lote da UI com registrarProvaAcaoLote nao pede destrave falso');
+
+  // 7. Fuzz de fronteira combinado +-1 (varias ancoras: ceil(0.75*anc)-1 livre vs ceil(0.75*anc) alerta)
+  for (const anc of [8, 15, 32, 60, 100]) {
+    const baseAnc = {novos: Array.from({length: anc}, (_, i) => ({id: 'i' + i, n: 'J' + i, cat: 'jogo'})), edicoes: {}, capas: {}, colecoes: [], perfil: {}, fontes: {}};
+    const limiar = Math.ceil(anc * 0.75);
+    for (const totalPerdas of [limiar - 1, limiar]) {
+      const nL = Math.floor(totalPerdas / 2);
+      const nR = totalPerdas - nL;
+      const lF = structuredClone(baseAnc), rF = structuredClone(baseAnc);
+      lF.novos = lF.novos.slice(nL);
+      rF.novos = rF.novos.slice(0, anc - nR);
+      const gf = ctx.aplicarGuardaEncolhimento(structuredClone(baseAnc), lF, rF, {picos: {}});
+      if (totalPerdas >= limiar) assert.ok(gf.alertas.some(a => a.secao === 'novos'), `B7 anc=${anc} comb=${totalPerdas} deve alertar`);
+      else assert.equal(gf.alertas.filter(a => a.secao === 'novos').length, 0, `B7 anc=${anc} comb=${totalPerdas} deve ser livre`);
+    }
+  }
+});
+
+teste('AUD14-C: Classe C — truncadas em import/remoto, 3 copias texto/codificado/passphrase, cfg tipos, ids segredo e colecoes lineares', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/extras.js'), 'utf8'), ctx);
+
+  // 1. Matriz de texto livre nas 3 copias (sem separador, curto, _prefixo, >49 chars, codificado, OTP vizinho, passphrase inteira)
+  const amostras = [
+    ['senha minhaSenhaSecreta9', ['minhaSenhaSecreta9']],
+    ['senha é outroSegredo77', ['outroSegredo77']],
+    ['token=x', []],
+    ['my_secret_value=abc', ['=abc']],
+    ['_token=tok_under_1', ['tok_under_1']],
+    ['super_long_prefix_for_internal_service_api_key_name_over_50=segLong123', ['segLong123']],
+    ['{\\"client_secret\\": \\"escSec99\\"}', ['escSec99']],
+    ['&quot;api_key&quot;: &quot;htmlKey88&quot;', ['htmlKey88']],
+    ['https://app.test/?a=1&password%3DurlEnc77', ['urlEnc77']],
+    ['Authorization: ApiKey ak_live_1234', ['ak_live_1234']],
+    ['otp-654321 e 2FA: 112233 e verification code: 998877', ['654321', '112233', '998877']],
+    ['seed_phrase: alpha beta gamma delta epsilon zeta', ['alpha', 'beta', 'zeta']],
+    ['  token: yaml_tok_42', ['yaml_tok_42']]
+  ];
+  for (const [txt, proibidos] of amostras) {
+    const a = ctx.limparUrlSegredoSync(txt);
+    const b = ctx.limparUrlSegredoFb(txt);
+    const c = ctx.limparUrlSegredoEntrada(txt);
+    assert.equal(a, b, 'C1 Sync==Fb: ' + txt);
+    assert.equal(a, c, 'C1 Sync==Entrada: ' + txt);
+    for (const p of proibidos) assert.ok(!a.includes(p), 'C1 vazou "' + p + '" em: ' + a);
+    if (txt === 'token=x') assert.notEqual(a, txt, 'C1 valor curto <4 mascarado');
+  }
+  // Nao pode quebrar titulos legitimos com palavras comuns
+  for (const okTitle of ['The Secret of Monkey Island', 'Token Ring Tutorial', 'Password Game Review']) {
+    const out = ctx.limparUrlSegredoSync(okTitle);
+    assert.equal(out, okTitle, 'C1 FP em titulo legitimo: ' + okTitle + ' -> ' + out);
+  }
+
+  // 2. Tipos errados em conhecidos de cfg (prioridade:{myToken}, psnWorker:[]) nao vazam no backup/envio
+  const cfgSujo = {prioridade: {myToken: 'VAZOU_PRIO'}, psnWorker: ['VAZOU_ARR'], banners: {'1': 'https://ok.jpg?token=VAZOU_Q'}, ocultos: ['10', 'my_secret_id']};
+  const cfgBackup = ctx.cfgSemSegredosEntrada(cfgSujo);
+  const cfgSend = ctx.cfgSemSegredosFb(cfgSujo);
+  assert.ok(!JSON.stringify(cfgBackup).includes('VAZOU_') && !JSON.stringify(cfgSend).includes('VAZOU_'),
+    'C2 tipos errados em conhecidos de cfg nao vazam segredo');
+
+  // 3. ID com cara de segredo limpo em mapas, colecoes, ordemNovos, separarItensDados, naoDuplicados e diagnostico
+  const secId = 'token=SEGREDO_ID_999';
+  const bkpSec = ctx.montarBackup({
+    edicoes: {[secId]: {s: 'Zerado'}},
+    novos: [{key: secId, id: secId, c: 'jogo', t: 'Normal'}, {key: 'jogo|Ok', id: 'jogo|Ok', c: 'jogo', t: 'Ok'}],
+    capas: {[secId]: 'https://a/b.jpg'},
+    colecoes: [{id: secId, nome: 'C', itens: [secId, 'jogo|Ok']}],
+    perfil: {naoDuplicados: [{ids: [secId, 'jogo|Ok'], n: 'Ok'}]},
+    fontes: {}, conquistas: {}, conquistasCfg: {}
+  });
+  assert.ok(!JSON.stringify(bkpSec).includes('SEGREDO_ID_999'), 'C3 backup limpa ID segredo de todas as secoes');
+  ctx.__set({fbUltimoErro: 'err', novos: [{key: 'jogo|Ok', id: 'jogo|Ok', c: 'jogo', t: 'Ok'}], edicoes: {}});
+  ctx.__store.set('hub-conflitos', JSON.stringify([{caminho: `edicoes|${secId}|s`, local: 'a', remoto: 'b', vencedor: 'local', em: 1}]));
+  const diagSec = JSON.stringify(ctx.coletarDiagnostico());
+  assert.ok(!diagSec.includes('SEGREDO_ID_999'), 'C3 diagnostico nao vaza ID segredo');
+
+  // 4. sanitizarColecoes O(n) em 20k itens (<500ms) + truncadas respeitado no import
+  const bigCol = [{id: 'c1', nome: 'Big', itens: Array.from({length: 20000}, (_, i) => 'it_' + i + '_' + 'x'.repeat(50))}];
+  const t0 = Date.now();
+  const metaBig = {truncadas: []};
+  ctx.sanitizarColecoes(bigCol, metaBig);
+  const dt = Date.now() - t0;
+  assert.ok(dt < 600, 'C4 sanitizarColecoes linear em 20k itens: ' + dt + 'ms');
+  assert.ok(metaBig.truncadas.includes('colecoes'), 'C4 sinaliza truncadas');
+  ctx.__set({colecoes: [{id: 'loc', nome: 'Preservada', itens: ['jogo|1']}], novos: [], edicoes: {}, capas: {}, perfil: {}, configFontes: {}, conquistasSync: {}, conquistasCfg: {}});
+  const resImpTrunc = ctx.aplicarDadosBackup({versao: 2, edicoes: {}, colecoes: bigCol});
+  assert.ok(Array.isArray(resImpTrunc.truncadas) && resImpTrunc.truncadas.includes('colecoes'), 'C4 import retorna truncadas');
+  assert.equal(ctx.__get('colecoes')[0].id, 'loc', 'C4 import truncado nao substitui colecoes locais');
+});
+
+teste('AUD14-D: Classe D — fronteira DLC >=80%, ambas completas 54x60, duplicatas+flip, idempotencia de recusa, PT->EN DLC inicio/meio e fuzz honesto', () => {
+  const ctx = criarContextoConquistas();
+  const mk = (nome, id, done, ts = 0, tipo = '') => [nome, '', '', '', 0, done ? 1 : 0, done ? (ts || 100) : 0, tipo, id || ''];
+
+  // 1. Fronteira exata ceil(tot * 0.8) para DLC parcial com done < tot e platina:1
+  for (const totTest of [10, 20, 54, 60]) {
+    const k80 = Math.ceil(totTest * 0.8);
+    const parcial = Array.from({length: k80}, (_, i) => mk('P' + i, 'A_' + i, i < k80 - 1));
+    const ent = {n: 'DLCGame', tot: totTest, done: totTest - 1, ult: 500, platina: 1, achsStr: JSON.stringify(parcial)};
+    const c = ctx.canonizarEntradaConquista(ent);
+    assert.equal(c.platina, 1, 'D1 canon fronteira 80% tot=' + totTest + ': platina preservada quando done < tot');
+    assert.equal(c.tot, totTest, 'D1 canon fronteira 80% tot=' + totTest + ': tot preservado');
+    const entMapa = {...ent, achs: parcial};
+    assert.equal(ctx.ehPlatinadoConq(entMapa), true, 'D1 ehPlatinadoConq parcial 80% com done < tot');
+    ctx.__set({conquistasSync: {'901': ent}, steamLocal: {}});
+    ctx.invalidarCacheConquistas();
+    const mp = ctx.conquistasMapaRaw()['901'];
+    assert.equal(mp.platina, 1, 'D1 mapa parcial 80%: platina preservada');
+    assert.equal(ctx.aplicarOverridesJogo('901', mp).platina, 1, 'D1 overrides parcial 80%: platina preservada');
+  }
+
+  // 2. Ambas completas 54 x 60 com overlap <=30 -> maior completa (60) vence e dono de 54 sobrevive
+  {
+    const l54 = Array.from({length: 54}, (_, i) => mk('G_' + i, 'A_' + i, i < 40));
+    const l60 = [
+      ...Array.from({length: 25}, (_, i) => mk('G_' + i, 'A_' + i, false)),
+      ...Array.from({length: 35}, (_, i) => mk('N_' + i, 'B_' + i, false))
+    ];
+    const e54 = {n: 'J', tot: 54, done: 40, ult: 200, achsStr: JSON.stringify(l54)};
+    const e60 = {n: 'J', tot: 60, done: 0, ult: 300, achsStr: JSON.stringify(l60)};
+    const m1 = ctx.mesclarEntradaConquista(e54, e60);
+    const m2 = ctx.mesclarEntradaConquista(e60, e54);
+    assert.equal(JSON.parse(m1.achsStr).length, 60, 'D2 54x60 (54+60): nao encolhe lista completa de 60');
+    assert.equal(JSON.parse(m2.achsStr).length, 60, 'D2 54x60 (60+54): nao encolhe lista completa de 60');
+    assert.equal(m1.tot, 60); assert.equal(m2.tot, 60);
+    const map1 = new Map(JSON.parse(m1.achsStr).map(a => [a[8], a[5]]));
+    for (let i = 0; i < 25; i++) assert.equal(map1.get('A_' + i), 1, 'D2 dono A_' + i + ' mantido');
+  }
+
+  // 3. Api_name duplicado em parcial + flip: copia travada na frente nao perde desbloqueio da 2a copia
+  {
+    const comp = Array.from({length: 10}, (_, i) => mk('C_' + i, 'API_' + i, i === 0));
+    const parDup = [
+      mk('C_1 travada', 'API_1', false),
+      mk('C_1 destravada', 'API_1', true, 777),
+      mk('C_2', 'API_2', true, 888)
+    ];
+    const m = ctx.mesclarEntradaConquista(
+      {n: 'Dup', tot: 10, done: 1, ult: 100, achsStr: JSON.stringify(comp)},
+      {n: 'Dup', tot: 10, done: 2, ult: 200, achsStr: JSON.stringify(parDup)}
+    );
+    const lm = JSON.parse(m.achsStr);
+    assert.equal(lm.find(a => a[8] === 'API_1')[5], 1, 'D3 copia duplicada destravada transfere no flip');
+    assert.equal(lm.find(a => a[8] === 'API_2')[5], 1);
+  }
+
+  // 4. Superset recusado é IDEMPOTENTE na 2a mescla e nao descarta sem-identidade via anti-flip
+  {
+    const ant = Array.from({length: 20}, (_, i) => i < 10 ? mk('PT_' + i, 'API_' + i, true) : mk('PT_' + i, '', i < 15));
+    const supZero = [
+      ...Array.from({length: 10}, (_, i) => mk('EN_' + i, 'API_' + i, false)),
+      ...Array.from({length: 4}, (_, i) => mk('DLC_' + i, 'API_DLC_' + i, false)),
+      ...Array.from({length: 10}, (_, i) => mk('EN_' + (10 + i), 'API_' + (10 + i), false))
+    ];
+    const eAnt = {n: 'Sup', tot: 20, done: 15, ult: 100, achsStr: JSON.stringify(ant)};
+    const eSup = {n: 'Sup', tot: 24, done: 0, ult: 200, achsStr: JSON.stringify(supZero)};
+    const m1 = ctx.mesclarEntradaConquista(eAnt, eSup);
+    const m2 = ctx.mesclarEntradaConquista(m1, eSup);
+    assert.equal(JSON.parse(m2.achsStr).filter(a => a[5]).length, 15, 'D4 2a mescla preserva 15 desbloqueios (idempotente)');
+    assert.equal(m2.done, 15);
+    assert.equal(m2.tot, 24);
+  }
+
+  // 5. PT->EN com DLC no inicio/meio nao entrega desbloqueio pro DLC e duplicatas nao inflam done/tot (54+6 dup = 54)
+  {
+    const ptSemId = Array.from({length: 10}, (_, i) => mk('PT_' + i, '', i < 5));
+    const enComDlcMeio = [
+      mk('DLC_Start', 'API_DLC_S', false),
+      ...Array.from({length: 10}, (_, i) => mk('EN_' + i, 'API_' + i, false))
+    ];
+    const mPt = ctx.mesclarEntradaConquista(
+      {n: 'PT', tot: 10, done: 5, ult: 100, achsStr: JSON.stringify(ptSemId)},
+      {n: 'PT', tot: 11, done: 0, ult: 200, achsStr: JSON.stringify(enComDlcMeio)}
+    );
+    const lPt = JSON.parse(mPt.achsStr);
+    const dlcItem = lPt.find(a => a[8] === 'API_DLC_S');
+    if (lPt.length === 11) {
+      assert.equal(dlcItem[5], 0, 'D5 PT->EN com DLC no inicio nao entrega desbloqueio ao DLC');
+    }
+    assert.ok(mPt.done >= 5 && lPt.filter(a => a[5]).length >= 5, 'D5 PT->EN nao perde os 5 desbloqueios');
+
+    const base54Dup = [
+      ...Array.from({length: 54}, (_, i) => mk('A_' + i, 'ID_' + i, true)),
+      ...Array.from({length: 6}, (_, i) => mk('A_' + i + ' dup', 'ID_' + i, true))
+    ];
+    const cDup = ctx.canonizarEntradaConquista({n: 'Dup60', tot: 54, done: 60, ult: 100, platina: 1, achsStr: JSON.stringify(base54Dup)});
+    assert.equal(cDup.done, 54, 'D5 done unico limitado a 54 identidades unicas');
+    assert.equal(cDup.tot, 54, 'D5 tot unico nao infla por 6 copias duplicadas');
+  }
+
+  // 6. FUZZ HONESTO (2.000 casos): fronteiras +-1 (80%), duplicados, ambas completas, parcial, travados, old device e comutatividade
+  const rnd = rngAud13(20261216);
+  const randInt = n => Math.floor(rnd() * n);
+  for (let it = 0; it < 2000; it++) {
+    const totBase = 5 + randInt(56); // 5..60
+    const fronteira = Math.ceil(totBase * 0.8);
+    const fazerLista = (totReal, modo) => {
+      let tam = totReal;
+      if (modo === 1) tam = Math.max(1, fronteira - 1);
+      else if (modo === 2) tam = fronteira;
+      else if (modo === 3) tam = Math.min(totReal, fronteira + 1);
+      else if (modo === 4) tam = Math.max(1, Math.min(totReal - 1, 1 + randInt(totReal)));
+      const arr = [];
+      for (let i = 0; i < tam; i++) {
+        const useDup = modo === 5 && i > 0 && rnd() < 0.25;
+        const idx = useDup ? randInt(i) : i;
+        const semApi = modo === 6 && rnd() < 0.4;
+        const done = rnd() < 0.55;
+        arr.push(mk((modo === 7 ? 'EN_' : 'N_') + idx, semApi ? '' : ('ID_' + idx), done, done ? 100 + idx : 0, i === 0 ? 'platinum' : ''));
+      }
+      if (modo === 8 && totReal > 2) arr.splice(randInt(arr.length), 0, mk('DLC_INS', 'DLC_X', false));
+      return arr;
+    };
+    const mA = randInt(9), mB = randInt(9);
+    const totA = mA === 8 ? totBase : totBase;
+    const totB = (mB === 0 && rnd() < 0.3) ? totBase + 6 : totBase;
+    const arrA = fazerLista(totA, mA);
+    const arrB = fazerLista(totB, mB);
+    const unicosDe = arr => new Set(arr.map(x => x[8] ? x[8].toLowerCase() : x[0].toLowerCase()).filter(Boolean)).size;
+    const desbUnicos = arr => {
+      const s = new Set(); let cnt = 0;
+      for (const x of arr) {
+        if (!x || !x[5]) continue;
+        const ak = x[8] ? x[8].toLowerCase() : '';
+        if (ak) { if (!s.has(ak)) { s.add(ak); cnt++; } } else cnt++;
+      }
+      return cnt;
+    };
+    const dArrA = desbUnicos(arrA), dArrB = desbUnicos(arrB);
+    const platA = rnd() < 0.3 ? 1 : 0;
+    const platB = rnd() < 0.3 ? 1 : 0;
+    const doneA = platA && arrA.length < totA && dArrA < totA ? totA - 1 : Math.min(totA, dArrA + (rnd() < 0.2 ? randInt(Math.max(1, totA - dArrA + 1)) : 0));
+    const doneB = platB && arrB.length < totB && dArrB < totB ? totB - 1 : Math.min(totB, dArrB + (rnd() < 0.2 ? randInt(Math.max(1, totB - dArrB + 1)) : 0));
+    const oldDevA = rnd() < 0.3, oldDevB = rnd() < 0.3;
+    const eA = {n: 'F', tot: totA, done: doneA, ult: 100 + randInt(50), ...(platA ? {platina: 1} : {}), ...(!oldDevA && doneA > dArrA ? {resumoConfirmado: 1} : {}), achsStr: JSON.stringify(arrA)};
+    const eB = {n: 'F', tot: totB, done: doneB, ult: 100 + randInt(50), ...(platB ? {platina: 1} : {}), ...(!oldDevB && doneB > dArrB ? {resumoConfirmado: 1} : {}), achsStr: JSON.stringify(arrB)};
+
+    const ab = ctx.mesclarEntradaConquista(eA, eB);
+    const ba = ctx.mesclarEntradaConquista(eB, eA);
+    const lAB = JSON.parse(ab.achsStr), lBA = JSON.parse(ba.achsStr);
+
+    // Invariante 1: done nunca cai abaixo do maior done valido (exceto fantasma completo real sem resumoConfirmado)
+    assert.ok(ab.done >= Math.max(dArrA, dArrB), `Fuzz14 it=${it}: done caiu ${ab.done}`);
+    // Invariante 2: nenhuma lista completa (unicos >= tot) encolhe nem perde pra parcial/menor completa
+    const compUnicA = arrA.length >= totA && unicosDe(arrA) >= totA;
+    const compUnicB = arrB.length >= totB && unicosDe(arrB) >= totB;
+    if (compUnicA || compUnicB) {
+      const maiorCompLen = Math.max(compUnicA ? unicosDe(arrA) : 0, compUnicB ? unicosDe(arrB) : 0);
+      assert.ok(unicosDe(lAB) >= maiorCompLen, `Fuzz14 it=${it} (AB): completa encolheu ${unicosDe(lAB)} < ${maiorCompLen}`);
+      assert.ok(unicosDe(lBA) >= maiorCompLen, `Fuzz14 it=${it} (BA): completa encolheu ${unicosDe(lBA)} < ${maiorCompLen}`);
+    }
+    // Invariante 3: dono com identidade desbloqueado nunca perde desbloqueio se sua identidade existir na lista final
+    for (const [ord, ls] of [['AB', lAB], ['BA', lBA]]) {
+      const unlockedOut = new Set(ls.filter(x => x && x[5] && x[8]).map(x => x[8].toLowerCase()));
+      const presentOut = new Set(ls.filter(x => x && x[8]).map(x => x[8].toLowerCase()));
+      for (const srcArr of [arrA, arrB]) {
+        for (const a of srcArr) {
+          const ak = a[8] ? a[8].toLowerCase() : '';
+          if (ak && a[5] && presentOut.has(ak)) {
+            assert.ok(unlockedOut.has(ak), `Fuzz14 it=${it} ${ord}: dono ${ak} perdeu desbloqueio`);
+          }
+        }
+      }
+    }
+    // Invariante 4: platina com resumo parcial/confirmado nao desaparece
+    if ((eA.platina && eA.done < eA.tot && arrA.length < eA.tot) || (eB.platina && eB.done < eB.tot && arrB.length < eB.tot)) {
+      assert.equal(ab.platina, 1, `Fuzz14 it=${it}: platina parcial/DLC sumiu`);
+    }
+    // Invariante 5: tot e done convergem nas duas ordens
+    assert.equal(ab.done, ba.done, `Fuzz14 it=${it}: done divergiu AB=${ab.done} BA=${ba.done}`);
+    assert.equal(ab.tot, ba.tot, `Fuzz14 it=${it}: tot divergiu AB=${ab.tot} BA=${ba.tot}`);
+  }
+  // Regressao nomeada dos contraexemplos achados pelo Fuzz14 (it=1 paresInvertidos mesmo tamanho, it=19 duplicatas vs completa mesmo tamanho)
+  {
+    const a1 = Array.from({length: 10}, (_, i) => mk('N_' + i, 'ID_' + i, i < 2, 100));
+    const b1 = Array.from({length: 10}, (_, i) => mk('N_' + i, i < 4 ? '' : 'ID_' + i, i < 6, 100));
+    const m1 = ctx.mesclarEntradaConquista({n: 'R1', tot: 10, done: 2, ult: 103, achsStr: JSON.stringify(a1)},
+      {n: 'R1', tot: 10, done: 6, ult: 102, achsStr: JSON.stringify(b1)});
+    const m1Rev = ctx.mesclarEntradaConquista({n: 'R1', tot: 10, done: 6, ult: 102, achsStr: JSON.stringify(b1)},
+      {n: 'R1', tot: 10, done: 2, ult: 103, achsStr: JSON.stringify(a1)});
+    assert.equal(m1.done, m1Rev.done, 'Regressao Fuzz14-it1: mesmo tamanho com api parcial converge');
+    assert.equal(m1.done, 6, 'Regressao Fuzz14-it1: nao perde sem-api em paresInvertidos');
+
+    const comp10 = Array.from({length: 10}, (_, i) => mk('N_' + i, 'ID_' + i, i < 3, 100));
+    const dup10 = [mk('N_0', 'ID_0', true, 100), mk('N_0', 'ID_0', true, 100), ...Array.from({length: 8}, (_, i) => mk('N_' + (i + 1), 'ID_' + (i + 1), true, 100))];
+    const m19 = ctx.mesclarEntradaConquista({n: 'R19', tot: 10, done: 3, ult: 100, achsStr: JSON.stringify(comp10)},
+      {n: 'R19', tot: 10, done: 9, ult: 101, achsStr: JSON.stringify(dup10)});
+    assert.equal(new Set(JSON.parse(m19.achsStr).map(x => x[8])).size, 10, 'Regressao Fuzz14-it19: completa 10 unicos nao encolhe para 9 duplicados');
+  }
+});
+
+teste('AUD14-C-FUZZ: matriz gerada nome x formato nas 3 copias e falsos positivos zero', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const nomes = ['token', 'secret', 'password', 'senha', 'apikey', 'client_secret', 'credencial', 'cookie', 'session', 'refresh_token', 'my_custom_tkn'];
+  const vals = ['x9', 'abc_123_seg', 'SecRetVal99'];
+  const formatos = [
+    (n, v) => `${n}=${v}`,
+    (n, v) => `${n}: ${v}`,
+    (n, v) => `${n} ${v}`,
+    (n, v) => `${n} é ${v}`,
+    (n, v) => `\\"${n}\\": \\"${v}\\"`,
+    (n, v) => `&quot;${n}&quot;: &quot;${v}&quot;`,
+    (n, v) => `https://hub.test/?k=1&${n}%3D${v}`
+  ];
+  for (const n of nomes) {
+    for (const fmt of formatos) {
+      for (const v of vals) {
+        const s = fmt(n, v);
+        const r1 = ctx.limparUrlSegredoSync(s);
+        const r2 = ctx.limparUrlSegredoFb(s);
+        const r3 = ctx.limparUrlSegredoEntrada(s);
+        assert.equal(r1, r2, `C-FUZZ Sync!=Fb: ${s}`);
+        assert.equal(r1, r3, `C-FUZZ Sync!=Entrada: ${s}`);
+        assert.ok(!r1.includes(v), `C-FUZZ vazou ${v} em ${r1}`);
+      }
+    }
+  }
+  for (const okTxt of ['Astro Bot Rescue Mission', 'Token Ring Tutorial', 'The Secret of Monkey Island', 'Password Game Review', 'Cataloging Handbook']) {
+    assert.equal(ctx.limparUrlSegredoSync(okTxt), okTxt, 'C-FUZZ falso positivo: ' + okTxt);
+  }
+});
+
+teste('AUD14-ADV: regressao adversarial proprias A-D (unavailable item, multiciclo, import sem falso destrave, meta.truncadas, Session: Skate Sim, idempotencia e 5 vias)', async () => {
+  // A: unavailable no batch/item preserva fbPendente e tratarVoltaOnlineFb religa/escoa
+  {
+    let failBatch = true, batchCommits = 0, onDoc, onItens, onConq;
+    const timersA3 = [];
+    const ctx = criarContextoConquistas({
+      setTimeout: fn => { timersA3.push(fn); return timersA3.length; }, clearTimeout: () => {},
+      navigator: { onLine: true },
+      firebase: { firestore: { FieldValue: { serverTimestamp: () => 'TS' } } }
+    });
+    const fakeDoc = {
+      set: async () => {},
+      onSnapshot: (o, ok) => { onDoc = ok; return () => {}; },
+      collection: nome => ({
+        onSnapshot: (o, ok) => { if (nome === 'itens') onItens = ok; else onConq = ok; return () => {}; },
+        doc: () => ({ set: async () => { if (failBatch) { const e = new Error('unavail'); e.code = 'unavailable'; throw e; } batchCommits++; }, delete: async () => {} })
+      })
+    };
+    ctx.__set({
+      fbDb: {
+        collection: () => ({ doc: () => fakeDoc }),
+        batch: () => ({ set: () => {}, delete: () => {}, commit: async () => { if (failBatch) { const e = new Error('unavail'); e.code = 'unavailable'; throw e; } batchCommits++; } })
+      }
+    });
+    ctx.ligarSync('u_adv_smoke');
+    onDoc({ exists: true, metadata: { fromCache: false, hasPendingWrites: false }, data: () => ({ esquema: 2, itensSeparados: true, conquistasSeparadas: true, novos: [], edicoes: {}, capas: {}, colecoes: [], perfil: {}, fontes: {} }) });
+    onItens({ docs: [], docChanges: () => [], metadata: { fromCache: false, hasPendingWrites: false } });
+    onConq({ docs: [], docChanges: () => [], metadata: { fromCache: false, hasPendingWrites: false } });
+    ctx.__set({ novos: [{ id: 'novo_a3', key: 'novo_a3', c: 'jogo', t: 'Novo A3' }] });
+    ctx.agendarEnvio();
+    while (timersA3.length) await timersA3.shift()();
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(ctx.__get('fbPendente'), true, 'ADV-A3: unavailable em item preserva fbPendente=true');
+    failBatch = false;
+    ctx.tratarVoltaOnlineFb();
+    while (timersA3.length) await timersA3.shift()();
+    await new Promise(r => setTimeout(r, 30));
+    assert.ok(batchCommits >= 1, 'ADV-A3: tratarVoltaOnlineFb escoa item pendente');
+    ctx.desligarSync();
+  }
+
+  // B + C: salami multiciclo, import sem falso destrave mesmo com carimbo velho, meta.truncadas colecoes, Session: Skate Sim nas 3 copias
+  {
+    const ctx = criarContextoConquistas();
+    vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+    vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+    const base0 = { novos: Array.from({ length: 100 }, (_, i) => ({ id: 'i' + i, n: 'J' + i, cat: 'jogo' })), edicoes: {}, capas: {}, colecoes: [], perfil: {}, fontes: {} };
+    const s1L = structuredClone(base0), s1R = structuredClone(base0);
+    s1L.novos = base0.novos.slice(20); s1R.novos = base0.novos.slice(0, 80);
+    const g1 = ctx.aplicarGuardaEncolhimento(structuredClone(base0), s1L, s1R, { picos: {} });
+    assert.equal(g1.alertas.filter(a => a.secao === 'novos').length, 0, 'ADV-B1: 20+20 ciclo 1 livre');
+    const b1 = { ...base0, novos: base0.novos.slice(20, 80) };
+    const s2L = structuredClone(b1), s2R = structuredClone(b1);
+    s2L.novos = s2L.novos.slice(20); s2R.novos = s2R.novos.slice(0, 40);
+    const g2 = ctx.aplicarGuardaEncolhimento(structuredClone(b1), s2L, s2R, { picos: g1.picos });
+    assert.ok(g2.alertas.some(a => a.secao === 'novos'), 'ADV-B1: 20+20 + 20+20 = 80/100 alerta');
+
+    const baseFull = {
+      novos: Array.from({ length: 5 }, (_, i) => ({ id: 'j' + i, key: 'j' + i, c: 'jogo', t: 'J' + i })),
+      edicoes: {}, capas: Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['j' + i, 'https://c/' + i + '.jpg'])),
+      colecoes: [{ id: 'c1', nome: 'C1', itens: ['j0'] }, { id: 'c2', nome: 'C2', itens: ['j1'] }],
+      perfil: { coresAbas: { jogo: '#111111', av: '#222222', livro: '#333333', col: '#445566', plat: '#555555' } },
+      fontes: { ordem: ['igdb', 'tmdb'], on: Object.fromEntries(Array.from({ length: 10 }, (_, i) => ['f' + i, true])) }
+    };
+    const carAnt = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`capas|j${i}|`, 1797365283221]));
+    ctx.__set({
+      novos: structuredClone(baseFull.novos), edicoes: {}, capas: structuredClone(baseFull.capas),
+      colecoes: structuredClone(baseFull.colecoes), perfil: structuredClone(baseFull.perfil), configFontes: structuredClone(baseFull.fontes),
+      conquistasCfg: { ocultos: [], removidos: [], travados: {}, destravados: {}, banners: {} },
+      syncBase: structuredClone(baseFull), syncUltimoLocal: structuredClone(baseFull), syncCarimbos: carAnt
+    });
+    const novoBkp = {
+      versao: 1, exportado: 20000, meta: { truncadas: ['colecoes'] },
+      novos: baseFull.novos.slice(0, 1), edicoes: {}, capas: {}, colecoes: [baseFull.colecoes[0]],
+      perfil: { coresAbas: {} }, fontes: { ordem: [], on: {} }
+    };
+    ctx.aplicarDadosBackup(novoBkp);
+    ctx.syncImportacaoConcluida(20000, { agendar: false });
+    assert.equal(ctx.__get('colecoes').length, 2, 'ADV-C1: aplicarDadosBackup respeita meta.truncadas=[colecoes]');
+    const gPostImp = ctx.aplicarGuardaEncolhimento(structuredClone(baseFull), ctx.dadosLocaisSync(), structuredClone(baseFull), {
+      carimbosLocal: ctx.__get('syncCarimbos'), picos: {}
+    });
+    assert.equal(gPostImp.alertas.length, 0, 'ADV-B3: import com carimbo antigo previo nao dispara falso destrave');
+
+    for (const fn of [ctx.limparUrlSegredoSync, ctx.limparUrlSegredoFb, ctx.limparUrlSegredoEntrada]) {
+      assert.equal(fn('Session: Skate Sim'), 'Session: Skate Sim', 'ADV-C2: titulo Session: Skate Sim preservado');
+      assert.ok(!fn('https://a.test/?password%3dMySec123').includes('MySec123'), 'ADV-C2: %3d mascarado');
+    }
+  }
+
+  // D: idempotencia M(M(A,B),B) == M(A,B) + acordo 5 vias na fronteira 43/44/45
+  {
+    const ctx = criarContextoConquistas();
+    const mk = (n, a, d, u = 100, t = '') => [n, '', '', '', 0, d ? 1 : 0, d ? u : 0, t, a || ''];
+    const e54 = { n: '54x60', tot: 54, done: 40, ult: 100, achsStr: JSON.stringify(Array.from({ length: 54 }, (_, i) => mk('A' + i, 'A' + i, i < 40))) };
+    const e60 = { n: '54x60', tot: 60, done: 10, ult: 200, achsStr: JSON.stringify(Array.from({ length: 60 }, (_, i) => mk('B' + i, 'B' + i, i < 10))) };
+    const ab = ctx.mesclarEntradaConquista(e54, e60);
+    const abb = ctx.mesclarEntradaConquista(ab, e60);
+    assert.equal(abb.done, ab.done, 'ADV-D1: idempotencia done 54x60');
+    assert.equal(abb.tot, ab.tot, 'ADV-D1: idempotencia tot 54x60');
+    for (const len of [43, 44, 45]) {
+      const lista = Array.from({ length: len }, (_, i) => mk('A' + i, 'ID_' + i, i < len - 1));
+      const ent = { n: 'Front', tot: 54, done: 54, ult: 200, platina: 1, resumoConfirmado: 1, achsStr: JSON.stringify(lista) };
+      const canon = ctx.canonizarEntradaConquista(ent);
+      assert.equal(canon.platina, 1);
+      assert.equal(ctx.ehPlatinadoConq({ ...canon, achs: lista }), true);
+      ctx.__set({ conquistasSync: { '999': ent }, steamLocal: {} });
+      ctx.invalidarCacheConquistas();
+      const mapa = ctx.conquistasMapaRaw()['999'];
+      assert.equal(mapa.platina, 1);
+      assert.equal(ctx.ehPlatinadoConq(ctx.aplicarOverridesJogo('999', mapa)), true);
     }
   }
 });

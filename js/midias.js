@@ -1193,20 +1193,26 @@ async function buscarCapasLote(keys){
   const pends = keys.map(k => ITEMS.find(x => x.key === k)).filter(i => i && !Object.hasOwn(capas, i.key) && !i.capa && !i.travado);
   if (!pends.length) return;
   let achadas = 0, feitas = 0;
+  const camCapasLote = [];
   for (const it of pends) {
     const ids = fontesAplicaveis(it);
     if (ids.length) {
       const achou = await buscarEmFontes(it, ids);
-      if (achou) { capas[it.key] = {u: achou.url, f: achou.fonte}; achadas++; }
-      else if (!ultimoBuscaTeveErro && (typeof navigator === 'undefined' || navigator.onLine !== false)) capas[it.key] = null;
+      if (achou) { capas[it.key] = {u: achou.url, f: achou.fonte}; achadas++; camCapasLote.push(`capas|${it.key}|`); }
+      else if (!ultimoBuscaTeveErro && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        capas[it.key] = null;
+        camCapasLote.push(`capas|${it.key}|`);
+      }
     }
     feitas++;
     if (feitas % 4 === 0) {
+      if (camCapasLote.length && typeof registrarProvaAcaoLote === 'function') registrarProvaAcaoLote(camCapasLote);
       gravarJSON(CAPAS_KEY, capas);
       render();
     }
     if (feitas < pends.length) await new Promise(r => setTimeout(r, 150));
   }
+  if (camCapasLote.length && typeof registrarProvaAcaoLote === 'function') registrarProvaAcaoLote(camCapasLote);
   gravarJSON(CAPAS_KEY, capas);
   render();
   toast(achadas ? `${achadas} capa${achadas === 1 ? '' : 's'} encontrada${achadas === 1 ? '' : 's'} para os novos itens.` : 'Nenhuma capa encontrada automaticamente nas fontes ativas.');

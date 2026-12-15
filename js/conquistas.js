@@ -147,22 +147,20 @@ function extrairTextoSteam(val){
 function ehPlatinadoConq(ent){
   if (!ent) return false;
   const achs = Array.isArray(ent.achs) ? ent.achs : null;
-  /* Lista completa manda: contador fantasma (done/tot de resumo à frente
-     da lista) ou flag velha não marca platinado com item visível travado
-     — isso alimentava o auto-Platinado errado. */
-  if (achs && achs.length > 0 && achs.length >= Number(ent.tot || 0)) {
+  const tot = Number(ent.tot || 0);
+  if (ent.resumoConfirmado && ent.platina) return true;
+  if (achs && achs.length > 0 && achs.length >= tot && tot > 0) {
     if (achs.some(a => a && a[5] && a[7] === 'platinum')) return true;
     return achs.every(a => a && a[5]);
   }
   if (achs && achs.some(a => a && a[5] && a[7] === 'platinum')) return true;
-  /* Visivel travado: done>=tot fantasma nunca platina. Flag explicita
-     so vale com lista incompleta (DLC travado + platina ganha). */
+  /* Lista parcial (< tot) com done < tot preserva platina de DLC; fantasma
+     done>=tot com item visivel travado sem platina nao platina. */
   if (achs && achs.length && achs.some(a => a && !a[5])) {
-    return !!ent.platina && achs.length < Number(ent.tot || 0)
-      && Number(ent.done || 0) < Number(ent.tot || 0);
+    return !!ent.platina && (tot <= 0 || achs.length < tot) && (tot <= 0 || Number(ent.done || 0) < tot || !!ent.resumoConfirmado);
   }
   if (ent.platina) return true;
-  return ent.tot > 0 && ent.done >= ent.tot;
+  return tot > 0 && Number(ent.done || 0) >= tot;
 }
 
 function idsConquistaDe(jogo){
@@ -296,13 +294,36 @@ function conquistasMapaRaw(){
   }
   const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
   const filtrarAchs = arr => Array.isArray(arr) ? arr.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null) : null;
+  const contarUnicos = achs => {
+    if (!Array.isArray(achs) || !achs.length) return {tot: 0, done: 0};
+    const idsTot = new Set(), idsDone = new Set();
+    let tot = 0, done = 0;
+    for (const a of achs) {
+      if (!Array.isArray(a)) continue;
+      const ak = (typeof a[8] === 'string' && a[8].trim()) ? a[8].trim().toLowerCase() : '';
+      if (ak) {
+        if (!idsTot.has(ak)) { idsTot.add(ak); tot++; }
+        if (a[5] && !idsDone.has(ak)) { idsDone.add(ak); done++; }
+      } else {
+        tot++;
+        if (a[5]) done++;
+      }
+    }
+    return {tot, done};
+  };
   const listaPlausivelMapa = (arr, totVal) => Array.isArray(arr) && arr.length > 0 && (toInt(totVal) <= 0 || arr.length >= toInt(totVal) || arr.length >= Math.ceil(toInt(totVal) * 0.8));
-  const qtdDesbloq = achs => (Array.isArray(achs) ? achs.filter(a => a && a[5]).length : 0);
+  const qtdDesbloq = achs => contarUnicos(achs).done;
   const confirmaResumoConq = (e, arr, totVal, doneVal) => {
     if (!e) return false;
     if (e.resumoConfirmado) return true;
+    const u = contarUnicos(arr);
+    const compReal = !!(arr && toInt(totVal) > 0 && u.tot >= toInt(totVal));
     const comp = listaPlausivelMapa(arr, totVal);
-    if ((!arr || !comp) && (doneVal > (arr ? qtdDesbloq(arr) : 0) || !!e.platina)) return true;
+    if (!arr || !comp) {
+      if (doneVal > u.done || !!e.platina) return true;
+    } else if (!compReal && !!e.platina && doneVal < toInt(totVal)) {
+      return true;
+    }
     if (arr && arr.length > 0 && arr.every(x => x && x[5])) return true;
     if (arr && arr.some(x => x && x[5] && x[7] === 'platinum')) return true;
     return false;
@@ -312,12 +333,13 @@ function conquistasMapaRaw(){
     if (ent && ent.resumoConfirmado) return false;
     if (ent && Array.isArray(ent.achs) && ent.achs.length
         && Number(ent.tot || 0) > 0
+        && Number(ent.done || 0) >= Number(ent.tot || 0)
         && listaPlausivelMapa(ent.achs, Number(ent.tot || 0))
-        && (evidenciaFantasma || Number(ent.done || 0) >= Number(ent.tot || 0))
         && ent.achs.some(a => a && !a[5])
         && !ent.achs.some(a => a && a[5] && a[7] === 'platinum')) {
-      ent.tot = ent.achs.length;
-      ent.done = ent.achs.filter(a => a && a[5]).length;
+      const u = contarUnicos(ent.achs);
+      ent.tot = u.tot;
+      ent.done = u.done;
       ent.platina = 0;
       return true;
     }
@@ -339,7 +361,7 @@ function conquistasMapaRaw(){
         delete cloned.achsStr;
         if (temAchsEnt && !(doneEnt > 0 && qtdDesbloq(achsEnt) === 0)) {
           cloned.achs = achsEnt;
-          cloned.tot = Math.max(cloned.tot, achsEnt.length);
+          cloned.tot = Math.max(cloned.tot, contarUnicos(achsEnt).tot);
         } else {
           delete cloned.achs;
         }
@@ -362,35 +384,76 @@ function conquistasMapaRaw(){
           outraArr.forEach(y => {
             if (!Array.isArray(y)) return;
             const ak = chApi(y), nk = chNom(y);
-            if (ak && !porApi.has(ak)) porApi.set(ak, y);
+            if (ak) {
+              const prev = porApi.get(ak);
+              if (!prev) porApi.set(ak, {done: !!y[5], ts: y[5] ? Number(y[6] || 0) : 0, ref: y});
+              else if (y[5] && (!prev.done || (y[6] && (!prev.ts || Number(y[6]) < prev.ts)))) {
+                prev.done = true;
+                prev.ts = Number(y[6] || 0) || prev.ts;
+              }
+            }
             if (nk) porNome.set(nk, porNome.has(nk) ? null : y);
           });
           return baseArr.map(x => {
             if (!Array.isArray(x)) return x;
             const ak = chApi(x), nk = chNom(x);
-            const y = (ak && porApi.get(ak)) || (nk ? porNome.get(nk) : null);
-            if (!Array.isArray(y)) return x;
+            const entryApi = ak ? porApi.get(ak) : null;
+            const y = entryApi ? entryApi.ref : (nk ? porNome.get(nk) : null);
+            if (!entryApi && !Array.isArray(y)) return x;
+            const yDone = entryApi ? entryApi.done : !!y[5];
+            const yTs = entryApi ? entryApi.ts : Number(y[6] || 0);
             const c = [...x];
-            if (y[5] && !c[5]) { c[5] = 1; c[6] = Number(y[6] || 0); }
-            else if (c[5] && y[5] && y[6] && (!c[6] || Number(y[6]) < Number(c[6]))) c[6] = Number(y[6]);
+            if (yDone && !c[5]) { c[5] = 1; c[6] = yTs; }
+            else if (c[5] && yDone && yTs && (!c[6] || yTs < Number(c[6]))) c[6] = yTs;
             return c;
           });
         };
-        const compCur = totCurNum > 0 && cur.achs.length >= totCurNum;
-        const compEnt = totEnt > 0 && achsEnt.length >= totEnt;
-        if (compCur && !compEnt && m.lista.length < cur.achs.length) {
-          m = {...m, lista: transferirCasadosConq(cur.achs, achsEnt), base: 'a'};
-        } else if (compEnt && !compCur && m.lista.length < achsEnt.length) {
-          m = {...m, lista: transferirCasadosConq(achsEnt, cur.achs), base: 'b'};
+        const uCur = contarUnicos(cur.achs), uEnt = contarUnicos(achsEnt), uMInit = contarUnicos(m.lista);
+        const compCur = totCurNum > 0 && uCur.tot >= totCurNum;
+        const compEnt = totEnt > 0 && uEnt.tot >= totEnt;
+        const rawDoneMapa = arr => arr.filter(x => x && x[5]).length;
+        const podeFlipMapa = (cand, ambasCompletas = false) => {
+          if ((m.supersetRecusadoTot || 0) > 0) return false;
+          if (!ambasCompletas && cand.length <= m.lista.length
+              && uMInit.tot <= 2 && m.lista.length >= 10 && rawDoneMapa(cand) < rawDoneMapa(m.lista)) return false;
+          const outApi = new Map();
+          cand.forEach(x => {
+            const ak = Array.isArray(x) && typeof x[8] === 'string' ? x[8].trim().toLowerCase() : '';
+            if (ak) outApi.set(ak, outApi.get(ak) || !!x[5]);
+          });
+          for (const x of m.lista) {
+            const ak = Array.isArray(x) && typeof x[8] === 'string' ? x[8].trim().toLowerCase() : '';
+            if (ak && x[5] && outApi.has(ak) && !outApi.get(ak)) return false;
+          }
+          return true;
+        };
+        let adotouFlipMapa = false;
+        if (compCur && compEnt && uCur.tot !== uEnt.tot) {
+          const maiorBase = uCur.tot > uEnt.tot ? cur.achs : achsEnt;
+          const outraBase = uCur.tot > uEnt.tot ? achsEnt : cur.achs;
+          const ladoMaior = uCur.tot > uEnt.tot ? 'a' : 'b';
+          if (uMInit.tot < Math.max(uCur.tot, uEnt.tot)) {
+            const cand = transferirCasadosConq(maiorBase, outraBase);
+            if (podeFlipMapa(cand, true)) { m = {...m, lista: cand, base: ladoMaior}; adotouFlipMapa = true; }
+          }
+        } else if (compCur && !compEnt && uMInit.tot < uCur.tot) {
+          const cand = transferirCasadosConq(cur.achs, achsEnt);
+          if (podeFlipMapa(cand, false)) { m = {...m, lista: cand, base: 'a'}; adotouFlipMapa = true; }
+        } else if (compEnt && !compCur && uMInit.tot < uEnt.tot) {
+          const cand = transferirCasadosConq(achsEnt, cur.achs);
+          if (podeFlipMapa(cand, false)) { m = {...m, lista: cand, base: 'b'}; adotouFlipMapa = true; }
         }
         const merged = (doneEnt > doneCurNum) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
         merged.achs = m.lista;
-        const visiveisM = qtdDesbloq(m.lista);
+        const uFin = contarUnicos(m.lista);
+        const visiveisM = uFin.done;
         const confCur = confirmaResumoConq(cur, cur.achs, totCurNum, doneCurNum);
         const confEnt = confirmaResumoConq(ent, achsEnt, totEnt, doneEnt);
         merged.done = Math.max(doneCurNum, doneEnt, visiveisM);
-        merged.tot = Math.max(m.lista.length, m.supersetRecusadoTot || 0,
+        if (adotouFlipMapa && merged.done > visiveisM) merged.resumoConfirmado = 1;
+        merged.tot = Math.max(uFin.tot, m.supersetRecusadoTot || 0,
+          compCur ? uCur.tot : 0, compEnt ? uEnt.tot : 0,
           (!compCur || confCur) ? totCurNum : 0,
           (!compEnt || confEnt) ? totEnt : 0);
         merged.ult = Math.max(toInt(cur.ult), ultEnt);
@@ -400,11 +463,11 @@ function conquistasMapaRaw(){
             merged.resumoConfirmado = 1;
           }
         } else {
-          const temResumoAFrente = (cur.achs.length < totCurNum && doneCurNum > visiveisM)
-            || (achsEnt.length < totEnt && doneEnt > visiveisM);
-          if (!temResumoAFrente && !(m.supersetRecusadoTot > m.lista.length)) {
+          const temResumoAFrente = (uCur.tot < totCurNum && doneCurNum > visiveisM)
+            || (uEnt.tot < totEnt && doneEnt > visiveisM);
+          if (!temResumoAFrente && !(m.supersetRecusadoTot > uFin.tot)) {
             if (!temResumoAFrente && merged.done >= merged.tot && merged.tot > 0 && listaPlausivelMapa(m.lista, merged.tot)) {
-              merged.done = Math.min(merged.done, visiveisM + Math.max(0, merged.tot - m.lista.length));
+              merged.done = Math.min(merged.done, visiveisM + Math.max(0, merged.tot - uFin.tot));
             }
             curarFantasmaMapa(merged,
               (totCurNum > 0 && doneCurNum >= totCurNum)
@@ -565,14 +628,32 @@ function aplicarOverridesJogo(appId, ent){
     && ent.achs.length >= Math.ceil(totEnt * 0.8)
     && ent.achs.some(a => a && !a[5])
     && !ent.achs.some(a => a && a[5] && a[7] === 'platinum');
+  const contarUnicosOv = achs => {
+    const idsTot = new Set(), idsDone = new Set();
+    let totU = 0, doneU = 0;
+    for (const a of achs) {
+      if (!Array.isArray(a)) continue;
+      const ak = (typeof a[8] === 'string' && a[8].trim()) ? a[8].trim().toLowerCase() : '';
+      if (ak) {
+        if (!idsTot.has(ak)) { idsTot.add(ak); totU++; }
+        if (a[5] && !idsDone.has(ak)) { idsDone.add(ak); doneU++; }
+      } else {
+        totU++;
+        if (a[5]) doneU++;
+      }
+    }
+    return {tot: totU, done: doneU};
+  };
   if (!tem(dest) && !tem(trav) && !tem(destId) && !tem(travId)) {
     if (fantasmaCurado) {
-      return {...ent, tot: ent.achs.length,
-        done: ent.achs.filter(a => a && a[5]).length, platina: 0};
+      const uOv = contarUnicosOv(ent.achs);
+      return {...ent, tot: uOv.tot,
+        done: uOv.done, platina: 0};
     }
     const tot = Number(ent.tot || 0);
-    if (!ent.resumoConfirmado && tot > 0 && ent.achs.length >= tot) {
-      const doneVisivel = ent.achs.filter(a => a && a[5]).length;
+    const uOv = contarUnicosOv(ent.achs);
+    if (!ent.resumoConfirmado && tot > 0 && uOv.tot >= tot) {
+      const doneVisivel = uOv.done;
       const temPlatDef = ent.achs.some(a => a && a[7] === 'platinum');
       const platina = temPlatDef
         ? (ent.achs.some(a => a && a[5] && a[7] === 'platinum') ? 1 : 0)
@@ -1810,9 +1891,27 @@ function alinharListaImportada(prevAchs, novaAchs){
 function mesclarEntradaConquistaCurada(a, b, listaEvidencia){
   const decA = (typeof decodificarAchs === 'function' ? decodificarAchs(a) : null) || [];
   const decB = (typeof decodificarAchs === 'function' ? decodificarAchs(b) : null) || [];
-  const desb = arr => arr.filter(x => x && x[5]).length;
+  const desb = arr => {
+    const ids = new Set(); let cnt = 0;
+    for (const x of arr) {
+      if (!x || !x[5]) continue;
+      const ak = (typeof x[8] === 'string' && x[8].trim()) ? x[8].trim().toLowerCase() : '';
+      if (ak) { if (!ids.has(ak)) { ids.add(ak); cnt++; } } else cnt++;
+    }
+    return cnt;
+  };
+  const totU = arr => {
+    const ids = new Set(); let cnt = 0;
+    for (const x of arr) {
+      if (!x) continue;
+      const ak = (typeof x[8] === 'string' && x[8].trim()) ? x[8].trim().toLowerCase() : '';
+      if (ak) { if (!ids.has(ak)) { ids.add(ak); cnt++; } } else cnt++;
+    }
+    return cnt;
+  };
   const conf = (e, l) => !!e && (!!e.resumoConfirmado
     || ((!l.length || l.length < Math.ceil(Number(e.tot || 0) * 0.8)) && (Number(e.done || 0) > desb(l) || !!e.platina))
+    || (l.length > 0 && totU(l) < Number(e.tot || 0) && !!e.platina && Number(e.done || 0) < Number(e.tot || 0))
     || (l.length > 0 && l.every(x => x && x[5]))
     || l.some(x => x && x[5] && x[7] === 'platinum'));
   const mesclado = typeof mesclarEntradaConquista === 'function'
@@ -1828,10 +1927,11 @@ function mesclarEntradaConquistaCurada(a, b, listaEvidencia){
   if (!lista || !lista.length) return mesclado;
   const totMesclado = Number(mesclado.tot || 0);
   if (totMesclado > 0 && lista.length < Math.ceil(totMesclado * 0.8)) return mesclado;
+  if (Number(mesclado.done || 0) < totMesclado) return mesclado;
   if (!lista.some(x => x && !x[5])) return mesclado;
   if (lista.some(x => x && x[5] && x[7] === 'platinum')) return mesclado;
-  const curado = {...mesclado, tot: lista.length,
-    done: lista.filter(x => x && x[5]).length};
+  const curado = {...mesclado, tot: totU(lista),
+    done: desb(lista)};
   delete curado.platina;
   return curado;
 }
