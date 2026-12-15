@@ -305,7 +305,34 @@ function coletarDiagnostico(){
       return !!(d && !d.ok);
     } catch { return false; }
   })();
-  return {
+  const limparDiagTexto = v => {
+    if (typeof v !== 'string') return v;
+    if (typeof limparUrlSegredoSync === 'function') return limparUrlSegredoSync(v);
+    if (typeof limparUrlSegredoEntrada === 'function') return limparUrlSegredoEntrada(v);
+    if (typeof limparUrlSegredoFb === 'function') return limparUrlSegredoFb(v);
+    return v;
+  };
+  const ehNomeSegredoDiag = k => {
+    if (typeof nomeSegredoSync === 'function' && nomeSegredoSync(k)) return true;
+    if (typeof nomeSegredoEntrada === 'function' && nomeSegredoEntrada(k)) return true;
+    if (typeof nomeSegredoFb === 'function' && nomeSegredoFb(k)) return true;
+    return false;
+  };
+  const DIAG_ESTRUTURA = new Set(['maioresChaves', 'chavesFaltando', 'chave']);
+  const sanitizarDiagValor = (v, prof = 0) => {
+    if (typeof v === 'string') return limparDiagTexto(v);
+    if (Array.isArray(v)) return prof >= 12 ? [] : v.map(el => sanitizarDiagValor(el, prof + 1));
+    if (v && typeof v === 'object') {
+      if (prof >= 12) return {};
+      const out = {};
+      for (const [k, val] of Object.entries(v)) {
+        out[k] = (!DIAG_ESTRUTURA.has(k) && ehNomeSegredoDiag(k)) ? '[oculto]' : sanitizarDiagValor(val, prof + 1);
+      }
+      return out;
+    }
+    return v;
+  };
+  return sanitizarDiagValor({
     geradoEm: new Date().toISOString(),
     quedaBloqueada,
     online: typeof navigator === 'undefined' ? null : navigator.onLine,
@@ -350,29 +377,11 @@ function coletarDiagnostico(){
       : [],
     conflitos: podarConflitosDiag().slice(-10).map(c => {
       const campo = String(c?.caminho || '').split('|').pop() || '';
-      const segredo = typeof nomeSegredoSync === 'function'
-        ? nomeSegredoSync(campo)
-        : /token|secret|senha|password|apikey|privatekey|bearer|credential|credencial|cred|sess|login|npsso|sgdb|psnkey|chave|oauth|authorization|cookie|session|jwt|authenticator|autenticador|refresh|access|acesso|loginsecure|steamguard|palavradepasse|reseturl|recoveryurl|signedurl|presignedurl|creditcard|cardnumber|bankaccount|keypair|certificado|cartao|passaporte|passport|cvc|ssn|pw|tkn|keydata|recoveryphrase|magicurl|contabancaria|mycred|userpass|(?:key|pass|acesso|access|auth|token|secret|senha|chave|codigo|refresh|login|cred|sess|pw|tkn)(?:valor|value)/.test(campo.toLowerCase().replace(/[^a-z0-9]/g, ''));
-      if (segredo) return {...c, local: '[oculto]', remoto: '[oculto]'};
-      const limparValor = v => {
-        if (typeof v === 'string') {
-          return typeof limparUrlSegredoSync === 'function' ? limparUrlSegredoSync(v) : v;
-        }
-        if (Array.isArray(v)) return v.map(limparValor);
-        if (v && typeof v === 'object') {
-          const out = {};
-          for (const [k, val] of Object.entries(v)) {
-            const ehSegredo = typeof nomeSegredoSync === 'function' ? nomeSegredoSync(k) : false;
-            if (!ehSegredo) out[k] = limparValor(val);
-          }
-          return out;
-        }
-        return v;
-      };
-      return {...c, local: limparValor(c.local), remoto: limparValor(c.remoto)};
+      if (ehNomeSegredoDiag(campo)) return {...c, caminho: limparDiagTexto(c.caminho), local: '[oculto]', remoto: '[oculto]'};
+      return {...c, caminho: limparDiagTexto(c.caminho), local: sanitizarDiagValor(c.local), remoto: sanitizarDiagValor(c.remoto)};
     }),
     avisos
-  };
+  });
 }
 
 function diagLinha(rotulo, valor){

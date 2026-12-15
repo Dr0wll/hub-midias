@@ -370,16 +370,17 @@ function nomeSegredoEntrada(k){
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const segSecretos = new Set(['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'pwd', 'pw', 'tkn',
+  const segSecretos = new Set(['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'pwd', 'pw', 'pws', 'tkn', 'tkns',
     'apikey', 'bearer', 'credential', 'credentials', 'credencial', 'credenciais', 'cred', 'creds',
     'npsso', 'sgdb', 'psnkey', 'chave', 'oauth', 'private', 'auth', 'authentication', 'authorization',
-    'autenticacao', 'autorizacao', 'cookie', 'session', 'sessao', 'sessid', 'phpsessid', 'sess', 'login',
+    'autenticacao', 'autorizacao', 'cookie', 'cookies', 'session', 'sessions', 'sessao', 'sessid', 'phpsessid', 'sess', 'login', 'logins',
     'pass', 'jwt', 'otp', 'pin', 'tok', 'igdb', 'tmdb', 'omdb', 'rawg', 'signature', 'sig', 'hmac',
     'code', 'verification', 'steamgriddb', 'keyvalue', 'passcode', 'passphrase', 'authcode', 'otpcode',
     'pincode', 'codigo', 'assinatura', 'totp', 'mfa', 'backupcodes', 'recoverycodes', 'seed', 'mnemonic',
     'csrf', 'xsrf', 'dsn', 'psk', 'cvv', 'cvc', 'iban', 'cpf', 'ssn', 'passport', 'passaporte',
     'certificado', 'certificate', 'cartao', 'keypair', 'connectionstring', 'databaseurl', 'redisurl',
-    'mongouri', 'dbpass', 'authenticator', 'autenticador', 'refresh', 'access', 'acesso']);
+    'mongouri', 'dbpass', 'authenticator', 'autenticador', 'refresh', 'access', 'acesso', 'contrasena',
+    'passkey', 'passkeys', 'biometric', 'biometria', 'faceid', 'touchid']);
   const baseSeg = s => s.replace(/\d+$/, '');
   if (segmentos.some(s => segSecretos.has(s) || segSecretos.has(baseSeg(s)))) return true;
   if (segmentos.length > 1 && baseSeg(segmentos[segmentos.length - 1]) === 'key') return true;
@@ -393,16 +394,22 @@ function nomeSegredoEntrada(k){
     'databaseurl', 'redisurl', 'mongouri', 'codigo', 'semente', 'autenticador', 'verificacao',
     'webhook', 'palavrapasse', 'palavradepasse', 'linkmagico', 'magiclink', 'resetlink', 'reseturl',
     'recoveryurl', 'signedurl', 'presignedurl', 'steamguard', 'dadosbancarios', 'cartaocredito',
-    'creditcard', 'cardnumber', 'numerocartao', 'bankaccount', 'contabancaria', 'keypair', 'certificado',
-    'cartao', 'passaporte', 'passport', 'authenticator', 'loginsecure', 'login', 'keydata', 'keyinfo',
+    'creditcard', 'cardnumber', 'numerocartao', 'bankaccount', 'contabancaria', 'contabanco', 'keypair', 'certificado',
+    'cartao', 'passaporte', 'passport', 'authenticator', 'loginsecure', 'keydata', 'keyinfo',
     'keyraw', 'keyval', 'keymaterial', 'recoveryphrase', 'seedphrase', 'secretphrase', 'magicurl',
-    'inviteurl', 'verifyurl', 'confirmurl'].some(x => norm.includes(x))) return true;
-  if (/^(auth|private|jwt|otp|pwd|pw|tkn|pin|sig|code|hmac|tok|key|pass|cred|creds|sess|login|totp|mfa|seed|csrf|xsrf|dsn|psk|cvv|cvc|iban|cpf|ssn|acesso|access|refresh|codigo|secure)\d*$/.test(norm)) return true;
+    'inviteurl', 'verifyurl', 'confirmurl', 'invitelink', 'verifylink', 'confirmlink',
+    'faceid', 'touchid', 'biometria', 'biometric', 'passkey', 'recoverykey', 'webhookurl',
+    'resettoken', 'magictoken', 'invitetoken', 'contrasena'].some(x => norm.includes(x))) return true;
+  if (/^(auth|private|jwt|otp|pwd|pw|pws|tkn|tkns|pin|sig|code|hmac|tok|key|pass|cred|creds|sess|login|logins|totp|mfa|seed|csrf|xsrf|dsn|psk|cvv|cvc|iban|cpf|ssn|acesso|access|refresh|codigo|secure)\d*$/.test(norm)) return true;
   if (['2fa'].includes(norm)) return true;
-  if (/(?:cred|creds)\d*$/.test(norm)) return true;
-  if (norm.length > 4 && norm.endsWith('pass')) return true;
-  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|tkn|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)(value|valor|code|id)$/.test(norm)) return true;
-  if (/^(value|valor)(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|tkn|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)$/.test(norm)) return true;
+  if (/^(?:my|user|api|auth|db|app|psn|steam|aws|gcp|cloud|client|server|admin|valor|value|meu|minha)creds?\d*$/.test(norm)) return true;
+  if (/^creds?(?:s|id|val|value|valor|data|info|key|token|pass|hash|file|json)\d*$/.test(norm)) return true;
+  if (/^(?:my|user|steam|psn|dados|valor|value|auth|api|app|web|conta|account|admin|db|auto)?logins?\d*$/.test(norm)) return true;
+  if (/^logins?(?:secure|usuario|user|data|info|token|key|pass|pwd|pw|id|val|value|valor|code|hash|cookie|session|url|link)\d*$/.test(norm)) return true;
+  if (/(?:steam|psn|user|dados|meu|my|account|conta)logins?\d*$/.test(norm)) return true;
+  if (/(?:user|db|admin|root|wifi|mail|email|smtp|ftp|ssh|vpn|proxy|app|web|login|auth|acct|account|master|old|new|my|meu|minha|sua|temp|tmp|api|client|server|secret|priv|private|key|store|vault|wallet|sudo|pin|net|lan|home|work|psn|steam|google|fb|firebase|git|github|gh|aws|sql|pg|mongo|redis)pass\d*$/.test(norm)) return true;
+  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|pws|tkn|tkns|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)(value|valor|code|id)$/.test(norm)) return true;
+  if (/^(value|valor)(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|pws|tkn|tkns|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)$/.test(norm)) return true;
   if (norm.length > 3 && norm.endsWith('key')
       && !['hotkey', 'monkey', 'donkey', 'hockey', 'turkey'].includes(norm)) return true;
   return false;
@@ -411,7 +418,7 @@ function limparValoresSegredoEntrada(texto){
   if (typeof texto !== 'string' || !texto) return texto;
   return texto
     .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[oculto]')
-    .replace(/\b((?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[oculto]')
+    .replace(/\b((?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{4,}/gi, '$1[oculto]')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[oculto]')
     .replace(/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g, '[oculto]')
     .replace(/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}\b/g, '[oculto]')
@@ -422,8 +429,14 @@ function limparValoresSegredoEntrada(texto){
     .replace(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, '[oculto]')
     .replace(/(?<![A-Za-z0-9-])((?:Set-)?Cookie\s*:\s*)[^\r\n|]+/gi, '$1[oculto]')
     .replace(/(?<![A-Za-z0-9-])((?:X-(?:Api|Auth|Hub|SGDB|Secret|Access|Session|Token)[A-Za-z0-9-]*|Authorization)\s*:\s*)[^\s\r\n"'|]+/gi, '$1[oculto]')
-    .replace(/(?<![A-Za-z0-9_])(otp|pin|codigo|c[oó]digo|totp|mfa|2fa)\s*[:=]\s*["']?[A-Za-z0-9._~+/-]{4,}["']?/gi, '$1=[oculto]')
-    .replace(/(?<![A-Za-z0-9])([A-Za-z0-9_-]*(?:token|secret|api_?key|password|passwd|senha|npsso|psn_?key|sgdb_?key|session_?id|sess_?id|cred|login_?secure))\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{6,}["']?/gi, '$1=[oculto]');
+    .replace(/(?<![A-Za-z0-9_])(otp|pin|totp|mfa|2fa|c[oó]digo(?:\s+(?:de\s+)?(?:verifica[cç][aã]o|acesso|seguran[cç]a))?)\s+(?:[:=#-]\s*)?(\d{4,10})\b/gi, '$1 [oculto]')
+    .replace(/(?<![A-Za-z0-9_-])(["']?)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9_-]{1,48})\1(\s*[:=]\s*)(?:"([^"\r\n]{4,})"|'([^'\r\n]{4,})'|([^\s"'`,;)}\]|]{4,}))/g,
+      (m, aspa, chave, sep, v1, v2, v3) => {
+        if (!nomeSegredoEntrada(chave)) return m;
+        if (v1 !== undefined) return `${aspa}${chave}${aspa}${sep}"[oculto]"`;
+        if (v2 !== undefined) return `${aspa}${chave}${aspa}${sep}'[oculto]'`;
+        return `${aspa}${chave}${aspa}${sep}[oculto]`;
+      });
 }
 /* URL conhecida (psnWorker/banner/capa/video) com userinfo ou parametro
    sensivel (?api_key=) nao vaza: limpa userinfo, parametros sensiveis e
@@ -481,7 +494,7 @@ function limparUrlSegredoEntrada(v){
   };
   const s = v.trim();
   if (/^[a-z][a-z0-9+.-]*:\/\/[^\s]+$/i.test(s)) return limparValoresSegredoEntrada(limparUma(s));
-  const urlsLimpas = v.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar|recovery|login|cred|sess|convite|invite|magic|verify|otp|pin|2fa)[=\/][^\s"'<>]*))/gi, m => {
+  const urlsLimpas = v.replace(/(?<![A-Za-z0-9-.])([a-z][a-z0-9+.-]{0,15}:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar|recovery|login|cred|sess|convite|invite|magic|verify|otp|pin|2fa)[=\/][^\s"'<>]*))/gi, m => {
     const pont = /[.,;)\]]+$/.exec(m);
     const sufixo = pont ? pont[0] : '';
     const corpo = sufixo ? m.slice(0, -sufixo.length) : m;
@@ -536,13 +549,21 @@ function mapaEntidadesSemSegredosEntrada(mapa){
   return out;
 }
 function cfgSemSegredosEntrada(cfg){
-  const conhecidos = new Set(['ocultos', 'destravados', 'travados', 'destravadosId',
-    'travadosId', 'removidos', 'banners', 'psnWorker', 'prioridade']);
+  const mapasId = new Set(['destravados', 'travados', 'destravadosId',
+    'travadosId', 'removidos', 'banners', 'prioridade']);
   const out = {};
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return out;
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'psnKey' || nomeSegredoEntrada(k)) continue;
-    definirEntrada(out, k, conhecidos.has(k) ? clonarProfundoEntrada(v) : clonarSemSegredosEntrada(v));
+    if (mapasId.has(k) && v && typeof v === 'object' && !Array.isArray(v)) {
+      const m = {};
+      for (const [id, val] of Object.entries(v)) definirEntrada(m, id, clonarSemSegredosEntrada(val));
+      definirEntrada(out, k, m);
+    } else if (k === 'psnWorker') {
+      definirEntrada(out, k, typeof v === 'string' ? limparUrlSegredoEntrada(v) : v);
+    } else {
+      definirEntrada(out, k, clonarSemSegredosEntrada(v));
+    }
   }
   return out;
 }
@@ -551,8 +572,19 @@ function fontesSemSegredosEntrada(fontes){
   if (!fontes || typeof fontes !== 'object' || Array.isArray(fontes)) return out;
   for (const [k, v] of Object.entries(fontes)) {
     if (nomeSegredoEntrada(k)) continue;
-    definirEntrada(out, k, (k === 'ordem' || k === 'on')
-      ? clonarProfundoEntrada(v) : clonarSemSegredosEntrada(v));
+    if (k === 'on' && v && typeof v === 'object' && !Array.isArray(v)) {
+      const on = {};
+      for (const fk of Object.keys(v)) {
+        if (nomeSegredoEntrada(fk)) continue;
+        if (Object.keys(on).length >= 64) break;
+        definirEntrada(on, fk, !!v[fk]);
+      }
+      definirEntrada(out, k, on);
+    } else if (k === 'ordem' && Array.isArray(v)) {
+      definirEntrada(out, k, v.filter(x => typeof x === 'string' && !nomeSegredoEntrada(x)).map(x => limparUrlSegredoEntrada(x)));
+    } else {
+      definirEntrada(out, k, clonarSemSegredosEntrada(v));
+    }
   }
   return out;
 }
@@ -639,12 +671,22 @@ const FONTE_ID_OK = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
 function campoDesconhecidoOk(k){
   return typeof k === 'string' && k.length <= 16384 && !k.includes('|') && !nomeSegredoEntrada(k);
 }
+function bytesUtf8CampoEntrada(s){
+  if (typeof s !== 'string' || !s) return 0;
+  try { return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(s).length : unescape(encodeURIComponent(s)).length; } catch { return s.length * 3; }
+}
+function custoChaveCampoEntrada(k){
+  const b = bytesUtf8CampoEntrada(k);
+  const esc = (!k || /^__.*__$/.test(k) || k.startsWith('hub-esc~v1~') || b > 1500) ? b + 64 : 3;
+  return b + esc;
+}
 function clonarCampoSeguro(v, prof = 0, orcamento = {restante: 8192}){
   if (v === null || typeof v === 'boolean') { orcamento.restante -= 5; return v; }
   if (typeof v === 'number') { orcamento.restante -= 12; return Number.isFinite(v) ? v : null; }
   if (typeof v === 'string') {
-    if (v.length > orcamento.restante) return undefined;
-    orcamento.restante -= v.length + 2;
+    const b = bytesUtf8CampoEntrada(v);
+    if (b + 2 > orcamento.restante) return undefined;
+    orcamento.restante -= b + 2;
     return limparUrlSegredoEntrada(corteBemFormadoEntrada(v));
   }
   if (prof >= 12 || typeof v !== 'object' || orcamento.restante <= 0) return undefined;
@@ -654,6 +696,7 @@ function clonarCampoSeguro(v, prof = 0, orcamento = {restante: 8192}){
     orcamento.restante -= 32;
     for (const el of v) {
       if (orcamento.restante <= 0) break;
+      if (Array.isArray(el)) orcamento.restante -= 48;
       const cl = clonarCampoSeguro(el, prof + 1, orcamento);
       if (cl !== undefined) out.push(cl);
     }
@@ -665,8 +708,9 @@ function clonarCampoSeguro(v, prof = 0, orcamento = {restante: 8192}){
   let n = 0;
   for (const [ck, cv] of Object.entries(v)) {
     if (!campoDesconhecidoOk(ck)) continue;
-    if (++n > 50 || orcamento.restante <= 0) break;
-    orcamento.restante -= ck.length + 3;
+    const ckb = custoChaveCampoEntrada(ck);
+    if (++n > 50 || orcamento.restante < ckb) continue;
+    orcamento.restante -= ckb;
     const cl = clonarCampoSeguro(cv, prof + 1, orcamento);
     if (cl !== undefined) definirEntrada(out, ck, cl);
   }
@@ -678,8 +722,9 @@ function preservarDesconhecidosEntrada(origem, destino, conhecidos, tetoBytes){
   let n = 0;
   for (const [k, v] of Object.entries(origem)) {
     if (conhecidos.has(k) || !campoDesconhecidoOk(k)) continue;
-    if (++n > 32 || orcamento.restante <= 0) break;
-    orcamento.restante -= k.length + 3;
+    const ckb = custoChaveCampoEntrada(k);
+    if (++n > 32 || orcamento.restante < ckb) continue;
+    orcamento.restante -= ckb;
     const cl = clonarCampoSeguro(v, 0, orcamento);
     if (cl !== undefined) definirEntrada(destino, k, cl);
   }
@@ -703,7 +748,8 @@ function sanitizarPerfilEntrada(p){
 }
 function sanitizarFontes(raw, baseFontes = null){
   const fonteIdOk = x => typeof x === 'string' && FONTE_ID_OK.test(x)
-    && !['tostring', 'constructor', 'prototype', 'valueof', 'hasownproperty'].includes(x.toLowerCase());
+    && !['tostring', 'constructor', 'prototype', 'valueof', 'hasownproperty'].includes(x.toLowerCase())
+    && (FONTES_CONHECIDAS.has(x) || !nomeSegredoEntrada(x));
   const ordemDe = v => Array.isArray(v) ? [...new Set(v.filter(fonteIdOk))].slice(0, 40) : [];
   const baseOrdem = ordemDe(baseFontes?.ordem);
   const baseOn = (baseFontes?.on && typeof baseFontes.on === 'object' && !Array.isArray(baseFontes.on)) ? baseFontes.on : {};
@@ -774,22 +820,25 @@ function tamFsEntrada(v){
   }
   return 1;
 }
-function sanitizarColecoes(raw){
+function sanitizarColecoes(raw, meta = null){
   if (!Array.isArray(raw)) return [];
   const out = [];
   const idsVistos = new Set();
   const orcamentoDesconhecidos = {restante: 65536};
   let totalItens = 0;
   let bytesFsRestantes = 750 * 1024;
+  let truncou = raw.length > 500;
   for (const c of raw.slice(0, 500)) {
     if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
-    if (bytesFsRestantes < 128) break;
+    if (bytesFsRestantes < 128) { truncou = true; break; }
     const nome = (typeof c.nome === 'string' && c.nome.trim())
       ? corteBemFormadoEntrada(limparUrlSegredoEntrada(c.nome.trim().slice(0, 120))) : 'Coleção sem nome';
     let itens = [];
     if (Array.isArray(c.itens)) {
-      itens = [...new Set(c.itens.filter(x => typeof x === 'string' && x.length <= 500 && x !== '__proto__'))]
-        .slice(0, Math.max(0, Math.min(2000, 20000 - totalItens)));
+      const limItens = Math.max(0, Math.min(2000, 20000 - totalItens));
+      const unicos = [...new Set(c.itens.filter(x => typeof x === 'string' && x.length <= 500 && x !== '__proto__'))];
+      if (unicos.length > limItens) truncou = true;
+      itens = unicos.slice(0, limItens);
       totalItens += itens.length;
     }
     let id = (typeof c.id === 'string' && c.id.length <= 80 && (c.id === '' || c.id.trim()))
@@ -802,12 +851,16 @@ function sanitizarColecoes(raw){
     idsVistos.add(id);
     const outC = {id, nome, itens};
     preservarDesconhecidosEntrada(c, outC, new Set(['id', 'nome', 'itens']), Math.min(4096, orcamentoDesconhecidos.restante));
-    while (tamFsEntrada(outC) > bytesFsRestantes && outC.itens.length > 0) outC.itens.pop();
+    while (tamFsEntrada(outC) > bytesFsRestantes && outC.itens.length > 0) { outC.itens.pop(); truncou = true; }
     const fsTam = tamFsEntrada(outC);
-    if (fsTam > bytesFsRestantes) break;
+    if (fsTam > bytesFsRestantes) { truncou = true; break; }
     bytesFsRestantes -= fsTam;
     orcamentoDesconhecidos.restante -= Math.min(orcamentoDesconhecidos.restante, fsTam);
     out.push(outC);
+  }
+  if (truncou && meta && typeof meta === 'object') {
+    meta.truncadas = meta.truncadas || [];
+    if (!meta.truncadas.includes('colecoes')) meta.truncadas.push('colecoes');
   }
   return out;
 }
@@ -854,7 +907,8 @@ function sanitizarDadosEntrada(d, opts = {}){
   const edicoesLimpas = limparMapaSeguro(o.edicoes, {validarEdicao: true});
   const valNovos = validarItensBackup(o.novos);
   const capasLimpas = sanitizarCapasEntrada(o.capas);
-  const colecoesLimpas = sanitizarColecoes(o.colecoes);
+  const metaSan = {truncadas: []};
+  const colecoesLimpas = sanitizarColecoes(o.colecoes, metaSan);
   const perfilLimpo = typeof limparPerfilMinimo === 'function' ? limparPerfilMinimo(o.perfil) : sanitizarPerfilEntrada(o.perfil);
   const fontesLimpas = sanitizarFontes(o.fontes, opts.fontesBase || null);
   let dados = {
@@ -871,7 +925,7 @@ function sanitizarDadosEntrada(d, opts = {}){
   if (opts.migrarIds && typeof migrarIdsDados === 'function') {
     dados = {...dados, ...migrarIdsDados(dados).dados, fontes: dados.fontes};
   }
-  return {dados, descartados: valNovos.descartados, ausentes};
+  return {dados, descartados: valNovos.descartados, ausentes, truncadas: metaSan.truncadas};
 }
 function sanitizarCamposMidia(raw, sub = {}){
   const strLim = (v, max = 300) => (v == null ? null

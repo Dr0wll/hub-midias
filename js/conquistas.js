@@ -296,17 +296,23 @@ function conquistasMapaRaw(){
   }
   const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
   const filtrarAchs = arr => Array.isArray(arr) ? arr.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null) : null;
+  const listaPlausivelMapa = (arr, totVal) => Array.isArray(arr) && arr.length > 0 && (toInt(totVal) <= 0 || arr.length >= toInt(totVal) || arr.length >= Math.ceil(toInt(totVal) * 0.8));
+  const qtdDesbloq = achs => (Array.isArray(achs) ? achs.filter(a => a && a[5]).length : 0);
+  const confirmaResumoConq = (e, arr, totVal, doneVal) => {
+    if (!e) return false;
+    if (e.resumoConfirmado) return true;
+    const comp = listaPlausivelMapa(arr, totVal);
+    if ((!arr || !comp) && (doneVal > (arr ? qtdDesbloq(arr) : 0) || !!e.platina)) return true;
+    if (arr && arr.length > 0 && arr.every(x => x && x[5])) return true;
+    if (arr && arr.some(x => x && x[5] && x[7] === 'platinum')) return true;
+    return false;
+  };
   const out = {};
   const curarFantasmaMapa = (ent, evidenciaFantasma = false) => {
-    /* Tot/done fantasma legado vivo na exibicao (tot24/done24, lista20
-       com 19 desbloq e 1 travado): mesma cura da mescla — tot volta
-       pro tamanho da lista, done pro visivel, platina fantasma sai.
-       Travar todas passa a zerar de verdade. Evidencia de qualquer
-       lado da mescla (done>=tot do proprio lado) cura na origem,
-       antes do clamp visivel+fora meia-curar pra 23/24 e escapar. */
+    if (ent && ent.resumoConfirmado) return false;
     if (ent && Array.isArray(ent.achs) && ent.achs.length
         && Number(ent.tot || 0) > 0
-        && ent.achs.length >= Math.ceil(Number(ent.tot || 0) / 2)
+        && listaPlausivelMapa(ent.achs, Number(ent.tot || 0))
         && (evidenciaFantasma || Number(ent.done || 0) >= Number(ent.tot || 0))
         && ent.achs.some(a => a && !a[5])
         && !ent.achs.some(a => a && a[5] && a[7] === 'platinum')) {
@@ -318,7 +324,6 @@ function conquistasMapaRaw(){
     return false;
   };
   const srcs = [syncRef, localRef];
-  const qtdDesbloq = achs => (Array.isArray(achs) ? achs.filter(a => a && a[5]).length : 0);
   for (const src of srcs) {
     if (!src || typeof src !== 'object') continue;
     for (const [id, ent] of Object.entries(src)) {
@@ -339,20 +344,15 @@ function conquistasMapaRaw(){
           delete cloned.achs;
         }
         if (cloned.tot > 0 && cloned.done > cloned.tot) cloned.done = cloned.tot;
-        curarFantasmaMapa(cloned);
+        if (!cloned.resumoConfirmado) curarFantasmaMapa(cloned);
         definirMapaConq(out, id, cloned);
       } else if (temAchsCur && temAchsEnt) {
-        /* Mesma mescla do sync (mesclarListasConquistas): casado transfere,
-           único não anexa (tot não infla), migração de identidade adota a
-           lista com api_name/trophyId. Sem o helper (syncmerge não
-           carregou), fica a maior lista — nunca infla. */
         const dCur = qtdDesbloq(cur.achs);
         const dEnt = qtdDesbloq(achsEnt);
         const totCurNum = toInt(cur.tot);
-        const resumoAFrenteCur = cur.achs.length < totCurNum && toInt(cur.done) > dCur;
-        const resumoAFrenteEnt = achsEnt.length < totEnt && doneEnt > dEnt;
+        const doneCurNum = toInt(cur.done);
         let m = typeof mesclarListasConquistas === 'function'
-          ? mesclarListasConquistas(cur.achs, achsEnt, Math.max(toInt(cur.done), dCur), Math.max(doneEnt, dEnt),
+          ? mesclarListasConquistas(cur.achs, achsEnt, Math.max(doneCurNum, dCur), Math.max(doneEnt, dEnt),
               {ultA: toInt(cur.ult), ultB: ultEnt})
           : {lista: achsEnt.length >= cur.achs.length ? achsEnt : cur.achs, matches: 0, base: achsEnt.length >= cur.achs.length ? 'b' : 'a', migrouIdentidade: false, fallbackIndice: false};
         const transferirCasadosConq = (baseArr, outraArr) => {
@@ -376,43 +376,42 @@ function conquistasMapaRaw(){
             return c;
           });
         };
-        const totPrelim = Math.max(m.lista.length, m.supersetRecusadoTot || 0,
-          cur.achs.length < totCurNum ? totCurNum : 0, achsEnt.length < totEnt ? totEnt : 0);
-        const tetoAdotado = qtdDesbloq(m.lista) + Math.max(0, totPrelim - m.lista.length);
-        if (resumoAFrenteCur && m.base === 'b' && tetoAdotado < toInt(cur.done) && qtdDesbloq(m.lista) <= dCur) {
+        const compCur = totCurNum > 0 && cur.achs.length >= totCurNum;
+        const compEnt = totEnt > 0 && achsEnt.length >= totEnt;
+        if (compCur && !compEnt && m.lista.length < cur.achs.length) {
           m = {...m, lista: transferirCasadosConq(cur.achs, achsEnt), base: 'a'};
-        } else if (resumoAFrenteEnt && m.base === 'a' && tetoAdotado < doneEnt && qtdDesbloq(m.lista) <= dEnt) {
+        } else if (compEnt && !compCur && m.lista.length < achsEnt.length) {
           m = {...m, lista: transferirCasadosConq(achsEnt, cur.achs), base: 'b'};
         }
-        const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
+        const merged = (doneEnt > doneCurNum) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
         merged.achs = m.lista;
-        merged.done = Math.max(toInt(cur.done), doneEnt, qtdDesbloq(m.lista));
-        if (m.lista.length >= Math.max(cur.achs.length, achsEnt.length)
-            && qtdDesbloq(m.lista) > (resumoAFrenteCur ? dCur : dEnt)
-            && m.lista.some(x => x && !x[5]) && !m.lista.some(x => x && x[5] && x[7] === 'platinum')) {
-          merged.done = Math.max(qtdDesbloq(m.lista),
-            Math.min(merged.done, qtdDesbloq(m.lista) + Math.max(0, Math.max(totCurNum, totEnt) - m.lista.length)));
-        }
-        /* Tot sem fantasma (igual mesclarEntradaConquista): só resumo à
-           frente de lista incompleta mantém tot acima da lista adotada. */
+        const visiveisM = qtdDesbloq(m.lista);
+        const confCur = confirmaResumoConq(cur, cur.achs, totCurNum, doneCurNum);
+        const confEnt = confirmaResumoConq(ent, achsEnt, totEnt, doneEnt);
+        merged.done = Math.max(doneCurNum, doneEnt, visiveisM);
         merged.tot = Math.max(m.lista.length, m.supersetRecusadoTot || 0,
-          cur.achs.length < totCurNum ? totCurNum : 0,
-          achsEnt.length < totEnt ? totEnt : 0);
-        const temResumoAFrente = (resumoAFrenteCur && toInt(cur.done) > qtdDesbloq(m.lista) && m.lista.length < totCurNum)
-          || (resumoAFrenteEnt && doneEnt > qtdDesbloq(m.lista) && m.lista.length < totEnt);
-        if (!temResumoAFrente && merged.done >= merged.tot && merged.tot > 0) {
-          merged.done = Math.min(merged.done,
-            qtdDesbloq(m.lista) + Math.max(0, merged.tot - m.lista.length));
-        }
-        if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
+          (!compCur || confCur) ? totCurNum : 0,
+          (!compEnt || confEnt) ? totEnt : 0);
         merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
-        if (!temResumoAFrente && !(m.supersetRecusadoTot > m.lista.length)) {
-          curarFantasmaMapa(merged,
-            (totCurNum > 0 && toInt(cur.done) >= totCurNum)
-            || (totEnt > 0 && doneEnt >= totEnt));
+        if (confCur || confEnt) {
+          if (merged.done > visiveisM || (merged.platina && m.lista.some(x => x && !x[5]) && !m.lista.some(x => x && x[5] && x[7] === 'platinum'))) {
+            merged.resumoConfirmado = 1;
+          }
+        } else {
+          const temResumoAFrente = (cur.achs.length < totCurNum && doneCurNum > visiveisM)
+            || (achsEnt.length < totEnt && doneEnt > visiveisM);
+          if (!temResumoAFrente && !(m.supersetRecusadoTot > m.lista.length)) {
+            if (!temResumoAFrente && merged.done >= merged.tot && merged.tot > 0 && listaPlausivelMapa(m.lista, merged.tot)) {
+              merged.done = Math.min(merged.done, visiveisM + Math.max(0, merged.tot - m.lista.length));
+            }
+            curarFantasmaMapa(merged,
+              (totCurNum > 0 && doneCurNum >= totCurNum)
+              || (totEnt > 0 && doneEnt >= totEnt));
+          }
         }
+        if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
         definirMapaConq(out, id, merged);
       } else if (temAchsEnt && !temAchsCur) {
         const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
@@ -427,9 +426,13 @@ function conquistasMapaRaw(){
         if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
         merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
-        curarFantasmaMapa(merged,
-          (toInt(cur.tot) > 0 && toInt(cur.done) >= toInt(cur.tot))
-          || (totEnt > 0 && doneEnt >= totEnt));
+        if (confirmaResumoConq(cur, null, toInt(cur.tot), toInt(cur.done)) || confirmaResumoConq(ent, achsEnt, totEnt, doneEnt)) {
+          if (merged.done > (aceitaLista ? qtdDesbloq(achsEnt) : 0) || merged.platina) merged.resumoConfirmado = 1;
+        } else {
+          curarFantasmaMapa(merged,
+            (toInt(cur.tot) > 0 && toInt(cur.done) >= toInt(cur.tot))
+            || (totEnt > 0 && doneEnt >= totEnt));
+        }
         definirMapaConq(out, id, merged);
       } else {
         const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
@@ -441,9 +444,13 @@ function conquistasMapaRaw(){
         if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
         merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
-        curarFantasmaMapa(merged,
-          (toInt(cur.tot) > 0 && toInt(cur.done) >= toInt(cur.tot))
-          || (totEnt > 0 && doneEnt >= totEnt));
+        if (confirmaResumoConq(cur, cur.achs, toInt(cur.tot), toInt(cur.done)) || confirmaResumoConq(ent, null, totEnt, doneEnt)) {
+          if (merged.done > (temAchsCur ? qtdDesbloq(cur.achs) : 0) || merged.platina) merged.resumoConfirmado = 1;
+        } else {
+          curarFantasmaMapa(merged,
+            (toInt(cur.tot) > 0 && toInt(cur.done) >= toInt(cur.tot))
+            || (totEnt > 0 && doneEnt >= totEnt));
+        }
         definirMapaConq(out, id, merged);
       }
     }
@@ -453,6 +460,7 @@ function conquistasMapaRaw(){
   if (localRef && typeof localRef === 'object') {
     let curouLocal = false;
     for (const [id, ent] of Object.entries(out)) {
+      if (ent && ent.resumoConfirmado) continue;
       const loc = lerMapaConq(localRef, id);
       if (loc && Number(loc.tot || 0) > 0
           && Number(loc.done || 0) >= Number(loc.tot || 0) && Number(loc.tot || 0) > ent.tot
@@ -553,8 +561,8 @@ function aplicarOverridesJogo(appId, ent){
      pra done<tot (49/54 com lista de 5 e resumo legitimo a frente; o
      fantasma meia-curado 23/24 se evita curando na origem, nao aqui). */
   const totEnt = Number(ent.tot || 0);
-  const fantasmaCurado = totEnt > 0 && Number(ent.done || 0) >= totEnt
-    && ent.achs.length >= Math.ceil(totEnt / 2)
+  const fantasmaCurado = !ent.resumoConfirmado && totEnt > 0 && Number(ent.done || 0) >= totEnt
+    && ent.achs.length >= Math.ceil(totEnt * 0.8)
     && ent.achs.some(a => a && !a[5])
     && !ent.achs.some(a => a && a[5] && a[7] === 'platinum');
   if (!tem(dest) && !tem(trav) && !tem(destId) && !tem(travId)) {
@@ -562,11 +570,8 @@ function aplicarOverridesJogo(appId, ent){
       return {...ent, tot: ent.achs.length,
         done: ent.achs.filter(a => a && a[5]).length, platina: 0};
     }
-    /* Sem override, lista completa ainda corrige contador/flag fantasma
-       do resumo (done acima dos desbloqueios visiveis, platina com item
-       travado): a lista e a verdade quando mostra todos os itens. */
     const tot = Number(ent.tot || 0);
-    if (tot > 0 && ent.achs.length >= tot) {
+    if (!ent.resumoConfirmado && tot > 0 && ent.achs.length >= tot) {
       const doneVisivel = ent.achs.filter(a => a && a[5]).length;
       const temPlatDef = ent.achs.some(a => a && a[7] === 'platinum');
       const platina = temPlatDef
@@ -699,13 +704,18 @@ function aplicarOverridesJogo(appId, ent){
      so some com lista completa. */
   const fantasma = (fantasmaCurado
       || (travadasManuais >= achs.length && achs.length >= totFinal)) ? 0
-    : Math.min(Math.max(0, doneAnt - baseDesbloq), Math.max(0, totFinal - achs.length));
+    : (ent.resumoConfirmado && !travadasManuais
+        ? Math.max(0, doneAnt - baseDesbloq)
+        : Math.min(Math.max(0, doneAnt - baseDesbloq), Math.max(0, totFinal - achs.length)));
   const doneFinal = Math.max(0, Math.min(totFinal, done + fantasma));
   const temPlatDef = achs.some(a => a && a[7] === 'platinum');
-  const platina = temPlatDef
-    ? (achs.some(a => a && a[5] && a[7] === 'platinum') ? 1 : 0)
-    : (achs.length >= totFinal ? (achs.every(a => a && a[5]) ? 1 : 0) : (ent.platina ? 1 : 0));
-  return {...ent, tot: totFinal, done: doneFinal, platina, ult: ult || Number(ent.ult || 0), achs};
+  const platina = (ent.resumoConfirmado && ent.platina && !travadasManuais) ? 1
+    : (temPlatDef
+      ? (achs.some(a => a && a[5] && a[7] === 'platinum') ? 1 : 0)
+      : (achs.length >= totFinal ? (achs.every(a => a && a[5]) ? 1 : 0) : (ent.platina ? 1 : 0)));
+  const outOv = {...ent, tot: totFinal, done: doneFinal, platina, ult: ult || Number(ent.ult || 0), achs};
+  if (travadasManuais > 0) delete outOv.resumoConfirmado;
+  return outOv;
 }
 
 /* Migra marcas entre os formatos usando a lista atual (mantem espelhos):
@@ -1800,12 +1810,16 @@ function alinharListaImportada(prevAchs, novaAchs){
 function mesclarEntradaConquistaCurada(a, b, listaEvidencia){
   const decA = (typeof decodificarAchs === 'function' ? decodificarAchs(a) : null) || [];
   const decB = (typeof decodificarAchs === 'function' ? decodificarAchs(b) : null) || [];
-  const resAFrente = (e, l) => !!e && l.length > 0 && Number(e.tot || 0) > l.length
-    && Number(e.done || 0) > l.filter(x => x && x[5]).length;
+  const desb = arr => arr.filter(x => x && x[5]).length;
+  const conf = (e, l) => !!e && (!!e.resumoConfirmado
+    || ((!l.length || l.length < Math.ceil(Number(e.tot || 0) * 0.8)) && (Number(e.done || 0) > desb(l) || !!e.platina))
+    || (l.length > 0 && l.every(x => x && x[5]))
+    || l.some(x => x && x[5] && x[7] === 'platinum'));
   const mesclado = typeof mesclarEntradaConquista === 'function'
     ? mesclarEntradaConquista(a, b)
     : (b || a);
-  if (!mesclado || typeof mesclado !== 'object') return mesclado;
+  if (!mesclado || typeof mesclado !== 'object' || mesclado.resumoConfirmado) return mesclado;
+  if (conf(a, decA) || conf(b, decB)) return mesclado;
   const evidencia = [a, b].some(ent => ent
     && Number(ent.tot || 0) > 0 && Number(ent.done || 0) >= Number(ent.tot || 0));
   if (!evidencia) return mesclado;
@@ -1813,8 +1827,7 @@ function mesclarEntradaConquistaCurada(a, b, listaEvidencia){
     || (Array.isArray(listaEvidencia) && listaEvidencia.length ? listaEvidencia : null);
   if (!lista || !lista.length) return mesclado;
   const totMesclado = Number(mesclado.tot || 0);
-  if ((resAFrente(a, decA) || resAFrente(b, decB)) && lista.length < totMesclado) return mesclado;
-  if (totMesclado > 0 && lista.length < Math.ceil(totMesclado / 2)) return mesclado;
+  if (totMesclado > 0 && lista.length < Math.ceil(totMesclado * 0.8)) return mesclado;
   if (!lista.some(x => x && !x[5])) return mesclado;
   if (lista.some(x => x && x[5] && x[7] === 'platinum')) return mesclado;
   const curado = {...mesclado, tot: lista.length,

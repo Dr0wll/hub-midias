@@ -141,16 +141,17 @@ function nomeSegredoFb(k){
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const segSecretos = new Set(['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'pwd', 'pw', 'tkn',
+  const segSecretos = new Set(['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'pwd', 'pw', 'pws', 'tkn', 'tkns',
     'apikey', 'bearer', 'credential', 'credentials', 'credencial', 'credenciais', 'cred', 'creds',
     'npsso', 'sgdb', 'psnkey', 'chave', 'oauth', 'private', 'auth', 'authentication', 'authorization',
-    'autenticacao', 'autorizacao', 'cookie', 'session', 'sessao', 'sessid', 'phpsessid', 'sess', 'login',
+    'autenticacao', 'autorizacao', 'cookie', 'cookies', 'session', 'sessions', 'sessao', 'sessid', 'phpsessid', 'sess', 'login', 'logins',
     'pass', 'jwt', 'otp', 'pin', 'tok', 'igdb', 'tmdb', 'omdb', 'rawg', 'signature', 'sig', 'hmac',
     'code', 'verification', 'steamgriddb', 'keyvalue', 'passcode', 'passphrase', 'authcode', 'otpcode',
     'pincode', 'codigo', 'assinatura', 'totp', 'mfa', 'backupcodes', 'recoverycodes', 'seed', 'mnemonic',
     'csrf', 'xsrf', 'dsn', 'psk', 'cvv', 'cvc', 'iban', 'cpf', 'ssn', 'passport', 'passaporte',
     'certificado', 'certificate', 'cartao', 'keypair', 'connectionstring', 'databaseurl', 'redisurl',
-    'mongouri', 'dbpass', 'authenticator', 'autenticador', 'refresh', 'access', 'acesso']);
+    'mongouri', 'dbpass', 'authenticator', 'autenticador', 'refresh', 'access', 'acesso', 'contrasena',
+    'passkey', 'passkeys', 'biometric', 'biometria', 'faceid', 'touchid']);
   const baseSeg = s => s.replace(/\d+$/, '');
   if (segmentos.some(s => segSecretos.has(s) || segSecretos.has(baseSeg(s)))) return true;
   if (segmentos.length > 1 && baseSeg(segmentos[segmentos.length - 1]) === 'key') return true;
@@ -164,16 +165,22 @@ function nomeSegredoFb(k){
     'databaseurl', 'redisurl', 'mongouri', 'codigo', 'semente', 'autenticador', 'verificacao',
     'webhook', 'palavrapasse', 'palavradepasse', 'linkmagico', 'magiclink', 'resetlink', 'reseturl',
     'recoveryurl', 'signedurl', 'presignedurl', 'steamguard', 'dadosbancarios', 'cartaocredito',
-    'creditcard', 'cardnumber', 'numerocartao', 'bankaccount', 'contabancaria', 'keypair', 'certificado',
-    'cartao', 'passaporte', 'passport', 'authenticator', 'loginsecure', 'login', 'keydata', 'keyinfo',
+    'creditcard', 'cardnumber', 'numerocartao', 'bankaccount', 'contabancaria', 'contabanco', 'keypair', 'certificado',
+    'cartao', 'passaporte', 'passport', 'authenticator', 'loginsecure', 'keydata', 'keyinfo',
     'keyraw', 'keyval', 'keymaterial', 'recoveryphrase', 'seedphrase', 'secretphrase', 'magicurl',
-    'inviteurl', 'verifyurl', 'confirmurl'].some(x => norm.includes(x))) return true;
-  if (/^(auth|private|jwt|otp|pwd|pw|tkn|pin|sig|code|hmac|tok|key|pass|cred|creds|sess|login|totp|mfa|seed|csrf|xsrf|dsn|psk|cvv|cvc|iban|cpf|ssn|acesso|access|refresh|codigo|secure)\d*$/.test(norm)) return true;
+    'inviteurl', 'verifyurl', 'confirmurl', 'invitelink', 'verifylink', 'confirmlink',
+    'faceid', 'touchid', 'biometria', 'biometric', 'passkey', 'recoverykey', 'webhookurl',
+    'resettoken', 'magictoken', 'invitetoken', 'contrasena'].some(x => norm.includes(x))) return true;
+  if (/^(auth|private|jwt|otp|pwd|pw|pws|tkn|tkns|pin|sig|code|hmac|tok|key|pass|cred|creds|sess|login|logins|totp|mfa|seed|csrf|xsrf|dsn|psk|cvv|cvc|iban|cpf|ssn|acesso|access|refresh|codigo|secure)\d*$/.test(norm)) return true;
   if (['2fa'].includes(norm)) return true;
-  if (/(?:cred|creds)\d*$/.test(norm)) return true;
-  if (norm.length > 4 && norm.endsWith('pass')) return true;
-  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|tkn|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)(value|valor|code|id)$/.test(norm)) return true;
-  if (/^(value|valor)(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|tkn|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)$/.test(norm)) return true;
+  if (/^(?:my|user|api|auth|db|app|psn|steam|aws|gcp|cloud|client|server|admin|valor|value|meu|minha)creds?\d*$/.test(norm)) return true;
+  if (/^creds?(?:s|id|val|value|valor|data|info|key|token|pass|hash|file|json)\d*$/.test(norm)) return true;
+  if (/^(?:my|user|steam|psn|dados|valor|value|auth|api|app|web|conta|account|admin|db|auto)?logins?\d*$/.test(norm)) return true;
+  if (/^logins?(?:secure|usuario|user|data|info|token|key|pass|pwd|pw|id|val|value|valor|code|hash|cookie|session|url|link)\d*$/.test(norm)) return true;
+  if (/(?:steam|psn|user|dados|meu|my|account|conta)logins?\d*$/.test(norm)) return true;
+  if (/(?:user|db|admin|root|wifi|mail|email|smtp|ftp|ssh|vpn|proxy|app|web|login|auth|acct|account|master|old|new|my|meu|minha|sua|temp|tmp|api|client|server|secret|priv|private|key|store|vault|wallet|sudo|pin|net|lan|home|work|psn|steam|google|fb|firebase|git|github|gh|aws|sql|pg|mongo|redis)pass\d*$/.test(norm)) return true;
+  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|pws|tkn|tkns|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)(value|valor|code|id)$/.test(norm)) return true;
+  if (/^(value|valor)(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|pws|tkn|tkns|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)$/.test(norm)) return true;
   if (norm.length > 3 && norm.endsWith('key')
       && !['hotkey', 'monkey', 'donkey', 'hockey', 'turkey'].includes(norm)) return true;
   return false;
@@ -182,7 +189,7 @@ function limparValoresSegredoFb(texto){
   if (typeof texto !== 'string' || !texto) return texto;
   return texto
     .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[oculto]')
-    .replace(/\b((?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[oculto]')
+    .replace(/\b((?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{4,}/gi, '$1[oculto]')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[oculto]')
     .replace(/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g, '[oculto]')
     .replace(/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}\b/g, '[oculto]')
@@ -193,8 +200,14 @@ function limparValoresSegredoFb(texto){
     .replace(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, '[oculto]')
     .replace(/(?<![A-Za-z0-9-])((?:Set-)?Cookie\s*:\s*)[^\r\n|]+/gi, '$1[oculto]')
     .replace(/(?<![A-Za-z0-9-])((?:X-(?:Api|Auth|Hub|SGDB|Secret|Access|Session|Token)[A-Za-z0-9-]*|Authorization)\s*:\s*)[^\s\r\n"'|]+/gi, '$1[oculto]')
-    .replace(/(?<![A-Za-z0-9_])(otp|pin|codigo|c[oó]digo|totp|mfa|2fa)\s*[:=]\s*["']?[A-Za-z0-9._~+/-]{4,}["']?/gi, '$1=[oculto]')
-    .replace(/(?<![A-Za-z0-9])([A-Za-z0-9_-]*(?:token|secret|api_?key|password|passwd|senha|npsso|psn_?key|sgdb_?key|session_?id|sess_?id|cred|login_?secure))\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{6,}["']?/gi, '$1=[oculto]');
+    .replace(/(?<![A-Za-z0-9_])(otp|pin|totp|mfa|2fa|c[oó]digo(?:\s+(?:de\s+)?(?:verifica[cç][aã]o|acesso|seguran[cç]a))?)\s+(?:[:=#-]\s*)?(\d{4,10})\b/gi, '$1 [oculto]')
+    .replace(/(?<![A-Za-z0-9_-])(["']?)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9_-]{1,48})\1(\s*[:=]\s*)(?:"([^"\r\n]{4,})"|'([^'\r\n]{4,})'|([^\s"'`,;)}\]|]{4,}))/g,
+      (m, aspa, chave, sep, v1, v2, v3) => {
+        if (!nomeSegredoFb(chave)) return m;
+        if (v1 !== undefined) return `${aspa}${chave}${aspa}${sep}"[oculto]"`;
+        if (v2 !== undefined) return `${aspa}${chave}${aspa}${sep}'[oculto]'`;
+        return `${aspa}${chave}${aspa}${sep}[oculto]`;
+      });
 }
 /* URL conhecida (psnWorker/banner/capa/video) com userinfo ou parametro
    sensivel (?api_key=) nao vaza: limpa userinfo, parametros sensiveis e
@@ -252,7 +265,7 @@ function limparUrlSegredoFb(v){
   };
   const s = v.trim();
   if (/^[a-z][a-z0-9+.-]*:\/\/[^\s]+$/i.test(s)) return limparValoresSegredoFb(limparUma(s));
-  const urlsLimpas = v.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar|recovery|login|cred|sess|convite|invite|magic|verify|otp|pin|2fa)[=\/][^\s"'<>]*))/gi, m => {
+  const urlsLimpas = v.replace(/(?<![A-Za-z0-9-.])([a-z][a-z0-9+.-]{0,15}:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar|recovery|login|cred|sess|convite|invite|magic|verify|otp|pin|2fa)[=\/][^\s"'<>]*))/gi, m => {
     const pont = /[.,;)\]]+$/.exec(m);
     const sufixo = pont ? pont[0] : '';
     const corpo = sufixo ? m.slice(0, -sufixo.length) : m;
@@ -269,14 +282,20 @@ function corteBemFormadoFb(s){
 function campoDesconhecidoFbOk(k){
   return typeof k === 'string' && k.length <= 16384 && !k.includes('|') && !nomeSegredoFb(k);
 }
+function custoChaveCampoFb(k){
+  const b = bytesTextoFb(k);
+  const esc = (!k || /^__.*__$/.test(k) || k.startsWith(ESC_PREFIXO_FB) || b > 1500) ? b + 64 : 3;
+  return b + esc;
+}
 function clonarDesconhecidoFb(v, orcamento, prof = 0){
   if (v === null || typeof v === 'boolean') { orcamento.restante -= 5; return v; }
   if (typeof v === 'number') { orcamento.restante -= 12; return Number.isFinite(v) ? v : null; }
   if (typeof v === 'string') {
+    const b = bytesTextoFb(v);
     /* Truncado em silencio vencia o original na mescla: segurar o campo
        inteiro (ausente != truncado) em vez de gravar metade do valor. */
-    if (v.length > orcamento.restante) return undefined;
-    orcamento.restante -= v.length + 2;
+    if (b + 2 > orcamento.restante) return undefined;
+    orcamento.restante -= b + 2;
     return limparUrlSegredoFb(corteBemFormadoFb(v));
   }
   if (prof >= 12 || typeof v !== 'object' || orcamento.restante <= 0) return undefined;
@@ -286,6 +305,7 @@ function clonarDesconhecidoFb(v, orcamento, prof = 0){
     orcamento.restante -= 32;
     for (const el of v) {
       if (orcamento.restante <= 0) break;
+      if (Array.isArray(el)) orcamento.restante -= 48;
       const cl = clonarDesconhecidoFb(el, orcamento, prof + 1);
       if (cl !== undefined) out.push(cl);
     }
@@ -297,8 +317,9 @@ function clonarDesconhecidoFb(v, orcamento, prof = 0){
   let n = 0;
   for (const [k, val] of Object.entries(v)) {
     if (!campoDesconhecidoFbOk(k)) continue;
-    if (++n > 50 || orcamento.restante <= 0) break;
-    orcamento.restante -= k.length + 3;
+    const ck = custoChaveCampoFb(k);
+    if (++n > 50 || orcamento.restante < ck) continue;
+    orcamento.restante -= ck;
     const cl = clonarDesconhecidoFb(val, orcamento, prof + 1);
     if (cl !== undefined) definirMapaFb(out, k, cl);
   }
@@ -310,8 +331,9 @@ function preservarDesconhecidosFb(origem, destino, conhecidos, tetoBytes){
   let n = 0;
   for (const [k, v] of Object.entries(origem)) {
     if (conhecidos.has(k) || !campoDesconhecidoFbOk(k)) continue;
-    if (++n > 32 || orcamento.restante <= 0) break;
-    orcamento.restante -= k.length + 3;
+    const ck = custoChaveCampoFb(k);
+    if (++n > 32 || orcamento.restante < ck) continue;
+    orcamento.restante -= ck;
     const cl = clonarDesconhecidoFb(v, orcamento);
     if (cl !== undefined) definirMapaFb(destino, k, cl);
   }
@@ -353,13 +375,21 @@ function mapaEntidadesSemSegredosFb(mapa){
   return out;
 }
 function cfgSemSegredosFb(cfg){
-  const conhecidos = new Set(['ocultos', 'destravados', 'travados', 'destravadosId',
-    'travadosId', 'removidos', 'banners', 'psnWorker', 'prioridade']);
+  const mapasId = new Set(['destravados', 'travados', 'destravadosId',
+    'travadosId', 'removidos', 'banners', 'prioridade']);
   const out = {};
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return out;
   for (const [k, v] of Object.entries(cfg)) {
     if (k === 'psnKey' || nomeSegredoFb(k)) continue;
-    definirMapaFb(out, k, conhecidos.has(k) ? clonarProfundoFb(v) : clonarSemSegredosFb(v));
+    if (mapasId.has(k) && v && typeof v === 'object' && !Array.isArray(v)) {
+      const m = {};
+      for (const [id, val] of Object.entries(v)) definirMapaFb(m, id, clonarSemSegredosFb(val));
+      definirMapaFb(out, k, m);
+    } else if (k === 'psnWorker') {
+      definirMapaFb(out, k, typeof v === 'string' ? limparUrlSegredoFb(v) : v);
+    } else {
+      definirMapaFb(out, k, clonarSemSegredosFb(v));
+    }
   }
   return out;
 }
@@ -369,15 +399,17 @@ function fontesSemSegredosFb(fontes){
   for (const [k, v] of Object.entries(fontes)) {
     if (nomeSegredoFb(k)) continue;
     if (k === 'on' && v && typeof v === 'object' && !Array.isArray(v)) {
-      /* fontes.on com teto de contagem tambem no fallback sem schema. */
       const on = {};
       for (const fk of Object.keys(v)) {
+        if (nomeSegredoFb(fk)) continue;
         if (Object.keys(on).length >= 64) break;
         definirMapaFb(on, fk, !!v[fk]);
       }
       definirMapaFb(out, k, on);
+    } else if (k === 'ordem' && Array.isArray(v)) {
+      definirMapaFb(out, k, v.filter(x => typeof x === 'string' && !nomeSegredoFb(x)).map(x => limparUrlSegredoFb(x)));
     } else {
-      definirMapaFb(out, k, k === 'ordem' ? clonarProfundoFb(v) : clonarSemSegredosFb(v));
+      definirMapaFb(out, k, clonarSemSegredosFb(v));
     }
   }
   return out;
@@ -661,7 +693,7 @@ function aplicarOrcamentoPrincipal(dadosBrutos, limite = LIMITE_DOC_FIRESTORE, o
       avisos.push('lista de conquistas de ' + cortadas + ' jogo(s) segurada por tamanho (resumo sincronizado)');
     }
   }
-  // 3. Desconhecidos de perfil/fontes/cfg, maior primeiro
+  // 3. Desconhecidos de perfil/fontes/cfg e itens de colecoes, maior primeiro
   if (excesso > 0) {
     const conhecidosPorSecao = {
       perfil: new Set(['coresAbas', 'naoDuplicados']),
@@ -675,18 +707,27 @@ function aplicarOrcamentoPrincipal(dadosBrutos, limite = LIMITE_DOC_FIRESTORE, o
       if (!obj || typeof obj !== 'object' || Array.isArray(obj)) continue;
       for (const k of Object.keys(obj)) {
         if (!conhecidos.has(k)) {
-          candidatos.push([secao, k, tamanhoFirestoreFb(obj[k]) + bytesTextoFb(k) + 1]);
+          candidatos.push({obj, secao, k, tamanho: tamanhoFirestoreFb(obj[k]) + bytesTextoFb(k) + 1});
         }
       }
     }
-    const candidatosOrd = escolherCortes(candidatos
-      .map(([secao, k, tamanho]) => ({secao, k, tamanho})))
-      .map(c => [c.secao, c.k, c.tamanho]);
+    if (Array.isArray(dados.colecoes)) {
+      const colConh = new Set(['id', 'nome', 'itens']);
+      for (const col of dados.colecoes) {
+        if (!col || typeof col !== 'object') continue;
+        for (const k of Object.keys(col)) {
+          if (!colConh.has(k)) {
+            candidatos.push({obj: col, secao: 'colecoes', k, tamanho: tamanhoFirestoreFb(col[k]) + bytesTextoFb(k) + 1});
+          }
+        }
+      }
+    }
+    const candidatosOrd = escolherCortes(candidatos);
     let cortados = 0;
-    for (const [secao, k, tamanho] of candidatosOrd) {
+    for (const c of candidatosOrd) {
       if (excesso <= 0) break;
-      cortar(tamanho);
-      delete dados[secao][k];
+      cortar(c.tamanho);
+      delete c.obj[c.k];
       cortados++;
     }
     if (cortados) {
@@ -722,53 +763,9 @@ function aplicarOrcamentoPrincipal(dadosBrutos, limite = LIMITE_DOC_FIRESTORE, o
       avisos.push(aviso);
     }
   }
-  // 4b. Colecoes acima do limite Firestore: remove desconhecidos, poda itens
-  //     excedentes e mantem o prefixo que cabe no limite em vez de derrubar a secao inteira.
-  if (excesso > 0 && Array.isArray(dados.colecoes) && dados.colecoes.length) {
-    let segurouCol = false;
-    const colConhecidas = new Set(['id', 'nome', 'itens']);
-    const descCol = [];
-    dados.colecoes.forEach(col => {
-      if (!col || typeof col !== 'object') return;
-      for (const k of Object.keys(col)) {
-        if (!colConhecidas.has(k)) {
-          descCol.push({col, k, tamanho: tamanhoFirestoreFb(col[k]) + bytesTextoFb(k) + 1});
-        }
-      }
-    });
-    for (const dCol of escolherCortes(descCol)) {
-      if (excesso <= 0) break;
-      cortar(dCol.tamanho);
-      delete dCol.col[dCol.k];
-      segurouCol = true;
-    }
-    if (excesso > 0) {
-      const porItens = dados.colecoes
-        .filter(c => c && typeof c === 'object' && Array.isArray(c.itens) && c.itens.length > 0)
-        .map(c => ({c, tam: tamanhoFirestoreFb(c.itens)}))
-        .sort((a, b) => b.tam - a.tam);
-      for (const {c} of porItens) {
-        if (excesso <= 0) break;
-        while (c.itens.length > 0 && excesso > 0) {
-          const remItem = c.itens.pop();
-          excesso -= tamanhoFirestoreFb(remItem);
-          segurouCol = true;
-        }
-      }
-    }
-    if (excesso > 0) {
-      while (dados.colecoes.length > 1 && excesso > 0) {
-        const remCol = dados.colecoes.pop();
-        cortar(tamanhoFirestoreFb(remCol));
-        segurouCol = true;
-      }
-    }
-    if (segurouCol) {
-      excesso = tamanhoFirestoreFb(dados) + 32 - limite;
-      segurouDados = true;
-      avisos.push('parte das coleções segurada por tamanho (fica neste aparelho)');
-    }
-  }
+  // Nota: colecoes NUNCA e truncada parcialmente aqui (ausente != vazia):
+  // se estourar sozinha, a secao inteira e omitida abaixo com segurouDados=true
+  // para nao propagar delecao de membros para o outro aparelho.
   // 5. Secao inteira omitida, maior primeiro (ausente != vazia)
   if (excesso > 0) {
     const secoes = escolherCortes(['colecoes', 'conquistas', 'fontes', 'perfil', 'conquistasCfg',
@@ -1171,10 +1168,10 @@ function gravarGuardaPicos(novosPicos){
   if (!novosPicos || typeof novosPicos !== 'object') return;
   const limpos = {};
   for (const [k, v] of Object.entries(novosPicos)) {
-    if (k.length > 80) continue;
+    if (k.length > 100) continue;
     /* Assinaturas dos perdidos ja contados (anti-salami idempotente) e
        timestamps acumulados de ritmo humano das fatias. */
-    if ((k.endsWith('#perdidosIds') || k.endsWith('#ids')) && typeof v === 'string' && v.length <= 65536) {
+    if ((k.endsWith('#perdidosIds') || k.endsWith('#ids') || k.endsWith('#ts')) && typeof v === 'string' && v.length <= 65536) {
       limpos[k] = v;
       continue;
     }
@@ -1510,7 +1507,7 @@ function marcarConqSeparadas(v){
    novos+edicao+capa+carimbos do item num documento só. O principal fica
    com as seções pequenas e o marcador itensSeparados. */
 let fbItensCol = null, fbItensUnsub = null, itensSeparados = false, fbItensPronto = false;
-let itensIndisponivel = false, itensMigrando = false, itensMigracaoUltimaTentativa = 0, aguardandoItensParaEnviar = false;
+let itensIndisponivel = false, itensCarregadosRemoto = false, itensMigrando = false, itensMigracaoUltimaTentativa = 0, aguardandoItensParaEnviar = false;
 let ultimoPrincipalRemoto = undefined; // undefined = ainda não chegou; null = documento não existe
 const itensRemotosCache = new Map();
 let ultimaAssinaturaRemotoMontado = '';
@@ -1611,8 +1608,9 @@ function hashConqDoc(ent){
 /* Um documento por jogo em usuarios/{uid}/conquistas/{jogo}: nenhum jogo
    disputa espaço com outro, e o documento principal fica leve pra sempre.
    Só grava os jogos que mudaram desde o último envio. */
-async function enviarConquistasSeparadas(colRef = fbConqCol){
+async function enviarConquistasSeparadas(colRef = fbConqCol, podeContinuar = null){
   if (!colRef) return {ok: false, segurados: 0};
+  if (podeContinuar && !podeContinuar()) return {ok: false, segurados: 0, escritos: 0, abortado: true};
   if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
   const enviadas = lerJSON('hub-conq-enviadas-v1', {});
   const delEnviados = lerJSON('hub-conq-del-enviados-v1', {});
@@ -1657,15 +1655,19 @@ async function enviarConquistasSeparadas(colRef = fbConqCol){
     ops.push({tipo: 'del', id});
   });
   const falhas = [];
+  let escritosConq = 0;
   for (const op of ops) {
+    if (podeContinuar && !podeContinuar()) return {ok: false, segurados, escritos: escritosConq, abortado: true};
     try {
       const ref = colRef.doc(typeof idDocItem === 'function' ? idDocItem(op.id) : encodeURIComponent(op.id));
       if (op.tipo === 'set') await ref.set(op.ent); else await ref.delete();
+      escritosConq++;
     } catch (err) {
       falhas.push(op.id + ': ' + (err.code || err.message || err));
       if (err.code === 'permission-denied') throw err;
     }
   }
+  if (podeContinuar && !podeContinuar()) return {ok: false, segurados, escritos: escritosConq, abortado: true};
   if (falhas.length) syncUltimoErro = 'Conquistas não enviadas (' + falhas.length + '): ' + falhas.slice(0, 3).join(' · ');
   /* Re-lê registros vivos antes de gravar: não regrava hash apagado por
      reparo concorrente do listener durante os awaits acima. */
@@ -1707,8 +1709,9 @@ function prepararDocItemFb(doc){
    igual às conquistas), em lotes de até 450 operações. Item excluído vira
    documento-tombstone para o outro aparelho entender a exclusão e não
    ressuscitar. Permission-denied sobe para o chamador cair no modo legado. */
-async function enviarItensSeparados(colRef, enviadosDados, carimbosEnvio){
+async function enviarItensSeparados(colRef, enviadosDados, carimbosEnvio, podeContinuar = null){
   if (!colRef) return {escritos: 0};
+  if (podeContinuar && !podeContinuar()) return {escritos: 0, segurados: 0, abortado: true};
   const registro = lerJSON('hub-itens-enviados-v1', {});
   const idDeItemEnvio = n => {
     if (!n || typeof n !== 'object') return null;
@@ -1770,6 +1773,7 @@ async function enviarItensSeparados(colRef, enviadosDados, carimbosEnvio){
     gravarRawLocal('hub-itens-enviados-v1', JSON.stringify(atualReg));
   };
   for (let i = 0; i < ops.length; i += 450) {
+    if (podeContinuar && !podeContinuar()) return {escritos, segurados, abortado: true};
     const lote = ops.slice(i, i + 450);
     try {
       if (fbDb && typeof fbDb.batch === 'function') {
@@ -1777,14 +1781,19 @@ async function enviarItensSeparados(colRef, enviadosDados, carimbosEnvio){
         lote.forEach(op => batch.set(colRef.doc(op.docId), op.doc));
         await batch.commit();
       } else {
-        for (const op of lote) await colRef.doc(op.docId).set(op.doc);
+        for (const op of lote) {
+          if (podeContinuar && !podeContinuar()) return {escritos, segurados, abortado: true};
+          await colRef.doc(op.docId).set(op.doc);
+        }
       }
     } catch (err) {
       throw err;
     }
+    if (podeContinuar && !podeContinuar()) return {escritos, segurados, abortado: true};
     escritos += lote.length;
     gravarRegistroLote(lote);
   }
+  if (podeContinuar && !podeContinuar()) return {escritos, segurados, abortado: true};
   /* Poda do registro: tombstone com mais de 90 dias já cumpriu o papel
      (o documento-tombstone continua no Firestore); parar de rastrear
      aqui não ressuscita nada. */
@@ -1886,7 +1895,7 @@ function confirmarEcoProprio(d){
   return true;
 }
 let fbUidAtual = null, fbEnvioAtivo = false, fbReenviarApos = false, fbSessaoId = 0;
-let fbRetryTimer = null, fbRetryTentativas = 0;
+let fbRetryTimer = null, fbRetryTentativas = 0, fbReligarAoVoltarOnline = false;
 let syncUltimoErro = '';
 const fbClientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let fbUser = null;
@@ -1895,6 +1904,9 @@ const ADMIN_EMAIL_PADRAO = 'pedrofm.pessoal@gmail.com';
 let acessoCfg = null;
 let modoRestrito = false;
 try { modoRestrito = localStorage.getItem(ACCESS_LOCK_KEY) === '1'; } catch {}
+function bloqueioItensSeparadosSemPermissao(){
+  return !!(ultimoPrincipalRemoto && ultimoPrincipalRemoto.itensSeparados && itensIndisponivel && !itensCarregadosRemoto);
+}
 
 function setStatusFb(msg){ const el = document.getElementById('fb-status'); if (el) el.textContent = msg; }
 function setSyncEstado(estado, rotulo){
@@ -1926,7 +1938,7 @@ function agendarEnvio(){
   fbPendente = true;
   setSyncEstado('syncing', 'Sincronizando…');
   if (fbDocPronto) {
-    if (fbItensCol && !fbItensPronto && !itensIndisponivel) aguardandoItensParaEnviar = true;
+    if ((fbItensCol && !fbItensPronto && !itensIndisponivel) || itensMigrando) aguardandoItensParaEnviar = true;
     else fbTimer = setTimeout(enviarAgora, 800);
   }
 }
@@ -1948,6 +1960,12 @@ function enviarAgora(){
       ? mensagemBloqueioSyncLocal() : 'Sincronização bloqueada pra proteger a nuvem.';
     setStatusFb(syncUltimoErro);
     setSyncEstado('err', 'Sincronização bloqueada pra proteger a nuvem');
+    return;
+  }
+  if (bloqueioItensSeparadosSemPermissao()) {
+    syncUltimoErro = 'Itens separados sem permissão nas regras do Firestore; fallback legado bloqueado pra proteger a nuvem.';
+    setStatusFb(syncUltimoErro);
+    setSyncEstado('err', 'Itens separados sem permissão');
     return;
   }
   if (!fbDocRef || !fbDocPronto) return;
@@ -2118,9 +2136,12 @@ function enviarAgora(){
              tamanho atual: a mesma exclusão legítima não alerta de novo. */
           const picosReancorados = {...guardaPicos};
           const limparAcumulo = chave => {
-            delete picosReancorados[chave + '#perdidos'];
-            delete picosReancorados[chave + '#perdidosIds'];
-            delete picosReancorados[chave + '#ancora'];
+            for (const suf of ['', '#l', '#r']) {
+              delete picosReancorados[chave + suf + '#perdidos'];
+              delete picosReancorados[chave + suf + '#perdidosIds'];
+              delete picosReancorados[chave + suf + '#ancora'];
+              delete picosReancorados[chave + suf + '#ts'];
+            }
           };
           alertasLocais.forEach(a => {
             if (a.secao === 'conquistasCfg') {
@@ -2133,7 +2154,7 @@ function enviarAgora(){
                  limpa acumuladores salami por lado e legado desta secao. */
               String(a.campo).split('+').filter(Boolean).forEach(campo => {
                 for (const pref of [`c:l:${a.secao}.${campo}`, `c:r:${a.secao}.${campo}`, `c:${a.secao}.${campo}`]) {
-                  for (const suf of ['#mud', '#ids', '#anc', '#t0', '#t1', '#comTs']) delete picosReancorados[pref + suf];
+                  for (const suf of ['#mud', '#ids', '#anc', '#ts', '#t0', '#t1', '#comTs']) delete picosReancorados[pref + suf];
                 }
               });
             } else if (ehCfg(a)) {
@@ -2213,16 +2234,19 @@ function enviarAgora(){
       /* Secoes sanitizadas no envio (schema + segredo variante fora de
          TODAS as secoes), nao so na entrada: estado local cru/corrompido
          nao vaza nem derruba o set. */
+      let sanitTruncadas = [];
       const secoesParaEnvio = () => {
         if (typeof sanitizarDadosEntrada === 'function') {
-          return sanitizarDadosEntrada(
+          const r = sanitizarDadosEntrada(
             {escalaNotas: 10,
              edicoes: modoSeparado ? {} : enviados.edicoes,
              novos: modoSeparado ? [] : enviados.novos,
              capas: modoSeparado ? {} : enviados.capas,
              colecoes: enviados.colecoes,
              perfil: enviados.perfil, fontes: enviados.fontes},
-            {fontesBase: configFontes}).dados;
+            {fontesBase: configFontes});
+          sanitTruncadas = r.truncadas || [];
+          return r.dados;
         }
         return {
           edicoes: mapaEntidadesSemSegredosFb(enviados.edicoes),
@@ -2276,9 +2300,14 @@ function enviarAgora(){
             conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo,
             syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}};
         }
+        if (sanitTruncadas.includes('colecoes')) delete bruto.colecoes;
         const preparado = prepararParaFirestore(JSON.parse(JSON.stringify(bruto)));
         const orcamento = aplicarOrcamentoPrincipal(preparado, LIMITE_DOC_FIRESTORE,
           {sujos: typeof carimbosSujosFb === 'function' ? carimbosSujosFb() : new Set()});
+        if (sanitTruncadas.includes('colecoes')) {
+          orcamento.segurouDados = true;
+          orcamento.avisos.push('coleções acima do teto seguradas neste aparelho (não truncadas na nuvem)');
+        }
         if (carimbosCortadosSujos && !orcamento.segurouDados) {
           orcamento.segurouDados = true;
           orcamento.avisos.push('carimbos de edicao nao confirmada segurados por tamanho');
@@ -2299,11 +2328,19 @@ function enviarAgora(){
       let escritosItensConq = 0;
       if (modoSeparado) {
         try {
-          const resItens = await enviarItensSeparados(fbItensCol, enviados, carimbosEnvio);
+          const resItens = await enviarItensSeparados(fbItensCol, enviados, carimbosEnvio, mesmoDono);
+          if (resItens && resItens.abortado) { finalizarEnvio(); return; }
           seguradosEnvio += (resItens && resItens.segurados) || 0;
           escritosItensConq += (resItens && resItens.escritos) || 0;
         } catch (err) {
           if (err && err.code === 'permission-denied') {
+            if (ultimoPrincipalRemoto && ultimoPrincipalRemoto.itensSeparados) {
+              syncUltimoErro = 'Itens separados sem permissão nas regras do Firestore; fallback legado bloqueado pra proteger a nuvem.';
+              setStatusFb(syncUltimoErro);
+              setSyncEstado('err', 'Itens separados sem permissão');
+              finalizarEnvio();
+              return;
+            }
             marcarItensSeparados(false);
             modoSeparado = false;
             dados = montarDadosPrincipal();
@@ -2317,7 +2354,7 @@ function enviarAgora(){
       // Conquistas vão sempre (documentos próprios); só o principal é
       // pulado quando nada mudou desde o último envio.
       if (conqSeparadas && fbConqPronto) {
-        await enviarConquistasSeparadas(conqColEnvio).then(resConq => {
+        await enviarConquistasSeparadas(conqColEnvio, mesmoDono).then(resConq => {
           seguradosEnvio += (resConq && resConq.segurados) || 0;
           escritosItensConq += (resConq && resConq.escritos) || 0;
         }).catch(err => {
@@ -2576,6 +2613,14 @@ function aplicarRemoto(d){
     remoto.perfil = {...remoto.perfil, naoDuplicados: syncClone(perfil.naoDuplicados)};
   }
   remoto.fontes = injetarDesconhecidosLocais(remoto.fontes, local.fontes, new Set(['ordem', 'on']));
+  if (Array.isArray(remoto.colecoes) && Array.isArray(local.colecoes)) {
+    const locColPorId = new Map(local.colecoes.filter(c => c && typeof c === 'object').map(c => [String(c.id), c]));
+    remoto.colecoes = remoto.colecoes.map(rc => {
+      if (!rc || typeof rc !== 'object') return rc;
+      const lc = locColPorId.get(String(rc.id));
+      return lc ? injetarDesconhecidosLocais(rc, lc, new Set(['id', 'nome', 'itens'])) : rc;
+    });
+  }
   const remCfgPrelim = d.conquistasCfg ? normalizarConqCfg(d.conquistasCfg) : null;
   if (remCfgPrelim) {
     /* Subsecao da cfg AUSENTE no payload = segurada por tamanho no outro
@@ -2686,13 +2731,20 @@ function aplicarRemoto(d){
       const cKey = caminho || `${secao}|${entidade}|${campo}`;
       const vBase = mapaBaseRest.get(cKey);
       const vLocal = mapaLocalRest.get(cKey);
-      const edLocalSobrevive = vMescla => !syncIgual(vBase, vLocal) && syncIgual(vMescla, vLocal);
+      const ehAmbos = lado === 'ambos';
+      const edLocalSobrevive = vMescla => !ehAmbos && !syncIgual(vBase, vLocal) && syncIgual(vMescla, vLocal);
       if (secao === 'edicoes') {
         if (idsNovosBase.has(String(entidade)) && !idsNovosFinal.has(String(entidade))) return;
         if (!dados.edicoes || typeof dados.edicoes !== 'object' || !Object.hasOwn(dados.edicoes, entidade)
             || !dados.edicoes[entidade] || typeof dados.edicoes[entidade] !== 'object') return;
         if (edLocalSobrevive(lerMapaFb(dados.edicoes[entidade], campo))) return;
         definirMapaFb(dados.edicoes[entidade], campo, syncClone(valor));
+      } else if (secao === 'capas') {
+        if (idsNovosBase.has(String(entidade)) && !idsNovosFinal.has(String(entidade))) return;
+        if (!dados.capas || typeof dados.capas !== 'object') return;
+        if (edLocalSobrevive(lerMapaFb(dados.capas, entidade))) return;
+        if (valor === undefined) delete dados.capas[entidade];
+        else definirMapaFb(dados.capas, entidade, syncClone(valor));
       } else if (secao === 'novos' || secao === 'colecoes') {
         const lista = Array.isArray(dados[secao]) ? dados[secao] : [];
         const item = lista.find(n => n && typeof n === 'object'
@@ -2700,9 +2752,18 @@ function aplicarRemoto(d){
         if (!item) return;
         if (secao === 'colecoes' && campo === 'itens') {
           if (edLocalSobrevive(item.itens)) return;
+          if (ehAmbos) {
+            const baseAmbos = (Array.isArray(valor) ? valor : []).map(String).filter(mId =>
+              !(idsNovosBase.has(mId) && !idsNovosFinal.has(mId))
+              && !(Number(lerMapaFb(carUnidos, `novos|${mId}|__excluido`)) > 0 && !idsNovosFinal.has(mId)));
+            definirMapaFb(item, 'itens', baseAmbos);
+            return;
+          }
           const atuais = Array.isArray(item.itens) ? item.itens.map(String) : [];
           const localSet = Array.isArray(vLocal) ? new Set(vLocal.map(String)) : null;
-          const localAlterou = localSet !== null && !syncIgual(vBase, vLocal) && !guardaAlertas.some(a => a.secao === 'colecoes' && a.lado === 'local');
+          const alertaLocalNeste = guardaAlertas.some(a => a.secao === 'colecoes' && a.lado === 'local'
+            && (!a.campo || (Array.isArray(a.caminhos) && a.caminhos.includes(cKey))));
+          const localAlterou = localSet !== null && !syncIgual(vBase, vLocal) && !alertaLocalNeste;
           const baseMembros = (Array.isArray(valor) ? valor : []).map(String).filter(mId =>
             !(idsNovosBase.has(mId) && !idsNovosFinal.has(mId))
             && !(Number(lerMapaFb(carUnidos, `novos|${mId}|__excluido`)) > 0 && !idsNovosFinal.has(mId))
@@ -2830,6 +2891,7 @@ function aplicarRemoto(d){
     if (guardaRestaurarCfg) {
       /* Ambos zerados: marcas voltam da base (chave/Worker locais ficam). */
       conquistasCfg = normalizarConqCfg({
+        ...conquistasCfg,
         ...guardaRestaurarCfg,
         psnWorker: conquistasCfg.psnWorker || guardaRestaurarCfg.psnWorker || '',
         psnKey: conquistasCfg.psnKey || ''
@@ -2963,11 +3025,14 @@ async function migrarItensSeNecessario(dadosOpt, carimbosOpt, jaGuardado){
   }
   itensMigracaoUltimaTentativa = Date.now();
   const sessaoMig = fbSessaoId;
+  const uidMig = fbUidAtual;
+  const colItensMig = fbItensCol;
   const tinhaItens = (enviados.novos || []).length > 0;
   itensMigrando = true;
   try {
-    const resMig = await enviarItensSeparados(fbItensCol, enviados, carimbosOpt || carimbosParaEnvio());
-    if (resMig && resMig.segurados > 0) return false; // item segurado: segue legado, tenta de novo
+    const resMig = await enviarItensSeparados(colItensMig, enviados, carimbosOpt || carimbosParaEnvio(),
+      () => sessaoMig === fbSessaoId && fbUidAtual === uidMig && fbItensCol === colItensMig);
+    if (resMig && (resMig.segurados > 0 || resMig.abortado)) return false; // item segurado/abortado: segue legado, tenta de novo
   } catch (err) {
     if (sessaoMig !== fbSessaoId) return false;
     if (err && err.code === 'permission-denied') {
@@ -2978,6 +3043,12 @@ async function migrarItensSeNecessario(dadosOpt, carimbosOpt, jaGuardado){
     return false;
   } finally {
     itensMigrando = false;
+    if (sessaoMig === fbSessaoId && !jaGuardado && (aguardandoItensParaEnviar || fbPendente)
+        && !fbEnvioAtivo && fbDocRef && fbDocPronto && !bloqueioItensSeparadosSemPermissao()) {
+      aguardandoItensParaEnviar = false;
+      if (fbItensPronto || itensIndisponivel) setTimeout(() => { if (sessaoMig === fbSessaoId && !fbEnvioAtivo) enviarAgora(); }, 0);
+      else agendarEnvio();
+    }
   }
   if (sessaoMig !== fbSessaoId) return false;
   const estavaIndisponivel = itensIndisponivel;
@@ -3005,6 +3076,12 @@ function assinaturaRemotoMontado(){
 function tentarAplicarRemotoMontado(){
   if (ultimoPrincipalRemoto === undefined) return;
   if (!fbItensPronto && !itensIndisponivel) return;
+  if (bloqueioItensSeparadosSemPermissao()) {
+    syncUltimoErro = 'Itens separados sem permissão nas regras do Firestore; sincronização pausada pra proteger a nuvem.';
+    setStatusFb(syncUltimoErro);
+    setSyncEstado('err', 'Itens separados sem permissão');
+    return;
+  }
   const assinatura = assinaturaRemotoMontado();
   if (assinatura === ultimaAssinaturaRemotoMontado) return;
   ultimaAssinaturaRemotoMontado = assinatura;
@@ -3088,11 +3165,12 @@ function tentarMigrarConquistasSeparadas(){
   if (!fbDocRef || !fbDocPronto || conqSeparadas || conqMigracaoTentada) return;
   conqMigracaoTentada = true;
   const sessaoMig = fbSessaoId;
+  const uidMig = fbUidAtual;
   const colMig = fbConqCol;
   const tinhaConq = Object.keys(conquistasSync || {}).length > 0;
-  enviarConquistasSeparadas(colMig)
+  enviarConquistasSeparadas(colMig, () => sessaoMig === fbSessaoId && fbUidAtual === uidMig && fbConqCol === colMig)
     .then(resMig => {
-      if (resMig && resMig.segurados > 0) { conqMigracaoTentada = false; return; }
+      if (resMig && (resMig.segurados > 0 || resMig.abortado)) { conqMigracaoTentada = false; return; }
       if (sessaoMig !== fbSessaoId) return;
       fbConqPronto = true;
       marcarConqSeparadas(true);
@@ -3128,6 +3206,7 @@ function ligarSync(uid, opts = {}){
   fbItensCol = fbDocRef.collection('itens');
   fbItensPronto = false;
   itensIndisponivel = false;
+  itensCarregadosRemoto = false;
   aguardandoItensParaEnviar = false;
   ultimoPrincipalRemoto = undefined;
   itensRemotosCache.clear();
@@ -3143,12 +3222,20 @@ function ligarSync(uid, opts = {}){
   const confirmarCanaisSaudaveis = () => {
     if (!cicloComErro && fbDocPronto && (fbItensPronto || itensIndisponivel) && fbConqPronto) {
       fbRetryTentativas = 0;
+      fbReligarAoVoltarOnline = false;
     }
   };
   const agendarReligarSync = (uidReligar, sessaoReligar) => {
     cicloComErro = true;
-    if (sessaoReligar !== fbSessaoId || fbUidAtual !== uidReligar || fbRetryTimer || fbRetryTentativas >= 3) return;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (sessaoReligar !== fbSessaoId || fbUidAtual !== uidReligar) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      fbReligarAoVoltarOnline = true;
+      return;
+    }
+    if (fbRetryTimer || fbRetryTentativas >= 3) {
+      if (fbRetryTentativas >= 3) fbReligarAoVoltarOnline = true;
+      return;
+    }
     const espera = [5000, 15000, 30000][fbRetryTentativas++] || 30000;
     fbRetryTimer = setTimeout(() => {
       fbRetryTimer = null;
@@ -3301,6 +3388,7 @@ function ligarSync(uid, opts = {}){
     if (err && err.code === 'permission-denied') {
       marcarConqSeparadas(false);
       fbConqPronto = true;
+      confirmarCanaisSaudaveis();
       setStatusFb('Conquistas separadas sem permissão nas regras do Firestore; usando modo inline.');
     } else {
       syncUltimoErro = 'Conquistas: ' + (err?.code || '') + ' ' + (err?.message || err);
@@ -3341,6 +3429,7 @@ function ligarSync(uid, opts = {}){
     }
     fbItensPrimeiroSnap = false;
     fbItensPronto = true;
+    if (doServidor || (snap.docs && snap.docs.length > 0)) itensCarregadosRemoto = true;
     if (doServidor) confirmarCanaisSaudaveis();
     if (itensAplicarAoConfirmar) {
       itensAplicarAoConfirmar = false;
@@ -3355,12 +3444,20 @@ function ligarSync(uid, opts = {}){
   }, err => {
     if (sessaoAtual !== fbSessaoId) return;
     if (err && err.code === 'permission-denied') {
-      // Regras ainda sem a coleção itens: modo legado íntegro até atualizar.
+      // Regras ainda sem a coleção itens: modo legado íntegro até atualizar,
+      // MAS se a nuvem já está em itensSeparados:true, bloqueia gravação legado.
       itensIndisponivel = true;
       fbItensPronto = true;
-      setStatusFb('Itens separados sem permissão nas regras do Firestore; usando modo antigo. Atualize as regras (Configurações > Sincronização e acesso).');
-      tentarAplicarRemotoMontado();
-      if (aguardandoItensParaEnviar) { aguardandoItensParaEnviar = false; enviarAgora(); }
+      confirmarCanaisSaudaveis();
+      if (bloqueioItensSeparadosSemPermissao()) {
+        syncUltimoErro = 'Itens separados sem permissão nas regras do Firestore; fallback legado bloqueado pra proteger a nuvem.';
+        setStatusFb(syncUltimoErro);
+        setSyncEstado('err', 'Itens separados sem permissão');
+      } else {
+        setStatusFb('Itens separados sem permissão nas regras do Firestore; usando modo antigo. Atualize as regras (Configurações > Sincronização e acesso).');
+        tentarAplicarRemotoMontado();
+        if (aguardandoItensParaEnviar) { aguardandoItensParaEnviar = false; enviarAgora(); }
+      }
     } else {
       syncUltimoErro = 'Itens: ' + ((err && err.code) || '') + ' ' + ((err && err.message) || err);
       setStatusFb('Erro ao sincronizar itens: ' + ((err && err.message) || err));
@@ -3376,6 +3473,7 @@ function ligarSync(uid, opts = {}){
         fbDocPronto = true;
         ultimoPrincipalRemoto = null;
         if (syncUltimoErro.startsWith('Sem resposta inicial')) syncUltimoErro = '';
+        confirmarCanaisSaudaveis();
         tentarAplicarRemotoMontado();
         tentarMigrarConquistasSeparadas();
         if (fbItensPronto || itensIndisponivel) enviarAgora();
@@ -3426,6 +3524,7 @@ function ligarSync(uid, opts = {}){
       setSyncEstado('ok', 'Sincronizado');
     }
   }, err => {
+    if (sessaoAtual !== fbSessaoId) return;
     clearTimeout(fbProntoTimer); fbProntoTimer = null;
     setStatusFb('Erro na sincronização: ' + err.message);
     setSyncEstado('err', 'Erro na sincronização');
@@ -3437,9 +3536,12 @@ function desligarSync(opts = {}){
   clearTimeout(fbTimer); fbTimer = null;
   clearTimeout(fbProntoTimer); fbProntoTimer = null;
   clearTimeout(fbRetryTimer); fbRetryTimer = null;
-  if (!opts || !opts.preservarRetry) fbRetryTentativas = 0;
+  if (!opts || !opts.preservarRetry) {
+    fbRetryTentativas = 0;
+    fbReligarAoVoltarOnline = false;
+  }
   fbPendente = false; fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false; conqMigracaoTentada = false;
-  fbItensPronto = false; itensIndisponivel = false; itensMigrando = false; aguardandoItensParaEnviar = false;
+  fbItensPronto = false; itensIndisponivel = false; itensCarregadosRemoto = false; itensMigrando = false; aguardandoItensParaEnviar = false;
   ultimoPrincipalRemoto = undefined; itensRemotosCache.clear(); ultimaAssinaturaRemotoMontado = '';
   fbUidAtual = null; fbEnvioAtivo = false; fbReenviarApos = false;
   syncUltimoLocal = null;
@@ -3910,6 +4012,18 @@ function iniciarPrefs(){
     });
   }
 }
+function tratarVoltaOnlineFb(){
+  if (fbUidAtual && fbDb && (fbReligarAoVoltarOnline || !fbDocPronto || !fbConqPronto || (!fbItensPronto && !itensIndisponivel))) {
+    fbReligarAoVoltarOnline = false;
+    setSyncEstado('syncing', 'Reconectando…');
+    ligarSync(fbUidAtual);
+    return;
+  }
+  if ((fbUser || fbUidAtual) && fbDocRef) {
+    setSyncEstado('syncing', 'Reconectando…');
+    if (fbPendente && fbDocPronto) agendarEnvio();
+  }
+}
 function iniciarSync(){
   iniciarPrefs();
   const entrarGoogle = () => {
@@ -3966,10 +4080,7 @@ function iniciarSync(){
       carregarScriptsFirebaseOnline();
       return;
     }
-    if (fbUser && fbDocRef) {
-      setSyncEstado('syncing', 'Reconectando…');
-      if (fbPendente && fbDocPronto) agendarEnvio();
-    }
+    tratarVoltaOnlineFb();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden && fbPendente && fbDocRef) enviarAgora(); });
   iniciarFirebase();
