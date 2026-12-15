@@ -34,16 +34,16 @@ if ($All) {
     }
   }
 } elseif ($Files.Count -gt 0) {
-  foreach ($f in $Files) { if ($f) { $targetList.Add(($f -replace '\\', '/').TrimStart('/')) } }
+  foreach ($f in ($Files | ForEach-Object { $_ -split ',' })) { if ($f) { $targetList.Add(($f.Trim() -replace '\\', '/').TrimStart('/')) } }
 } elseif ($File) {
-  $targetList.Add(($File -replace '\\', '/').TrimStart('/'))
+  $targetList.Add(($File.Trim() -replace '\\', '/').TrimStart('/'))
 } elseif ($Delete.Count -eq 0) {
   Write-Error 'Informe -All, -File, -Files ou -Delete.'
   exit 1
 }
 
 $uniqueFiles = @($targetList | Select-Object -Unique)
-$deleteList = @($Delete | Where-Object { $_ } | ForEach-Object { ($_ -replace '\\', '/').TrimStart('/') } | Select-Object -Unique)
+$deleteList = @($Delete | ForEach-Object { $_ -split ',' } | Where-Object { $_ -and $_.Trim() } | ForEach-Object { ($_.Trim() -replace '\\', '/').TrimStart('/') } | Select-Object -Unique)
 if ($uniqueFiles.Count -eq 0 -and $deleteList.Count -eq 0) {
   Write-Error 'Nenhum arquivo selecionado para commit.'
   exit 1
