@@ -594,12 +594,13 @@ function ligarSync(uid){
   fbConqCol = fbDocRef.collection('conquistas');
   fbProntoTimer = setTimeout(() => {
     if (!fbDocPronto && fbDocRef && sessaoAtual === fbSessaoId && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+      syncUltimoErro = 'Sem resposta inicial do servidor (timeout).';
       setStatusFb('Sem resposta inicial do servidor — verifique conexão ou permissões do Firestore.');
       setSyncEstado('err', 'Sem resposta do servidor');
     }
   }, 12000);
   let fbConqPrimeiroSnap = true;
-  fbConqUnsub = fbConqCol.onSnapshot(snap => {
+  fbConqUnsub = fbConqCol.onSnapshot({includeMetadataChanges: true}, snap => {
     if (sessaoAtual !== fbSessaoId) return;
     if (snap.metadata.hasPendingWrites) return;
     const doServidor = !snap.metadata.fromCache;
@@ -627,6 +628,21 @@ function ligarSync(uid){
         mudou = true;
       }
     });
+    if (doServidor && fbConqPrimeiroSnap && Array.isArray(snap.docs)) {
+      snap.docs.forEach(doc => {
+        const id = decodeURIComponent(doc.id);
+        if (recebidas[id] || removidosCfg[id]) return;
+        const ent = sanitizarConquistasParaSync({[id]: doc.data()})[id];
+        if (!ent) return;
+        recebidas[id] = ent;
+        const mesclada = typeof mesclarEntradaConquista === 'function'
+          ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
+        if (JSON.stringify(mesclada) !== JSON.stringify(conquistasSync[id])) {
+          conquistasSync[id] = mesclada;
+          mudou = true;
+        }
+      });
+    }
     if (mudou) {
       marcarConqSeparadas(true);
       try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
@@ -640,7 +656,7 @@ function ligarSync(uid){
     if (!doServidor && (typeof navigator === 'undefined' || navigator.onLine !== false)) return;
     fbConqPronto = true;
     const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
-    const idsNaNuvem = new Set(snap.docs.map(doc => decodeURIComponent(doc.id)));
+    const idsNaNuvem = new Set((snap.docs || []).map(doc => decodeURIComponent(doc.id)));
     const faltandoNaNuvem = (doServidor && fbConqPrimeiroSnap)
       ? Object.keys(conquistasSync || {}).filter(id => !removidos[id] && !idsNaNuvem.has(id))
       : [];
@@ -680,12 +696,14 @@ function ligarSync(uid){
       setStatusFb('Conquistas separadas sem permissão nas regras do Firestore; usando modo inline.');
     }
   });
-  fbUnsub = fbDocRef.onSnapshot(snap => {
+  let ultimoDocRevChave = '';
+  fbUnsub = fbDocRef.onSnapshot({includeMetadataChanges: true}, snap => {
     if (sessaoAtual !== fbSessaoId) return;
     if (!snap.exists) {
       if (!snap.metadata.fromCache) {
         clearTimeout(fbProntoTimer); fbProntoTimer = null;
         fbDocPronto = true;
+        if (syncUltimoErro.startsWith('Sem resposta inicial')) syncUltimoErro = '';
         tentarMigrarConquistasSeparadas();
         enviarAgora();
       } else {
@@ -697,6 +715,7 @@ function ligarSync(uid){
     if (prontoAgora) {
       clearTimeout(fbProntoTimer); fbProntoTimer = null;
       fbDocPronto = true;
+      if (syncUltimoErro.startsWith('Sem resposta inicial')) syncUltimoErro = '';
     }
     const d = snap.data();
     const ehEcoProprio = !!(d && d.rev && d.rev.cli === fbClientId);
@@ -706,7 +725,12 @@ function ligarSync(uid){
       if (prontoAgora && fbPendente && !fbTimer) agendarEnvio();
       return;
     }
-    aplicarRemoto(d);
+    const tsMs = (d && d.atualizado && typeof d.atualizado.toMillis === 'function') ? d.atualizado.toMillis() : 0;
+    const revChave = `${tsMs}|${d?.rev?.cli || ''}|${d?.rev?.seq || ''}`;
+    if (revChave === '0||' || revChave !== ultimoDocRevChave) {
+      ultimoDocRevChave = revChave;
+      aplicarRemoto(d);
+    }
     if (prontoAgora) tentarMigrarConquistasSeparadas();
     if (prontoAgora && fbPendente && !fbTimer) agendarEnvio();
     if (snap.metadata.fromCache && !navigator.onLine) {

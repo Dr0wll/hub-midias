@@ -417,28 +417,49 @@ teste('G2: firebase.js bloqueia envio com snapshot de cache, limita relogioOffse
   let setCalls = 0;
   let onDocSnap = null;
   let onConqSnap = null;
+  let docOpts = null;
+  let conqOpts = null;
   const fakeDocRef = {
     set: async () => { setCalls++; },
-    onSnapshot: cb => { onDocSnap = cb; return () => {}; },
+    onSnapshot: (opts, cb) => {
+      if (typeof opts === 'function') { onDocSnap = opts; docOpts = null; }
+      else { docOpts = opts; onDocSnap = cb; }
+      return () => {};
+    },
     collection: () => ({
-      onSnapshot: cb => { onConqSnap = cb; return () => {}; },
+      onSnapshot: (opts, cb) => {
+        if (typeof opts === 'function') { onConqSnap = opts; conqOpts = null; }
+        else { conqOpts = opts; onConqSnap = cb; }
+        return () => {};
+      },
       doc: () => ({set: async () => {}, delete: async () => {}})
     })
   };
   ctx.__set({fbDb: {collection: () => ({doc: () => fakeDocRef})}});
   ctx.ligarSync('uid_teste');
   try {
+    assert.equal(docOpts?.includeMetadataChanges, true, 'fbDocRef.onSnapshot precisa includeMetadataChanges: true');
+    assert.equal(conqOpts?.includeMetadataChanges, true, 'fbConqCol.onSnapshot precisa includeMetadataChanges: true');
+
     // 1) Snapshot de cache online NAO libera fbDocPronto nem envia
     const remoteBase = {
       escalaNotas: 10,
       edicoes: {m1: {s: 'Jogando', n: 10}},
       novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'BG3'}],
       capas: {}, colecoes: [], perfil: {nome: 'Pedro'}, fontes: {},
-      atualizado: {toMillis: () => Date.now() - 2 * 86400 * 1000} // 2 dias atras!
+      atualizado: {toMillis: () => Date.now() - 2 * 86400 * 1000}, // 2 dias atras!
+      rev: {cli: 'outro', seq: 1}
     };
     onDocSnap({exists: true, metadata: {fromCache: true, hasPendingWrites: false}, data: () => remoteBase});
     ctx.enviarAgora();
     assert.equal(setCalls, 0, 'fromCache online nao pode liberar enviarAgora');
+    assert.equal(ctx.__get('fbDocPronto'), false);
+
+    // Confirmacao do servidor com mesmo doc (transicao fromCache: true -> false) libera fbDocPronto
+    ctx.__set({syncUltimoErro: 'Sem resposta inicial do servidor (timeout).'});
+    onDocSnap({exists: true, metadata: {fromCache: false, hasPendingWrites: false}, data: () => remoteBase});
+    assert.equal(ctx.__get('fbDocPronto'), true);
+    assert.equal(ctx.__get('syncUltimoErro'), '');
 
     // 2) Relogio de 2 dias atras e ignorado (relogioOffset == 0)
     assert.equal(ctx.__get('relogioOffset'), 0, 'relogioOffset nao aprende offset de dias');
@@ -452,7 +473,8 @@ teste('G2: firebase.js bloqueia envio com snapshot de cache, limita relogioOffse
       novos: [],
       edicoes: {}
     });
-    onDocSnap({exists: true, metadata: {fromCache: false, hasPendingWrites: false}, data: () => remoteBase});
+    const remoteAtual = {...remoteBase, atualizado: {toMillis: () => Date.now()}, rev: {cli: 'outro', seq: 2}};
+    onDocSnap({exists: true, metadata: {fromCache: false, hasPendingWrites: false}, data: () => remoteAtual});
     assert.equal(ctx.__get('novos').length, 1, 'local corrompido vazio nao apaga biblioteca remota');
     assert.equal(typeof onConqSnap, 'function');
   } finally {
