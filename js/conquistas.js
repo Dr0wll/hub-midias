@@ -286,18 +286,19 @@ function conquistasMapaRaw(){
         const temApiAmbos = maior.length > 0 && menor.length > 0
           && maior.filter(a => chaveApi(a)).length >= maior.length * 0.5
           && menor.filter(a => chaveApi(a)).length >= menor.length * 0.5;
-        let apiMatches = 0, matches = 0;
+        const apiCasados = new Set();
+        let matches = 0;
         const casadosMenor = new Set();
         maior.forEach(a => {
           const ak = chaveApi(a), nk = chaveNome(a);
           let b = null;
-          if (temApiAmbos && ak && porApiMenor.has(ak)) { b = porApiMenor.get(ak); apiMatches++; }
+          if (temApiAmbos && ak && porApiMenor.has(ak)) { b = porApiMenor.get(ak); apiCasados.add(ak); }
           else if (!temApiAmbos && nk && porNomeMenor.has(nk)) { b = porNomeMenor.get(nk); }
           if (b && !casadosMenor.has(b)) { casadosMenor.add(b); matches++; }
         });
         const unmatchedMenor = menor.length - matches;
         const ehSubconjuntoReal = temApiAmbos
-          ? (menor.length > 0 && apiMatches === menor.length)
+          ? (menor.length > 0 && menor.filter(a => chaveApi(a)).length === menor.length && apiCasados.size === porApiMenor.size)
           : (menor.length > 0 && (matches === menor.length || (menor.length <= 3 && matches >= 1 && unmatchedMenor === 1)));
         const usarFallbackIndice = !temApiAmbos && matches === 0 && maior.length === menor.length;
         let uniao;
@@ -1419,6 +1420,18 @@ function autoVincularConquistasExatas(){
   return cands.length;
 }
 
+/* Confirmação manual de origem: sempre que a origem nova difere da
+   confirmada (incluindo nenhuma/pendente) e há segredo envolvido
+   (psnKey, SGDB ou NPSSO), o Pedro confirma explicitamente. */
+function confirmarOrigemWorkerManual(workerUrl, temSegredo){
+  if (!temSegredo) return true;
+  const origNova = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(workerUrl) : '';
+  const origConf = typeof obterOrigemConfirmadaWorker === 'function' ? obterOrigemConfirmadaWorker() : '';
+  if (origNova && origNova === origConf) return true;
+  if (typeof confirm !== 'function') return false;
+  return confirm(`Confirmar envio das suas chaves locais (PSN/SGDB/NPSSO) para este Worker:\n${workerUrl}?`);
+}
+
 function headersPsnWorker(urlAlvo){
   const alvo = urlAlvo || conquistasCfg.psnWorker || '';
   if (typeof workerConfirmadoParaChaves === 'function') {
@@ -1590,11 +1603,7 @@ async function atualizarNpssoPSN(){
     return;
   }
   const kRaw = String(kInp?.value || '').trim();
-  const origNova = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(workerUrl) : workerUrl;
-  const origConf = typeof obterOrigemConfirmadaWorker === 'function' ? obterOrigemConfirmadaWorker() : '';
-  if (origConf && origNova !== origConf && (kRaw || (typeof chaves !== 'undefined' && chaves?.sgdb))) {
-    if (!confirm(`Você está trocando o Worker PSN para:\n${workerUrl}\n\nConfirmar envio das suas chaves locais (PSN/SGDB) para esta origem?`)) return;
-  }
+  if (!confirmarOrigemWorkerManual(workerUrl, true)) return;
   let mudouCfg = false;
   if (workerUrl !== conquistasCfg.psnWorker) { conquistasCfg.psnWorker = workerUrl; mudouCfg = true; }
   if (kRaw && kRaw !== conquistasCfg.psnKey) { conquistasCfg.psnKey = kRaw; mudouCfg = true; }
@@ -1983,11 +1992,10 @@ async function sincronizacaoUniversalConquistas(){
 function desconectarPSN(){
   conquistasCfg.psnWorker = '';
   conquistasCfg.psnKey = '';
-  if (typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker('');
+  if (typeof definirOrigemPendenteWorker === 'function') definirOrigemPendenteWorker();
   try {
     localStorage.removeItem(PSN_KEY_STORAGE);
     localStorage.removeItem(PSN_LAST_SYNC_KEY);
-    localStorage.removeItem('hub-psn-key-origin-v1');
   } catch {}
   const uInp = document.getElementById('psn-worker-url');
   const kInp = document.getElementById('psn-worker-key');
@@ -2919,11 +2927,8 @@ async function iniciarConquistasSteam(){
       document.getElementById('psn-worker-url')?.focus();
       return;
     }
-    const origNova = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(uSeg) : uSeg;
-    const origConf = typeof obterOrigemConfirmadaWorker === 'function' ? obterOrigemConfirmadaWorker() : '';
-    if (origConf && origNova !== origConf && (kRaw || (typeof chaves !== 'undefined' && chaves?.sgdb))) {
-      if (!confirm(`Confirmar envio das suas chaves locais (PSN/SGDB) para o novo Worker:\n${uSeg}?`)) return;
-    }
+    const temSegredo = !!(kRaw || conquistasCfg.psnKey || (typeof chaves !== 'undefined' && chaves?.sgdb));
+    if (!confirmarOrigemWorkerManual(uSeg, temSegredo)) return;
     conquistasCfg.psnWorker = uSeg;
     conquistasCfg.psnKey = kRaw;
     if (typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker(uSeg);

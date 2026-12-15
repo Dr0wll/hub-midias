@@ -202,12 +202,20 @@ function origemWorkerLocal(raw){
   if (!/^https:\/\//i.test(s) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(s)) return '';
   try { return new URL(s).origin.toLowerCase(); } catch { return ''; }
 }
+/* Estado da origem confirmada do Worker:
+   - chave ausente no localStorage = legado (nunca confirmado; migra uma vez);
+   - '__pendente__' = origem limpa de propósito (Worker trocado via
+     sync/backup, desconexão) aguardando confirmação manual — NUNCA
+     auto-confirma no boot;
+   - URL de origem = confirmada pelo Pedro. */
+const PSN_ORIGIN_PENDENTE = '__pendente__';
 let psnKeyOrigemConfirmada = '';
 try { psnKeyOrigemConfirmada = (localStorage.getItem(PSN_ORIGIN_KEY) || '').trim().toLowerCase(); } catch {}
 function obterOrigemConfirmadaWorker(){
   let orig = '';
   try { orig = (localStorage.getItem(PSN_ORIGIN_KEY) || '').trim().toLowerCase(); } catch {}
-  return orig || psnKeyOrigemConfirmada || '';
+  const v = orig || psnKeyOrigemConfirmada || '';
+  return v === PSN_ORIGIN_PENDENTE ? '' : v;
 }
 function definirOrigemConfirmadaWorker(url){
   const orig = url ? origemWorkerLocal(url) : '';
@@ -217,6 +225,10 @@ function definirOrigemConfirmadaWorker(url){
     else localStorage.removeItem(PSN_ORIGIN_KEY);
   } catch {}
   return orig;
+}
+function definirOrigemPendenteWorker(){
+  psnKeyOrigemConfirmada = PSN_ORIGIN_PENDENTE;
+  try { localStorage.setItem(PSN_ORIGIN_KEY, PSN_ORIGIN_PENDENTE); } catch {}
 }
 function workerConfirmadoParaChaves(urlAlvo){
   const origAlvo = origemWorkerLocal(urlAlvo || (typeof conquistasCfg !== 'undefined' && conquistasCfg?.psnWorker) || '');
@@ -233,10 +245,18 @@ if (!conquistasCfg.psnKey) {
     }
   } catch {}
 }
-if (conquistasCfg.psnWorker && !obterOrigemConfirmadaWorker()) {
-  let temSgdbSalvo = false;
-  try { temSgdbSalvo = !!String(lerJSON('hub-midias-chaves-v1', {})?.sgdb || '').trim(); } catch {}
-  if (conquistasCfg.psnKey || temSgdbSalvo) definirOrigemConfirmadaWorker(conquistasCfg.psnWorker);
+{
+  let origemSalva = null;
+  try { origemSalva = localStorage.getItem(PSN_ORIGIN_KEY); } catch {}
+  if (origemSalva === null && conquistasCfg.psnWorker) {
+    // Legado pré-proteção: Worker + chave já salvos neste aparelho eram do
+    // Pedro; confirma uma única vez. Qualquer limpeza posterior grava a
+    // sentinela '__pendente__' e nunca mais auto-confirma.
+    let temSgdbSalvo = false;
+    try { temSgdbSalvo = !!String(lerJSON('hub-midias-chaves-v1', {})?.sgdb || '').trim(); } catch {}
+    if (conquistasCfg.psnKey || temSgdbSalvo) definirOrigemConfirmadaWorker(conquistasCfg.psnWorker);
+    else definirOrigemPendenteWorker();
+  }
 }
 SYNC_KEYS_LIST = [EDICOES_KEY, NOVOS_KEY, CAPAS_KEY, FONTES_KEY, PERFIL_KEY, COLECOES_KEY, CONQUISTAS_KEY, CONQ_CFG_KEY];
 /* Sincronização segura (js/syncmerge.js): base = última versão comum aos
@@ -324,16 +344,24 @@ function gravarSyncLocal(){
 function registrarCarimbosLocais(){
   if (typeof syncCarimbar !== 'function') return;
   const atualLocal = dadosLocaisSync();
-  let baseCarimbo = syncBase || {};
-  if (syncBase && typeof aplicarGuardaEncolhimento === 'function') {
-    const guardaCar = aplicarGuardaEncolhimento(syncBase, atualLocal, syncBase, {
-      carimbosLocal: syncCarimbos,
-      chavesCorrompidas: typeof window !== 'undefined' ? window.__chavesCorrompidas : null,
-      secaoKeys: {edicoes: EDICOES_KEY, novos: NOVOS_KEY, capas: CAPAS_KEY, colecoes: COLECOES_KEY, perfil: PERFIL_KEY, fontes: FONTES_KEY}
-    });
-    baseCarimbo = guardaCar.baseSeguro || {};
+  /* Carimbo nasce da AÇÃO de edição: só o passo syncUltimoLocal -> atual é
+     carimbado (tombstones de exclusões feitas uma a uma acumulam e cobrem a
+     guarda). Queda brusca num passo só (>80% ou zerar seção com >=2) não
+     cunha tombstone nem carimbo em massa: é indistinguível de corrupção, e
+     quem decide é o destrave no envio. Nunca carimbar contra {}. */
+  const prev = syncUltimoLocal || syncBase || atualLocal;
+  const baseCarimbo = JSON.parse(JSON.stringify(prev));
+  if (typeof contarSecoesDados === 'function') {
+    const cPrev = contarSecoesDados(prev);
+    const cAtual = contarSecoesDados(atualLocal);
+    for (const secao of ['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes']) {
+      const qP = cPrev[secao], qA = cAtual[secao];
+      const quedaBrusca = (qP >= 10 && qA <= Math.floor(qP * 0.2)) || (qP >= 2 && qA === 0)
+        || ((secao === 'perfil' || secao === 'fontes') && qP >= 1 && qA === 0);
+      if (quedaBrusca) baseCarimbo[secao] = JSON.parse(JSON.stringify(atualLocal[secao] ?? (secao === 'colecoes' || secao === 'novos' ? [] : {})));
+    }
   }
-  syncCarimbos = syncCarimbar(baseCarimbo, atualLocal, agoraSync(), syncCarimbos, syncUltimoLocal);
+  syncCarimbos = syncCarimbar(baseCarimbo, atualLocal, agoraSync(), syncCarimbos, prev);
   syncUltimoLocal = atualLocal;
   gravarSyncLocal();
 }
@@ -486,7 +514,29 @@ function enviarAgora(){
         cfgEditadoLocalmente: conqCfgEditadoLocalmente,
         secaoKeys: {edicoes: EDICOES_KEY, novos: NOVOS_KEY, capas: CAPAS_KEY, colecoes: COLECOES_KEY, perfil: PERFIL_KEY, fontes: FONTES_KEY, conquistasCfg: CONQ_CFG_KEY}
       });
-      if (guardaEnv.alertas.some(a => a.lado === 'local')) {
+      const alertasLocais = guardaEnv.alertas.filter(a => a.lado === 'local');
+      if (alertasLocais.length) {
+        /* Destrave da exclusão legítima: queda brusca num passo só não cunha
+           tombstones (pode ser corrupção). Se foi o Pedro apagando de
+           propósito, ele confirma uma vez por assinatura do estado; os
+           tombstones/carimbos são cunhados da base e o envio prossegue.
+           Recusar (ou não poder perguntar) mantém o bloqueio sem repetir o
+           prompt para o mesmo estado. */
+        const secoesDestravaveis = new Set(['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes']);
+        const assinaturaGuarda = JSON.stringify(alertasLocais.map(a => [a.secao, a.qtdBase, a.qtdLocal]));
+        let destrave = null;
+        try { destrave = lerJSON('hub-guarda-destrave-v1', null); } catch {}
+        let liberado = !!(destrave && destrave.sig === assinaturaGuarda && destrave.ok);
+        if (!liberado && alertasLocais.every(a => secoesDestravaveis.has(a.secao))
+            && !(destrave && destrave.sig === assinaturaGuarda && !destrave.ok)
+            && typeof confirm === 'function') {
+          liberado = confirm(`Queda brusca de dados detectada (${alertasLocais.map(a => `${a.secao}: ${a.qtdBase} -> ${a.qtdLocal}`).join(', ')}).\n\nSe foi você apagando de propósito, confirme para sincronizar a exclusão. Se não foi, cancele: nada será enviado e os dados ficam protegidos.`);
+          try { localStorage.setItem('hub-guarda-destrave-v1', JSON.stringify({sig: assinaturaGuarda, ok: !!liberado})); } catch {}
+        }
+        if (liberado) {
+          syncCarimbos = syncCarimbar(syncBase, enviados, agora, syncCarimbos, null);
+          gravarSyncLocal();
+        } else {
         guardaEnv.alertas.forEach(a => {
           syncConflitos = [...syncConflitos, {caminho: `guarda|${a.secao}|envio`, local: a.qtdLocal, remoto: a.qtdRemoto, vencedor: 'bloqueado', em: agora}].slice(-50);
         });
@@ -497,6 +547,7 @@ function enviarAgora(){
         fbEmVoo = Math.max(0, fbEmVoo - 1);
         fbEnvioAtivo = false;
         return;
+        }
       }
     }
     let assinatura = JSON.stringify({...dados, rev: null});
@@ -727,15 +778,14 @@ function aplicarRemoto(d){
           toast('Troca automática do Worker PSN cancelada; chaves protegidas.');
         } else {
           conquistasCfg.psnKey = '';
-          definirOrigemConfirmadaWorker('');
+          definirOrigemPendenteWorker();
           try { localStorage.removeItem('hub-psn-key-v1'); } catch {}
           toast('Worker PSN alterado — confirme suas chaves nas configurações para este novo endereço.');
         }
       } else if (psnKeyLocal) {
         conquistasCfg.psnKey = psnKeyLocal;
-        if (!obterOrigemConfirmadaWorker() && conquistasCfg.psnWorker) {
-          definirOrigemConfirmadaWorker(conquistasCfg.psnWorker);
-        }
+        // Sem auto-confirmação: origem pendente continua pendente até o
+        // Pedro confirmar nas configurações.
       }
       if (gravarJSON(CONQ_CFG_KEY, conquistasCfg) === false) okPersist = false;
       const remSem = {...remCfg}; delete remSem.psnKey;

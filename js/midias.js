@@ -708,7 +708,17 @@ function iniciarChaves(){
     };
     gravarJSON(KEYS_KEY, chaves);
     montarFontes();
-    document.getElementById('kstatus').textContent = 'Chaves salvas neste navegador (chaves de API não sincronizam).';
+    let msgChaves = 'Chaves salvas neste navegador (chaves de API não sincronizam).';
+    const workerAtual = typeof hubWorkerBase === 'function' ? hubWorkerBase() : '';
+    if (chaves.sgdb && workerAtual && typeof workerConfirmadoParaChaves === 'function' && !workerConfirmadoParaChaves(workerAtual)) {
+      if (typeof confirmarOrigemWorkerManual === 'function' && confirmarOrigemWorkerManual(workerAtual, true)) {
+        if (typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker(workerAtual);
+        msgChaves += ' Origem do Worker confirmada para a chave SGDB.';
+      } else {
+        msgChaves += ' A chave SGDB NÃO será enviada ao Worker até você confirmar a origem dele.';
+      }
+    }
+    document.getElementById('kstatus').textContent = msgChaves;
   });
   document.getElementById('apagarChaves').addEventListener('click', () => {
     chaves = {}; gravarJSON(KEYS_KEY, chaves);

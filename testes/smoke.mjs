@@ -257,7 +257,7 @@ teste('modulo Social completamente removido do disco e dos scripts', () => {
 });
 
 function criarContextoConquistas(extra = {}){
-  const store = new Map(Object.entries(extra.ls || {}));
+  const store = extra.store || new Map(Object.entries(extra.ls || {}));
   const ctx = {
     console, TextEncoder, TextDecoder, navigator: {onLine: true}, AbortController, setTimeout, clearTimeout,
     document: {getElementById: () => null, addEventListener: () => {}},
@@ -310,6 +310,7 @@ function criarContextoConquistas(extra = {}){
     vm.runInContext(Object.keys(obj).map(k => `${k} = __tmp.${k};`).join(' '), ctx);
   };
   ctx.__get = name => vm.runInContext(name, ctx);
+  ctx.__store = store;
   return ctx;
 }
 
@@ -1336,13 +1337,6 @@ teste('CRIT-4: psnKey e SGDB so vao para origem exata confirmada (sync/backup/ht
     document: {getElementById: id => id === 'grid' ? {addEventListener: () => {}, querySelector: () => null, innerHTML: ''} : (id === 'fontes' ? {innerHTML: ''} : null), addEventListener: () => {}}
   });
   vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
-  vm.runInContext(`
-    var KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'cp', FUNDOS_KEY = 'fd', FONTES_KEY = 'ft';
-    var chaves = {sgdb: 'SGDB_SEGREDO'};
-    var fundosCache = {};
-    var TIMEOUT_FONTE = 5000;
-    var URLSearchParams = globalThis.URLSearchParams || Object;
-  `, ctx);
   ctx.URLSearchParams = URLSearchParams;
   vm.runInContext(readFileSync(join(raiz, 'js/midias.js'), 'utf8'), ctx);
   vm.runInContext(readFileSync(join(raiz, 'js/catalogo.js'), 'utf8'), ctx);
@@ -1427,6 +1421,134 @@ teste('CRIT-5: schema preserva campos desconhecidos (psnId, keyAntiga, ano, cor 
   assert.equal(edB.m1.g, null, 'backup: g invalido continua sanitizado');
   assert.equal(edB.m1.video, null, 'backup: video javascript: continua bloqueado');
   assert.equal(colB[0].cor, '#3b82f6', 'backup: cor de colecao preservada');
+});
+
+teste('CRIT-4b: aceitar Worker via sync/backup -> reload nao auto-confirma; legado migra uma vez; NPSSO pede confirmacao', async () => {
+  // (a) legado: Worker + chave salvos, sem chave de origem -> confirma uma vez no boot
+  const storeLegado = new Map([
+    ['hub-midias-conq-cfg-v1', JSON.stringify({psnWorker: 'https://meu.workers.dev', psnKey: 'PSN_SEGREDO'})]
+  ]);
+  const ctxLeg = criarContextoConquistas({store: storeLegado});
+  assert.equal(ctxLeg.obterOrigemConfirmadaWorker(), 'https://meu.workers.dev', 'legado com Worker+chave confirma uma vez');
+  assert.equal(storeLegado.get('hub-psn-key-origin-v1'), 'https://meu.workers.dev');
+
+  // (b) sync aceito -> reload: sentinela pendente nao legitima o Worker novo
+  const store = new Map([
+    ['hub-midias-conq-cfg-v1', JSON.stringify({psnWorker: 'https://meu.workers.dev', psnKey: 'PSN_SEGREDO'})],
+    ['hub-psn-key-origin-v1', 'https://meu.workers.dev'],
+    ['hub-midias-chaves-v1', JSON.stringify({sgdb: 'SGDB_SEGREDO'})]
+  ]);
+  const ctx = criarContextoConquistas({store, confirm: () => true});
+  ctx.__set({syncBaseConqCfg: {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: 'https://meu.workers.dev', prioridade: 'steam'}});
+  ctx.aplicarRemoto({
+    escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {},
+    conquistasCfg: {psnWorker: 'https://atacante.workers.dev'}
+  });
+  assert.equal(ctx.__get('conquistasCfg').psnWorker, 'https://atacante.workers.dev', 'Worker aceito pelo Pedro entra');
+  assert.equal(ctx.obterOrigemConfirmadaWorker(), '', 'origem fica pendente apos aceitar');
+  assert.equal(store.get('hub-psn-key-origin-v1'), '__pendente__', 'sentinela gravada');
+  // reload com o mesmo localStorage: boot NAO pode auto-confirmar
+  const ctxReload = criarContextoConquistas({store, confirm: () => true});
+  assert.equal(ctxReload.obterOrigemConfirmadaWorker(), '', 'reload nao auto-confirma Worker trocado');
+  assert.equal(ctxReload.workerConfirmadoParaChaves('https://atacante.workers.dev'), false);
+  assert.deepEqual({...ctxReload.headersPsnWorker('https://atacante.workers.dev')}, {}, 'psnKey nao vai ao Worker novo');
+  vm.runInContext(readFileSync(join(raiz, 'js/midias.js'), 'utf8'), ctxReload);
+  ctxReload.__set({chaves: {sgdb: 'SGDB_SEGREDO'}});
+  assert.deepEqual({...ctxReload.hubWorkerHeaders({'X-SGDB-Key': 'SGDB_SEGREDO'}, 'https://atacante.workers.dev')}, {}, 'SGDB nao vai ao Worker novo apos reload');
+
+  // (c) NPSSO sem origem confirmada e sem chaves: prompt obrigatorio; recusar nao envia nada
+  let fetchChamado = 0;
+  const els = {
+    'psn-worker-url': {value: 'https://novo.workers.dev', focus() {}},
+    'psn-worker-key': {value: ''},
+    'psn-npsso-inp': {value: 'A'.repeat(64)},
+    'psn-npsso-btn': {disabled: false, textContent: ''},
+    'psn-npsso-hint': {textContent: ''}
+  };
+  const ctxN = criarContextoConquistas({
+    store: new Map(),
+    confirm: () => false,
+    fetch: async () => { fetchChamado++; return {ok: true, status: 200, json: async () => ({ok: true})}; },
+    document: {getElementById: id => els[id] || null, addEventListener: () => {}}
+  });
+  await ctxN.atualizarNpssoPSN();
+  assert.equal(fetchChamado, 0, 'NPSSO nao pode ir sem confirmacao de origem');
+  assert.equal(ctxN.obterOrigemConfirmadaWorker(), '', 'recusar nao confirma origem');
+});
+
+teste('CRIT-1b: exclusao legitima (incremental e em massa com destrave) sincroniza sem ressuscitar; sem carimbo em massa', async () => {
+  const baseNovos = Array.from({length: 12}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'Jogo ' + i}));
+  const baseEd = Object.fromEntries(baseNovos.map(n => [n.key, {s: 'Jogando'}]));
+  const base = () => ({edicoes: structuredClone(baseEd), novos: structuredClone(baseNovos), capas: {}, colecoes: [{id: 'c1', nome: 'A', itens: []}, {id: 'c2', nome: 'B', itens: []}, {id: 'c3', nome: 'C', itens: []}], perfil: {coresAbas: {jogo: '#111'}}, fontes: {ordem: ['tmdb'], on: {tmdb: 1}}});
+
+  // (a) apagar novos um a um (12 -> 2) + colecoes uma a uma (3 -> 0): tombstones acumulam, envio passa
+  let setCalls = 0;
+  const ctx = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: msg => { throw new Error('nao devia pedir destrave: ' + msg); }});
+  ctx.__set({
+    fbDocRef: {set: async () => { setCalls++; }}, fbDocPronto: true, fbUidAtual: 'u1',
+    syncBase: base(), syncUltimoLocal: base(),
+    novos: structuredClone(baseNovos), edicoes: structuredClone(baseEd),
+    colecoes: structuredClone(base().colecoes), perfil: structuredClone(base().perfil), configFontes: structuredClone(base().fontes),
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  for (let restam = 11; restam >= 2; restam--) {
+    ctx.__set({novos: structuredClone(baseNovos.slice(0, restam))});
+    ctx.registrarCarimbosLocais();
+  }
+  for (let restam = 2; restam >= 0; restam--) {
+    ctx.__set({colecoes: structuredClone(base().colecoes.slice(0, restam))});
+    ctx.registrarCarimbosLocais();
+  }
+  // snapshot remoto ainda com a base antiga: mescla nao ressuscita apagados
+  ctx.aplicarRemoto({escalaNotas: 10, ...base()});
+  assert.equal(ctx.__get('novos').length, 2, 'apagados nao ressuscitam na mescla');
+  assert.equal(ctx.__get('colecoes').length, 0, 'colecoes apagadas nao ressuscitam');
+  ctx.enviarAgora();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(setCalls, 1, 'exclusao legitima incremental deve sincronizar sem destrave');
+
+  // (b) zerar perfil+fontes num passo: destrave confirmado libera; recusado bloqueia sem repetir prompt
+  for (const aceita of [true, false]) {
+    let prompts = 0, sets = 0;
+    const ctx2 = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => { prompts++; return aceita; }});
+    ctx2.__set({
+      fbDocRef: {set: async () => { sets++; }}, fbDocPronto: true, fbUidAtual: 'u1',
+      syncBase: base(), syncUltimoLocal: base(),
+      novos: structuredClone(baseNovos), edicoes: structuredClone(baseEd),
+      colecoes: structuredClone(base().colecoes), perfil: {}, configFontes: {},
+      syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+    });
+    ctx2.registrarCarimbosLocais();
+    const car = ctx2.__get('syncCarimbos');
+    assert.equal(Object.keys(car).length, 0, 'queda brusca nao cunha carimbos em massa');
+    ctx2.enviarAgora();
+    await new Promise(r => setTimeout(r, 15));
+    ctx2.enviarAgora();
+    await new Promise(r => setTimeout(r, 15));
+    assert.equal(prompts, 1, 'destrave pergunta uma vez por estado');
+    assert.equal(sets >= 1, aceita, aceita ? 'confirmado sincroniza' : 'recusado nao envia');
+  }
+});
+
+teste('CRIT-2b: api_name duplicado no lado maior nao re-infla (syncmerge e conquistasMapaRaw)', () => {
+  const ctxS = carregar('js/syncmerge.js');
+  const maiorDup = Array.from({length: 54}, (_, i) => [`Dup_${i}`, '', '', '', 0, i < 49 ? 1 : 0, 100, '', 'a0']);
+  const menor54 = Array.from({length: 54}, (_, i) => [`M_${i}`, '', '', '', 0, i === 0 ? 1 : 0, 100, '', i === 0 ? 'a0' : 'api_' + i]);
+  const res = ctxS.mesclarEntradaConquista(
+    {n: 'Jogo', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(maiorDup)},
+    {n: 'Jogo', tot: 54, done: 1, ult: 200, achsStr: JSON.stringify(menor54)}
+  );
+  assert.equal(res.tot, 54, 'api_name duplicado nao pode inflar tot para 107');
+  assert.equal(JSON.parse(res.achsStr).length, 54);
+
+  const ctxC = criarContextoConquistas();
+  ctxC.__set({
+    conquistasSync: {'10': {n: 'Jogo', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(maiorDup)}},
+    steamLocal: {'10': {n: 'Jogo', tot: 54, done: 1, ult: 200, achs: menor54}}
+  });
+  const raw = ctxC.conquistasMapaRaw()['10'];
+  assert.equal(raw.tot, 54, 'conquistasMapaRaw: api_name duplicado nao infla');
+  assert.equal(raw.achs.length, 54);
 });
 
 rodarTestes();

@@ -217,6 +217,14 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
     if (ts) carimbos[c] = ts;
   });
 
+  // Tombstones nao sao caminhos de dados: preserva os dos dois lados para a
+  // guarda de encolhimento continuar reconhecendo exclusao legitima apos a
+  // mescla (senao aplicarRemoto apaga a prova e o envio seguinte trava).
+  for (const fonteCar of [carR, carL]) {
+    Object.entries(fonteCar || {}).forEach(([c, ts]) => {
+      if (c.endsWith('|__excluido')) carimbos[c] = Math.max(tsSeguro(carimbos[c]), tsSeguro(ts));
+    });
+  }
   const ordem = dados => (Array.isArray(dados?.novos) ? dados.novos.map(n => n.key || n.id) : []);
   const ordemCol = dados => (Array.isArray(dados?.colecoes) ? dados.colecoes.map(n => n.id || n.key) : []);
   return {
@@ -327,6 +335,17 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
       const cobertas = perdidas.filter(k => {
         const ck = `novos|${k}|__excluido`;
         return !idsAlvoNovos.has(k) && Object.hasOwn(car, ck) && Number(car[ck]) > 0;
+      }).length;
+      return cobertas >= Math.ceil(perdidas.length * 0.8);
+    }
+    if (secao === 'perfil' || secao === 'fontes') {
+      const bMap = (baseObj && typeof baseObj === 'object' && !Array.isArray(baseObj)) ? baseObj : {};
+      const aMap = (alvoObj && typeof alvoObj === 'object' && !Array.isArray(alvoObj)) ? alvoObj : {};
+      const perdidas = Object.keys(bMap).filter(k => !Object.hasOwn(aMap, k));
+      if (!perdidas.length) return false;
+      const cobertas = perdidas.filter(k => {
+        const ck = `${secao}||${k}`;
+        return Object.hasOwn(car, ck) && Number(car[ck]) > 0;
       }).length;
       return cobertas >= Math.ceil(perdidas.length * 0.8);
     }
@@ -479,18 +498,19 @@ function mesclarEntradaConquista(local, remoto){
     const maiorApiCount = maior.filter(a => chaveApi(a)).length;
     const menorApiCount = menor.filter(a => chaveApi(a)).length;
     const temApiAmbos = maior.length > 0 && menor.length > 0 && maiorApiCount >= maior.length * 0.5 && menorApiCount >= menor.length * 0.5;
-    let apiMatches = 0, matches = 0;
+    const apiCasados = new Set();
+    let matches = 0;
     const casadosMenor = new Set();
     maior.forEach(a => {
       const ak = chaveApi(a), nk = chaveNome(a);
       let b = null;
-      if (temApiAmbos && ak && porApiMenor.has(ak)) { b = porApiMenor.get(ak); apiMatches++; }
+      if (temApiAmbos && ak && porApiMenor.has(ak)) { b = porApiMenor.get(ak); apiCasados.add(ak); }
       else if (!temApiAmbos && nk && porNomeMenor.has(nk)) { b = porNomeMenor.get(nk); }
       if (b && !casadosMenor.has(b)) { casadosMenor.add(b); matches++; }
     });
     const unmatchedMenor = menor.length - matches;
     const ehSubconjuntoReal = temApiAmbos
-      ? (menor.length > 0 && apiMatches === menor.length)
+      ? (menor.length > 0 && menorApiCount === menor.length && apiCasados.size === porApiMenor.size)
       : (menor.length > 0 && (matches === menor.length || (menor.length <= 3 && matches >= 1 && unmatchedMenor <= 1)));
     const usarFallbackIndice = !temApiAmbos && matches === 0 && maior.length === menor.length;
     if (!ehSubconjuntoReal && !usarFallbackIndice) {

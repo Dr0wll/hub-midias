@@ -663,8 +663,8 @@ function aplicarDadosBackup(d, opts = {}){
         cfgMesclada.psnKey = psnKeyLocal;
       } else {
         cfgMesclada.psnKey = '';
-        if (typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker('');
-        else { try { localStorage.removeItem('hub-psn-key-origin-v1'); } catch {} }
+        if (typeof definirOrigemPendenteWorker === 'function') definirOrigemPendenteWorker();
+        else { try { localStorage.setItem('hub-psn-key-origin-v1', '__pendente__'); } catch {} }
       }
       conquistasCfg = cfgMesclada;
       try {
