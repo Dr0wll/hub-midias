@@ -156,6 +156,10 @@ function coletarDiagnostico(){
     if (typeof steamPermEstado !== 'undefined' && steamPermEstado === 'prompt') avisos.push('A pasta da Steam está conectada, mas aguardando permissão de leitura neste aparelho.');
   }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) avisos.push('Você está offline agora: edições ficam neste aparelho até a conexão voltar.');
+  if (typeof window !== 'undefined' && window.__erroArmazenamento) avisos.push(window.__erroArmazenamento);
+  if (typeof window !== 'undefined' && Array.isArray(window.__errosApp) && window.__errosApp.length) {
+    avisos.push(`Erros recentes no app (${window.__errosApp.length}): ${window.__errosApp[window.__errosApp.length - 1].msg}`);
+  }
 
   return {
     geradoEm: new Date().toISOString(),

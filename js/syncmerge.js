@@ -52,19 +52,31 @@ function syncEntidades(dados, secao){
 }
 
 /* Carimba com `agora` os caminhos que diferem da base. Chamado a cada
-   edição local, então o carimbo é o horário da edição. */
-function syncCarimbar(base, atual, agora, carimbos){
+   edição local, então o carimbo é o horário da edição. Se `anterior`
+   for informado, campos já modificados que não mudaram desde o último
+   snapshot mantêm o carimbo original (evita re-carimbo SYNC-8). */
+function syncCarimbar(base, atual, agora, carimbos, anterior){
   const b = syncAchatar(base), a = syncAchatar(atual);
+  const prev = anterior ? syncAchatar(anterior) : null;
   const out = {...(carimbos || {})};
   const caminhos = new Set([...b.keys(), ...a.keys()]);
   caminhos.forEach(c => {
     if (c.startsWith('novos|')) return; // identidade do item; edição vive em edicoes|
-    const mudou = !syncIgual(b.has(c) ? b.get(c) : undefined, a.has(c) ? a.get(c) : undefined);
-    if (mudou) out[c] = agora;
+    const va = a.has(c) ? a.get(c) : undefined;
+    const mudou = !syncIgual(b.has(c) ? b.get(c) : undefined, va);
+    if (mudou) {
+      if (prev && out[c] > 0 && syncIgual(prev.has(c) ? prev.get(c) : undefined, va)) return;
+      out[c] = agora;
+    }
   });
   SYNC_SECOES_LISTA.forEach(secao => {
     const idsBase = syncEntidades(base, secao), idsAtual = syncEntidades(atual, secao);
-    idsBase.forEach(id => { if (!idsAtual.has(id)) out[`${secao}|${id}|__excluido`] = agora; });
+    idsBase.forEach(id => {
+      if (!idsAtual.has(id)) {
+        const ck = `${secao}|${id}|__excluido`;
+        if (!(prev && out[ck] > 0)) out[ck] = agora;
+      }
+    });
   });
   return out;
 }
@@ -103,11 +115,13 @@ function syncReconstruir(caminhos, ordemNovos, ordemColecoes){
 }
 
 /* Mescla base/local/remoto. Retorna {dados, conflitos, carimbos}. */
-function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
+function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRef){
   const semBase = base == null;
   const b = semBase ? new Map() : syncAchatar(base);
   const l = syncAchatar(local), r = syncAchatar(remoto);
   const carL = carimbosLocal || {}, carR = carimbosRemoto || {};
+  const tetoTs = (Number.isFinite(agoraRef) && agoraRef > 0 ? agoraRef : Date.now()) + 10 * 60 * 1000;
+  const tsSeguro = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, tetoTs) : 0; };
   const resultado = new Map();
   const conflitos = [];
   const carimbos = {};
@@ -131,9 +145,9 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
       const outroMudou = [...caminhos].some(c => relacionado(c) &&
         !syncIgual(b.has(c) ? b.get(c) : undefined, (sumiuLocal ? r : l).has(c) ? (sumiuLocal ? r : l).get(c) : undefined));
       if (!outroMudou) { prefixos.forEach(p => entidadesExcluidas.add(p)); return; }
-      const tsExclusao = (sumiuLocal ? carL : carR)[prefixo + '__excluido'] || 0;
+      const tsExclusao = tsSeguro((sumiuLocal ? carL : carR)[prefixo + '__excluido']);
       const tsEdicao = Math.max(0, ...[...caminhos].filter(relacionado)
-        .map(c => (sumiuLocal ? carR : carL)[c] || 0));
+        .map(c => tsSeguro((sumiuLocal ? carR : carL)[c])));
       if (tsExclusao >= tsEdicao) {
         prefixos.forEach(p => entidadesExcluidas.add(p));
         conflitos.push({caminho: prefixo + '__excluido', local: sumiuLocal ? null : 'editado', remoto: sumiuRemoto ? null : 'editado', vencedor: 'exclusao', em: Math.max(tsExclusao, tsEdicao)});
@@ -153,7 +167,7 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
     if (mantida) {
       const v = mantida[1] === 'local' ? vl : vr;
       if (v !== undefined) resultado.set(c, v);
-      const tsM = Math.max(carL[c] || 0, carR[c] || 0);
+      const tsM = Math.max(tsSeguro(carL[c]), tsSeguro(carR[c]));
       if (tsM) carimbos[c] = tsM;
       return;
     }
@@ -165,7 +179,7 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
     else if (!localMudou && remotoMudou) vencedor = vr;
     else if (syncIgual(vl, vr)) vencedor = vl;
     else if (semBase) {
-      const tsL = carL[c] || 0, tsR = carR[c] || 0;
+      const tsL = tsSeguro(carL[c]), tsR = tsSeguro(carR[c]);
       if (tsL === 0) {
         vencedor = vr;
       } else {
@@ -180,7 +194,7 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
         });
       }
     } else {
-      const tsL = carL[c] || 0, tsR = carR[c] || 0;
+      const tsL = tsSeguro(carL[c]), tsR = tsSeguro(carR[c]);
       vencedor = tsL >= tsR ? vl : vr;
       conflitos.push({
         caminho: c,
@@ -191,7 +205,7 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
       });
     }
     if (vencedor !== undefined) resultado.set(c, vencedor);
-    const ts = Math.max(carL[c] || 0, carR[c] || 0);
+    const ts = Math.max(tsSeguro(carL[c]), tsSeguro(carR[c]));
     if (ts) carimbos[c] = ts;
   });
 
@@ -204,13 +218,29 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
   };
 }
 
+function numConq(v){
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+function parseAchsSeguro(raw){
+  let arr = null;
+  if (Array.isArray(raw)) arr = raw;
+  else if (typeof raw === 'string' && raw.length > 2) {
+    try { arr = JSON.parse(raw); } catch { return null; }
+  }
+  if (!Array.isArray(arr) || !arr.length) return null;
+  const limpo = arr.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null);
+  return limpo.length ? limpo : null;
+}
+
 function canonizarEntradaConquista(ent){
   if (!ent || typeof ent !== 'object') return ent;
   const out = {
     n: String(ent.n || ''),
-    tot: Number(ent.tot || 0),
-    done: Number(ent.done || 0),
-    ult: Number(ent.ult || 0)
+    tot: numConq(ent.tot),
+    done: numConq(ent.done),
+    ult: numConq(ent.ult)
   };
   if (ent.online) out.online = 1;
   if (ent.psn) out.psn = 1;
@@ -218,7 +248,14 @@ function canonizarEntradaConquista(ent){
   if (ent.plat) out.plat = String(ent.plat);
   if (ent.svc) out.svc = String(ent.svc);
   if (ent.img) out.img = String(ent.img);
-  if (typeof ent.achsStr === 'string' && ent.achsStr) out.achsStr = ent.achsStr;
+  const lista = parseAchsSeguro(ent.achsStr ?? ent.achs);
+  if (lista) {
+    out.achsStr = typeof ent.achsStr === 'string' && lista.length === (() => { try { return JSON.parse(ent.achsStr).length; } catch { return -1; } })()
+      ? ent.achsStr
+      : JSON.stringify(lista);
+    out.tot = Math.max(out.tot, lista.length);
+  }
+  if (out.tot > 0 && out.done > out.tot) out.done = out.tot;
   return out;
 }
 
@@ -227,63 +264,74 @@ function canonizarEntradaConquista(ent){
 function mesclarEntradaConquista(local, remoto){
   if (!local) return canonizarEntradaConquista(remoto);
   if (!remoto) return canonizarEntradaConquista(local);
-  const doneL = Number(local.done || 0), doneR = Number(remoto.done || 0);
-  const listaL = typeof local.achsStr === 'string' && local.achsStr.length > 2;
-  const listaR = typeof remoto.achsStr === 'string' && remoto.achsStr.length > 2;
+  const totL = numConq(local.tot), totR = numConq(remoto.tot);
+  const doneLRaw = numConq(local.done), doneRRaw = numConq(remoto.done);
+  const doneL = totL > 0 ? Math.min(doneLRaw, totL) : doneLRaw;
+  const doneR = totR > 0 ? Math.min(doneRRaw, totR) : doneRRaw;
+  const aL = parseAchsSeguro(local.achsStr ?? local.achs);
+  const aR = parseAchsSeguro(remoto.achsStr ?? remoto.achs);
+  const locCorrupto = typeof local.achsStr === 'string' && local.achsStr.length > 2 && !aL;
+  const remCorrupto = typeof remoto.achsStr === 'string' && remoto.achsStr.length > 2 && !aR;
   let base;
   if (doneR > doneL) base = remoto;
   else if (doneL > doneR) base = local;
-  else base = Number(remoto.ult || 0) >= Number(local.ult || 0) ? remoto : local;
+  else base = numConq(remoto.ult) >= numConq(local.ult) ? remoto : local;
   const outra = base === remoto ? local : remoto;
   const out = {...outra, ...base};
+  delete out.achs;
   out.done = Math.max(doneL, doneR);
-  out.tot = Math.max(Number(local.tot || 0), Number(remoto.tot || 0));
+  out.tot = Math.max(totL, totR);
   if (local.platina || remoto.platina) out.platina = 1;
-  if (!listaR && listaL) out.achsStr = local.achsStr;
-  if (!listaL && listaR) out.achsStr = remoto.achsStr;
-  if (listaL && listaR) {
+  const desbloqDe = arr => arr.filter(a => a && a[5]).length;
+  if (!aR && aL) {
+    if (!remCorrupto && doneR > 0 && desbloqDe(aL) < doneR) delete out.achsStr;
+    else out.achsStr = typeof local.achsStr === 'string' && aL ? local.achsStr : JSON.stringify(aL);
+  } else if (!aL && aR) {
+    if (!locCorrupto && doneL > 0 && desbloqDe(aR) < doneL) delete out.achsStr;
+    else out.achsStr = typeof remoto.achsStr === 'string' && aR ? remoto.achsStr : JSON.stringify(aR);
+  } else if (!aL && !aR) {
+    delete out.achsStr;
+  } else {
     // Acumulativo: conquista desbloqueada em qualquer aparelho fica
     // desbloqueada pra sempre (só edição manual do Pedro desfaz, via
     // travados). Lista vazia/zerada nunca apaga o que já existia.
-    try {
-      const aL = JSON.parse(local.achsStr), aR = JSON.parse(remoto.achsStr);
-      if (Array.isArray(aL) && Array.isArray(aR)) {
-        const dL = aL.filter(a => a && a[5]).length;
-        const dR = aR.filter(a => a && a[5]).length;
-        const maior = aL.length >= aR.length ? aL : aR;
-        const menor = maior === aL ? aR : aL;
-        const porNome = new Map(menor.filter(a => a && a[0]).map(a => [String(a[0]).toLowerCase(), a]));
-        const temMatchPorNome = maior.some(a => a && a[0] && porNome.has(String(a[0]).toLowerCase()));
-        const usarFallbackIndice = !temMatchPorNome && maior.length === menor.length;
-        if (!temMatchPorNome && !usarFallbackIndice) {
-          // Listas em idiomas diferentes e tamanhos diferentes: nunca concatenar
-          // (inflaria tot). Mantém a que tem mais desbloqueios (ou maior).
-          const escolhida = dL > dR ? aL : (dR > dL ? aR : maior);
-          const fonteEsc = escolhida === aL ? local : remoto;
-          out.achsStr = JSON.stringify(escolhida);
-          out.done = Math.max(out.done, escolhida.filter(a => a && a[5]).length);
-          out.tot = Math.max(escolhida.length, Number(fonteEsc.tot || 0));
-        } else {
-          const uniao = maior.map((a, idx) => {
-            if (!Array.isArray(a)) return a;
-            const b = porNome.get(String(a[0] || '').toLowerCase()) || (usarFallbackIndice ? menor[idx] : null);
-            if (!Array.isArray(b)) return a;
-            const copia = [...a];
-            if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
-            else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
-            for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
-            return copia;
-          });
-          if (temMatchPorNome) {
-            const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
-            menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
-          }
-          out.achsStr = JSON.stringify(uniao);
-          out.done = Math.max(out.done, uniao.filter(a => a && a[5]).length);
-          out.tot = Math.max(out.tot, uniao.length);
-        }
+    const dL = desbloqDe(aL);
+    const dR = desbloqDe(aR);
+    const maior = aL.length >= aR.length ? aL : aR;
+    const menor = maior === aL ? aR : aL;
+    const porNome = new Map(menor.filter(a => a && a[0]).map(a => [String(a[0]).toLowerCase(), a]));
+    let matches = 0;
+    maior.forEach(a => { if (a && a[0] && porNome.has(String(a[0]).toLowerCase())) matches++; });
+    const matchMajoritario = menor.length > 0 && (matches / menor.length) >= 0.5;
+    const usarFallbackIndice = matches === 0 && maior.length === menor.length;
+    if (!matchMajoritario && !usarFallbackIndice) {
+      // Listas em idiomas diferentes e tamanhos diferentes (ou falso positivo
+      // de 1 nome em comum): nunca concatenar (inflaria tot). Mantém a que
+      // tem mais desbloqueios (ou maior).
+      const escolhida = dL > dR ? aL : (dR > dL ? aR : maior);
+      const fonteEsc = escolhida === aL ? local : remoto;
+      out.achsStr = JSON.stringify(escolhida);
+      out.done = Math.max(out.done, desbloqDe(escolhida));
+      out.tot = Math.max(escolhida.length, numConq(fonteEsc.tot));
+    } else {
+      const uniao = maior.map((a, idx) => {
+        if (!Array.isArray(a)) return a;
+        const b = porNome.get(String(a[0] || '').toLowerCase()) || (usarFallbackIndice ? menor[idx] : null);
+        if (!Array.isArray(b)) return a;
+        const copia = [...a];
+        if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
+        else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
+        for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
+        return copia;
+      });
+      if (matchMajoritario) {
+        const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
+        menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
       }
-    } catch {}
+      out.achsStr = JSON.stringify(uniao);
+      out.done = Math.max(out.done, desbloqDe(uniao));
+      out.tot = Math.max(out.tot, uniao.length);
+    }
   }
   return canonizarEntradaConquista(out);
 }
@@ -291,20 +339,15 @@ function mesclarEntradaConquista(local, remoto){
 function nuvemPrecisaReparoConquista(local, remoto){
   if (!local) return false;
   if (!remoto) return true;
-  if (Number(local.done || 0) > Number(remoto.done || 0)) return true;
+  if (numConq(local.done) > numConq(remoto.done)) return true;
   if (local.platina && !remoto.platina) return true;
-  const listaL = typeof local.achsStr === 'string' && local.achsStr.length > 2;
-  const listaR = typeof remoto.achsStr === 'string' && remoto.achsStr.length > 2;
-  if (listaL && !listaR) return true;
-  if (listaL && listaR) {
-    try {
-      const aL = JSON.parse(local.achsStr), aR = JSON.parse(remoto.achsStr);
-      if (Array.isArray(aL) && Array.isArray(aR)) {
-        const dL = aL.filter(a => a && a[5]).length;
-        const dR = aR.filter(a => a && a[5]).length;
-        if (dL > dR || aL.length > aR.length) return true;
-      }
-    } catch {}
+  const aL = parseAchsSeguro(local.achsStr ?? local.achs);
+  const aR = parseAchsSeguro(remoto.achsStr ?? remoto.achs);
+  if (aL && !aR) return true;
+  if (aL && aR) {
+    const dL = aL.filter(a => a && a[5]).length;
+    const dR = aR.filter(a => a && a[5]).length;
+    if (dL > dR || aL.length > aR.length) return true;
   }
   return false;
 }
@@ -387,7 +430,7 @@ function mesclarConqCfg(base, local, remoto){
   const prioRaw = String(escalar('prioridade', 'steam'));
   const psnRaw = String(escalar('psnWorker', '')).trim().replace(/\/+$/, '');
   return {
-    ocultos: [...ocultosSet],
+    ocultos: [...ocultosSet].sort(),
     destravados: mesclarAninhado('destravados'),
     travados: mesclarAninhado('travados'),
     removidos: mesclarMapa('removidos', (vl, vr) => (vl && vr) ? Math.max(Number(vl), Number(vr)) : (vr || vl)),

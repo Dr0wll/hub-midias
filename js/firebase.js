@@ -109,7 +109,7 @@ function decodificarAchs(ent){
   try {
     const arr = JSON.parse(raw);
     if (Array.isArray(arr)) {
-      if (_achsDecodeCache.size > 120) _achsDecodeCache.clear();
+      if (_achsDecodeCache.size > 1000) _achsDecodeCache.clear();
       _achsDecodeCache.set(raw, arr);
       return arr;
     }
@@ -118,14 +118,15 @@ function decodificarAchs(ent){
 }
 function sanitizarConquistasParaSync(obj){
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
+  const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
   const out = {};
   for (const [id, ent] of Object.entries(obj)) {
     if (!ent || typeof ent !== 'object') continue;
     const item = {
       n: String(ent.n || ''),
-      tot: Number(ent.tot || 0),
-      done: Number(ent.done || 0),
-      ult: Number(ent.ult || 0)
+      tot: toInt(ent.tot),
+      done: toInt(ent.done),
+      ult: toInt(ent.ult)
     };
     if (ent.online) item.online = 1;
     if (ent.psn) item.psn = 1;
@@ -133,8 +134,22 @@ function sanitizarConquistasParaSync(obj){
     if (ent.plat) item.plat = String(ent.plat);
     if (ent.svc) item.svc = String(ent.svc);
     if (ent.img) item.img = String(ent.img);
-    if (typeof ent.achsStr === 'string' && ent.achsStr) item.achsStr = ent.achsStr;
-    else if (Array.isArray(ent.achs) && ent.achs.length) item.achsStr = JSON.stringify(ent.achs);
+    let arr = null;
+    if (typeof ent.achsStr === 'string' && ent.achsStr.length > 2) {
+      try { arr = JSON.parse(ent.achsStr); } catch { arr = null; }
+    } else if (Array.isArray(ent.achs) && ent.achs.length) {
+      arr = ent.achs;
+    }
+    if (Array.isArray(arr)) {
+      const limpo = arr.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null);
+      if (limpo.length) {
+        item.achsStr = (typeof ent.achsStr === 'string' && limpo.length === arr.length)
+          ? ent.achsStr
+          : JSON.stringify(limpo);
+        item.tot = Math.max(item.tot, limpo.length);
+      }
+    }
+    if (item.tot > 0 && item.done > item.tot) item.done = item.tot;
     out[id] = item;
   }
   return out;
@@ -169,7 +184,7 @@ function normalizarConqCfg(v){
   const prioRaw = String(o.prioridade || 'steam');
   const prioridade = (prioRaw === 'psn' || prioRaw === 'melhor') ? prioRaw : 'steam';
   return {
-    ocultos: Array.isArray(o.ocultos) ? [...new Set(o.ocultos.map(String))] : [],
+    ocultos: Array.isArray(o.ocultos) ? [...new Set(o.ocultos.map(String))].sort() : [],
     destravados: (o.destravados && typeof o.destravados === 'object' && !Array.isArray(o.destravados)) ? o.destravados : {},
     travados: (o.travados && typeof o.travados === 'object' && !Array.isArray(o.travados)) ? o.travados : {},
     removidos: (o.removidos && typeof o.removidos === 'object' && !Array.isArray(o.removidos)) ? o.removidos : {},
@@ -203,11 +218,6 @@ const MAX_RELOGIO_OFFSET = 10 * 60 * 1000;
 let syncBase = lerJSON(SYNC_BASE_KEY, null);
 let syncBaseConqCfg = lerJSON(SYNC_BASE_CFG_KEY, null);
 let syncCarimbos = lerJSON(SYNC_META_KEY, {});
-{ // poda: versões anteriores carimbaram todos os campos de todos os itens
-  const entradas = Object.entries(syncCarimbos).filter(([c]) => !c.startsWith('novos|') || c.endsWith('__excluido'));
-  entradas.sort((a, b) => b[1] - a[1]);
-  syncCarimbos = Object.fromEntries(entradas.slice(0, 3000));
-}
 let syncConflitos = lerJSON(CONFLITOS_KEY, []);
 let relogioOffset = Number(lerJSON(RELOGIO_KEY, 0)) || 0;
 if (Math.abs(relogioOffset) > MAX_RELOGIO_OFFSET) {
@@ -215,24 +225,45 @@ if (Math.abs(relogioOffset) > MAX_RELOGIO_OFFSET) {
   try { localStorage.setItem(RELOGIO_KEY, '0'); } catch {}
 }
 const agoraSync = () => Date.now() + relogioOffset;
+{ // poda e saneamento de carimbos (inclui truncar carimbos no futuro)
+  const agoraLim = agoraSync();
+  const tetoFuturo = agoraLim + MAX_RELOGIO_OFFSET;
+  const entradas = Object.entries(syncCarimbos)
+    .filter(([c, ts]) => (!c.startsWith('novos|') || c.endsWith('__excluido')) && Number.isFinite(Number(ts)) && Number(ts) > 0)
+    .map(([c, ts]) => [c, Number(ts) > tetoFuturo ? agoraLim : Number(ts)]);
+  entradas.sort((a, b) => b[1] - a[1]);
+  syncCarimbos = Object.fromEntries(entradas.slice(0, 3000));
+}
 function dadosLocaisSync(){
   return JSON.parse(JSON.stringify({edicoes, novos, capas, colecoes, perfil, fontes: configFontes}));
 }
+let syncUltimoLocal = dadosLocaisSync();
 function gravarSyncLocal(){
   try {
     localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(syncBase));
     localStorage.setItem(SYNC_BASE_CFG_KEY, JSON.stringify(syncBaseConqCfg));
     localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncCarimbos));
     localStorage.setItem(CONFLITOS_KEY, JSON.stringify(syncConflitos.slice(-50)));
-  } catch {}
+    return true;
+  } catch (err) {
+    if (typeof registrarErroApp === 'function') registrarErroApp('sync-storage', err);
+    if (typeof syncUltimoErro !== 'undefined') syncUltimoErro = 'Armazenamento local cheio ao salvar estado de sincronização.';
+    return false;
+  }
 }
 function registrarCarimbosLocais(){
   if (typeof syncCarimbar !== 'function') return;
-  syncCarimbos = syncCarimbar(syncBase || {}, dadosLocaisSync(), agoraSync(), syncCarimbos);
+  const atualLocal = dadosLocaisSync();
+  syncCarimbos = syncCarimbar(syncBase || {}, atualLocal, agoraSync(), syncCarimbos, syncUltimoLocal);
+  syncUltimoLocal = atualLocal;
   gravarSyncLocal();
 }
-function syncImportacaoConcluida(){
-  syncCarimbos = typeof syncCarimbar === 'function' ? syncCarimbar(syncBase || {}, dadosLocaisSync(), agoraSync(), {}) : {};
+function syncImportacaoConcluida(tsImport){
+  const agora = agoraSync();
+  const ts = (Number.isFinite(tsImport) && tsImport > 0) ? Math.min(tsImport, agora) : agora;
+  const atualLocal = dadosLocaisSync();
+  syncCarimbos = typeof syncCarimbar === 'function' ? syncCarimbar(syncBase || {}, atualLocal, ts, {}) : {};
+  syncUltimoLocal = atualLocal;
   gravarSyncLocal();
   agendarEnvio();
 }
@@ -356,8 +387,14 @@ function enviarAgora(){
     const cfgSemSegredo = {...conquistasCfg};
     delete cfgSemSegredo.psnKey;
     const cfgEnviado = JSON.parse(JSON.stringify(cfgSemSegredo));
-    const limiteCarimbo = agoraSync() - 90 * 24 * 3600 * 1000;
-    const carimbosEnvio = Object.fromEntries(Object.entries(syncCarimbos).filter(([, ts]) => ts >= limiteCarimbo));
+    const agora = agoraSync();
+    const limiteCarimbo = agora - 90 * 24 * 3600 * 1000;
+    const tetoFuturo = agora + MAX_RELOGIO_OFFSET;
+    const carimbosEnvio = Object.fromEntries(
+      Object.entries(syncCarimbos)
+        .filter(([, ts]) => Number(ts) >= limiteCarimbo)
+        .map(([c, ts]) => [c, Number(ts) > tetoFuturo ? agora : Number(ts)])
+    );
     const dados = JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
     const enviados = dadosLocaisSync();
     let assinatura = JSON.stringify({...dados, rev: null});
@@ -396,9 +433,16 @@ function enviarAgora(){
         if (!mesmoDono()) { finalizarEnvio(); return; }
         enviarAgora._ultimaAssinatura = assinatura;
         syncUltimoErro = syncUltimoErro.startsWith('Conquistas não enviadas') ? syncUltimoErro : '';
+        const prevBase = syncBase;
+        const prevBaseCfg = syncBaseConqCfg;
         syncBase = enviados;
         syncBaseConqCfg = cfgEnviado;
-        gravarSyncLocal();
+        syncUltimoLocal = enviados;
+        if (!gravarSyncLocal()) {
+          syncBase = prevBase;
+          syncBaseConqCfg = prevBaseCfg;
+          setStatusFb('Aviso: armazenamento local cheio; estado de sync não salvo.');
+        }
         if (finalizarEnvio()) return;
         if (fbPendente || fbEmVoo > 0) return;
         const hora = new Date().toLocaleTimeString('pt-BR', {timeStyle:'short'});
@@ -467,10 +511,29 @@ function aplicarRemoto(d){
   if (d.escalaNotas !== 10) migrarNotasObjeto(remoto.edicoes, remoto.novos);
   if (typeof migrarIdsDados === 'function') remoto = {...remoto, ...migrarIdsDados(remoto).dados, fontes: remoto.fontes};
   const local = dadosLocaisSync();
-  const localApagadoSuspeito = !!(syncBase && Array.isArray(syncBase.novos) && syncBase.novos.length >= 10 && !local.novos.length && !Object.keys(local.edicoes).length);
-  const base = localApagadoSuspeito ? null : (syncBase || null);
+  const novosSumiu = !!(syncBase && Array.isArray(syncBase.novos) && syncBase.novos.length >= 10 && !local.novos.length && remoto.novos.length > 0);
+  const edicoesSumiu = !!(syncBase && Object.keys(syncBase.edicoes || {}).length >= 10 && !Object.keys(local.edicoes).length && Object.keys(remoto.edicoes).length > 0);
+  const capasSumiu = !!(syncBase && Object.keys(syncBase.capas || {}).length >= 10 && !Object.keys(local.capas).length && Object.keys(remoto.capas).length > 0);
+  const remotoZeradoSuspeito = !!(local.novos.length >= 10 && remoto.novos.length === 0 && Object.keys(remoto.edicoes || {}).length === 0);
+  let base = syncBase || null;
+  if (novosSumiu || remotoZeradoSuspeito) {
+    base = null;
+    if (remotoZeradoSuspeito) {
+      syncUltimoErro = 'Documento remoto veio vazio; biblioteca local preservada.';
+      toast('Documento remoto veio vazio — biblioteca local preservada.');
+    } else {
+      syncUltimoErro = 'Dados locais pareciam vazios em relação à base; união aplicada para evitar perda.';
+    }
+  } else if (base && (edicoesSumiu || capasSumiu)) {
+    base = {
+      ...base,
+      edicoes: edicoesSumiu ? {} : base.edicoes,
+      capas: capasSumiu ? {} : base.capas
+    };
+    syncUltimoErro = 'Chave local sumiu/corrompeu; união aplicada na seção afetada.';
+  }
   const mescla = typeof syncMesclar === 'function'
-    ? syncMesclar(base, local, remoto, syncCarimbos, d.syncMeta?.carimbos || {})
+    ? syncMesclar(base, local, remoto, syncCarimbos, d.syncMeta?.carimbos || {}, agoraSync())
     : {dados: remoto, conflitos: [], carimbos: {}};
   const dados = mescla.dados;
   if (mescla.conflitos.length) {
@@ -480,6 +543,7 @@ function aplicarRemoto(d){
       : `${mescla.conflitos.length} conflitos de sincronização resolvidos pela edição mais recente. Detalhes no Diagnóstico.`);
   }
   let cfgDifere = false;
+  let okPersist = true;
   fbAplicandoRemoto = true;
   try {
     edicoes = dados.edicoes;
@@ -489,12 +553,14 @@ function aplicarRemoto(d){
     perfil = limparPerfilMinimo(dados.perfil);
     configFontes = {...configFontes, ...dados.fontes};
     normalizarFontes();
-    gravarJSON(EDICOES_KEY, edicoes);
-    gravarJSON(NOVOS_KEY, novos);
-    gravarJSON(CAPAS_KEY, capas);
-    gravarJSON(COLECOES_KEY, colecoes);
-    gravarJSON(PERFIL_KEY, perfil);
-    gravarFontes();
+    okPersist = [
+      gravarJSON(EDICOES_KEY, edicoes),
+      gravarJSON(NOVOS_KEY, novos),
+      gravarJSON(CAPAS_KEY, capas),
+      gravarJSON(COLECOES_KEY, colecoes),
+      gravarJSON(PERFIL_KEY, perfil),
+      gravarFontes()
+    ].every(v => v !== false);
     aplicarCoresConta();
     if (d.conquistasSeparadas) marcarConqSeparadas(true);
     if (!d.conquistasSeparadas && d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas) && Object.keys(d.conquistas).length) {
@@ -513,7 +579,7 @@ function aplicarRemoto(d){
         : remCfg;
       conquistasCfg = normalizarConqCfg(mescladoCfg);
       if (psnKeyLocal) conquistasCfg.psnKey = psnKeyLocal;
-      gravarJSON(CONQ_CFG_KEY, conquistasCfg);
+      if (gravarJSON(CONQ_CFG_KEY, conquistasCfg) === false) okPersist = false;
       const remSem = {...remCfg}; delete remSem.psnKey;
       const atuSem = {...conquistasCfg}; delete atuSem.psnKey;
       syncBaseConqCfg = remSem;
@@ -522,9 +588,15 @@ function aplicarRemoto(d){
         : JSON.stringify(atuSem) !== JSON.stringify(remSem);
     }
   } finally { fbAplicandoRemoto = false; }
-  syncBase = remoto;
-  syncCarimbos = mescla.carimbos;
-  gravarSyncLocal();
+  if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();
+  if (okPersist) {
+    syncBase = remoto;
+    syncCarimbos = mescla.carimbos;
+    syncUltimoLocal = dadosLocaisSync();
+    gravarSyncLocal();
+  } else {
+    syncUltimoErro = 'Armazenamento local cheio: base de sync mantida para não reverter dados.';
+  }
   recarregarItens();
   // Se este aparelho guarda listas completas com desbloqueios (o PC que lê a
   // pasta da Steam) e o que veio da nuvem estava resumido/truncado, reconstrói
@@ -638,6 +710,7 @@ function ligarSync(uid){
       });
     }
     if (mudou) {
+      if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();
       marcarConqSeparadas(true);
       try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
       if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
@@ -751,6 +824,7 @@ function desligarSync(){
   clearTimeout(fbProntoTimer); fbProntoTimer = null;
   fbPendente = false; fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false; conqMigracaoTentada = false;
   fbUidAtual = null; fbEnvioAtivo = false; fbReenviarApos = false;
+  syncUltimoLocal = null;
   enviarAgora._ultimaAssinatura = null;
   if (fbUnsub) fbUnsub();
   if (fbConqUnsub) fbConqUnsub();
@@ -1239,8 +1313,41 @@ function iniciarSync(){
     try { await navigator.clipboard.writeText(r); toast('Regras do Firestore copiadas!'); }
     catch { prompt('Copie estas regras no Firebase Console > Firestore > Regras:', r); }
   });
+  let fbCarregandoScripts = false;
+  const carregarScriptsFirebaseOnline = () => {
+    if (typeof firebase !== 'undefined' || fbCarregandoScripts) return;
+    fbCarregandoScripts = true;
+    const urls = [
+      'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
+      'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js',
+      'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'
+    ];
+    const passo = idx => {
+      if (idx >= urls.length) {
+        fbCarregandoScripts = false;
+        iniciarFirebase();
+        return;
+      }
+      const sc = document.createElement('script');
+      sc.src = urls[idx];
+      sc.onload = () => passo(idx + 1);
+      sc.onerror = () => { fbCarregandoScripts = false; };
+      document.head.appendChild(sc);
+    };
+    passo(0);
+  };
   window.addEventListener('offline', () => { if (fbUser) setSyncEstado('off', 'Sem internet (local)'); });
-  window.addEventListener('online', () => { if (fbUser && fbDocRef) setSyncEstado('ok', 'Sincronizado'); });
+  window.addEventListener('online', () => {
+    if (typeof firebase === 'undefined') {
+      setSyncEstado('syncing', 'Conectando ao Firebase…');
+      carregarScriptsFirebaseOnline();
+      return;
+    }
+    if (fbUser && fbDocRef) {
+      setSyncEstado('syncing', 'Reconectando…');
+      if (fbPendente && fbDocPronto) agendarEnvio();
+    }
+  });
   document.addEventListener('visibilitychange', () => { if (document.hidden && fbPendente && fbDocRef) enviarAgora(); });
   iniciarFirebase();
 }

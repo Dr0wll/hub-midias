@@ -350,37 +350,90 @@ function exportarBackup(){
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast('Backup exportado, sem nenhuma chave.');
 }
+const PROIBIDAS_MAPA = new Set(['__proto__', 'constructor', 'prototype']);
+function sanitizarCamposMidia(raw, sub = {}){
+  const strLim = (v, max = 300) => (v == null ? null : (typeof v === 'string' ? v.slice(0, max) : undefined));
+  const urlLim = v => {
+    if (v == null) return null;
+    if (typeof v !== 'string') return undefined;
+    const s = v.trim();
+    return /^https?:\/\//i.test(s) ? s.slice(0, 2048) : null;
+  };
+  const numFin = (v, min = -Infinity, max = Infinity) => {
+    if (v == null) return null;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= min && n <= max ? n : null;
+  };
+  for (const [sk, sv] of Object.entries(raw || {})) {
+    if (PROIBIDAS_MAPA.has(sk)) continue;
+    if (sk === 'n') {
+      sub.n = numFin(sv, 0, 10);
+    } else if (sk === 't') {
+      if (typeof sv === 'string' && sv.trim()) sub.t = sv.trim().slice(0, 300);
+    } else if (['tOrd', 's', 'k', 'ini', 'l', 'tipo', 'onde', 'prio', 'base', 'motivo', 'conqPrio'].includes(sk)) {
+      const v = strLim(sv, 300);
+      if (v !== undefined) sub[sk] = v;
+    } else if (sk === 'nota' || sk === 'notas') {
+      const v = strLim(sv, 20000);
+      if (v !== undefined) sub[sk] = v;
+    } else if (sk === 'video' || sk === 'capa' || sk === 'fundo') {
+      const v = urlLim(sv);
+      if (v !== undefined) sub[sk] = v;
+    } else if (sk === 'g') {
+      if (sv == null) sub.g = null;
+      else {
+        const gi = parseInt(String(sv), 10);
+        sub.g = Number.isFinite(gi) && gi > 0 ? gi : null;
+      }
+    } else if (sk === 'steamId') {
+      if (sv == null) sub.steamId = null;
+      else if (typeof sv === 'string' || typeof sv === 'number') sub.steamId = String(sv).trim().slice(0, 64) || null;
+    } else if (sk === 'conqIds') {
+      if (sv == null) sub.conqIds = null;
+      else if (Array.isArray(sv)) {
+        const ids = [...new Set(sv.filter(x => typeof x === 'string' || typeof x === 'number').map(x => String(x).trim().slice(0, 64)).filter(Boolean))].slice(0, 10);
+        sub.conqIds = ids.length ? ids : null;
+      }
+    } else if (sk === 'tags') {
+      if (Array.isArray(sv)) sub.tags = sv.filter(x => typeof x === 'string' && x.trim()).slice(0, 50).map(x => x.trim().slice(0, 60));
+    } else if (['ea', 'travado', 'fundoFlip', 'removido'].includes(sk)) {
+      if (sv === null && sk === 'fundoFlip') sub[sk] = null;
+      else if (typeof sv === 'boolean') sub[sk] = sv;
+    } else if (sk === 'capaFit') {
+      sub.capaFit = sv === 'cover' ? 'cover' : null;
+    } else if (['capaPos', 'capaPosX', 'fundoPos', 'statusEm', 'adicionadoEm'].includes(sk)) {
+      const n = numFin(sv, 0);
+      if (sv == null || n !== null) sub[sk] = n;
+    } else if (sk === 'prog') {
+      if (sv == null) sub.prog = null;
+      else if (sv && typeof sv === 'object' && !Array.isArray(sv)) {
+        const p = {};
+        if (typeof sv.un === 'string' && sv.un.trim()) p.un = sv.un.trim().slice(0, 12);
+        const at = numFin(sv.atual, 0, 1e7); if (at !== null) p.atual = at;
+        const tot = numFin(sv.total, 0, 1e7); if (tot !== null) p.total = tot;
+        const temp = numFin(sv.temp, 1, 1e4); if (temp !== null) p.temp = temp;
+        sub.prog = Object.keys(p).length ? p : null;
+      }
+    }
+  }
+  return sub;
+}
 function limparMapaSeguro(obj, {preservarNulos = false, validarEdicao = false} = {}){
   const out = {};
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
-  const proibidas = new Set(['__proto__', 'constructor', 'prototype']);
   for (const [k, v] of Object.entries(obj)) {
-    if (proibidas.has(k)) continue;
+    if (PROIBIDAS_MAPA.has(k) || typeof k !== 'string' || k.length > 160) continue;
     if (v == null) {
       if (preservarNulos) out[k] = null;
       continue;
     }
     if (typeof v === 'object' && !Array.isArray(v)) {
-      const sub = {};
-      for (const [sk, sv] of Object.entries(v)) {
-        if (proibidas.has(sk)) continue;
-        if (validarEdicao) {
-          if (sk === 'n') {
-            if (sv == null) sub[sk] = null;
-            else {
-              const num = Number(sv);
-              sub[sk] = Number.isFinite(num) ? num : null;
-            }
-          } else if (sk === 't') {
-            if (typeof sv === 'string' && sv.trim()) sub[sk] = sv.trim();
-          } else if (sk === 's' || sk === 'k' || sk === 'ini' || sk === 'l' || sk === 'tipo' || sk === 'onde' || sk === 'prio' || sk === 'tOrd' || sk === 'video' || sk === 'base' || sk === 'nota') {
-            if (sv == null || typeof sv === 'string') sub[sk] = sv;
-          } else if (sk === 'tags') {
-            if (Array.isArray(sv)) sub[sk] = sv.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim());
-          } else {
-            sub[sk] = sv;
-          }
-        } else {
+      if (validarEdicao) {
+        out[k] = sanitizarCamposMidia(v);
+      } else {
+        const sub = {};
+        for (const [sk, sv] of Object.entries(v)) {
+          if (PROIBIDAS_MAPA.has(sk)) continue;
           if (sk === 'n' && sv != null) {
             const num = Number(sv);
             sub[sk] = Number.isFinite(num) ? num : null;
@@ -388,9 +441,9 @@ function limparMapaSeguro(obj, {preservarNulos = false, validarEdicao = false} =
             sub[sk] = sv;
           }
         }
+        out[k] = sub;
       }
-      out[k] = sub;
-    } else {
+    } else if (!validarEdicao) {
       out[k] = v;
     }
   }
@@ -401,134 +454,158 @@ function validarItensBackup(novosArr){
   let descartados = 0;
   if (!Array.isArray(novosArr)) return {validos, descartados};
   const catsOk = new Set(['jogo', 'audiovisual', 'livro']);
-  const proibidas = new Set(['__proto__', 'constructor', 'prototype']);
   const chavesVistas = new Set();
+  const maxItens = 5000;
   for (const raw of novosArr) {
+    if (validos.length >= maxItens) { descartados++; continue; }
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.t !== 'string' || !raw.t.trim() || !catsOk.has(raw.c)) {
       descartados++;
       continue;
     }
-    const item = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (!proibidas.has(k)) item[k] = v;
-    }
-    item.t = item.t.trim();
-    const kRaw = typeof item.key === 'string' && item.key && !proibidas.has(item.key) ? item.key : (item.c + '|' + item.t);
-    if (proibidas.has(kRaw) || chavesVistas.has(kRaw)) {
+    const item = sanitizarCamposMidia(raw, {c: raw.c});
+    item.t = item.t || raw.t.trim().slice(0, 300);
+    const kRaw = typeof raw.key === 'string' && raw.key && raw.key.length <= 160 && !PROIBIDAS_MAPA.has(raw.key)
+      ? raw.key
+      : (item.c + '|' + item.t);
+    if (PROIBIDAS_MAPA.has(kRaw) || chavesVistas.has(kRaw)) {
       descartados++;
       continue;
     }
     chavesVistas.add(kRaw);
     item.key = kRaw;
-    if (item.n != null) {
-      const num = Number(item.n);
-      item.n = Number.isFinite(num) ? num : null;
+    if (typeof raw.id === 'string' && raw.id && raw.id.length <= 160 && !PROIBIDAS_MAPA.has(raw.id)) {
+      item.id = raw.id;
     }
     validos.push(item);
   }
   return {validos, descartados};
 }
+function aplicarDadosBackup(d, opts = {}){
+  const {confirmar = (msg => confirm(msg)), agoraMs = Date.now()} = opts;
+  let descartados = 0;
+  let chavesIgnoradas = false;
+  const prevAntigo = typeof fbAplicandoRemoto !== 'undefined' ? fbAplicandoRemoto : false;
+  if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = true;
+  try {
+    edicoes = limparMapaSeguro(d.edicoes, {validarEdicao: true});
+    if (Array.isArray(d.novos)) {
+      const valNovos = validarItensBackup(d.novos);
+      novos = valNovos.validos;
+      descartados = valNovos.descartados;
+    }
+    if (d.capas && typeof d.capas === 'object' && !Array.isArray(d.capas)) {
+      capas = limparMapaSeguro(d.capas, {preservarNulos: true});
+    }
+    if (d.escalaNotas !== 10) migrarNotasObjeto(edicoes, novos);
+    if (d.chaves && typeof d.chaves === 'object') chavesIgnoradas = true;
+    if (d.fontes && typeof d.fontes === 'object' && !Array.isArray(d.fontes)) {
+      const f = {};
+      if (Array.isArray(d.fontes.ordem)) f.ordem = d.fontes.ordem.filter(x => typeof x === 'string').slice(0, 30);
+      if (d.fontes.on && typeof d.fontes.on === 'object' && !Array.isArray(d.fontes.on)) {
+        f.on = {};
+        for (const [fk, fv] of Object.entries(d.fontes.on)) {
+          if (!PROIBIDAS_MAPA.has(fk) && typeof fk === 'string') f.on[fk] = !!fv;
+        }
+      }
+      configFontes = {...configFontes, ...f};
+      normalizarFontes();
+    }
+    if (d.perfil && typeof d.perfil === 'object' && !Array.isArray(d.perfil)) {
+      const cleaned = typeof limparPerfilMinimo === 'function' ? limparPerfilMinimo(d.perfil) : limparMapaSeguro(d.perfil);
+      perfil = cleaned.coresAbas ? {coresAbas: cleaned.coresAbas} : {};
+    }
+    if (Array.isArray(d.colecoes)) {
+      colecoes = d.colecoes
+        .filter(c => c && typeof c === 'object' && !Array.isArray(c) && (typeof c.nome === 'string' || typeof c.id === 'string'))
+        .slice(0, 500)
+        .map(c => {
+          const outC = {};
+          if (typeof c.id === 'string') outC.id = c.id.slice(0, 80);
+          if (typeof c.nome === 'string') outC.nome = c.nome.slice(0, 120);
+          if (Array.isArray(c.itens)) outC.itens = c.itens.filter(x => typeof x === 'string' && !PROIBIDAS_MAPA.has(x)).slice(0, 2000);
+          return outC;
+        });
+      gravarJSON(COLECOES_KEY, colecoes);
+    }
+    if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
+      const imp = sanitizarConquistasParaSync(d.conquistas);
+      const alterados = [];
+      Object.entries(imp).forEach(([id, ent]) => {
+        const antesStr = JSON.stringify(conquistasSync[id] || null);
+        const mesclada = typeof mesclarEntradaConquista === 'function'
+          ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
+        conquistasSync[id] = mesclada;
+        if (JSON.stringify(mesclada) !== antesStr) alterados.push(id);
+      });
+      gravarJSON(CONQUISTAS_KEY, conquistasSync);
+      if (alterados.length) {
+        try {
+          const env = lerJSON('hub-conq-enviadas-v1', {});
+          alterados.forEach(id => { delete env[id]; });
+          localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(env));
+        } catch {}
+      }
+    }
+    if (d.conquistasCfg && typeof d.conquistasCfg === 'object' && !Array.isArray(d.conquistasCfg)) {
+      const psnWorkerLocal = conquistasCfg.psnWorker || '';
+      const psnKeyLocal = conquistasCfg.psnKey || '';
+      const remLocal = {...(conquistasCfg.removidos || {})};
+      const travLocal = {...(conquistasCfg.travados || {})};
+      const proxCfg = normalizarConqCfg(d.conquistasCfg);
+      proxCfg.psnKey = '';
+      if (proxCfg.psnWorker && !/^https:\/\//i.test(proxCfg.psnWorker) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(proxCfg.psnWorker)) {
+        proxCfg.psnWorker = psnWorkerLocal;
+      }
+      // Não ressuscita remoções ou travamentos antigos de backup sobre estado local ativo
+      if (Object.keys(conquistasSync || {}).length > 0) {
+        proxCfg.removidos = remLocal;
+        proxCfg.travados = travLocal;
+      }
+      if (proxCfg.psnWorker && proxCfg.psnWorker !== psnWorkerLocal) {
+        const aceitarWorker = confirmar(`Este backup aponta o Worker PlayStation para:\n${proxCfg.psnWorker}\n\nEle sincroniza com outros aparelhos e recebe solicitações da PSN/SGDB. Aceitar este endereço? (A chave atual do Worker será limpa por segurança.)`);
+        if (!aceitarWorker) proxCfg.psnWorker = psnWorkerLocal;
+      }
+      const cfgMesclada = typeof mesclarConqCfg === 'function'
+        ? mesclarConqCfg(null, conquistasCfg, proxCfg)
+        : proxCfg;
+      if (cfgMesclada.psnWorker === psnWorkerLocal && psnKeyLocal) cfgMesclada.psnKey = psnKeyLocal;
+      else cfgMesclada.psnKey = '';
+      conquistasCfg = cfgMesclada;
+      try {
+        if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
+        else localStorage.removeItem('hub-psn-key-v1');
+      } catch {}
+      gravarJSON(CONQ_CFG_KEY, conquistasCfg);
+    }
+    gravarEdicoes(); gravarJSON(NOVOS_KEY, novos); gravarJSON(CAPAS_KEY, capas);
+    gravarFontes(); gravarJSON(PERFIL_KEY, perfil);
+    if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
+  } finally {
+    if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = prevAntigo;
+  }
+  if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();
+  const parsedTs = (d.exportadoEm || d.geradoEm) ? Date.parse(d.exportadoEm || d.geradoEm) : NaN;
+  const tsBackup = (Number.isFinite(parsedTs) && parsedTs > 0) ? Math.min(parsedTs, agoraMs) : agoraMs;
+  if (typeof syncImportacaoConcluida === 'function') syncImportacaoConcluida(tsBackup);
+  return {descartados, chavesIgnoradas, tsBackup};
+}
 function importarBackup(file){
+  if (file && file.size > 15 * 1024 * 1024) return toast('Backup muito grande (limite de 15 MB).');
   const r = new FileReader();
   r.onload = () => {
     let d;
     try { d = JSON.parse(r.result); } catch (err) { return toast('Arquivo inválido.'); }
     if (!d || ![1, 2].includes(d.versao) || typeof d.edicoes !== 'object' || Array.isArray(d.edicoes) || !d.edicoes) return toast('Esse arquivo não é um backup deste site.');
     if (!confirm('Substituir os dados atuais pelo backup?')) return;
-    let descartados = 0;
-    const prevAntigo = typeof fbAplicandoRemoto !== 'undefined' ? fbAplicandoRemoto : false;
-    if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = true;
-    try {
-      const codigoAntigo = perfil?.codigo || null;
-      edicoes = limparMapaSeguro(d.edicoes, {validarEdicao: true});
-      const valNovos = validarItensBackup(d.novos);
-      novos = valNovos.validos;
-      descartados = valNovos.descartados;
-      capas = limparMapaSeguro(d.capas, {preservarNulos: true});
-      if (d.escalaNotas !== 10) migrarNotasObjeto(edicoes, novos);
-      if (d.chaves && typeof d.chaves === 'object' && !Array.isArray(d.chaves)) {
-        const novasChaves = typeof normalizarChaves === 'function' ? normalizarChaves(d.chaves) : limparMapaSeguro(d.chaves);
-        const proxyAtual = String((chaves && chaves.proxyIgdb) || '').trim();
-        const proxyNovo = String(novasChaves.proxyIgdb || '').trim();
-        if (proxyNovo && proxyNovo !== proxyAtual) {
-          if (!confirm(`Este backup define o Proxy da IGDB para:\n${proxyNovo}\n\nAceitar este endereço?`)) {
-            if (proxyAtual) novasChaves.proxyIgdb = proxyAtual;
-            else delete novasChaves.proxyIgdb;
-          }
-        }
-        chaves = novasChaves;
-        gravarJSON(KEYS_KEY, chaves);
-      }
-      if (d.fontes) { configFontes = {...configFontes, ...limparMapaSeguro(d.fontes)}; normalizarFontes(); }
-      if (d.perfil) {
-        const cleaned = typeof limparPerfilMinimo === 'function' ? limparPerfilMinimo(d.perfil) : limparMapaSeguro(d.perfil);
-        perfil = cleaned.coresAbas ? {coresAbas: cleaned.coresAbas} : {};
-      }
-      if (Array.isArray(d.colecoes)) {
-        colecoes = d.colecoes.filter(c => c && typeof c === 'object' && !Array.isArray(c) && (typeof c.nome === 'string' || typeof c.id === 'string'));
-        gravarJSON(COLECOES_KEY, colecoes);
-      }
-      if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
-        const imp = sanitizarConquistasParaSync(d.conquistas);
-        const alterados = [];
-        Object.entries(imp).forEach(([id, ent]) => {
-          const antesStr = JSON.stringify(conquistasSync[id] || null);
-          const mesclada = typeof mesclarEntradaConquista === 'function'
-            ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
-          conquistasSync[id] = mesclada;
-          if (JSON.stringify(mesclada) !== antesStr) alterados.push(id);
-        });
-        gravarJSON(CONQUISTAS_KEY, conquistasSync);
-        if (alterados.length) {
-          try {
-            const env = lerJSON('hub-conq-enviadas-v1', {});
-            alterados.forEach(id => { delete env[id]; });
-            localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(env));
-          } catch {}
-        }
-      }
-      if (d.conquistasCfg) {
-        const psnWorkerLocal = conquistasCfg.psnWorker || '';
-        const psnKeyLocal = conquistasCfg.psnKey || '';
-        const remLocal = {...(conquistasCfg.removidos || {})};
-        const travLocal = {...(conquistasCfg.travados || {})};
-        const proxCfg = normalizarConqCfg(d.conquistasCfg);
-        proxCfg.psnKey = '';
-        // Não ressuscita remoções ou travamentos antigos de backup sobre estado local ativo
-        if (Object.keys(conquistasSync || {}).length > 0) {
-          proxCfg.removidos = remLocal;
-          if (Object.keys(travLocal).length > 0) proxCfg.travados = travLocal;
-        }
-        if (proxCfg.psnWorker && proxCfg.psnWorker !== psnWorkerLocal) {
-          const aceitarWorker = confirm(`Este backup aponta o Worker PlayStation para:\n${proxCfg.psnWorker}\n\nAceitar este endereço? (A chave atual do Worker será limpa por segurança.)`);
-          if (!aceitarWorker) {
-            proxCfg.psnWorker = psnWorkerLocal;
-          }
-        }
-        const cfgMesclada = typeof mesclarConqCfg === 'function'
-          ? mesclarConqCfg(null, conquistasCfg, proxCfg)
-          : proxCfg;
-        if (cfgMesclada.psnWorker === psnWorkerLocal && psnKeyLocal) cfgMesclada.psnKey = psnKeyLocal;
-        else cfgMesclada.psnKey = '';
-        conquistasCfg = cfgMesclada;
-        try {
-          if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
-          else localStorage.removeItem('hub-psn-key-v1');
-        } catch {}
-        gravarJSON(CONQ_CFG_KEY, conquistasCfg);
-      }
-      gravarEdicoes(); gravarJSON(NOVOS_KEY, novos); gravarJSON(CAPAS_KEY, capas);
-      gravarFontes(); gravarJSON(PERFIL_KEY, perfil);
-      if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
-    } finally {
-      if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = prevAntigo;
-    }
-    if (typeof syncImportacaoConcluida === 'function') syncImportacaoConcluida();
+    const {descartados, chavesIgnoradas} = aplicarDadosBackup(d);
     recarregarItens(); montarFontes();
     if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
     if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();
     render();
-    toast(descartados > 0 ? `Backup importado (${descartados} item(ns) inválido(s) ignorado(s)).` : 'Backup importado.');
+    const notasToast = [];
+    if (descartados > 0) notasToast.push(`${descartados} item(ns) inválido(s) ignorado(s)`);
+    if (chavesIgnoradas) notasToast.push('chaves de API ignoradas por segurança');
+    toast(notasToast.length ? `Backup importado (${notasToast.join('; ')}).` : 'Backup importado.');
   };
   r.readAsText(file);
 }

@@ -22,8 +22,25 @@ if ('serviceWorker' in navigator) {
   const tinhaControlador = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').catch(() => {});
   let recarregou = false;
+  let reloadPendente = false;
+  const tentarReloadSW = () => {
+    if (!reloadPendente || recarregou) return;
+    if (document.querySelector('dialog[open]')) return;
+    recarregou = true;
+    location.reload();
+  };
+  document.querySelectorAll('dialog').forEach(dlg => {
+    dlg.addEventListener('close', () => setTimeout(tentarReloadSW, 150));
+  });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (tinhaControlador && !recarregou) { recarregou = true; location.reload(); }
+    if (!tinhaControlador || recarregou) return;
+    if (document.querySelector('dialog[open]')) {
+      reloadPendente = true;
+      if (typeof toast === 'function') toast('Nova versão pronta — será aplicada ao fechar esta janela.');
+    } else {
+      recarregou = true;
+      location.reload();
+    }
   });
 }
 iniciarConquistasSteam();

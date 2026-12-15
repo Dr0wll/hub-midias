@@ -1,13 +1,13 @@
 /* Service worker do Hub: abre offline e atualiza sozinho.
    Estratégia: rede primeiro para a página; pré-cache exato com ?v= dos
    CSS/JS para abrir offline na primeira visita. */
-const CACHE = 'hub-v17';
+const CACHE = 'hub-v18';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.json?v=2',
   'css/base.css?v=54', 'css/conquistas.css?v=9', 'css/extras.css?v=1',
-  'js/core.js?v=24', 'js/catalogo.js?v=46', 'js/midias.js?v=20', 'js/firebase.js?v=28',
-  'js/concluidas.js?v=11', 'js/conquistas.js?v=18', 'js/ids.js?v=1', 'js/syncmerge.js?v=9',
-  'js/extras.js?v=13', 'js/app.js?v=8'
+  'js/core.js?v=25', 'js/catalogo.js?v=47', 'js/midias.js?v=21', 'js/firebase.js?v=29',
+  'js/concluidas.js?v=12', 'js/conquistas.js?v=19', 'js/ids.js?v=1', 'js/syncmerge.js?v=10',
+  'js/extras.js?v=14', 'js/app.js?v=9'
 ];
 const ICONES = ['icon-192.png', 'icon-512.png'];
 
@@ -32,18 +32,23 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (e.request.mode === 'navigate') {
-    e.respondWith(
-      fetch(e.request)
-        .then(resp => {
-          if (resp.ok) {
-            const copia = resp.clone();
-            e.waitUntil(caches.open(CACHE).then(c => c.put('index.html', copia)));
-            return resp;
-          }
-          return caches.match('index.html', {ignoreSearch: true}).then(cached => cached || resp);
-        })
-        .catch(() => caches.match('index.html', {ignoreSearch: true}))
-    );
+    e.respondWith((async () => {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+      try {
+        const resp = await fetch(e.request, ctrl ? {signal: ctrl.signal} : undefined);
+        if (timer) clearTimeout(timer);
+        if (resp.ok) {
+          const copia = resp.clone();
+          e.waitUntil(caches.open(CACHE).then(c => c.put('index.html', copia)));
+          return resp;
+        }
+        return (await caches.match('index.html', {ignoreSearch: true})) || resp;
+      } catch {
+        if (timer) clearTimeout(timer);
+        return caches.match('index.html', {ignoreSearch: true});
+      }
+    })());
     return;
   }
   if (url.searchParams.has('v')) {

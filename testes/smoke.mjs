@@ -597,4 +597,250 @@ teste('diagnostico conta jogos PSN separadamente dos jogos Steam', () => {
   assert.equal(d.conquistas.psn, 1);
 });
 
+teste('I1: ocultos converge independente da ordem, gravarJSON retorna false na quota e guarda protege edicoes/remoto zerado', () => {
+  const cfgA = ctxSync.mesclarConqCfg({}, {ocultos: ['200', '100']}, {ocultos: ['100', '200']});
+  const cfgB = ctxSync.mesclarConqCfg({}, {ocultos: ['100', '200']}, {ocultos: ['200', '100']});
+  assert.deepEqual([...cfgA.ocultos], ['100', '200']);
+  assert.equal(ctxSync.syncIgual(cfgA.ocultos, cfgB.ocultos), true, 'ordem de ocultos deve convergir sem loop');
+
+  let agendou = 0;
+  const fakeEl = () => ({textContent: '', classList: {add: () => {}, remove: () => {}}});
+  const ctxCore = {
+    console, Intl, Date,
+    setTimeout: () => 0, clearTimeout: () => {},
+    document: {documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}}, querySelector: () => null, getElementById: fakeEl},
+    localStorage: {getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {}},
+    agendarEnvio: () => { agendou++; }
+  };
+  ctxCore.window = ctxCore;
+  vm.createContext(ctxCore);
+  vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8'), ctxCore);
+  ctxCore.SYNC_KEYS_LIST = [ctxCore.EDICOES_KEY];
+  assert.equal(ctxCore.gravarJSON(ctxCore.EDICOES_KEY, {a: {s: 'Jogando'}}), false);
+  assert.equal(agendou, 0, 'quota cheia nao pode disparar sync');
+
+  const ctxFb = criarContextoConquistas();
+  const base12 = {};
+  for (let i = 0; i < 12; i++) base12['k' + i] = {s: 'Jogando'};
+  ctxFb.__set({
+    syncBase: {edicoes: base12, novos: [{key: 'k0', id: 'k0', c: 'jogo', t: 'J0'}], capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    novos: [{key: 'k0', id: 'k0', c: 'jogo', t: 'J0'}],
+    edicoes: {} // só edicoes sumiu/corrompeu
+  });
+  ctxFb.aplicarRemoto({
+    escalaNotas: 10,
+    edicoes: base12,
+    novos: [{key: 'k0', id: 'k0', c: 'jogo', t: 'J0'}],
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  });
+  assert.equal(Object.keys(ctxFb.__get('edicoes')).length, 12, 'edicoes vazia nao apaga remoto');
+
+  // Documento remoto totalmente zerado nao apaga biblioteca local >= 10 itens
+  const novos12 = Array.from({length: 12}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'J' + i}));
+  ctxFb.__set({
+    syncBase: {edicoes: base12, novos: novos12, capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    novos: novos12,
+    edicoes: base12
+  });
+  ctxFb.aplicarRemoto({escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}});
+  assert.equal(ctxFb.__get('novos').length, 12, 'remoto zerado preserva biblioteca local');
+});
+
+teste('I2: conquistas recusam lista zerada/parcial, achsStr lixo, clamp done<=tot, 1-match idiomas e PSN null/duplicado', async () => {
+  const ctx = carregar('js/syncmerge.js');
+  // Lista zerada sobre resumo-sem-lista (49/54) nao grava achsStr zerada
+  const rResumo = ctx.mesclarEntradaConquista(
+    {n: 'BG3', tot: 54, done: 49, ult: 100},
+    {n: 'BG3', tot: 54, done: 0, ult: 200, achsStr: JSON.stringify([['A','','','',0,0,0],['B','','','',0,0,0]])}
+  );
+  assert.equal(rResumo.done, 49);
+  assert.equal(rResumo.achsStr, undefined);
+
+  // achsStr corrompido nao vence nem quebra e done faz clamp em tot
+  const rLixo = ctx.mesclarEntradaConquista(
+    {n: 'G', tot: 10, done: 5, ult: 100, achsStr: JSON.stringify([['A','','','',0,1,10]])},
+    {n: 'G', tot: 10, done: 999, ult: 200, achsStr: '{lixo'}
+  );
+  assert.equal(rLixo.done, 10);
+  assert.equal(JSON.parse(rLixo.achsStr).length, 1);
+
+  // 1 nome igual (<50%) entre idiomas diferentes nao infla tot
+  const aPT = [['Comum','','','',0,1,10], ['PT2','','','',0,1,20], ['PT3','','','',0,0,0], ['PT4','','','',0,0,0]];
+  const aEN = [['Comum','','','',0,0,0], ['EN2','','','',0,0,0], ['EN3','','','',0,0,0]];
+  const rLang = ctx.mesclarEntradaConquista(
+    {n: 'Game', tot: 4, done: 2, ult: 100, achsStr: JSON.stringify(aPT)},
+    {n: 'Game', tot: 3, done: 0, ult: 200, achsStr: JSON.stringify(aEN)}
+  );
+  assert.equal(rLang.tot, 4);
+  assert.equal(JSON.parse(rLang.achsStr).length, 4);
+
+  // Overrides com lista parcial sobre resumo nao colapsam done, PSN filtra null e deduplica
+  const ctxC = criarContextoConquistas({
+    fetch: async url => {
+      if (String(url).includes('/titles')) {
+        return {ok: true, status: 200, json: async () => ({ok: true, titles: [
+          {id: 'NPWR_DUP', name: 'Astro', tot: 44, done: 44, ult: 500, plat: 1},
+          {id: 'NPWR_DUP', name: 'Astro', tot: 44, done: 0, ult: 100}
+        ]})};
+      }
+      if (String(url).includes('/trophies')) {
+        return {ok: true, status: 200, json: async () => ({ok: true, tot: 2, done: 1, ult: 300, achs: [null, ['Trofeu 1','','','',0,1,300], null]})};
+      }
+      return {ok: false, status: 404, json: async () => ({ok: false})};
+    }
+  });
+  ctxC.__set({conquistasCfg: {...ctxC.__get('conquistasCfg'), psnWorker: 'https://w.example', removidos: {}, travados: {'9': {'0': 1}}}, idbGravarSteam: async () => {}});
+  const ovRes = ctxC.aplicarOverridesJogo('9', {n: 'X', tot: 54, done: 49, achs: [['A','','','',0,1,10], ['B','','','',0,0,0]]});
+  assert.equal(ovRes.done, 48, 'override parcial deve ajustar relativamente a done existente');
+
+  await ctxC.sincronizarPSN(true);
+  assert.equal(ctxC.__get('conquistasSync')['psn:NPWR_DUP'].done, 44, 'deduplicacao PSN preserva maior progresso');
+
+  const trRes = await ctxC.buscarTrofeusPsnPorId('psn:NPWR_NOVO');
+  assert.equal(trRes.ok, true);
+  assert.equal(trRes.achs.length, 1, 'null em achs da PSN deve ser filtrado');
+});
+
+teste('I3: XSS em g/n bloqueado, schema valida tipos e backup recusa chaves e preserva secoes ausentes', () => {
+  const mkEl = (id = '') => ({
+    id, value: id === 'n-c' ? 'jogo' : '', style: {}, hidden: false, disabled: false, innerHTML: '', textContent: '',
+    addEventListener: () => {}, querySelector: () => null, querySelectorAll: () => [], dispatchEvent: () => {}
+  });
+  const elsById = new Map();
+  const getEl = id => { if (!elsById.has(id)) elsById.set(id, mkEl(id)); return elsById.get(id); };
+  const ctxM = {
+    console, Intl, setTimeout: () => 0, clearTimeout: () => {},
+    document: {documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}}, querySelector: () => null, getElementById: getEl},
+    localStorage: {getItem: () => null, setItem: () => {}, removeItem: () => {}},
+    toast: () => {}, atualizarSelects: () => {}, melhorarSelects: () => {}, criarPeekRating: () => {}, inicializarHoldButton: () => {},
+    CATS: {jogo:{label:'Jogos', opts:['Na fila']}, audiovisual:{label:'Audiovisual', opts:['Na fila']}, livro:{label:'Leitura', opts:['Na fila']}},
+    OPCOES_TIPO: {jogo:['Jogo','DLC']}, atual: () => 'Na fila', grupo: () => 'fila', tipoOf: () => 'Jogo', ehDlc: () => false, capaDe: () => '',
+    progPadraoUn: () => 'h', idsConquistaDe: () => [], ehJogoPsn: () => false, idPsnLimpo: x => x,
+    gravarFontes: () => {}, montarFontes: () => {}, normalizarFontes: () => {}, gravarJSON: () => {}, lerJSON: (k, d) => d,
+    esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+    ITEMS: []
+  };
+  vm.createContext(ctxM);
+  vm.runInContext(readFileSync(join(raiz, 'js/midias.js'), 'utf8'), ctxM);
+  const host = {innerHTML: '', querySelectorAll: () => [], querySelector: () => null, addEventListener: () => {}};
+  ctxM.montarCamposFormulario(host, {key: 'k1', c: 'jogo', t: 'T', g: '1"><img src=x onerror=alert(1)>', n: '9"><svg onload=alert(1)>', tags: [], s: 'Na fila'});
+  assert.equal(host.innerHTML.includes('<img src=x'), false, 'campo g deve ser escapado');
+  assert.equal(host.innerHTML.includes('<svg onload'), false, 'campo n deve ser escapado');
+
+  const ctxB = carregar('js/concluidas.js');
+  ctxB.novos = [{key: 'n1', id: 'n1', c: 'jogo', t: 'Existente'}];
+  ctxB.chaves = {igdbId: 'MINHA_CHAVE'};
+  ctxB.edicoes = {};
+  ctxB.capas = {n1: {u: 'https://capa-atual'}};
+  ctxB.colecoes = [];
+  ctxB.perfil = {};
+  ctxB.configFontes = {ordem: [], on: {}};
+  ctxB.conquistasSync = {};
+  ctxB.conquistasCfg = {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam'};
+  ctxB.migrarNotasObjeto = () => false;
+  ctxB.normalizarFontes = () => {};
+  ctxB.normalizarConqCfg = x => x;
+  ctxB.gravarEdicoes = () => {};
+  ctxB.gravarFontes = () => {};
+  ctxB.gravarJSON = () => true;
+  ctxB.KEYS_KEY = 'k'; ctxB.NOVOS_KEY = 'nv'; ctxB.CAPAS_KEY = 'cp'; ctxB.COLECOES_KEY = 'cl'; ctxB.PERFIL_KEY = 'pf'; ctxB.CONQUISTAS_KEY = 'cq'; ctxB.CONQ_CFG_KEY = 'cc';
+
+  const res = ctxB.aplicarDadosBackup({
+    versao: 2,
+    escalaNotas: 10,
+    exportadoEm: '2026-12-01T12:00:00Z',
+    edicoes: {n1: {g: 'abc<script>', video: 'javascript:alert(1)', n: 9}},
+    chaves: {proxyIgdb: 'https://malicioso.example', igdbId: 'OUTRO'}
+  }, {confirmar: () => true, agoraMs: 1800000000000});
+  assert.equal(res.chavesIgnoradas, true);
+  assert.equal(ctxB.chaves.igdbId, 'MINHA_CHAVE', 'backup nao pode sobrescrever chaves locais');
+  assert.equal(ctxB.novos.length, 1, 'ausencia de novos no backup preserva novos locais');
+  assert.equal(ctxB.edicoes.n1.g, null, 'g invalido vira null');
+  assert.equal(ctxB.edicoes.n1.video, null, 'video com javascript: vira null');
+});
+
+teste('I4: truncamento de carimbo futuro e preservacao de carimbo unchanged (SYNC-8)', () => {
+  const agora = 1_765_000_000_000;
+  const futuro30d = agora + 30 * 86400 * 1000;
+  const b = base();
+  const l = base(); l.edicoes.m1.n = 8;
+  const r = base(); r.edicoes.m1.n = 10;
+  const res = ctxSync.syncMesclar(b, l, r, {'edicoes|m1|n': agora + 5000}, {'edicoes|m1|n': futuro30d}, agora);
+  assert.ok(res.carimbos['edicoes|m1|n'] <= agora + 10 * 60 * 1000, 'carimbo futuro deve ser truncado');
+
+  // SYNC-8: editar outro campo nao pode recarimbar campo ja sujo que nao mudou
+  const b2 = base();
+  const ant = base(); ant.edicoes.m1.n = 8;
+  const car0 = ctxSync.syncCarimbar(b2, ant, 1000, {});
+  const dep = base(); dep.edicoes.m1.n = 8; dep.edicoes.m1.k = '2026-12-10';
+  const car1 = ctxSync.syncCarimbar(b2, dep, 5000, car0, ant);
+  assert.equal(car1['edicoes|m1|n'], 1000, 'campo n unchanged mantem carimbo original');
+  assert.equal(car1['edicoes|m1|k'], 5000, 'campo k alterado ganha novo carimbo');
+});
+
+teste('I5/I6: indice de DLCs O(1), memoizacao de conquistas, negativo de capa so sem erro e csel tabindex=-1', async () => {
+  const ctxC = {
+    console, Intl,
+    document: {documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}}, querySelector: () => null, querySelectorAll: () => [], createElement: tag => {
+      const attrs = {}, children = [];
+      return {tag, className: '', innerHTML: '', dataset: {}, attributes: attrs, style: {}, classList: {contains: () => false, add: () => {}, remove: () => {}, toggle: () => {}}, setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: k => attrs[k] || null, appendChild: c => children.push(c), querySelector: s => s === '.csel-trigger' ? {disabled: false, setAttribute: () => {}} : (s === '.csel-label' ? {innerHTML: ''} : (s === '.csel-list' ? {innerHTML: ''} : null)), parentNode: {insertBefore: () => {}}};
+    }},
+    localStorage: {getItem: () => null, setItem: () => {}, removeItem: () => {}}
+  };
+  ctxC.window = ctxC;
+  vm.createContext(ctxC);
+  vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8') + '\nthis.__dlcsDe = dlcsDe; this.__sincronizarSelect = sincronizarSelect; this.__setItems = v => { ITEMS = v; };', ctxC);
+  ctxC.__setItems([
+    {key: 'j1', c: 'jogo', t: 'Base'},
+    {key: 'd1', c: 'jogo', tipo: 'DLC', t: 'DLC 1', base: 'j1'}
+  ]);
+  assert.equal(ctxC.__dlcsDe('j1').length, 1);
+
+  const listEl = {innerHTML: ''};
+  const selFake = {
+    options: [{textContent: 'A', dataset: {}}, {textContent: 'B', dataset: {}}],
+    selectedIndex: 0,
+    disabled: false,
+    classList: {contains: () => false, add: () => {}},
+    getAttribute: () => null,
+    closest: () => null,
+    parentNode: {insertBefore: () => {}},
+    parentElement: {
+      classList: {contains: c => c === 'csel', remove: () => {}},
+      querySelector: s => s === '.csel-trigger' ? {disabled: false, setAttribute: () => {}} : (s === '.csel-label' ? {innerHTML: ''} : listEl)
+    }
+  };
+  ctxC.__sincronizarSelect(selFake);
+  assert.ok(listEl.innerHTML.includes('tabindex="-1"'), 'opcoes fechadas do csel devem sair do Tab');
+
+  // buscarCapasPendentes nao grava null quando rede/API falha
+  const statusEl = {textContent: ''};
+  const btnEl = {disabled: false};
+  const ctxMid = {
+    console, Intl, setTimeout, clearTimeout, AbortController,
+    navigator: {onLine: true},
+    document: {getElementById: id => id === 'buscarCapas' ? btnEl : (id === 'kstatus' ? statusEl : null), querySelector: () => null},
+    localStorage: {getItem: () => null, setItem: () => {}, removeItem: () => {}},
+    lerJSON: (k, d) => d, gravarJSON: () => true, render: () => {}, notificar: () => {},
+    normBusca: s => String(s || '').toLowerCase(),
+    tipoOf: () => 'Livro',
+    fetch: async () => { throw new Error('Network down'); },
+    ITEMS: [{key: 'liv1', c: 'livro', tipo: 'Livro', t: 'Duna'}],
+    KEYS_KEY: 'k', CAPAS_KEY: 'cp', FUNDOS_KEY: 'fd'
+  };
+  vm.createContext(ctxMid);
+  vm.runInContext(readFileSync(join(raiz, 'js/midias.js'), 'utf8') + '\nthis.__capas = () => capas;', ctxMid);
+  await ctxMid.buscarCapasPendentes();
+  assert.equal(ctxMid.__capas()['liv1'], undefined, 'falha de rede nao pode marcar capa como null definitivo');
+
+  const ctxCq = criarContextoConquistas();
+  ctxCq.__set({conquistasSync: {'10': {n: 'G', tot: 2, done: 1, ult: 100}}});
+  const m1 = ctxCq.conquistasMapaRaw();
+  const m2 = ctxCq.conquistasMapaRaw();
+  assert.equal(m1, m2, 'conquistasMapaRaw deve retornar mesma instancia memoizada');
+  ctxCq.invalidarCacheConquistas();
+  const m3 = ctxCq.conquistasMapaRaw();
+  assert.notEqual(m1, m3, 'invalidarCacheConquistas renova cache');
+});
+
 rodarTestes();

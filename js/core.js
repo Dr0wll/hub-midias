@@ -13,11 +13,35 @@ const GRUPO_DE = {
   'No aguardo':'aguardo','Abandonado':'abandonado'
 };
 
+function registrarErroApp(origem, err){
+  try {
+    const lista = Array.isArray(window.__errosApp) ? window.__errosApp : (window.__errosApp = []);
+    const msg = `${origem}: ${err?.message || String(err || 'erro desconhecido')}`;
+    lista.push({em: Date.now(), msg: msg.slice(0, 240)});
+    if (lista.length > 10) lista.splice(0, lista.length - 10);
+  } catch {}
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('error', e => registrarErroApp('js', e?.error || e?.message || 'erro'));
+  window.addEventListener('unhandledrejection', e => registrarErroApp('promise', e?.reason || 'rejeição'));
+}
 const NOVOS_KEY = 'hub-midias-novos-v1', EDICOES_KEY = 'hub-midias-edicoes-v1', STATUS_ANTIGO_KEY = 'hub-midias-status-v1', NOTA_MIG_KEY = 'hub-midias-notas-10-v1';
 function lerJSON(k, d){ try { return JSON.parse(localStorage.getItem(k) || JSON.stringify(d)); } catch(e){ return d; } }
 function gravarJSON(k, v){
-  try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){}
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+  } catch(e) {
+    registrarErroApp('storage:' + k, e);
+    if (typeof window !== 'undefined') window.__erroArmazenamento = 'Armazenamento local cheio (localStorage). Exporte um backup e libere espaço.';
+    const agora = Date.now();
+    if (typeof toast === 'function' && (!gravarJSON._ultAviso || agora - gravarJSON._ultAviso > 10000)) {
+      gravarJSON._ultAviso = agora;
+      toast('Armazenamento local cheio! Não foi possível salvar todas as alterações neste aparelho.');
+    }
+    return false;
+  }
   if ((SYNC_KEYS_LIST || []).includes(k) && typeof agendarEnvio === 'function') agendarEnvio();
+  return true;
 }
 function migrarNotasObjeto(ed, nv){
   let mudou = false;
@@ -50,6 +74,19 @@ try {
 const PERFIL_KEY = 'hub-midias-perfil-v1';
 let perfil = lerJSON(PERFIL_KEY, {});
 let ITEMS = [];
+let _dlcsPorBase = new Map(), _dlcsPorBaseItems = null;
+function reconstruirIndiceDlcs(){
+  const mapa = new Map();
+  for (const x of ITEMS) {
+    if (x && x.c === 'jogo' && (x.tipo || 'Jogo') === 'DLC' && x.base) {
+      let arr = mapa.get(x.base);
+      if (!arr) { arr = []; mapa.set(x.base, arr); }
+      arr.push(x);
+    }
+  }
+  _dlcsPorBase = mapa;
+  _dlcsPorBaseItems = ITEMS;
+}
 function recarregarItens(){
   ITEMS = (Array.isArray(novos) ? novos : [])
     .filter(n => n && typeof n === 'object' && typeof n.t === 'string' && n.t.trim() && CATS[n.c])
@@ -58,6 +95,7 @@ function recarregarItens(){
       return {...n, ...(edicoes[key] || {}), key, novo: true};
     })
     .filter(x => !x.removido);
+  reconstruirIndiceDlcs();
 }
 function gravarEdicoes(){ gravarJSON(EDICOES_KEY, edicoes); }
 recarregarItens();
@@ -305,7 +343,10 @@ function fmtProg(i){
 }
 const TIPOS_MANGA = ['Mangá', 'Manhwa', 'Webtoon'];
 const ehMangaTipo = t => TIPOS_MANGA.includes(t);
-const dlcsDe = key => ITEMS.filter(x => ehDlc(x) && x.base === key);
+const dlcsDe = key => {
+  if (_dlcsPorBaseItems !== ITEMS) reconstruirIndiceDlcs();
+  return _dlcsPorBase.get(key) || [];
+};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const urlSegura = u => {
   const s = String(u || '').trim();
@@ -320,7 +361,17 @@ const fmtData = s => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
 };
-const normBusca = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const _normBuscaCache = new Map();
+const normBusca = s => {
+  const raw = String(s ?? '');
+  if (raw.length <= 160 && _normBuscaCache.has(raw)) return _normBuscaCache.get(raw);
+  const res = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (raw.length <= 160) {
+    if (_normBuscaCache.size > 2000) _normBuscaCache.clear();
+    _normBuscaCache.set(raw, res);
+  }
+  return res;
+};
 const ROMANO_SIGLA = {ii:'2', iii:'3', iv:'4', v:'5', vi:'6', vii:'7', viii:'8', ix:'9', x:'10'};
 const SIGLA_ARTIGOS = new Set(['the', 'a', 'an', 'o', 'os', 'as']);
 const SIGLA_CONECTORES = new Set(['part', 'parte', 'episode', 'episodio', 'chapter', 'capitulo', 'vol', 'volume']);
@@ -542,6 +593,7 @@ function fecharSelects(exceto){
     c.classList.remove('is-open');
     const tr = c.querySelector('.csel-trigger');
     if (tr) tr.setAttribute('aria-expanded', 'false');
+    c.querySelectorAll('.csel-opt').forEach(o => { o.tabIndex = -1; });
   });
 }
 
@@ -580,11 +632,12 @@ function sincronizarSelect(sel){
   lbl.innerHTML = (corAtual ? `<span class="dot-chip" style="--c:${corAtual}"></span>` : '') + esc(lblDe(atualOpt)) + cntDe(atualOpt);
   tr.disabled = !!sel.disabled;
   if (sel.disabled) { wrap.classList.remove('is-open'); tr.setAttribute('aria-expanded', 'false'); }
+  const optTab = wrap.classList.contains('is-open') ? '0' : '-1';
   list.innerHTML = opts.map((o, k) => {
     const t = o.textContent;
     const cor = corDe(o);
     const on = k === idx;
-    return `<button type="button" class="csel-opt${on ? ' is-selected' : ''}" role="option" aria-selected="${on}" data-csel-idx="${k}"><span class="csel-opt-txt">${cor ? `<span class="dot-chip" style="--c:${cor}"></span>` : ''}${esc(t)}</span>${cntDe(o)}<svg class="csel-check" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8"/></svg></button>`;
+    return `<button type="button" class="csel-opt${on ? ' is-selected' : ''}" role="option" aria-selected="${on}" tabindex="${optTab}" data-csel-idx="${k}"><span class="csel-opt-txt">${cor ? `<span class="dot-chip" style="--c:${cor}"></span>` : ''}${esc(t)}</span>${cntDe(o)}<svg class="csel-check" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8"/></svg></button>`;
   }).join('');
 }
 
@@ -594,6 +647,22 @@ function melhorarSelects(root = document){
 }
 
 function iniciarSelects(){
+  const abrirWrap = (wrap, focarIdx = null) => {
+    const tr = wrap?.querySelector('.csel-trigger');
+    if (!wrap || !tr || tr.disabled) return;
+    fecharSelects(wrap);
+    wrap.classList.add('is-open');
+    tr.setAttribute('aria-expanded', 'true');
+    const opts = [...wrap.querySelectorAll('.csel-opt')];
+    opts.forEach(o => { o.tabIndex = 0; });
+    if (focarIdx != null && opts.length) {
+      const alvo = opts[Math.max(0, Math.min(opts.length - 1, focarIdx))];
+      alvo?.focus();
+    }
+    if (wrap.classList.contains('csel-inline')) {
+      setTimeout(() => { wrap.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }, 180);
+    }
+  };
   document.addEventListener('click', e => {
     const opt = e.target.closest('.csel-opt');
     if (opt) {
@@ -617,15 +686,51 @@ function iniciarSelects(){
       if (tr.disabled) return;
       const wrap = tr.closest('.csel');
       const abrir = !wrap.classList.contains('is-open');
-      fecharSelects(abrir ? wrap : null);
-      wrap.classList.toggle('is-open', abrir);
-      tr.setAttribute('aria-expanded', String(abrir));
-      if (abrir && wrap.classList.contains('csel-inline')) {
-        setTimeout(() => { wrap.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }, 180);
-      }
+      if (abrir) abrirWrap(wrap);
+      else fecharSelects();
       return;
     }
     if (!e.target.closest('.csel')) fecharSelects();
+  });
+  document.addEventListener('keydown', e => {
+    const tr = e.target.closest?.('.csel-trigger');
+    if (tr) {
+      const wrap = tr.closest('.csel');
+      const sel = wrap?.querySelector('select.csel-native');
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const cur = sel && sel.selectedIndex >= 0 ? sel.selectedIndex : 0;
+        abrirWrap(wrap, cur);
+      } else if (e.key === 'Escape' && wrap?.classList.contains('is-open')) {
+        e.preventDefault();
+        fecharSelects();
+      }
+      return;
+    }
+    const opt = e.target.closest?.('.csel-opt');
+    if (!opt) return;
+    const wrap = opt.closest('.csel');
+    const opts = [...wrap.querySelectorAll('.csel-opt')];
+    const i = opts.indexOf(opt);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      opts[(i + 1) % opts.length]?.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      opts[(i - 1 + opts.length) % opts.length]?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      opts[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      opts[opts.length - 1]?.focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      fecharSelects();
+      wrap.querySelector('.csel-trigger')?.focus();
+    } else if (e.key === 'Tab') {
+      fecharSelects();
+    }
   });
 }
 

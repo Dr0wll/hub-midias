@@ -146,10 +146,22 @@ function patchIdsConquista(idsList, prioOpt){
   return out;
 }
 
+let _steamIdIdx = new Map(), _steamIdIdxItems = null;
 function jogoPorSteamId(appId){
   const sid = String(appId || '');
   if (!sid) return null;
-  return ITEMS.find(i => i.c === 'jogo' && idsConquistaDe(i).includes(sid)) || null;
+  if (_steamIdIdxItems !== ITEMS) {
+    const idx = new Map();
+    for (const i of ITEMS) {
+      if (!i || i.c !== 'jogo') continue;
+      for (const cid of idsConquistaDe(i)) {
+        if (!idx.has(cid)) idx.set(cid, i);
+      }
+    }
+    _steamIdIdx = idx;
+    _steamIdIdxItems = ITEMS;
+  }
+  return _steamIdIdx.get(sid) || null;
 }
 
 function idPrincipalConquistaDe(jogo, mapaOpt){
@@ -203,30 +215,59 @@ function definirPrioridadeConqJogo(jogoKey, prioVal){
   toast(`Prioridade de “${j.t}” definida: ${lbl}.`);
 }
 
+let _conqMapaVer = 0, _conqMapaCache = null;
+function invalidarCacheConquistas(){
+  _conqMapaVer++;
+  _conqMapaCache = null;
+}
 function salvarConqCfg(dispararSync = true){
   conquistasCfg = normalizarConqCfg(conquistasCfg);
+  invalidarCacheConquistas();
   gravarJSON(CONQ_CFG_KEY, conquistasCfg);
   if (dispararSync) agendarEnvio();
 }
 
 function conquistasMapaRaw(){
+  const syncRef = typeof conquistasSync !== 'undefined' ? conquistasSync : null;
+  const localRef = typeof steamLocal !== 'undefined' ? steamLocal : null;
+  const remObj = (conquistasCfg && conquistasCfg.removidos) || {};
+  const syncLen = syncRef && typeof syncRef === 'object' ? Object.keys(syncRef).length : 0;
+  const localLen = localRef && typeof localRef === 'object' ? Object.keys(localRef).length : 0;
+  const remLen = Object.keys(remObj).length;
+  if (_conqMapaCache
+      && _conqMapaCache.ver === _conqMapaVer
+      && _conqMapaCache.syncRef === syncRef
+      && _conqMapaCache.localRef === localRef
+      && _conqMapaCache.syncLen === syncLen
+      && _conqMapaCache.localLen === localLen
+      && _conqMapaCache.remLen === remLen) {
+    return _conqMapaCache.mapa;
+  }
+  const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+  const filtrarAchs = arr => Array.isArray(arr) ? arr.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null) : null;
   const out = {};
-  const srcs = [conquistasSync, steamLocal];
+  const srcs = [syncRef, localRef];
   const qtdDesbloq = achs => (Array.isArray(achs) ? achs.filter(a => a && a[5]).length : 0);
   for (const src of srcs) {
     if (!src || typeof src !== 'object') continue;
     for (const [id, ent] of Object.entries(src)) {
       if (!ent || typeof ent !== 'object') continue;
-      if (conquistasCfg.removidos && conquistasCfg.removidos[id]) continue;
+      if (remObj[id]) continue;
       const cur = out[id];
-      const achsEnt = decodificarAchs(ent);
-      const temAchsEnt = Array.isArray(achsEnt) && achsEnt.length > 0;
-      const temAchsCur = cur && Array.isArray(cur.achs) && cur.achs.length > 0;
+      const achsEnt = filtrarAchs(decodificarAchs(ent));
+      const temAchsEnt = !!(achsEnt && achsEnt.length > 0);
+      const temAchsCur = !!(cur && Array.isArray(cur.achs) && cur.achs.length > 0);
+      const doneEnt = toInt(ent.done), totEnt = toInt(ent.tot), ultEnt = toInt(ent.ult);
       if (!cur) {
-        const cloned = {...ent};
+        const cloned = {...ent, done: doneEnt, tot: totEnt, ult: ultEnt};
         delete cloned.achsStr;
-        if (temAchsEnt) cloned.achs = achsEnt;
-        else delete cloned.achs;
+        if (temAchsEnt && !(doneEnt > 0 && qtdDesbloq(achsEnt) < doneEnt)) {
+          cloned.achs = achsEnt;
+          cloned.tot = Math.max(cloned.tot, achsEnt.length);
+        } else {
+          delete cloned.achs;
+        }
+        if (cloned.tot > 0 && cloned.done > cloned.tot) cloned.done = cloned.tot;
         out[id] = cloned;
       } else if (temAchsCur && temAchsEnt) {
         const dCur = qtdDesbloq(cur.achs);
@@ -234,10 +275,12 @@ function conquistasMapaRaw(){
         const maior = achsEnt.length > cur.achs.length || (achsEnt.length === cur.achs.length && dEnt > dCur) ? achsEnt : cur.achs;
         const menor = maior === achsEnt ? cur.achs : achsEnt;
         const porNome = new Map(menor.filter(a => a && a[0]).map(a => [String(a[0]).toLowerCase(), a]));
-        const temMatchPorNome = maior.some(a => a && a[0] && porNome.has(String(a[0]).toLowerCase()));
-        const usarFallbackIndice = !temMatchPorNome && maior.length === menor.length;
+        let matches = 0;
+        maior.forEach(a => { if (a && a[0] && porNome.has(String(a[0]).toLowerCase())) matches++; });
+        const matchMajoritario = menor.length > 0 && (matches / menor.length) >= 0.5;
+        const usarFallbackIndice = matches === 0 && maior.length === menor.length;
         let uniao;
-        if (!temMatchPorNome && !usarFallbackIndice) {
+        if (!matchMajoritario && !usarFallbackIndice) {
           uniao = dEnt > dCur ? achsEnt : (dCur > dEnt ? cur.achs : maior);
         } else {
           uniao = maior.map((a, idx) => {
@@ -250,41 +293,47 @@ function conquistasMapaRaw(){
             for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
             return copia;
           });
-          if (temMatchPorNome) {
+          if (matchMajoritario) {
             const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
             menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
           }
         }
-        const merged = (Number(ent.done || 0) > Number(cur.done || 0)) ? {...cur, ...ent} : {...ent, ...cur};
+        const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
         merged.achs = uniao;
-        merged.done = Math.max(Number(cur.done || 0), Number(ent.done || 0), qtdDesbloq(uniao));
-        merged.tot = Math.max(uniao.length, uniao === cur.achs ? Number(cur.tot || 0) : (uniao === achsEnt ? Number(ent.tot || 0) : Math.max(Number(cur.tot || 0), Number(ent.tot || 0))));
-        merged.ult = Math.max(Number(cur.ult || 0), Number(ent.ult || 0));
+        merged.done = Math.max(toInt(cur.done), doneEnt, qtdDesbloq(uniao));
+        merged.tot = Math.max(uniao.length, uniao === cur.achs ? toInt(cur.tot) : (uniao === achsEnt ? totEnt : Math.max(toInt(cur.tot), totEnt)));
+        if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
+        merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
         out[id] = merged;
       } else if (temAchsEnt && !temAchsCur) {
-        const merged = {...cur, ...ent};
+        const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
-        merged.achs = achsEnt;
-        merged.done = Math.max(Number(cur.done || 0), Number(ent.done || 0), qtdDesbloq(achsEnt));
-        merged.tot = Math.max(Number(cur.tot || 0), Number(ent.tot || 0), achsEnt.length);
-        merged.ult = Math.max(Number(cur.ult || 0), Number(ent.ult || 0));
+        const aceitaLista = !(toInt(cur.done) > 0 && qtdDesbloq(achsEnt) < toInt(cur.done));
+        if (aceitaLista) merged.achs = achsEnt;
+        else delete merged.achs;
+        merged.done = Math.max(toInt(cur.done), doneEnt, aceitaLista ? qtdDesbloq(achsEnt) : 0);
+        merged.tot = Math.max(toInt(cur.tot), totEnt, aceitaLista ? achsEnt.length : 0);
+        if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
+        merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
         out[id] = merged;
       } else {
-        const merged = (Number(ent.done || 0) > Number(cur.done || 0)) ? {...cur, ...ent} : {...ent, ...cur};
+        const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
         if (temAchsCur) merged.achs = cur.achs;
         else delete merged.achs;
-        merged.done = Math.max(Number(cur.done || 0), Number(ent.done || 0));
-        merged.tot = Math.max(Number(cur.tot || 0), Number(ent.tot || 0));
-        merged.ult = Math.max(Number(cur.ult || 0), Number(ent.ult || 0));
+        merged.done = Math.max(toInt(cur.done), doneEnt);
+        merged.tot = Math.max(toInt(cur.tot), totEnt);
+        if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
+        merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
         out[id] = merged;
       }
     }
   }
+  _conqMapaCache = {ver: _conqMapaVer, syncRef, localRef, syncLen, localLen, remLen, mapa: out};
   return out;
 }
 
@@ -297,6 +346,7 @@ function aplicarOverridesJogo(appId, ent){
   const temTrav = trav && typeof trav === 'object' && Object.keys(trav).length > 0;
   if (!temDest && !temTrav) return ent;
   if (!Array.isArray(ent.achs) || !ent.achs.length) return {...ent};
+  const baseDesbloq = ent.achs.filter(a => a && a[5]).length;
   let done = 0, ult = 0;
   const achs = ent.achs.map((a, idx) => {
     const k = String(idx);
@@ -315,9 +365,14 @@ function aplicarOverridesJogo(appId, ent){
     }
     return copia;
   });
+  const totFinal = Math.max(achs.length, Number(ent.tot || 0));
+  const doneAnt = Number(ent.done || 0);
+  const doneFinal = (doneAnt > baseDesbloq)
+    ? Math.max(0, Math.min(totFinal, doneAnt + (done - baseDesbloq)))
+    : Math.min(totFinal, done);
   const temPlatDef = achs.some(a => a && a[7] === 'platinum');
   const platina = temPlatDef ? (achs.some(a => a && a[5] && a[7] === 'platinum') ? 1 : 0) : (ent.platina ? 1 : 0);
-  return {...ent, tot: achs.length, done, platina, ult: ult || Number(ent.ult || 0), achs};
+  return {...ent, tot: totFinal, done: doneFinal, platina, ult: ult || Number(ent.ult || 0), achs};
 }
 
 function conquistasMapa(incluirOcultos = false){
@@ -546,6 +601,7 @@ function reconstruirConquistasSync(dispararSync = true){
   const depoisStr = JSON.stringify(novo);
   if (antesStr !== depoisStr) {
     conquistasSync = novo;
+    invalidarCacheConquistas();
     gravarJSON(CONQUISTAS_KEY, conquistasSync);
     if (dispararSync) agendarEnvio();
   }
@@ -695,18 +751,24 @@ async function processarArquivosSteam(arquivos, silencioso = false){
     }
     if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
     for (const [appId, entLida] of Object.entries(lidos)) {
-      const vivo = steamLocal[appId];
-      if (vivo && typeof mesclarEntradaConquista === 'function') {
-        const a = {...vivo, achsStr: Array.isArray(vivo.achs) ? JSON.stringify(vivo.achs) : vivo.achsStr};
+      const baseExist = steamLocal[appId] || (typeof conquistasSync !== 'undefined' ? conquistasSync[appId] : null);
+      if (baseExist && typeof mesclarEntradaConquista === 'function') {
+        const a = {...baseExist, achsStr: Array.isArray(baseExist.achs) ? JSON.stringify(baseExist.achs) : baseExist.achsStr};
         const b = {...entLida, achsStr: JSON.stringify(entLida.achs)};
         const merged = mesclarEntradaConquista(a, b);
-        const achsF = (typeof decodificarAchs === 'function' ? decodificarAchs(merged) : null) || entLida.achs;
-        steamLocal[appId] = {...merged, achs: achsF};
-        delete steamLocal[appId].achsStr;
+        const achsF = typeof decodificarAchs === 'function' ? decodificarAchs(merged) : null;
+        if (achsF && achsF.length) {
+          steamLocal[appId] = {...merged, achs: achsF};
+          delete steamLocal[appId].achsStr;
+        } else if (steamLocal[appId]) {
+          steamLocal[appId] = merged;
+          delete steamLocal[appId].achsStr;
+        }
       } else {
         steamLocal[appId] = entLida;
       }
     }
+    invalidarCacheConquistas();
     await idbGravarSteam('localData', steamLocal);
     reconstruirConquistasSync(true);
     const platQtd = sincronizarPlatinadosConquistas(silencioso);
@@ -771,10 +833,16 @@ async function conectarPastaSteam(){
 async function esquecerPastaSteam(){
   steamDirHandle = null;
   steamPermEstado = 'none';
-  steamLocal = {};
+  const preservado = {};
+  for (const [id, ent] of Object.entries(steamLocal || {})) {
+    if (ehJogoPsn(id) || ent?.online || ent?.psn) preservado[id] = ent;
+  }
+  steamLocal = preservado;
+  invalidarCacheConquistas();
   steamScanInfo = {lendo: false, ultimoEm: 0, jogos: 0, erro: ''};
   await idbApagarSteam('dirHandle');
-  await idbApagarSteam('localData');
+  if (Object.keys(preservado).length) await idbGravarSteam('localData', steamLocal);
+  else await idbApagarSteam('localData');
   atualizarStatusSteamUI();
   atualizarStatusPsnUI();
   render();
@@ -1127,6 +1195,7 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
     }
     return {ok: true, appId: sid, nome: steamLocal[sid].n, tot: steamLocal[sid].tot, done: steamLocal[sid].done};
   }
+  invalidarCacheConquistas();
   await idbGravarSteam('localData', steamLocal);
   let mudouCfg = false;
   if ((conquistasCfg.ocultos || []).includes(sid)) {
@@ -1162,6 +1231,18 @@ async function fetchComTimeout(url, opts = {}, ms = 15000){
   const tid = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
   try {
     return await fetch(url, ctrl ? {...opts, signal: ctrl.signal} : opts);
+  } finally {
+    if (tid) clearTimeout(tid);
+  }
+}
+
+async function fetchJsonComTimeout(url, opts = {}, ms = 15000){
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const tid = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+  try {
+    const resp = await fetch(url, ctrl ? {...opts, signal: ctrl.signal} : opts);
+    const data = await resp.json().catch(() => null);
+    return {resp, data};
   } finally {
     if (tid) clearTimeout(tid);
   }
@@ -1317,31 +1398,49 @@ async function sincronizarPSN(silencioso = false){
   renderControlesConquistas();
   if (st.cat === 'conquistas') renderConquistas();
   try {
-    const resp = await fetchComTimeout(`${workerUrl}/titles`, {
+    const {resp, data} = await fetchJsonComTimeout(`${workerUrl}/titles`, {
       method: 'GET',
       mode: 'cors',
       cache: 'no-store',
       headers: headersPsnWorker()
     }, 20000);
-    const data = await resp.json().catch(() => null);
     if (!resp.ok || !data || !data.ok) {
       throw new Error(data?.error || `HTTP ${resp.status}`);
     }
-    const titles = Array.isArray(data.titles) ? data.titles : [];
+    if (!Array.isArray(data.titles)) {
+      throw new Error('Resposta PSN inválida (sem lista de títulos).');
+    }
+    const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+    const unicos = new Map();
+    for (const t of data.titles) {
+      if (!t || !t.id) continue;
+      const tid = String(t.id);
+      const prevT = unicos.get(tid);
+      if (!prevT) { unicos.set(tid, t); continue; }
+      const dNovo = toInt(t.done), dPrev = toInt(prevT.done);
+      const totNovo = toInt(t.tot), totPrev = toInt(prevT.tot);
+      const ultNovo = toInt(t.ult), ultPrev = toInt(prevT.ult);
+      if (dNovo > dPrev || (dNovo === dPrev && (totNovo > totPrev || (totNovo === totPrev && ultNovo > ultPrev)))) {
+        unicos.set(tid, t);
+      }
+    }
+    const titles = [...unicos.values()];
     const antes = conquistasMapaRaw();
     const removidosPsn = (conquistasCfg && conquistasCfg.removidos) || {};
     let alterouSteamLocal = false;
     if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
     for (const t of titles) {
-      if (!t || !t.id) continue;
       const key = `psn:${t.id}`;
       if (removidosPsn[key]) continue;
       const prev = antes[key];
+      const totT = toInt(t.tot);
+      const doneRaw = toInt(t.done);
+      const doneT = totT > 0 ? Math.min(doneRaw, totT) : doneRaw;
       const item = {
         n: String(t.name || t.id),
-        tot: Number(t.tot || 0),
-        done: Number(t.done || 0),
-        ult: Number(t.ult || 0),
+        tot: totT,
+        done: doneT,
+        ult: toInt(t.ult),
         psn: 1,
         plat: String(t.platform || 'PSN'),
         svc: String(t.svc || 'trophy2')
@@ -1365,6 +1464,7 @@ async function sincronizarPSN(silencioso = false){
       }
       conquistasSync[key] = mesclado;
     }
+    invalidarCacheConquistas();
     if (alterouSteamLocal) await idbGravarSteam('localData', steamLocal);
     reconstruirConquistasSync(true);
     try {
@@ -1462,27 +1562,30 @@ async function buscarTrofeusPsnPorId(psnKey){
   const nome = ent?.n || idPsnLimpo(sid);
   const svc = ent?.svc || (!ent || /PS5/i.test(ent?.plat || '') ? 'trophy2' : 'trophy');
   try {
-    const resp = await fetchComTimeout(`${workerUrl}/trophies?id=${encodeURIComponent(idPsnLimpo(sid))}&svc=${encodeURIComponent(svc)}`, {
+    const {resp, data} = await fetchJsonComTimeout(`${workerUrl}/trophies?id=${encodeURIComponent(idPsnLimpo(sid))}&svc=${encodeURIComponent(svc)}`, {
       method: 'GET',
       mode: 'cors',
       cache: 'no-store',
       headers: headersPsnWorker()
     }, 15000);
-    const data = await resp.json().catch(() => null);
     if (!resp.ok || !data || !data.ok) {
       const msg = data?.error || `HTTP ${resp.status}`;
       return {ok: false, sid, erro: msg, authErro: resp.status === 401 || /NPSSO/i.test(msg)};
     }
-    const achs = Array.isArray(data.achs) ? data.achs : [];
+    const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+    const achs = Array.isArray(data.achs) ? data.achs.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null) : [];
     const cur = ent || conquistasSync[sid] || {};
-    if (!achs.length && Number(cur.tot || 0) > 0) {
+    if (!achs.length && toInt(cur.tot) > 0) {
       return {ok: false, sid, erro: 'Resposta vazia da PSN; lista atual preservada.', authErro: false};
     }
+    const totBruto = Math.max(toInt(data.tot), achs.length, toInt(cur.tot));
+    const doneRaw = data.done != null ? toInt(data.done) : toInt(cur.done);
+    const doneBruto = totBruto > 0 ? Math.min(doneRaw, totBruto) : doneRaw;
     const bruto = {
       n: String(cur.n || nome),
-      tot: Number(data.tot || achs.length || cur.tot || 0),
-      done: Number(data.done ?? cur.done ?? 0),
-      ult: Number(data.ult || cur.ult || 0),
+      tot: totBruto,
+      done: doneBruto,
+      ult: toInt(data.ult || cur.ult),
       psn: 1,
       plat: String(cur.plat || 'PSN'),
       svc: String(data.svc || svc)
@@ -1500,6 +1603,11 @@ async function buscarTrofeusPsnPorId(psnKey){
         : bruto;
     }
     const achsFinais = (typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null) || achs;
+    const doneCur = toInt(cur.done);
+    const desbloqFinais = Array.isArray(achsFinais) ? achsFinais.filter(a => a && a[5]).length : 0;
+    if (doneCur > 0 && (!Array.isArray(achsFinais) || !achsFinais.length || desbloqFinais < doneCur)) {
+      return {ok: false, sid, erro: 'Lista parcial da PSN não substituiu progresso existente.', authErro: false};
+    }
     return {ok: true, sid, novo: mesclado, achs: achsFinais};
   } catch (err) {
     const msg = err?.name === 'AbortError' ? 'Tempo esgotado (PSN)' : (err?.message || 'rede');
@@ -1539,6 +1647,7 @@ async function puxarTrofeusPsnJogo(psnKey, abrirApos = false){
   }
   steamLocal[sid] = {...novoFinal, achs: achsFinais};
   delete steamLocal[sid].achsStr;
+  invalidarCacheConquistas();
   await idbGravarSteam('localData', steamLocal);
   conquistasSync[sid] = novoFinal;
   reconstruirConquistasSync(true);
@@ -2669,10 +2778,13 @@ async function iniciarConquistasSteam(){
   let tConqBusca = 0;
   document.getElementById('conqListaBusca')?.addEventListener('input', e => {
     conqUI.q = e.target.value;
-    renderControlesConquistas();
     clearTimeout(tConqBusca);
-    if (!conqUI.q) renderConquistas();
-    else tConqBusca = setTimeout(renderConquistas, 100);
+    const aplicar = () => {
+      renderControlesConquistas();
+      renderConquistas();
+    };
+    if (!conqUI.q) aplicar();
+    else tConqBusca = setTimeout(aplicar, 140);
   });
   document.getElementById('conqListaOrd')?.addEventListener('change', e => {
     conqUI.ord = e.target.value || 'recentes';
