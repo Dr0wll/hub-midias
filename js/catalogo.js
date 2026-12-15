@@ -257,13 +257,25 @@ function card(i){
    demanda; trocar busca/filtro/ordem volta pro primeiro lote. */
 const GRID_LOTE = 240;
 let gridLimite = GRID_LOTE, gridAssinatura = '';
+/* Saude tambem em lote (240 por secao): sem isto, 3.200 sem capa montava
+   3.200 cards a cada tecla da busca. Limite por secao, reset na busca. */
+let saudeLimites = {}, saudeAssinatura = '';
+const SAUDE_LOTE = 120; // 4 secoes x 240 = 960 cards de uma vez; 120/secao basta
 function renderGrid(){
   const el = document.getElementById('grid');
   if (st.cat === 'saude') {
+    if (saudeAssinatura !== st.q) { saudeAssinatura = st.q; saudeLimites = {}; }
+    const limiteSecao = titulo => saudeLimites[titulo] || SAUDE_LOTE;
+    const maisHtml = (titulo, restantes) => restantes > 0
+      ? `<div style="text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-saude-mais="${esc(titulo)}">Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>`
+      : '';
     const base = ITEMS.filter(i => i && i.t && CATS[i.c] && casaBusca(i));
     const marcasDup = (typeof perfil !== 'undefined' && perfil) ? perfil.naoDuplicados : undefined;
+    /* Normaliza as marcas uma vez pro render inteiro (grupos + poda). */
+    const marcasNormRender = typeof normalizarNaoDuplicados === 'function'
+      ? (normalizarNaoDuplicados(marcasDup) || []) : [];
     const gruposDup = typeof gruposPossiveisDuplicados === 'function'
-      ? gruposPossiveisDuplicados(base, marcasDup) : [];
+      ? gruposPossiveisDuplicados(base, marcasNormRender, true) : [];
     const dupItens = gruposDup.flat();
     const grupos = [
       ['Sem capa', base.filter(i => !capaDe(i))],
@@ -284,27 +296,48 @@ function renderGrid(){
       </div>`;
     };
     const cardsHtml = itens => `<div class="grid">${itens.map(i => { try { return card(i); } catch { return ''; } }).join('')}</div>`;
-    const dupCorpo = gruposDup.length ? gruposDup.map(g => {
-      const ids = g.map(i => String(i.key || i.id));
-      return `<div class="saude-dup-grupo">
-        <div class="saude-dup-cab"><b>${esc(g[0].t)}</b><span>${g.length} mídias com o mesmo nome</span>
-        <button type="button" class="btn" data-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Não são duplicados</button></div>
-        ${cardsHtml(g)}
-      </div>`;
-    }).join('') : '<p class="saude-vazio">Nada aqui.</p>';
+    const secaoCardsHtml = (titulo, itens) => {
+      const visiveis = itens.slice(0, limiteSecao(titulo));
+      return cardsHtml(visiveis) + maisHtml(titulo, itens.length - visiveis.length);
+    };
+    /* Duplicados: o lote conta cards entre os grupos (grupo grande e
+       cortado no meio, cabecalho segue com o total do grupo). */
+    let dupCorpo = '<p class="saude-vazio">Nada aqui.</p>';
+    if (gruposDup.length) {
+      let orcamento = limiteSecao('Possíveis duplicados');
+      const partes = [];
+      for (const g of gruposDup) {
+        if (orcamento <= 0) break;
+        const visiveis = g.slice(0, orcamento);
+        orcamento -= visiveis.length;
+        const ids = g.map(i => String(i.key || i.id));
+        partes.push(`<div class="saude-dup-grupo">
+          <div class="saude-dup-cab"><b>${esc(g[0].t)}</b><span>${g.length} mídias com o mesmo nome</span>
+          <button type="button" class="btn" data-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Não são duplicados</button></div>
+          ${cardsHtml(visiveis)}
+        </div>`);
+      }
+      dupCorpo = partes.join('') + maisHtml('Possíveis duplicados', dupItens.length - (limiteSecao('Possíveis duplicados') - orcamento));
+    }
     // Marcados como não duplicados: lista discreta pra poder desfazer.
     const porId = new Map(ITEMS.map(i => [String(i.key || i.id), i]));
-    const marcasValidas = typeof podarMarcasNaoDuplicados === 'function'
-      ? podarMarcasNaoDuplicados(marcasDup, [...porId.keys()]) : [];
-    const marcasCorpo = marcasValidas.map(marca => {
+    const marcasValidas = (typeof podarMarcasNaoDuplicados === 'function'
+      ? podarMarcasNaoDuplicados(marcasNormRender, [...porId.keys()]) : [])
+      /* Secao de marcados respeita a busca, como as outras. */
+      .filter(marca => marca.ids.some(id => {
+        const it = porId.get(id);
+        return it && casaBusca(it);
+      }));
+    const marcasVisiveis = marcasValidas.slice(0, limiteSecao('Marcados como não duplicados'));
+    const marcasCorpo = marcasVisiveis.map(marca => {
       const ids = marca.ids;
       const primeiro = porId.get(ids[0]);
       return `<div class="saude-dup-marca"><span><b>${esc(primeiro?.t || ids[0])}</b><small>${ids.length} mídias marcadas como diferentes</small></span>
         <button type="button" class="btn" data-desfazer-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Desfazer</button></div>`;
-    }).join('');
+    }).join('') + maisHtml('Marcados como não duplicados', marcasValidas.length - marcasVisiveis.length);
     el.innerHTML = grupos.map(([titulo, itens]) => accHtml(titulo, itens.length,
       titulo === 'Possíveis duplicados' ? dupCorpo
-        : (itens.length ? cardsHtml(itens) : '<p class="saude-vazio">Nada aqui.</p>'))).join('')
+        : (itens.length ? secaoCardsHtml(titulo, itens) : '<p class="saude-vazio">Nada aqui.</p>'))).join('')
       + (marcasValidas.length ? accHtml('Marcados como não duplicados', marcasValidas.length, marcasCorpo) : '');
     prepararFadeCapas(el);
     return;
@@ -1622,8 +1655,8 @@ function preencherSheet(key){
       if (eh100) subBits.push('100% concluído');
       else if (ehPlat) subBits.push(`Platinado · faltam ${faltam} (DLC)`);
       else subBits.push(`Faltam ${faltam}`);
-      const desbloq = temLista
-        ? ach.achs.filter(a => a && a[5]).sort((a, b) => Number(b[6] || 0) - Number(a[6] || 0))
+      const desbloq = temLista && typeof topRecentesConq === 'function'
+        ? topRecentesConq(ach.achs, 12)
         : [];
       const maxIcons = dlcsHtml ? 6 : 12;
       const previewImgs = [];
@@ -2343,6 +2376,15 @@ document.addEventListener('pointerdown', e => {
   if (cardMenuKey && Date.now() > cardPeekSuppressClick && !e.target.closest('#cardMenu')) fecharCardMenu();
 });
 document.addEventListener('keydown', e => {
+  /* span/div role=button: Enter/Espaco ativam como botao de verdade. */
+  if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.closest) {
+    const rb = e.target.closest('[role="button"]');
+    if (rb && rb.tagName !== 'BUTTON' && !rb.closest('input, textarea, select')) {
+      e.preventDefault();
+      rb.click();
+      return;
+    }
+  }
   if (e.key === 'Escape') {
     const hm = document.getElementById('det-hero-menu');
     if (hm && !hm.hidden) {
@@ -2374,11 +2416,29 @@ gridEl.addEventListener('click', e => {
     try { ids = JSON.parse(decodeURIComponent(btnNaoDup.dataset.naoDuplicados || btnNaoDup.dataset.desfazerNaoDuplicados || '[]')); } catch {}
     if (Array.isArray(ids) && ids.length >= 2 && typeof perfil !== 'undefined') {
       const marcar = btnNaoDup.hasAttribute('data-nao-duplicados');
+      /* Busca filtrada mostra subconjunto: marcar vale pro conjunto
+         completo de homonimos, nao so pros visiveis. */
+      if (marcar && typeof tituloHomonimoNorm === 'function') {
+        const primeiro = ITEMS.find(i => String(i.key || i.id) === String(ids[0]));
+        if (primeiro) {
+          const completos = ITEMS
+            .filter(i => i.c === primeiro.c
+              && tituloHomonimoNorm(i.t) === tituloHomonimoNorm(primeiro.t))
+            .map(i => String(i.key || i.id));
+          if (completos.length > ids.length) ids = completos;
+        }
+      }
       perfil.naoDuplicados = marcar
         ? marcarNaoDuplicados(perfil.naoDuplicados, ids)
         : desmarcarNaoDuplicados(perfil.naoDuplicados, ids);
       gravarJSON(PERFIL_KEY, perfil);
-      toast(marcar ? 'Marcados como não duplicados.' : 'Marca removida; voltam a ser apontados se tiverem o mesmo nome.');
+      const cobriu = !marcar || (typeof grupoCobertoNaoDuplicado === 'function'
+        && grupoCobertoNaoDuplicado(ids.map(String), perfil.naoDuplicados));
+      toast(!cobriu
+        ? (ids.length > 500 || ids.join('').length > 30000
+          ? 'Grupo grande demais pra marcar (teto de tamanho da marca); ele continua apontado.'
+          : 'Teto de marcas atingido; desfaça alguma marca antiga pra marcar esta.')
+        : marcar ? 'Marcados como não duplicados.' : 'Marca removida; voltam a ser apontados se tiverem o mesmo nome.');
       render();
     }
     return;
@@ -2404,6 +2464,13 @@ gridEl.addEventListener('click', e => {
     return;
   }
   if (e.target.closest('[data-grid-mais]')) { gridLimite += GRID_LOTE; renderGrid(); return; }
+  const btnSaudeMais = e.target.closest('[data-saude-mais]');
+  if (btnSaudeMais) {
+    const titulo = btnSaudeMais.dataset.saudeMais;
+    saudeLimites[titulo] = (saudeLimites[titulo] || SAUDE_LOTE) + SAUDE_LOTE;
+    renderGrid();
+    return;
+  }
   if (Date.now() < cardPeekSuppressClick) { e.preventDefault(); e.stopPropagation(); return; }
   limparCardPeek();
   if (st.cat === 'conquistas' && typeof conquistasClique === 'function' && conquistasClique(e)) return;

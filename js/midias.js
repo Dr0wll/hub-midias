@@ -499,9 +499,13 @@ function normalizarFontes(){
   const fonteIdOk = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(id)
     && !['tostring', 'constructor', 'prototype', 'valueof', 'hasownproperty'].includes(id.toLowerCase());
   const rawOn = (configFontes.on && typeof configFontes.on === 'object' && !Array.isArray(configFontes.on)) ? configFontes.on : {};
+  /* fontes.on com teto de contagem (conhecidas primeiro): entrada
+     absurda nao recria documento principal >1 MiB. */
   const cleanOn = {};
-  for (const [id, v] of Object.entries(rawOn)) {
-    if (fonteIdOk(id)) cleanOn[id] = !!v;
+  for (const id of [...FONTES_PADRAO, ...Object.keys(rawOn)]) {
+    if (Object.hasOwn(cleanOn, id) || !Object.hasOwn(rawOn, id) || !fonteIdOk(id)) continue;
+    if (Object.keys(cleanOn).length >= 64) break;
+    cleanOn[id] = !!rawOn[id];
   }
   configFontes.on = cleanOn;
   /* Fonte desconhecida (versão mais nova) permanece na ordem: aparelho

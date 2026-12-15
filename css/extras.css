@@ -39,7 +39,7 @@
 .diag-trilho{height:6px;margin-top:5px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
 .diag-trilho span{display:block;height:100%;border-radius:99px;background:var(--jogo)}
 .diag-trilho-grande{height:8px;margin:4px 0 6px}
-.diag-avisos{margin:0;padding-left:18px;display:grid;gap:8px;color:var(--ink-2);font-size:.9rem;line-height:1.45}
+.diag-avisos{margin:0;padding-left:18px;display:grid;gap:8px;color:var(--ink-2);font-size:.9rem;line-height:1.45;overflow-wrap:anywhere;min-width:0}
 .diag-ok{margin:0;color:var(--ink-2);font-size:.9rem}
 .diag-card-topo{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 .diag-card-topo h2{margin:0 0 12px}
@@ -48,3 +48,20 @@
   .diag-card{padding:16px}
   .diag-acoes .btn{flex:1 1 100%}
 }
+
+/* Conquistas: card sem interactive aninhado (botao stretched + botoes
+   reais de vinculo/servico alternativo acima dele) e nome/descricao
+   longos do dialogo quebrando sem estourar a largura. */
+.conq-row-open-btn{
+  position:absolute;inset:0;z-index:1;border:0;border-radius:inherit;
+  background:transparent;cursor:pointer;padding:0;
+}
+.conq-row-open-btn:focus-visible{outline:2px solid var(--jogo);outline-offset:-2px}
+.conq-row .conq-link-ind,.conq-row .conq-alt-svc{
+  position:relative;z-index:2;font:inherit;
+}
+button.conq-link-ind{background:none;border:0}
+.conq-row .conq-link-ind:focus-visible,.conq-row .conq-alt-svc:focus-visible{
+  outline:2px solid var(--jogo);outline-offset:1px;
+}
+.ach-name,.ach-desc{overflow-wrap:anywhere;min-width:0}

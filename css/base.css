@@ -155,7 +155,9 @@ button,a,input,select,textarea,label{touch-action:manipulation;-webkit-tap-highl
 h1{
   font-family:"Unbounded",system-ui,sans-serif;font-weight:700;
   font-size:clamp(1.75rem,4.5vw,2.75rem);letter-spacing:-.03em;line-height:1.04;margin:0;
+  overflow-wrap:anywhere;min-width:0;
 }
+.sheet h2{overflow-wrap:anywhere}
 .tt-wrap{display:inline-flex;align-items:baseline;gap:.08em}
 .tt-txt{display:inline}
 .tt-cursor{
@@ -529,7 +531,8 @@ html[data-sem-nomes="1"] .card .body .data-lanc,
 html[data-sem-nomes="1"] .card .body .prog-card,
 html[data-sem-nomes="1"] .card .body .meta{margin-top:0}
 .body .meta{margin-top:6px}
-.meta{display:flex;gap:5px;flex-wrap:nowrap;align-items:center;height:24px;overflow:hidden}
+.meta{display:flex;gap:5px;flex-wrap:wrap;align-items:center;min-height:24px}
+.meta .badge{flex:0 1 auto}
 .badge{
   font-size:.72rem;color:var(--ink-2);padding:2px 8px;border-radius:var(--r-sm);
   background:rgba(255,255,255,.045);border:1px solid transparent;
@@ -825,25 +828,28 @@ html[data-sem-nomes="1"] .card .body .meta{margin-top:0}
 .saude-dup-grupo{margin-top:14px;padding:12px;border-radius:var(--r);background:rgba(255,255,255,.03)}
 .saude-dup-grupo:first-child{margin-top:2px}
 .saude-dup-cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
-.saude-dup-cab b{font-size:.95rem;min-width:0;overflow-wrap:break-word}
+.saude-dup-cab b{font-size:.95rem;min-width:0;overflow-wrap:anywhere}
 .saude-dup-cab span{color:var(--ink-2);font-size:.82rem;flex:1;min-width:0}
 /* Botão com cara de botão: .link tem borda transparente (--edge) e fundo
    transparente, então lia como texto solto; usa a superfície dos .btn. */
 .saude-dup-cab .btn,.saude-dup-cab .link,.saude-dup-marca .btn,.saude-dup-marca .link{
-  min-height:36px;padding:6px 14px;font-size:.82rem;font-weight:600;
+  min-height:40px;padding:6px 14px;font-size:.82rem;font-weight:600;
   background:var(--surface-2);color:var(--ink);flex-shrink:0;
 }
 .saude-dup-marca{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--edge)}
 .saude-dup-marca:first-child{border-top:0}
 .saude-dup-marca span{flex:1;min-width:0;display:grid;gap:1px}
-.saude-dup-marca b{font-size:.9rem;overflow-wrap:break-word}
+.saude-dup-marca b{font-size:.9rem;overflow-wrap:anywhere;min-width:0}
 .saude-dup-marca small{color:var(--ink-2);font-size:.8rem}
 @media (max-width:640px){
   .saude-acc .acc-body{padding:2px 10px 12px}
   .saude-dup-grupo{padding:10px}
   .saude-dup-cab{gap:6px 10px}
-  .saude-dup-cab span{flex:1 1 100%;order:3}
-  .saude-dup-cab .btn,.saude-dup-cab .link{margin-left:auto}
+  /* Titulo homonimo longo em linha propria (nao espreme ao lado do
+     botao a 360px); contagem e botao dividem a linha seguinte. */
+  .saude-dup-cab b{flex:1 1 100%;order:1}
+  .saude-dup-cab span{flex:1 1 auto;order:2}
+  .saude-dup-cab .btn,.saude-dup-cab .link{order:3;margin-left:auto}
 }
 .col-acc-bar{display:flex;justify-content:flex-end;align-items:center}
 .col-acc{grid-column:1/-1}

@@ -11,8 +11,58 @@
 const SYNC_SECOES_MAPA = ['edicoes', 'capas', 'perfil', 'fontes']; // objeto; edicoes é mapa de mapas
 const SYNC_SECOES_LISTA = ['novos', 'colecoes'];                    // lista de objetos com key/id
 
+/* Desconhecido aninhado embrulhado pelo formato antigo ([[1,2]] virava
+   [{itens:[1,2]}] na fronteira) equivale ao original na comparacao: a
+   versao embrulhada nunca vence a original na mescla. O formato novo usa
+   marcador inequivoco (hub-esc~v1~lista) e desembrulha na leitura, sem
+   colidir com {itens:[...]} legitimo. */
+function desembrulharLegadoSync(v){
+  if (Array.isArray(v)) {
+    return v.map(el => {
+      if (el && typeof el === 'object' && !Array.isArray(el)
+          && Object.keys(el).length === 1 && Array.isArray(el.itens)) {
+        return desembrulharLegadoSync(el.itens);
+      }
+      return desembrulharLegadoSync(el);
+    });
+  }
+  if (v && typeof v === 'object') {
+    const out = {};
+    for (const [k, val] of Object.entries(v)) {
+      Object.defineProperty(out, k,
+        {value: desembrulharLegadoSync(val), enumerable: true, writable: true, configurable: true});
+    }
+    return out;
+  }
+  return v;
+}
+function temArrayAninhadoSync(v){
+  if (Array.isArray(v)) return v.some(el => Array.isArray(el) || temArrayAninhadoSync(el));
+  if (v && typeof v === 'object') return Object.values(v).some(temArrayAninhadoSync);
+  return false;
+}
 function syncIgual(a, b){
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  /* undefined (campo ausente/excluido) e distinto de null: colidir os
+     dois divergia exclusao x null pra sempre. Objeto com chaves em
+     ordem diferente e igual (JSON canonico, sem conflito espurio). */
+  if (a === undefined || b === undefined) return a === b;
+  if (canonicoSync(a) === canonicoSync(b)) return true;
+  return canonicoSync(desembrulharLegadoSync(a))
+    === canonicoSync(desembrulharLegadoSync(b));
+}
+function chaveDesempateSync(v){
+  if (v === undefined) return '\u0001undefined';
+  /* Numerico compara numerico (2 nao vence 10) e acima de null/ausente:
+     desempate nao apaga valor presente nem inverte ordem de numeros. */
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    const buf = new DataView(new ArrayBuffer(8));
+    buf.setFloat64(0, v);
+    let bits = buf.getBigUint64(0);
+    bits = ((bits & (1n << 63n)) ? ~bits : (bits | (1n << 63n))) & ((1n << 64n) - 1n);
+    return '\u0003' + bits.toString(16).padStart(16, '0');
+  }
+  if (v === null) return '\u0002null';
+  return '\u0004' + canonicoSync(v);
 }
 function syncClone(v){
   if (v == null) return v;
@@ -30,20 +80,145 @@ function lerMapaSeguro(obj, chave){
   return (obj && typeof obj === 'object' && Object.hasOwn(obj, chave)) ? obj[chave] : undefined;
 }
 /* Clone de campo desconhecido com teto de tamanho (extensibilidade sem
-   recriar documento gigante). Nomes de segredo nunca são preservados. */
-const SYNC_CAMPOS_SEGREDO = new Set(['psnkey', 'sgdb', 'apikey', 'api_key', 'token', 'accesstoken', 'senha', 'password', 'secret', 'chaves', 'npsso']);
+   recriar documento gigante). Nomes de segredo nunca são preservados:
+   deteccao por substring normalizada (myToken, refresh_token,
+   client_secret, privateKey, auth, bearer, chave, sgdbKey, psn_key...)
+   com allowlist de campos legitimos (author, keyAntiga, psnWorker...).
+   Nome reservado (__.*__), vazio ou longo e preservado localmente; quem
+   renomeia de forma reversivel e a fronteira do Firestore. */
+const SYNC_SEGREDO_PERMITIDOS = new Set(['keyantiga', 'chaveantiga', 'author', 'authors',
+  'autor', 'autores', 'psnworker', 'psnid', 'steamid', 'monkey', 'donkey', 'hockey', 'turkey', 'keyboard',
+  'secretaria']);
+/* Rodada 2: allowlist EXATA (authorToken/secretariaToken nao passam),
+   acentos normalizados e casamento por segmento camel/snake
+   (sessionId, igdbTok, userPin, otpCode) alem das variantes coladas
+   (authorization, cookie, jwt, psnCookie, tmdb...). As tres copias
+   (concluidas/firebase/syncmerge) sao identicas e testadas na mesma
+   tabela. */
+function nomeSegredoSync(k){
+  if (typeof k !== 'string') return false;
+  const semAcento = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const norm = semAcento.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!norm || SYNC_SEGREDO_PERMITIDOS.has(norm)) return false;
+  const segmentos = semAcento
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const segSecretos = new Set(['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'pwd',
+    'apikey', 'bearer', 'credential', 'credentials', 'credencial', 'credenciais', 'npsso', 'sgdb', 'psnkey',
+    'chave', 'oauth', 'private', 'auth', 'authentication', 'authorization', 'autenticacao', 'autorizacao',
+    'cookie', 'session', 'sessao', 'sessid', 'phpsessid', 'jwt', 'otp', 'pin', 'tok', 'igdb', 'tmdb',
+    'omdb', 'rawg', 'signature', 'sig', 'hmac', 'code', 'verification', 'steamgriddb', 'keyvalue',
+    'passcode', 'passphrase', 'authcode', 'otpcode', 'pincode', 'codigo', 'assinatura', 'totp',
+    'mfa', 'backupcodes', 'recoverycodes', 'seed', 'mnemonic', 'csrf', 'xsrf', 'dsn', 'psk',
+    'cvv', 'iban', 'cpf', 'connectionstring', 'databaseurl', 'redisurl', 'mongouri', 'dbpass']);
+  /* Segmento com sufixo numerico (tok2, auth2, jwt2, otp2, key2) conta
+     pela base. */
+  const baseSeg = s => s.replace(/\d+$/, '');
+  if (segmentos.some(s => segSecretos.has(s) || segSecretos.has(baseSeg(s)))) return true;
+  if (segmentos.length > 1 && baseSeg(segmentos[segmentos.length - 1]) === 'key') return true;
+  if (['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'apikey', 'bearer',
+    'credential', 'credencial', 'credenciais', 'npsso', 'sgdb', 'psnkey', 'chave', 'oauth', 'privatekey',
+    'authorization', 'autenticacao', 'autorizacao', 'cookie', 'session', 'sessao', 'sessid', 'phpsessid',
+    'signature', 'hmac', 'steamgriddb', 'keyvalue', 'verificationcode', 'onetimecode',
+    'igdb', 'tmdb', 'omdb', 'rawg', 'passcode', 'passphrase', 'authcode', 'otpcode', 'pincode',
+    'accesskey', 'masterkey', 'encryptionkey', 'signingkey', 'authkey', 'workerkey', 'codigoacesso',
+    'assinatura', 'backupcodes', 'recoverycodes', 'mnemonic', 'walletseed', 'connectionstring',
+    'databaseurl', 'redisurl', 'mongouri', 'codigo', 'semente', 'autenticador', 'verificacao',
+    'webhook', 'palavrapasse', 'linkmagico', 'magiclink', 'resetlink', 'dadosbancarios',
+    'cartaocredito', 'numerocartao'].some(x => norm.includes(x))) return true;
+  if (['auth', 'private', 'jwt', 'otp', 'pwd', 'pin', 'sig', 'code', 'hmac',
+    'auth2', 'jwt2', 'otp2', 'tok2', 'key2', 'codigo', 'totp', 'mfa', '2fa', 'seed',
+    'csrf', 'xsrf', 'dsn', 'psk', 'cvv', 'iban', 'cpf', 'acesso', 'pass', 'key'].includes(norm)) return true;
+  /* Colado sem separador: radical curto + value/code/id, sufixo key. */
+  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pass)(value|code|id)$/.test(norm)) return true;
+  if (norm.length > 3 && norm.endsWith('key')
+      && !['hotkey', 'monkey', 'donkey', 'hockey', 'turkey'].includes(norm)) return true;
+  return false;
+}
+/* URL conhecida (psnWorker/banner/capa/video) com userinfo ou parametro
+   sensivel (?api_key=) nao vaza: limpa userinfo, parametros sensiveis e
+   fragmento sensivel, preservando o resto da URL byte a byte. */
+function limparUrlSegredoSync(v){
+  if (typeof v !== 'string') return v;
+  const limparUma = (s) => {
+    let out = s.replace(/^(https?:\/\/)[^\/@?#]*@/i, '$1');
+    const hashIdx = out.indexOf('#');
+    let fragmento = '';
+    if (hashIdx >= 0) { fragmento = out.slice(hashIdx); out = out.slice(0, hashIdx); }
+    const qIdx = out.indexOf('?');
+    let query = '';
+    if (qIdx >= 0) { query = out.slice(qIdx + 1); out = out.slice(0, qIdx); }
+    /* Segmento de path com segredo (token=..., /auth/<valor longo>):
+       remove o segmento sem mutilar o resto da URL. */
+    out = out.replace(/^(https?:\/\/[^/]+)(\/.*)?$/i, (m, origem, caminho) => {
+      if (!caminho) return origem;
+      const segs = caminho.split('/');
+      const limpos = [];
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i];
+        let dec = seg;
+        try { dec = decodeURIComponent(seg); } catch {}
+        const eq = dec.indexOf('=');
+        if (eq > 0 && nomeSegredoSync(dec.slice(0, eq))) continue;
+        if ((nomeSegredoSync(dec) || /^(reset|confirm|confirmar|redefinir|recuperar|magic|verify)$/i.test(dec)) && segs[i + 1] && segs[i + 1].length >= 8) { i++; continue; }
+        limpos.push(seg);
+      }
+      return origem + limpos.join('/');
+    });
+    if (query) {
+      const params = query.split(/[&;]/).filter(p => {
+        if (!p) return false;
+        const nome = p.split('=')[0];
+        let dec = nome;
+        try { dec = decodeURIComponent(nome.replace(/\+/g, ' ')); } catch {}
+        const norm = dec.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase().replace(/[^a-z0-9]/g, '');
+        return !(norm === 'key' || ['sig', 'signature', 'keypairid', 'phpsessid',
+          'code', 'hmac', 'xamzsignature', 'xamzcredential', 'xamzsecuritytoken'].includes(norm)
+          || nomeSegredoSync(dec));
+      });
+      if (params.length) out = out + '?' + params.join('&');
+    }
+    if (fragmento && (/(?:token|secret|api_?key|auth|password|session|cookie|jwt|otp|pin|chave|credential|signature|sig|code|hmac|sess|senha|segredo|codigo|sessao|assinatura|credencial|acesso|verificacao)=/i.test(fragmento)
+        || /^#\/?(?:reset|token|auth|senha|password|recovery|confirm|verify|magic|login|redefinir|confirmar|recuperar|segredo|codigo)\/[A-Za-z0-9._~%+-]{8,}/i.test(fragmento))) {
+      fragmento = '';
+    }
+    return out + fragmento;
+  };
+  const s = v.trim();
+  if (/^https?:\/\//i.test(s) && !/\s/.test(s)) return limparUma(s);
+  /* URL embutida em texto livre (nota) ou protocol-relative: limpa so
+     os parametros/segmentos sensiveis, sem mutilar a nota legitima. */
+  return v.replace(/(https?:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar)[=\/][^\s"'<>]*))/gi, m => {
+    const pont = /[.,;)\]]+$/.exec(m);
+    const sufixo = pont ? pont[0] : '';
+    const corpo = sufixo ? m.slice(0, -sufixo.length) : m;
+    const limpa = corpo.startsWith('//') ? '//' + limparUma('https:' + corpo).slice(8)
+      : (/^https?:\/\//i.test(corpo) ? limparUma(corpo) : limparUma('https://' + corpo).slice(8));
+    return limpa + sufixo;
+  });
+}
+function corteBemFormadoSync(s){
+  return typeof s.toWellFormed === 'function' ? s.toWellFormed()
+    : s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
+}
+function campoDesconhecidoSyncOk(k){
+  return typeof k === 'string' && k.length <= 16384 && !k.includes('|') && !nomeSegredoSync(k);
+}
 function clonarDesconhecidoSync(v, orcamento, prof = 0){
   if (v === null || typeof v === 'boolean') { orcamento.restante -= 5; return v; }
   if (typeof v === 'number') { orcamento.restante -= 12; return Number.isFinite(v) ? v : null; }
   if (typeof v === 'string') {
-    const s = v.slice(0, Math.max(0, Math.min(2000, orcamento.restante)));
-    orcamento.restante -= s.length + 2;
-    return s;
+    if (v.length > orcamento.restante) return undefined;
+    orcamento.restante -= v.length + 2;
+    return limparUrlSegredoSync(corteBemFormadoSync(v));
   }
-  if (prof >= 3 || typeof v !== 'object' || orcamento.restante <= 0) return undefined;
+  if (prof >= 12 || typeof v !== 'object' || orcamento.restante <= 0) return undefined;
   if (Array.isArray(v)) {
     const out = [];
-    for (const el of v.slice(0, 200)) {
+    if (v.length > 200) return undefined;
+    for (const el of v) {
       if (orcamento.restante <= 0) break;
       const cl = clonarDesconhecidoSync(el, orcamento, prof + 1);
       if (cl !== undefined) out.push(cl);
@@ -53,7 +228,7 @@ function clonarDesconhecidoSync(v, orcamento, prof = 0){
   const out = {};
   let n = 0;
   for (const [k, val] of Object.entries(v)) {
-    if (k === '__proto__' || k.includes('|') || k.length > 80 || SYNC_CAMPOS_SEGREDO.has(k.toLowerCase())) continue;
+    if (!campoDesconhecidoSyncOk(k)) continue;
     if (++n > 50 || orcamento.restante <= 0) break;
     orcamento.restante -= k.length + 3;
     const cl = clonarDesconhecidoSync(val, orcamento, prof + 1);
@@ -66,14 +241,58 @@ function preservarDesconhecidosSync(origem, destino, conhecidos, tetoBytes){
   const orcamento = {restante: tetoBytes};
   let n = 0;
   for (const [k, v] of Object.entries(origem)) {
-    if (conhecidos.has(k) || k === '__proto__' || k.includes('|') || k.length > 80
-        || SYNC_CAMPOS_SEGREDO.has(k.toLowerCase())) continue;
+    if (conhecidos.has(k) || !campoDesconhecidoSyncOk(k)) continue;
     if (++n > 32 || orcamento.restante <= 0) break;
     orcamento.restante -= k.length + 3;
     const cl = clonarDesconhecidoSync(v, orcamento);
     if (cl !== undefined) definirMapaSeguro(destino, k, cl);
   }
   return destino;
+}
+
+/* Leitura da fronteira do Firestore: desembrulha o que
+   prepararParaFirestore (js/firebase.js) renomeou/embrulhou — nome de
+   campo reservado/vazio/longo e array aninhado com marcador inequivoco.
+   Espelho da funcao de la, pra montar o transporte sem depender da ordem
+   de carga dos scripts. */
+const SYNC_ESC_PREFIXO = 'hub-esc~v1~';
+function restaurarDeFirestoreSync(v){
+  if (Array.isArray(v)) return v.map(restaurarDeFirestoreSync);
+  if (!v || typeof v !== 'object') return v;
+  const chaves = Object.keys(v);
+  if (chaves.length === 1 && chaves[0] === SYNC_ESC_PREFIXO + 'lista' && Array.isArray(v[chaves[0]])) {
+    return v[chaves[0]].map(restaurarDeFirestoreSync);
+  }
+  if (chaves.length === 1 && chaves[0] === SYNC_ESC_PREFIXO + 'obj'
+      && v[chaves[0]] && typeof v[chaves[0]] === 'object' && !Array.isArray(v[chaves[0]])) {
+    return restaurarDeFirestoreSync(v[chaves[0]]);
+  }
+  if (chaves.length === 1 && chaves[0] === SYNC_ESC_PREFIXO + 'json' && typeof v[chaves[0]] === 'string') {
+    try { return JSON.parse(v[chaves[0]]); } catch { return null; }
+  }
+  const out = {};
+  const vindosDeEscape = new Set();
+  for (const [k, val] of Object.entries(v)) {
+    if (k.startsWith(SYNC_ESC_PREFIXO + 'longo~') && val && typeof val === 'object' && !Array.isArray(val)
+        && typeof val[SYNC_ESC_PREFIXO + 'nome'] === 'string'
+        && Object.hasOwn(val, SYNC_ESC_PREFIXO + 'valor')
+        && Object.keys(val).length === 2) {
+      const nomeOriginal = val[SYNC_ESC_PREFIXO + 'nome'];
+      if (Object.hasOwn(out, nomeOriginal) && !vindosDeEscape.has(nomeOriginal)) continue;
+      definirMapaSeguro(out, nomeOriginal, restaurarDeFirestoreSync(val[SYNC_ESC_PREFIXO + 'valor']));
+      vindosDeEscape.add(nomeOriginal);
+      continue;
+    }
+    let nome = k;
+    let escapado = false;
+    if (k.startsWith(SYNC_ESC_PREFIXO)) {
+      try { nome = decodeURIComponent(k.slice(SYNC_ESC_PREFIXO.length)); escapado = true; } catch { nome = k; }
+    }
+    if (escapado && Object.hasOwn(out, nome) && !vindosDeEscape.has(nome)) continue;
+    definirMapaSeguro(out, nome, restaurarDeFirestoreSync(val));
+    if (escapado) vindosDeEscape.add(nome); else vindosDeEscape.delete(nome);
+  }
+  return out;
 }
 
 /* Achata os dados em caminhos "secao|entidade|campo" -> valor. */
@@ -94,10 +313,15 @@ function syncAchatar(dados){
     Object.entries(d[secao] || {}).forEach(([campo, valor]) => { if (campoOk(campo)) out.set(`${secao}||${campo}`, valor); });
   });
   SYNC_SECOES_LISTA.forEach(secao => {
+    const vistos = new Set();
     (Array.isArray(d[secao]) ? d[secao] : []).forEach(item => {
       if (!item || typeof item !== 'object') return;
-      const id = item.key || item.id;
-      if (!id) return;
+      const id = Object.hasOwn(item, 'key') ? item.key : item.id;
+      if (typeof id !== 'string' && typeof id !== 'number') return;
+      /* Duplicado: o primeiro vence (igual separarItensDados); o ultimo
+         vencer aqui trocava a identidade conforme a posicao. */
+      if (vistos.has(String(id))) return;
+      vistos.add(String(id));
       Object.entries(item).forEach(([campo, valor]) => { if (campoOk(campo)) out.set(`${secao}|${id}|${campo}`, valor); });
     });
   });
@@ -107,8 +331,9 @@ function syncAchatar(dados){
 function syncEntidades(dados, secao){
   const ids = new Set();
   (Array.isArray(dados?.[secao]) ? dados[secao] : []).forEach(item => {
-    const id = item && (item.key || item.id);
-    if (id) ids.add(id);
+    if (!item || typeof item !== 'object') return;
+    const id = Object.hasOwn(item, 'key') ? item.key : item.id;
+    if (typeof id === 'string' || typeof id === 'number') ids.add(String(id));
   });
   return ids;
 }
@@ -136,6 +361,14 @@ function syncCarimbar(base, atual, agora, carimbos, anterior){
     idsBase.forEach(id => {
       if (!idsAtual.has(id)) {
         const ck = `${secao}|${id}|__excluido`;
+        if (!(prev && out[ck] > 0)) out[ck] = agora;
+      }
+    });
+    /* Re-adicao ganha carimbo proprio: tombstone velho nao apaga item
+       readicionado depois (tsVivo inclui __adicionado). */
+    idsAtual.forEach(id => {
+      if (!idsBase.has(id)) {
+        const ck = `${secao}|${id}|__adicionado`;
         if (!(prev && out[ck] > 0)) out[ck] = agora;
       }
     });
@@ -188,7 +421,9 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
   const b = semBase ? new Map() : syncAchatar(base);
   const l = syncAchatar(local), r = syncAchatar(remoto);
   const carL = carimbosLocal || {}, carR = carimbosRemoto || {};
-  const tetoTs = (Number.isFinite(agoraRef) && agoraRef > 0 ? agoraRef : Date.now()) + 10 * 60 * 1000;
+  /* Cap de relogio futuro: +2min de tolerancia. +10min fazia carimbo
+     de relogio adiantado vencer edicao nova legitima por minutos. */
+  const tetoTs = (Number.isFinite(agoraRef) && agoraRef > 0 ? agoraRef : Date.now()) + 2 * 60 * 1000;
   const tsSeguro = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(n, tetoTs) : 0; };
   const resultado = new Map();
   const conflitos = [];
@@ -197,8 +432,12 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
 
   // Exclusão de item inteiro (novos/colecoes): decide antes, por entidade.
   // Sem base comum (ex.: primeiro login num aparelho novo), ausência local nunca é exclusão.
+  /* Entidade exata, nunca prefixo: excluir 'a' nao pode apagar 'a|b'
+     (id com '|' e legitimo, ex.: chave legada categoria|titulo). A chave
+     e [secao, entidade] serializada, comparada apos o split do caminho. */
+  const chaveEntidade = (secaoEnt, idEnt) => JSON.stringify([secaoEnt, String(idEnt)]);
   const entidadesExcluidas = new Set();
-  const entidadesMantidas = new Map(); // prefixo -> 'local' | 'remoto' (edição venceu a exclusão)
+  const entidadesMantidas = new Map(); // chaveEntidade -> 'local' | 'remoto' (edição venceu a exclusão)
   if (!semBase) SYNC_SECOES_LISTA.forEach(secao => {
     const idsBase = syncEntidades(base, secao);
     const idsLocal = syncEntidades(local, secao);
@@ -208,32 +447,73 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
       if (sumiuLocal === sumiuRemoto) return;
       const prefixo = `${secao}|${id}|`;
       // Para mídias, edição/capa do mesmo id também conta como "o outro mexeu".
-      const prefixos = secao === 'novos' ? [prefixo, `edicoes|${id}|`, `capas|${id}|`] : [prefixo];
-      const relacionado = c => prefixos.some(p => c.startsWith(p));
+      const secoesRelacionadas = secao === 'novos' ? ['novos', 'edicoes', 'capas'] : [secao];
+      const relacionado = c => {
+        const [secC, entC] = syncSplitCaminho(c);
+        return entC === String(id) && secoesRelacionadas.includes(secC);
+      };
       const outroMudou = [...caminhos].some(c => relacionado(c) &&
         !syncIgual(b.has(c) ? b.get(c) : undefined, (sumiuLocal ? r : l).has(c) ? (sumiuLocal ? r : l).get(c) : undefined));
-      if (!outroMudou) { prefixos.forEach(p => entidadesExcluidas.add(p)); return; }
+      if (!outroMudou) { secoesRelacionadas.forEach(sec => entidadesExcluidas.add(chaveEntidade(sec, id))); return; }
       const tsExclusao = tsSeguro((sumiuLocal ? carL : carR)[prefixo + '__excluido']);
-      const tsEdicao = Math.max(0, ...[...caminhos].filter(relacionado)
+      const ladoEdicao = sumiuLocal ? r : l;
+      const tsEdicao = Math.max(0, ...[...caminhos].filter(c => relacionado(c)
+          && !syncIgual(b.has(c) ? b.get(c) : undefined,
+            ladoEdicao.has(c) ? ladoEdicao.get(c) : undefined))
         .map(c => tsSeguro((sumiuLocal ? carR : carL)[c])));
       if (tsExclusao >= tsEdicao) {
-        prefixos.forEach(p => entidadesExcluidas.add(p));
+        secoesRelacionadas.forEach(sec => entidadesExcluidas.add(chaveEntidade(sec, id)));
         conflitos.push({caminho: prefixo + '__excluido', local: sumiuLocal ? null : 'editado', remoto: sumiuRemoto ? null : 'editado', vencedor: 'exclusao', em: Math.max(tsExclusao, tsEdicao)});
       } else {
-        prefixos.forEach(p => entidadesMantidas.set(p, sumiuLocal ? 'remoto' : 'local'));
+        secoesRelacionadas.forEach(sec => entidadesMantidas.set(chaveEntidade(sec, id), sumiuLocal ? 'remoto' : 'local'));
         conflitos.push({caminho: prefixo + '__excluido', local: sumiuLocal ? null : 'editado', remoto: sumiuRemoto ? null : 'editado', vencedor: 'edicao', em: Math.max(tsExclusao, tsEdicao)});
       }
     });
   });
 
+  /* Exclusao ja confirmada (base sem a entidade): irmao offline
+     sobrescrevendo doc vivo velho nao ressuscita se o tombstone local/
+     remoto e mais novo que os carimbos do doc vivo. */
+  if (!semBase) SYNC_SECOES_LISTA.forEach(secao => {
+    const idsBase = syncEntidades(base, secao);
+    const idsLocal = syncEntidades(local, secao);
+    const idsRemoto = syncEntidades(remoto, secao);
+    const secoesRel = secao === 'novos' ? ['novos', 'edicoes', 'capas'] : [secao];
+    const conferir = (idsVivos, idsSem, carTomb, carVivo, ladoVivo) => {
+      idsVivos.forEach(id => {
+        if (idsBase.has(id) || idsSem.has(id)) return;
+        const tsTomb = tsSeguro(carTomb[`${secao}|${id}|__excluido`]);
+        if (!tsTomb) return;
+        const tsVivo = Math.max(0, tsSeguro(carVivo[`${secao}|${id}|__adicionado`]), ...[...caminhos]
+          .filter(c => { const [sc, ec] = syncSplitCaminho(c);
+            return ec === String(id) && secoesRel.includes(sc) && ladoVivo.has(c); })
+          .map(c => tsSeguro(carVivo[c])));
+        if (tsTomb >= tsVivo) {
+          secoesRel.forEach(sec => entidadesExcluidas.add(chaveEntidade(sec, id)));
+          conflitos.push({caminho: `${secao}|${id}|__excluido`,
+            local: idsLocal.has(id) ? 'editado' : null,
+            remoto: idsRemoto.has(id) ? 'editado' : null,
+            vencedor: 'exclusao', em: Math.max(tsTomb, tsVivo)});
+        }
+      });
+    };
+    conferir(idsRemoto, idsLocal, carL, carR, r);
+    conferir(idsLocal, idsRemoto, carR, carL, l);
+  });
+
   caminhos.forEach(c => {
-    if ([...entidadesExcluidas].some(p => c.startsWith(p))) return;
+    const [secaoCaminho, entidadeCaminho] = syncSplitCaminho(c);
+    if (entidadesExcluidas.has(chaveEntidade(secaoCaminho, entidadeCaminho))) return;
     const vb = b.has(c) ? b.get(c) : undefined;
     const vl = l.has(c) ? l.get(c) : undefined;
     const vr = r.has(c) ? r.get(c) : undefined;
-    const mantida = [...entidadesMantidas.entries()].find(([p]) => c.startsWith(p));
-    if (mantida) {
-      const v = mantida[1] === 'local' ? vl : vr;
+    const mantidaLado = entidadesMantidas.get(chaveEntidade(secaoCaminho, entidadeCaminho));
+    if (mantidaLado) {
+      let v = mantidaLado === 'local' ? vl : vr;
+      /* Campo orfao so no lado que excluiu (nao estava na base): nao
+         descarta — a edicao que manteve a entidade nao apaga campo
+         que ela nunca viu. */
+      if (v === undefined && vb === undefined) v = mantidaLado === 'local' ? vr : vl;
       if (v !== undefined) resultado.set(c, v);
       const tsM = Math.max(tsSeguro(carL[c]), tsSeguro(carR[c]));
       if (tsM) carimbos[c] = tsM;
@@ -242,16 +522,47 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
     const localMudou = !syncIgual(vb, vl);
     const remotoMudou = !syncIgual(vb, vr);
     let vencedor;
-    if (!localMudou && !remotoMudou) vencedor = vb;
+    /* Aninhado: se os lados so diferem pelo embrulho antigo
+       ([[1,2]] x [{itens:[1,2]}]), fica a forma original — o
+       embrulhado nunca vence nem gera conflito. */
+    const equivAninhado = (x, y) => (x === undefined || y === undefined)
+      ? x === y
+      : canonicoSync(desembrulharLegadoSync(x)) === canonicoSync(desembrulharLegadoSync(y));
+    if (equivAninhado(vl, vr) && (temArrayAninhadoSync(vl) || temArrayAninhadoSync(vr))) {
+      vencedor = temArrayAninhadoSync(vl) ? vl : vr;
+    } else if (equivAninhado(vb, vl) && equivAninhado(vb, vr)
+        && (temArrayAninhadoSync(vl) || temArrayAninhadoSync(vr) || temArrayAninhadoSync(vb))) {
+      vencedor = temArrayAninhadoSync(vl) ? vl : (temArrayAninhadoSync(vr) ? vr : vb);
+    }
+    else if (!localMudou && !remotoMudou) vencedor = vb;
+    else if (localMudou !== remotoMudou && !semBase && !syncIgual(vl, vr)
+        && ((localMudou && tsSeguro(carR[c]) > tsSeguro(carL[c]) && tsSeguro(carR[c]) > 0)
+          || (remotoMudou && tsSeguro(carL[c]) > tsSeguro(carR[c]) && tsSeguro(carL[c]) > 0))) {
+      /* Irmao offline sobrescreveu o doc inteiro com valor velho: o
+         lado que "nao mudou vs base" tem carimbo MAIS NOVO que o lado
+         mudado — ele e a edicao confirmada, nao o valor velho. */
+      const ganho = localMudou ? 'remoto' : 'local';
+      vencedor = ganho === 'local' ? vl : vr;
+      conflitos.push({
+        caminho: c,
+        local: vl === undefined ? null : syncClone(vl),
+        remoto: vr === undefined ? null : syncClone(vr),
+        vencedor: ganho,
+        em: Math.max(tsSeguro(carL[c]), tsSeguro(carR[c]))
+      });
+    }
     else if (localMudou && !remotoMudou) vencedor = vl;
     else if (!localMudou && remotoMudou) vencedor = vr;
     else if (syncIgual(vl, vr)) vencedor = vl;
     else if (semBase) {
       const tsL = tsSeguro(carL[c]), tsR = tsSeguro(carR[c]);
-      if (tsL === 0) {
+      if (tsL === 0 && tsR > 0) {
         vencedor = vr;
       } else {
-        const ganho = tsL > tsR ? 'local' : 'remoto';
+        /* tsL=tsR=0 tambem desempata simetrico com conflito: os dois
+           lados adotavam opostos sem registrar nada. */
+        const ganho = tsL > tsR ? 'local' : tsR > tsL ? 'remoto'
+          : (chaveDesempateSync(vl) >= chaveDesempateSync(vr) ? 'local' : 'remoto');
         vencedor = ganho === 'local' ? vl : vr;
         conflitos.push({
           caminho: c,
@@ -263,12 +574,22 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
       }
     } else {
       const tsL = tsSeguro(carL[c]), tsR = tsSeguro(carR[c]);
-      vencedor = tsL >= tsR ? vl : vr;
+      let ganho;
+      if (tsL > tsR) ganho = 'local';
+      else if (tsR > tsL) ganho = 'remoto';
+      else {
+        /* Empate (inclusive carimbo ausente/podado dos dois lados):
+           desempate deterministico SIMETRICO — maior JSON canonico
+           vence nos dois aparelhos. "Local vence" divergia para sempre
+           e virava sozinho quando um carimbo aparecia. */
+        ganho = chaveDesempateSync(vl) >= chaveDesempateSync(vr) ? 'local' : 'remoto';
+      }
+      vencedor = ganho === 'local' ? vl : vr;
       conflitos.push({
         caminho: c,
         local: vl === undefined ? null : syncClone(vl),
         remoto: vr === undefined ? null : syncClone(vr),
-        vencedor: tsL >= tsR ? 'local' : 'remoto',
+        vencedor: ganho,
         em: Math.max(tsL, tsR)
       });
     }
@@ -282,11 +603,11 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
   // mescla (senao aplicarRemoto apaga a prova e o envio seguinte trava).
   for (const fonteCar of [carR, carL]) {
     Object.entries(fonteCar || {}).forEach(([c, ts]) => {
-      if (c.endsWith('|__excluido')) carimbos[c] = Math.max(tsSeguro(carimbos[c]), tsSeguro(ts));
+      if (c.endsWith('|__excluido') || c.endsWith('|__adicionado') || c.endsWith('|__destrave') || c.endsWith('|__ordemNovos') || c.endsWith('|__ordemColecoes') || c.startsWith('conquistasCfg.')) carimbos[c] = Math.max(tsSeguro(carimbos[c]), tsSeguro(ts));
     });
   }
-  const ordem = dados => (Array.isArray(dados?.novos) ? dados.novos.map(n => n.key || n.id) : []);
-  const ordemCol = dados => (Array.isArray(dados?.colecoes) ? dados.colecoes.map(n => n.id || n.key) : []);
+  const ordem = dados => (Array.isArray(dados?.novos) ? dados.novos.map(n => Object.hasOwn(n || {}, 'key') ? n.key : n?.id) : []);
+  const ordemCol = dados => (Array.isArray(dados?.colecoes) ? dados.colecoes.map(n => Object.hasOwn(n || {}, 'id') ? n.id : n?.key) : []);
   return {
     dados: syncReconstruir(resultado, [...ordem(local), ...ordem(remoto)], [...ordemCol(local), ...ordemCol(remoto)]),
     conflitos,
@@ -309,25 +630,48 @@ function parseAchsSeguro(raw){
   const limpo = arr
     .filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null)
     .slice(0, 2000)
-    .map(a => a.slice(0, 12).map((v, i) => typeof v === 'string' ? v.slice(0, i === 0 ? 500 : 2048) : v));
+    .map(a => a.slice(0, 12).map((v, i) => {
+      if (typeof v === 'string') {
+        if ((i === 2 || i === 3) && /^\s*(?:javascript|data|vbscript):/i.test(v)) return '';
+        return limparUrlSegredoSync(corteBemFormadoSync(v.slice(0, i === 0 ? 500 : 2048)));
+      }
+      if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+      if (typeof v === 'boolean' || v === null) return v;
+      return '';
+    }));
   return limpo.length ? limpo : null;
 }
 
 function urlWorkerSegura(raw){
-  const s = typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : '';
-  if (!s) return '';
-  if (/^https:\/\//i.test(s)) return s;
-  if (/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(s)) return s;
-  return '';
+  const bruto = typeof raw === 'string' ? raw.trim() : '';
+  if (!bruto || /\s/.test(bruto)) return '';
+  const s = limparUrlSegredoSync(bruto.replace(/\/+$/, ''));
+  if (!s || /\s/.test(s) || s.length > 512 || /[?#]/.test(s)) return '';
+  if (typeof URL === 'function') {
+    let u;
+    try { u = new URL(s); } catch { return ''; }
+    if (!u.hostname) return '';
+    if (u.protocol === 'https:') return s;
+    if (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]', '::1'].includes(u.hostname)) return s;
+    return '';
+  }
+  const m = /^(https?):\/\/([^\/?#@\s]+)(\/[^\s]*)?$/i.exec(s);
+  if (!m) return '';
+  const hostPorta = m[2].toLowerCase();
+  const host = hostPorta.replace(/:\d+$/, '').replace(/^\[(.*)\]$/, '$1');
+  if (!host || host.startsWith('.') || host.endsWith('.') || host.includes('..')) return '';
+  if (m[1].toLowerCase() === 'https') return s;
+  return ['localhost', '127.0.0.1', '::1'].includes(host) ? s : '';
 }
 
 function origemWorkerSegura(raw){
   const u = urlWorkerSegura(raw);
   if (!u) return '';
-  try { return new URL(u).origin.toLowerCase(); } catch {
-    const m = /^(https?:\/\/[^/?#]+)/i.exec(u);
-    return m ? m[1].toLowerCase() : '';
+  if (typeof URL === 'function') {
+    try { return new URL(u).origin.toLowerCase(); } catch { return ''; }
   }
+  const m = /^(https?:\/\/[^/?#@\s]+)/i.exec(u);
+  return m ? m[1].toLowerCase() : '';
 }
 
 function contarChavesAninhadasCfg(mapa){
@@ -373,6 +717,16 @@ function idsSubCfg(cfg, sub){
 /* Cuna tombstones das marcas da cfg que sumiram entre base e atual, para a
    guarda reconhecer a limpeza como exclusão legítima nos dois aparelhos.
    `subs` limita às subseções alertadas (destrave); sem subs, todas. */
+function carimbarCfgAdicionados(baseCfg, atualCfg, agora, carimbos, subs){
+  const out = {...(carimbos || {})};
+  for (const sub of (subs || ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners'])) {
+    const idsBase = idsSubCfg(baseCfg, sub);
+    idsSubCfg(atualCfg, sub).forEach(id => {
+      if (!idsBase.has(id)) out[`conquistasCfg.${sub}|${id}`] = agora;
+    });
+  }
+  return out;
+}
 function carimbarCfgExcluidos(baseCfg, atualCfg, agora, carimbos, subs){
   const out = {...(carimbos || {})};
   for (const sub of (subs || ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners'])) {
@@ -411,9 +765,11 @@ function contarSecoesDados(d){
    menores que metade (100->51->26) avança a base a cada sync, mas o pico
    lembra o tamanho que a seção já teve; cruzar metade do pico com o pico
    acima da base alerta mesmo com tombstones do último passo (que a
-   própria corrupção em passos cunharia). Quem apaga um-a-um de verdade
-   tem o pico reancorado pelo registrar/aplicar a cada passo pequeno, e
-   queda coberta a partir da base (pico == base) reancora no alvo.
+   própria corrupção em passos cunharia). O pico só reancora com prova de
+   ritmo legítimo (passo <=2 com pico acompanhando a base, tombstones em
+   momentos distintos/espalhados por dias, ou marcador de destrave
+   confirmado): fatia rápida com tombstones do mesmo instante não anula
+   o pico — 100->81->62->43 alerta ao cruzar metade.
 
    Ambos os lados zerados com base cheia: restaura da base (retorna
    `restaurar`/`restaurarCfg` pro chamador aplicar após a mescla), salvo
@@ -436,44 +792,76 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
     }
   }
 
-  const carimbosCobremPerda = (secao, baseObj, alvoObj, car, baseDados, alvoDados) => {
-    if (!car || typeof car !== 'object') return false;
+  /* Perda coberta por tombstones + os horarios deles: o ritmo das
+     exclusoes distingue limpeza legitima de fatia salami. */
+  const perdaInfo = (secao, baseObj, alvoObj, car, baseDados, alvoDados) => {
+    const vazio = {coberto: false, perdidos: 0, ts: []};
+    if (!car || typeof car !== 'object') return vazio;
+    let perdidos = [], chaveDe = null;
     if (secao === 'novos' || secao === 'colecoes') {
-      const idsBase = [...syncEntidades(baseDados, secao)];
       const idsAlvo = syncEntidades(alvoDados, secao);
-      const perdidos = idsBase.filter(id => !idsAlvo.has(id));
-      if (!perdidos.length) return false;
-      const cobertos = perdidos.filter(id => {
-        const ck = `${secao}|${id}|__excluido`;
-        return Object.hasOwn(car, ck) && Number(car[ck]) > 0;
-      }).length;
-      return cobertos >= Math.ceil(perdidos.length * 0.8);
-    }
-    if (secao === 'edicoes' || secao === 'capas') {
+      perdidos = [...syncEntidades(baseDados, secao)].filter(id => !idsAlvo.has(id));
+      chaveDe = id => `${secao}|${id}|__excluido`;
+    } else if (secao === 'edicoes' || secao === 'capas') {
       const bMap = (baseObj && typeof baseObj === 'object' && !Array.isArray(baseObj)) ? baseObj : {};
       const aMap = (alvoObj && typeof alvoObj === 'object' && !Array.isArray(alvoObj)) ? alvoObj : {};
-      const perdidas = Object.keys(bMap).filter(k => !Object.hasOwn(aMap, k));
-      if (!perdidas.length) return false;
-      const idsAlvoNovos = syncEntidades(alvoDados, 'novos');
-      /* Só tombstone do item prova exclusão: carimbo histórico de campo
-         (edição antiga) NÃO cobre — era o furo do CRIT-1. */
-      const cobertas = perdidas.filter(k => {
-        const ck = `novos|${k}|__excluido`;
-        return !idsAlvoNovos.has(k) && Object.hasOwn(car, ck) && Number(car[ck]) > 0;
-      }).length;
-      return cobertas >= Math.ceil(perdidas.length * 0.8);
-    }
-    if (secao === 'perfil' || secao === 'fontes') {
+      /* Só tombstone do item prova exclusão em massa: carimbo histórico
+         de campo NÃO cobre — era o furo do CRIT-1. Remocao pequena
+         (capa/edicao unica, item continua) aceita o carimbo proprio. */
+      perdidos = Object.keys(bMap).filter(k => !Object.hasOwn(aMap, k));
+      chaveDe = k => `novos|${k}|__excluido`;
+      if (perdidos.length && perdidos.length <= 2) {
+        const tsPequenos = perdidos.map(k => {
+          const tomb = Number(car[chaveDe(k)]) || 0;
+          if (tomb > 0) return tomb;
+          const prefixo = `${secao}|${k}|`;
+          let maior = 0;
+          for (const [c, ts] of Object.entries(car)) {
+            if (c.startsWith(prefixo)) maior = Math.max(maior, Number(ts) || 0);
+          }
+          return maior;
+        }).filter(t => t > 0);
+        return {coberto: tsPequenos.length === perdidos.length, perdidos: perdidos.length, ts: tsPequenos};
+      }
+      perdidos = perdidos.filter(k => !syncEntidades(alvoDados, 'novos').has(k));
+    } else if (secao === 'perfil' || secao === 'fontes') {
       const bMap = (baseObj && typeof baseObj === 'object' && !Array.isArray(baseObj)) ? baseObj : {};
       const aMap = (alvoObj && typeof alvoObj === 'object' && !Array.isArray(alvoObj)) ? alvoObj : {};
-      const perdidas = Object.keys(bMap).filter(k => !Object.hasOwn(aMap, k));
-      if (!perdidas.length) return false;
-      const cobertas = perdidas.filter(k => {
-        const ck = `${secao}||${k}`;
-        return Object.hasOwn(car, ck) && Number(car[ck]) > 0;
-      }).length;
-      return cobertas >= Math.ceil(perdidas.length * 0.8);
-    }
+      perdidos = Object.keys(bMap).filter(k => !Object.hasOwn(aMap, k));
+      chaveDe = k => `${secao}||${k}`;
+    } else return vazio;
+    if (!perdidos.length) return vazio;
+    const ts = perdidos.map(id => {
+      const ck = chaveDe(id);
+      return Object.hasOwn(car, ck) ? Number(car[ck]) : 0;
+    }).filter(t => Number.isFinite(t) && t > 0);
+    return {coberto: ts.length >= Math.ceil(perdidos.length * 0.8), perdidos: perdidos.length, ts};
+  };
+  const carimbosCobremPerda = (secao, baseObj, alvoObj, car, baseDados, alvoDados) =>
+    perdaInfo(secao, baseObj, alvoObj, car, baseDados, alvoDados).coberto;
+  /* Reancorar o pico (baixar a ancora) so com prova de ritmo legitimo:
+     passo pequeno com o pico acompanhando a base (apagar 1-2 por vez
+     sincronizando), exclusoes em momentos distintos/espalhadas por dias
+     (um-a-um de verdade, mesmo em sessao de limpeza ou sync atrasado),
+     ou marcador de destrave confirmado pelo Pedro (viaja nos carimbos).
+     Fatia rapida com tombstones cunhados no mesmo instante (<=19 por
+     ciclo) NAO reancora: o pico lembra e alerta ao cruzar metade. */
+  const reancoraLegitimo = (chavePico, pico, qB, qAlvo, info, car) => {
+    if (!info || !info.coberto || qAlvo >= qB) return false;
+    const ts = info.ts || [];
+    const marcador = car && typeof car === 'object'
+      ? Number(car[`guarda|${chavePico}|__destrave`]) || 0 : 0;
+    if (marcador > 0 && ts.length && Math.max(...ts) <= marcador + 1000) return true;
+    if ((qB - qAlvo) <= 2 && (pico - qB) <= 2) return true;
+    /* Distintos a 1ms um do outro (cunhados em lote) nao sao ritmo
+       humano: span minimo proporcional ao numero de exclusoes (3s por
+       item; 1s/item deixava fatia salami ritmada passar). Residual
+       conhecido: churn legitimo (apagar e repor na mesma contagem)
+       ainda pede destrave uma vez — preferimos perguntar a deixar
+       corrupcao em fatias passar em silencio. */
+    if (ts.length >= 3 && new Set(ts).size >= Math.ceil(ts.length * 0.8)
+        && Math.max(...ts) - Math.min(...ts) >= ts.length * 3000) return true;
+    if (ts.length >= 2 && Math.max(...ts) - Math.min(...ts) >= 48 * 3600 * 1000) return true;
     return false;
   };
   /* Queda num passo: zerou (1->0 inclusive nas seções de dados; perfil/
@@ -501,21 +889,46 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
     const pico = Math.max(picos[secao] || 0, qB);
     const chaveSec = keyMap[secao];
     const locCorrupt = !!(chaveSec && corrompidas.has && corrompidas.has(chaveSec));
-    const cobL = cBase && !locCorrupt ? carimbosCobremPerda(secao, base?.[secao], local?.[secao], carL, base, local) : false;
-    const cobR = cBase ? carimbosCobremPerda(secao, base?.[secao], remoto?.[secao], carR, base, remoto) : false;
+    const infoL = cBase && !locCorrupt ? perdaInfo(secao, base?.[secao], local?.[secao], carL, base, local) : null;
+    const infoR = cBase ? perdaInfo(secao, base?.[secao], remoto?.[secao], carR, base, remoto) : null;
+    const cobL = !!(infoL && infoL.coberto);
+    const cobR = !!(infoR && infoR.coberto);
+    const legitL = reancoraLegitimo(secao, pico, qB, qL, infoL, carL);
+    const legitR = reancoraLegitimo(secao, pico, qB, qR, infoR, carR);
     /* Ambos zerados com base cheia: sem cobertura dos dois lados, a base
        restaura (a mescla sozinha trataria como exclusão dos dois). */
-    if (cBase && qB >= 1 && qL === 0 && qR === 0 && !(cobL && cobR)) {
+    if (cBase && qB >= 1 && qL === 0 && qR === 0 && !(cobL || cobR)) {
       alertas.push({secao, lado: 'ambos', qtdBase: qB, qtdLocal: 0, qtdRemoto: 0, pico});
       restaurar[secao] = syncClone(base[secao]);
       if (baseSeguro) baseSeguro[secao] = (secao === 'colecoes' || secao === 'novos') ? [] : {};
       picos[secao] = pico;
       continue;
     }
+    /* Churn: apagou metade da base e adicionou outro tanto (contagem
+       igual) tambem e encolhimento disfarcado sem ritmo legitimo. */
+    const churn = (info, qAlvo, legit) => cBase && !legit
+      && ['novos', 'edicoes', 'capas', 'colecoes'].includes(secao)
+      && info && info.perdidos >= 3 && info.perdidos >= Math.ceil(qB / 2)
+      && qAlvo > Math.floor(qB / 2) && qB >= 4;
+    /* Salami com reposicao: apagar 19 e adicionar 19 por ciclo mantem a
+       contagem e o pico nunca cruza metade, mas os originais somem.
+       Acumula perdidos desde a ancora; cruzar metade do pico alerta. */
+    const chavePerdidos = secao + '#perdidos';
+    const perdidosAcum = picos[chavePerdidos] || 0;
+    /* Ancora fixa do inicio do acumulo: pico que infla com reposicao
+       maior nunca deixava o acumulado cruzar metade. */
+    const ancoraAcum = picos[secao + '#ancora'] || pico;
+    const churnAcum = (info, qAlvo, legit) => cBase && !legit
+      && ['novos', 'edicoes', 'capas', 'colecoes'].includes(secao)
+      && info && info.perdidos >= 1 && ancoraAcum >= 8
+      && perdidosAcum + info.perdidos >= Math.ceil(ancoraAcum / 2)
+      && qAlvo > Math.floor(qB / 2);
     const quedaL = cBase && (ehQuedaPasso(secao, qB, qL, qR, cobL, locCorrupt)
-      || (!locCorrupt && ehQuedaPico(pico, qB, qL, qR)));
+      || (!locCorrupt && !legitL && ehQuedaPico(pico, qB, qL, qR))
+      || churn(infoL, qL, legitL) || churnAcum(infoL, qL, legitL));
     const quedaR = cBase && (ehQuedaPasso(secao, qB, qR, qL, cobR)
-      || ehQuedaPico(pico, qB, qR, qL));
+      || (!legitR && ehQuedaPico(pico, qB, qR, qL))
+      || churn(infoR, qR, legitR) || churnAcum(infoR, qR, legitR));
     if (quedaL || quedaR) {
       alertas.push({secao, lado: quedaL ? 'local' : 'remoto', qtdBase: qB, qtdLocal: qL, qtdRemoto: qR, pico});
       if (secao === 'novos') baseSeguro = null;
@@ -526,15 +939,25 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
     if (!cBase && ((qL >= 2 && qR === 0 && cRem.novos === 0 && cRem.edicoes === 0))) {
       alertas.push({secao, lado: 'remoto', qtdBase: 0, qtdLocal: qL, qtdRemoto: qR});
     }
-    /* Sem queda: pico acompanha o maior tamanho conhecido; queda coberta
-       a partir da base reancora o pico no tamanho atual (não alerta pra
-       sempre depois de exclusão legítima confirmada/incremental). */
-    const alvoCoberto = (cobL && qL < qB) ? qL : ((cobR && qR < qB) ? qR : null);
+    /* Sem queda: pico acompanha o maior tamanho conhecido; só reancora
+       com ritmo legítimo provado (ver reancoraLegitimo) — fatia rápida
+       coberta mantém o pico pra alertar no cruzamento da metade. */
+    const alvoCoberto = legitL ? qL : (legitR ? qR : null);
     if (cBase && alvoCoberto !== null) {
       if (alvoCoberto > 0) picos[secao] = alvoCoberto; else delete picos[secao];
+      delete picos[chavePerdidos];
+      delete picos[secao + '#ancora'];
     } else {
       const novoPico = Math.max(pico, qL, qR);
       if (novoPico > 0) picos[secao] = novoPico;
+      const perdidosAgora = Math.max(
+        (!legitL && infoL) ? infoL.perdidos : 0,
+        (!legitR && infoR) ? infoR.perdidos : 0);
+      if (cBase && perdidosAgora >= 1
+          && ['novos', 'edicoes', 'capas', 'colecoes'].includes(secao)) {
+        if (!picos[chavePerdidos]) picos[secao + '#ancora'] = pico;
+        picos[chavePerdidos] = perdidosAcum + perdidosAgora;
+      }
     }
   }
   if (!baseSeguro && cLoc.novos >= 10 && cRem.novos === 0 && cRem.edicoes === 0) {
@@ -551,22 +974,24 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
     const cfgCorrupt = !!(keyMap.conquistasCfg && corrompidas.has && corrompidas.has(keyMap.conquistasCfg));
     /* Tombstones da cfg (limpeza incremental ou destrave confirmado) cobrem
        a perda: exclusão legítima de marcas não trava nem ressuscita. */
-    const cfgCoberta = (sub, alvoCfg, car) => {
-      if (!car || typeof car !== 'object' || !baseCfgSeguro) return false;
+    const cfgPerdaInfo = (sub, alvoCfg, car) => {
+      const vazio = {coberto: false, perdidos: 0, ts: []};
+      if (!car || typeof car !== 'object' || !baseCfgSeguro) return vazio;
       const idsAlvo = idsSubCfg(alvoCfg, sub);
       const perdidos = [...idsSubCfg(baseCfgSeguro, sub)].filter(id => !idsAlvo.has(id));
-      if (!perdidos.length) return false;
-      const cobertos = perdidos.filter(id => {
+      if (!perdidos.length) return vazio;
+      const ts = perdidos.map(id => {
         const ck = `conquistasCfg.${sub}|${id}|__excluido`;
-        return Object.hasOwn(car, ck) && Number(car[ck]) > 0;
-      }).length;
-      return cobertos >= Math.ceil(perdidos.length * 0.8);
+        return Object.hasOwn(car, ck) ? Number(car[ck]) : 0;
+      }).filter(t => Number.isFinite(t) && t > 0);
+      return {coberto: ts.length >= Math.ceil(perdidos.length * 0.8), perdidos: perdidos.length, ts};
     };
+    const cfgCoberta = (sub, alvoCfg, car) => cfgPerdaInfo(sub, alvoCfg, car).coberto;
     const subsCfg = ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners'];
     const totLocCoberto = !!sB && !cfgCorrupt && subsCfg.every(sub => sB[sub] === 0 || cfgCoberta(sub, opts.localCfg, carL));
     const totRemCoberto = !!sB && subsCfg.every(sub => sB[sub] === 0 || cfgCoberta(sub, opts.remotoCfg, carR));
 
-    if (totB >= 1 && totL === 0 && totR === 0 && !(totLocCoberto && totRemCoberto)) {
+    if (totB >= 1 && totL === 0 && totR === 0 && !(totLocCoberto || totRemCoberto)) {
       alertas.push({secao: 'conquistasCfg', lado: 'ambos', qtdBase: totB, qtdLocal: 0, qtdRemoto: 0});
       restaurarCfg = syncClone(opts.baseCfg);
       baseCfgSeguro = null;
@@ -579,24 +1004,47 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
         const qB = sB[sub], qL = sL[sub], qR = sR[sub];
         const chavePico = 'conquistasCfg.' + sub;
         const pico = Math.max(picos[chavePico] || 0, qB);
-        const cobL = !cfgCorrupt && cfgCoberta(sub, opts.localCfg, carL);
-        const cobR = cfgCoberta(sub, opts.remotoCfg, carR);
+        const infoCfgL = !cfgCorrupt ? cfgPerdaInfo(sub, opts.localCfg, carL) : null;
+        const infoCfgR = cfgPerdaInfo(sub, opts.remotoCfg, carR);
+        const cobL = !!(infoCfgL && infoCfgL.coberto);
+        const cobR = !!(infoCfgR && infoCfgR.coberto);
+        const legitCfgL = reancoraLegitimo(chavePico, pico, qB, qL, infoCfgL, carL);
+        const legitCfgR = reancoraLegitimo(chavePico, pico, qB, qR, infoCfgR, carR);
+        const chavePerdCfg = chavePico + '#perdidos';
+        const perdAcumCfg = picos[chavePerdCfg] || 0;
+        const ancoraCfg = picos[chavePico + '#ancora'] || pico;
+        const churnCfg = (info, qAlvo, legit) => !legit && info
+          && info.perdidos >= 1 && qB >= 4
+          && ((info.perdidos >= 3 && info.perdidos >= Math.ceil(qB / 2))
+            || (ancoraCfg >= 8 && perdAcumCfg + info.perdidos >= Math.ceil(ancoraCfg / 2)))
+          && qAlvo > Math.floor(qB / 2);
         const quedaLoc = qR >= 1 && ((qL === 0
             ? (qB >= 1 && (!cfgEditado || qB >= 2 || cfgCorrupt) && !cobL)
             : (ehQuedaPasso(sub, qB, qL, qR, cobL)))
-          || ehQuedaPico(pico, qB, qL, qR));
+          || (!legitCfgL && ehQuedaPico(pico, qB, qL, qR))
+          || churnCfg(infoCfgL, qL, legitCfgL));
         const quedaRem = qL >= 1 && ((qR === 0 ? (qB >= 1 && !cobR) : ehQuedaPasso(sub, qB, qR, qL, cobR))
-          || ehQuedaPico(pico, qB, qR, qL));
+          || (!legitCfgR && ehQuedaPico(pico, qB, qR, qL))
+          || churnCfg(infoCfgR, qR, legitCfgR));
         if (quedaLoc || quedaRem) {
           alertas.push({secao: chavePico, lado: quedaLoc ? 'local' : 'remoto', qtdBase: qB, qtdLocal: qL, qtdRemoto: qR, pico});
           baseCfgSeguro[sub] = sub === 'ocultos' ? [] : {};
           picos[chavePico] = pico;
-        } else if ((cobL && qL < qB) || (cobR && qR < qB)) {
-          const alvoCoberto = (cobL && qL < qB) ? qL : qR;
+        } else if (legitCfgL || legitCfgR) {
+          const alvoCoberto = legitCfgL ? qL : qR;
           if (alvoCoberto > 0) picos[chavePico] = alvoCoberto; else delete picos[chavePico];
+          delete picos[chavePerdCfg];
+          delete picos[chavePico + '#ancora'];
         } else {
           const novoPico = Math.max(pico, qL, qR);
           if (novoPico > 0) picos[chavePico] = novoPico;
+          const perdAgoraCfg = Math.max(
+            (!legitCfgL && infoCfgL) ? infoCfgL.perdidos : 0,
+            (!legitCfgR && infoCfgR) ? infoCfgR.perdidos : 0);
+          if (perdAgoraCfg >= 1) {
+            if (!picos[chavePerdCfg]) picos[chavePico + '#ancora'] = pico;
+            picos[chavePerdCfg] = perdAcumCfg + perdAgoraCfg;
+          }
         }
       }
     }
@@ -630,7 +1078,7 @@ function podarOrfaosComTombstone(dados, carimbos){
 function canonizarEntradaConquista(ent){
   if (!ent || typeof ent !== 'object') return ent;
   const out = {
-    n: String(ent.n || '').slice(0, 300),
+    n: limparUrlSegredoSync(String(ent.n || '')).slice(0, 300),
     tot: numConq(ent.tot),
     done: numConq(ent.done),
     ult: numConq(ent.ult)
@@ -638,16 +1086,42 @@ function canonizarEntradaConquista(ent){
   if (ent.online) out.online = 1;
   if (ent.psn) out.psn = 1;
   if (ent.platina) out.platina = 1;
-  if (ent.plat) out.plat = String(ent.plat).slice(0, 40);
-  if (ent.svc) out.svc = String(ent.svc).slice(0, 40);
-  if (ent.img) out.img = String(ent.img).slice(0, 2048);
+  if (ent.plat) out.plat = limparUrlSegredoSync(String(ent.plat)).slice(0, 40);
+  if (ent.svc) out.svc = limparUrlSegredoSync(String(ent.svc)).slice(0, 40);
+  if (ent.img && /^https?:\/\//i.test(String(ent.img).trim())) {
+    out.img = limparUrlSegredoSync(String(ent.img).trim()).slice(0, 2048);
+  }
   const lista = parseAchsSeguro(ent.achsStr ?? ent.achs);
   if (lista) {
     const serializada = JSON.stringify(lista);
     /* Teto por jogo: lista absurda não recria documento >1 MiB; o resumo
        (tot/done acumulativos) fica mesmo se a lista for recusada. */
     if (serializada.length <= 512 * 1024) out.achsStr = serializada;
+    const totOriginal = out.tot;
     out.tot = Math.max(out.tot, lista.length);
+    /* Done fantasma legado (tot24/done24, lista20 com 19 desbloq e 1
+       travado): done nunca passa de visivel + itens fora da lista, e
+       lista completa com travado nunca e platina. */
+    const desbloq = lista.filter(a => a && a[5]).length;
+    const doneOriginal = out.done;
+    if (out.done >= out.tot && out.tot > 0
+        && lista.length >= Math.ceil(out.tot / 2)
+        && lista.some(a => a && !a[5])
+        && !lista.some(a => a && a[5] && a[7] === 'platinum')) {
+      /* Fantasma: lista plausivelmente completa com travado nao e
+         39/40 meia-curado — tot volta pra lista, done pro visivel.
+         Lista muito parcial (5/54) mantem resumo legitimo. */
+      out.tot = lista.length;
+      out.done = desbloq;
+      delete out.platina;
+    } else if (out.done >= out.tot && out.tot > 0) {
+      out.done = Math.min(out.done, desbloq + Math.max(0, out.tot - lista.length));
+    }
+    if ((lista.length >= totOriginal || doneOriginal >= totOriginal)
+        && lista.some(a => a && !a[5])
+        && !lista.some(a => a && a[5] && a[7] === 'platinum')) {
+      delete out.platina;
+    }
   }
   if (out.tot > 0 && out.done > out.tot) out.done = out.tot;
   preservarDesconhecidosSync(ent, out,
@@ -669,10 +1143,61 @@ function canonizarEntradaConquista(ent){
      adota a lista com identidade e transfere desbloqueios pelo índice
      (a ordem do schema é estável; DLC entra no fim) — importar de verdade
      em vez de descartar a lista nova em silêncio.
+   - Superset plausível: todos os itens COM identidade da lista menor
+     casam na maior (ex. antiga metade sem api_name, "Troféu oculto"
+     duplicado, × nova completa + DLC) — adota a maior e transfere os
+     sem-identidade pela posição (schema estável). Sem isto a antiga
+     vencia pelo done, o tot virava fantasma (24 com lista de 20) e
+     todo import seguinte reprovava para sempre.
+   - Renomeio alinhado: mesmo tamanho, cada posição com mesmo nome ou
+     mesma identidade e alguns api_name trocados — adota o lado mais
+     recente (opts.ultA/ultB; empate = b, o importado/remoto) e
+     transfere por posição, em vez de dizer ok sem importar os novos.
    - Identidade duplicada: só a 1ª cópia recebe o desbloqueio (done não
      replica). Retorna {lista, matches, subconjunto, base, migrouIdentidade,
      fallbackIndice}; base é 'a' ou 'b' (a lista adotada). */
-function mesclarListasConquistas(listaA, listaB, doneA = 0, doneB = 0){
+function listasAlinhadasRenomeio(listaA, listaB){
+  const a = Array.isArray(listaA) ? listaA : [];
+  const b = Array.isArray(listaB) ? listaB : [];
+  if (!a.length || !b.length) return false;
+  const api = x => (Array.isArray(x) && typeof x[8] === 'string' && x[8].trim()) ? x[8].trim().toLowerCase() : '';
+  const nome = x => (Array.isArray(x) && x[0]) ? String(x[0]).trim().toLowerCase() : '';
+  /* Prefixo posicional: DLC novo entra no fim, entao tamanhos diferentes
+     alinham pelo prefixo comum (renomeio 5/20 + DLC travava o import
+     ok:false pra sempre). */
+  const prefixo = Math.min(a.length, b.length);
+  let iguais = 0, renomeados = 0, comIdentidade = 0, nomeDiferente = 0, nomeIgual = 0;
+  for (let i = 0; i < prefixo; i++) {
+    const ia = api(a[i]), ib = api(b[i]);
+    if (ia && ib) comIdentidade++;
+    if (nome(a[i]) && nome(a[i]) === nome(b[i])) nomeIgual++;
+    if (ia && ia === ib) { iguais++; continue; }
+    if (nome(a[i]) && nome(a[i]) === nome(b[i])) {
+      if (ia && ib) renomeados++;
+      else iguais++;
+      continue;
+    }
+    /* Nome E identidade diferentes na posicao: so aceita como renomeio
+       PT->EN se os dois lados tem identidade ali (contado abaixo). */
+    if (ia && ib) { renomeados++; nomeDiferente++; continue; }
+    return false;
+  }
+  if (!renomeados) return false;
+  /* Nome igual na posicao em maioria (>=2/3) mesmo com poucos ids
+     iguais: renomeio em massa de api_name no mesmo jogo/ordem. */
+  if (nomeIgual >= Math.ceil(prefixo * 2 / 3)) return true;
+  /* PT->EN + DLC no fim: prefixo com identidade alta (>=2/3 iguais,
+     resto renomeado) e DLC-sufixo — transfere o prefixo e adota a
+     maior. Prefixo fraco com nomes diferentes segue incompativel. */
+  if (nomeDiferente && a.length !== b.length) {
+    return iguais >= Math.ceil(prefixo * 2 / 3) && renomeados <= Math.floor(prefixo / 3);
+  }
+  if (iguais >= Math.ceil(prefixo / 2)) return true;
+  /* PT->EN: nomes todos diferentes, identidade igual em parte das
+     posicoes e renomeada no resto — mesmo jogo, mesma ordem. */
+  return comIdentidade === prefixo && iguais >= Math.ceil(prefixo / 3);
+}
+function mesclarListasConquistas(listaA, listaB, doneA = 0, doneB = 0, opts = {}){
   const a = Array.isArray(listaA) ? listaA : [];
   const b = Array.isArray(listaB) ? listaB : [];
   const chaveApi = x => (Array.isArray(x) && typeof x[8] === 'string' && x[8].trim()) ? x[8].trim().toLowerCase() : '';
@@ -702,7 +1227,12 @@ function mesclarListasConquistas(listaA, listaB, doneA = 0, doneB = 0){
   maior.forEach(x => { const nk = chaveNome(x); if (nk) nomeCountMaior.set(nk, (nomeCountMaior.get(nk) || 0) + 1); });
   menor.forEach(x => {
     const ak = chaveApi(x), nk = chaveNome(x);
-    if (ak && !porApiMenor.has(ak)) porApiMenor.set(ak, x);
+    /* Duplicado casa copia a copia, por ordem: a 2a copia desbloqueada
+       nao perde o desbloqueio; copia unica nao replica pra duplicata. */
+    if (ak) {
+      if (!porApiMenor.has(ak)) porApiMenor.set(ak, []);
+      porApiMenor.get(ak).push(x);
+    }
     if (nk) {
       nomeCountMenor.set(nk, (nomeCountMenor.get(nk) || 0) + 1);
       if (!porNomeMenor.has(nk)) porNomeMenor.set(nk, x);
@@ -714,7 +1244,9 @@ function mesclarListasConquistas(listaA, listaB, doneA = 0, doneB = 0){
     if (!Array.isArray(x)) return;
     const ak = chaveApi(x), nk = chaveNome(x);
     let par = null;
-    if (ak && porApiMenor.has(ak) && !menorUsado.has(porApiMenor.get(ak))) par = porApiMenor.get(ak);
+    if (ak && porApiMenor.has(ak)) {
+      par = porApiMenor.get(ak).find(cand => !menorUsado.has(cand)) || null;
+    }
     else if (nk && nomeCountMaior.get(nk) === 1 && nomeCountMenor.get(nk) === 1) {
       const cand = porNomeMenor.get(nk);
       /* Nome só casa se não houver identidade conflitante dos dois lados:
@@ -724,6 +1256,19 @@ function mesclarListasConquistas(listaA, listaB, doneA = 0, doneB = 0){
     }
     if (par) { pares.set(x, par); menorUsado.add(par); }
   });
+  /* Renomeio de id (api_name trocou) + reordenacao/DLC: nome unico dos
+     dois lados casa quando a maioria ja casou por identidade — sem
+     isso o import nunca adotava a lista nova (ids velhos pra sempre).
+     Minoria renomeada apenas; troca total de ids continua recusada. */
+  if (menorUsado.size >= Math.ceil(menor.length / 2) && menor.length >= 4) {
+    maior.forEach(x => {
+      if (!Array.isArray(x) || pares.has(x)) return;
+      const nk = chaveNome(x);
+      if (!nk || nomeCountMaior.get(nk) !== 1 || nomeCountMenor.get(nk) !== 1) return;
+      const cand = porNomeMenor.get(nk);
+      if (cand && !menorUsado.has(cand)) { pares.set(x, cand); menorUsado.add(cand); }
+    });
+  }
   /* Mesmo índice + mesmo nome casa duplicados legítimos (ocultos) sem
      identidade dos dois lados; com identidade dos dois lados não casa
      (duplicata de api_name não pode replicar done). */
@@ -752,7 +1297,98 @@ function mesclarListasConquistas(listaA, listaB, doneA = 0, doneB = 0){
   };
 
   if (subconjunto) {
+    /* Reordenacao pura / PT->EN com ids iguais: adota os metadados do
+       lado mais recente (empate: b, importado/remoto), nao o de 'a'
+       pra sempre. Desbloqueio transfere pelos pares casados. */
+    if (a.length === b.length && matches === a.length && a.length > 0) {
+      const ultA = Number(opts?.ultA) || 0, ultB = Number(opts?.ultB) || 0;
+      const baseEhA = ultA > ultB;
+      const lista = baseEhA ? montar(a, pares) : montar(b, paresInvertidos());
+      return {lista, matches, subconjunto: true, base: baseEhA ? 'a' : 'b', migrouIdentidade: false, fallbackIndice: false};
+    }
     return {lista: montar(maior, pares), matches, subconjunto: true, base: maiorEhA ? 'a' : 'b', migrouIdentidade: false, fallbackIndice: false};
+  }
+  /* Superset plausível (ver cabeçalho): a menor tem identidade em parte
+     dos itens e TODAS casam na maior; os sem-identidade da menor (nome
+     duplicado não casa por nome) transferem pela posição, desde que o
+     item da maior naquela posição não seja um já casado por identidade
+     com outro item da menor (não replica desbloqueio). */
+  {
+    const idsMenor = new Set(menor.map(chaveApi).filter(Boolean));
+    const idsMaior = new Set(maior.map(chaveApi).filter(Boolean));
+    if (menor.length > 0 && idsMenor.size > 0
+        && (maior.length > menor.length || idsMaior.size > idsMenor.size)
+        && [...idsMenor].every(id => idsMaior.has(id))) {
+      const usados = new Set(menorUsado);
+      const paresSup = new Map(pares);
+      /* Sem-identidade: primeiro por nome unico; depois por segmento
+         entre ancoras de identidade (DLC no meio deslocava a posicao
+         absoluta e o desbloqueio caia na conquista errada). */
+      const maiorLivres = maior.filter(x => Array.isArray(x) && !paresSup.has(x)
+        && !idsMenor.has(chaveApi(x)));
+      menor.forEach(cand => {
+        if (!Array.isArray(cand) || usados.has(cand) || chaveApi(cand)) return;
+        const nk = chaveNome(cand);
+        if (!nk) return;
+        const alvos = maiorLivres.filter(x => !paresSup.has(x) && chaveNome(x) === nk);
+        if (alvos.length === 1) { paresSup.set(alvos[0], cand); usados.add(cand); }
+      });
+      const posMenor = new Map(menor.map((x, i) => [x, i]));
+      const ancoras = maior
+        .map((x, i) => pares.has(x) ? [i, posMenor.get(pares.get(x))] : null)
+        .filter(Boolean)
+        .sort((p, q) => p[0] - q[0]);
+      let prevMaior = -1, prevMenor = -1;
+      for (const [aMaior, aMenor] of [...ancoras, [maior.length, menor.length]]) {
+        const segMaior = [];
+        for (let i = prevMaior + 1; i < aMaior; i++) {
+          const x = maior[i];
+          if (Array.isArray(x) && !paresSup.has(x) && !idsMenor.has(chaveApi(x))) segMaior.push(x);
+        }
+        const segMenor = [];
+        for (let i = prevMenor + 1; i < aMenor; i++) {
+          const cand = menor[i];
+          if (Array.isArray(cand) && !usados.has(cand) && !chaveApi(cand)) segMenor.push(cand);
+        }
+        /* Pareamento do segmento exige igualdade de nome: DLC no meio
+           com nome diferente e pulado, nao recebe o desbloqueio do
+           oculto duplicado seguinte (deslocamento). */
+        const livresSeg = [...segMaior];
+        segMenor.forEach(cand => {
+          const nk = chaveNome(cand);
+          if (!nk) return;
+          const pos = livresSeg.findIndex(x => chaveNome(x) === nk);
+          if (pos < 0) return;
+          const [x] = livresSeg.splice(pos, 1);
+          paresSup.set(x, cand);
+          usados.add(cand);
+        });
+        prevMaior = aMaior; prevMenor = aMenor;
+      }
+      const lista = maior.map(x => {
+        if (!Array.isArray(x)) return x;
+        const par = paresSup.get(x);
+        return Array.isArray(par) ? transferir(x, par) : x;
+      });
+      return {lista, matches, subconjunto: false, base: maiorEhA ? 'a' : 'b',
+        migrouIdentidade: true, fallbackIndice: false, superset: true};
+    }
+  }
+  /* Renomeio alinhado de api_name: adota o lado mais recente e transfere
+     por posição (mesmo nome na posição = mesma conquista). */
+  if (matches > 0 && listasAlinhadasRenomeio(a, b)) {
+    const ultA = Number(opts?.ultA) || 0, ultB = Number(opts?.ultB) || 0;
+    /* Tamanhos diferentes (DLC): adota a maior, senao o DLC some. */
+    const baseEhA = a.length !== b.length ? a.length > b.length : ultA > ultB;
+    const baseArr = baseEhA ? a : b;
+    const outraArr = baseEhA ? b : a;
+    const lista = baseArr.map((x, idx) => {
+      if (!Array.isArray(x)) return x;
+      const outra = outraArr[idx];
+      return Array.isArray(outra) ? transferir(x, outra) : x;
+    });
+    return {lista, matches, subconjunto: false, base: baseEhA ? 'a' : 'b',
+      migrouIdentidade: true, fallbackIndice: false, renomeio: true};
   }
   if (matches === 0) {
     /* Migração de identidade: adota o lado com identidade e transfere
@@ -762,10 +1398,23 @@ function mesclarListasConquistas(listaA, listaB, doneA = 0, doneB = 0){
       const baseEhA = forteA && apiB === 0;
       const baseArr = baseEhA ? a : b;
       const outraArr = baseEhA ? b : a;
-      const lista = baseArr.map((x, idx) => {
+      /* Nome unico casa primeiro (DLC no meio nao desloca); posicao so
+         pros que sobraram, na ordem relativa. */
+      const usadosMig = new Set();
+      const paresMig = new Map();
+      baseArr.forEach(x => {
+        if (!Array.isArray(x)) return;
+        const nk = chaveNome(x);
+        if (!nk) return;
+        const alvos = outraArr.filter(y => Array.isArray(y) && !usadosMig.has(y) && chaveNome(y) === nk);
+        if (alvos.length === 1) { paresMig.set(x, alvos[0]); usadosMig.add(alvos[0]); }
+      });
+      const restantesOutra = outraArr.filter(y => Array.isArray(y) && !usadosMig.has(y));
+      let cursorMig = 0;
+      const lista = baseArr.map(x => {
         if (!Array.isArray(x)) return x;
-        const outra = outraArr[idx];
-        return Array.isArray(outra) ? transferir(x, outra) : x;
+        const par = paresMig.get(x) || restantesOutra[cursorMig++];
+        return Array.isArray(par) ? transferir(x, par) : x;
       });
       return {lista, matches: 0, subconjunto: false, base: baseEhA ? 'a' : 'b', migrouIdentidade: true, fallbackIndice: false};
     }
@@ -827,14 +1476,41 @@ function mesclarEntradaConquista(local, remoto){
     /* Acumulativo via mesclarListasConquistas: desbloqueio casado sempre
        transfere, item único nunca é anexado (tot não infla — sem a antiga
        exceção "lista ≤3"), migração de identidade adota a lista nova. */
-    const m = mesclarListasConquistas(aL, aR, doneL, doneR);
+    const m = mesclarListasConquistas(aL, aR, doneL, doneR, {ultA: numConq(local.ult), ultB: numConq(remoto.ult)});
     out.achsStr = JSON.stringify(m.lista);
     out.done = Math.max(out.done, desbloqDe(m.lista));
-    /* tot nunca encolhe quando há casamento/migração; listas totalmente
-       incompatíveis (0 match, sem migração) mantêm o tot da escolhida. */
-    out.tot = (m.matches > 0 || m.migrouIdentidade || m.fallbackIndice)
-      ? Math.max(out.tot, m.lista.length)
-      : Math.max(m.lista.length, numConq((m.base === 'a' ? local : remoto).tot));
+    /* tot sem fantasma: nunca acima da lista adotada por causa do tot da
+       outra lista completa que não foi adotada (antiga 20/20 × nova 24/24
+       parcial gerava tot=24 com lista de 20, platina impossível e import
+       travado). Só o resumo à frente de lista INCOMPLETA (tot > lista do
+       próprio lado, ex. 49/54 com 5 itens) mantém o tot maior. */
+    out.tot = Math.max(m.lista.length,
+      aL.length < totL ? totL : 0,
+      aR.length < totR ? totR : 0);
+    /* Lado com lista completa pelo proprio tot e identidades do outro
+       contidas na adotada: o tot fantasma legado (24, lista 20) cura
+       pro tamanho da lista. */
+    const idsDe = arr => new Set(arr.map(x =>
+      (Array.isArray(x) && typeof x[8] === 'string' && x[8].trim())
+        ? x[8].trim().toLowerCase()
+        : String((Array.isArray(x) && x[0]) || '').trim().toLowerCase()).filter(Boolean));
+    const idsAdotada = idsDe(m.lista);
+    const contidas = arr => [...idsDe(arr)].every(id => idsAdotada.has(id));
+    if ((aL.length >= totL && totL > 0 && contidas(aR))
+        || (aR.length >= totR && totR > 0 && contidas(aL))
+        || (contidas(aL) && contidas(aR) && out.done >= out.tot && out.tot > m.lista.length
+            && m.lista.some(x => x && !x[5]))) {
+      out.tot = m.lista.length;
+    }
+    if (out.done >= out.tot && out.tot > 0) {
+      out.done = Math.min(out.done,
+        desbloqDe(m.lista) + Math.max(0, out.tot - m.lista.length));
+    }
+    if (m.lista.some(x => x && !x[5]) && out.tot <= m.lista.length
+        && !m.lista.some(x => x && x[5] && x[7] === 'platinum')) {
+      delete out.platina;
+    }
+    if (out.tot > 0 && out.done > out.tot) out.done = out.tot;
   }
   return canonizarEntradaConquista(out);
 }
@@ -857,19 +1533,47 @@ function nuvemPrecisaReparoConquista(local, remoto){
 
 /* Mescla de três vias de conquistasCfg por chave para nunca perder
    ocultos, travados, destravados, removidos nem banners entre aparelhos. */
-function mesclarConqCfg(base, local, remoto){
+function mesclarConqCfg(base, local, remoto, carimbosLocal, carimbosRemoto){
   const semBase = base == null;
   const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
   const b = obj(base), l = obj(local), r = obj(remoto);
   const campoObj = (o, campo) => obj(lerMapaSeguro(o, campo));
+  /* Ambos mudaram: desempate simetrico (maior JSON canonico vence nos
+     dois aparelhos), nao 'remoto sempre' — que divergia conforme quem
+     recebia. Valor numerico maior = marca mais recente. */
+  const desempateCfg = (vl, vr) => {
+    if (vl === undefined) return vr;
+    if (vr === undefined) return vl;
+    return chaveDesempateSync(vl) >= chaveDesempateSync(vr) ? vl : vr;
+  };
 
+  const carCfgL = carimbosLocal || {}, carCfgR = carimbosRemoto || {};
+  const tsCfg = (car, chave) => { const n = Number(car[chave]); return Number.isFinite(n) && n > 0 ? n : 0; };
+  /* Irmao velho: lado que nao mudou vs base mas tem carimbo (adicao ou
+     tombstone) mais novo que o lado mudado e a edicao confirmada. */
+  const confirmadoVence = (sub, id, ladoNaoMudou, tsValorBase) => {
+    const carNao = ladoNaoMudou === 'local' ? carCfgL : carCfgR;
+    const carMud = ladoNaoMudou === 'local' ? carCfgR : carCfgL;
+    const tsNao = Math.max(tsCfg(carNao, `conquistasCfg.${sub}|${id}`),
+      tsCfg(carNao, `conquistasCfg.${sub}|${id}|__excluido`),
+      Number(tsValorBase) > 0 ? Number(tsValorBase) : 0);
+    const tsMud = Math.max(tsCfg(carMud, `conquistasCfg.${sub}|${id}`),
+      tsCfg(carMud, `conquistasCfg.${sub}|${id}|__excluido`));
+    return tsNao > 0 && tsNao > tsMud;
+  };
   const sBaseOc = new Set((Array.isArray(b.ocultos) ? b.ocultos : []).map(String));
   const sLocOc = new Set((Array.isArray(l.ocultos) ? l.ocultos : []).map(String));
   const sRemOc = new Set((Array.isArray(r.ocultos) ? r.ocultos : []).map(String));
   const ocultosSet = new Set();
   new Set([...sBaseOc, ...sLocOc, ...sRemOc]).forEach(id => {
     const inB = sBaseOc.has(id), inL = sLocOc.has(id), inR = sRemOc.has(id);
-    if (semBase ? (inL || inR) : ((inL && inR) || (inL && !inB) || (inR && !inB))) ocultosSet.add(id);
+    let fica;
+    if (semBase) fica = inL || inR;
+    else if (inL === inR) fica = inL;
+    else if (inL === inB && confirmadoVence('ocultos', id, 'local')) fica = inL;
+    else if (inR === inB && confirmadoVence('ocultos', id, 'remoto')) fica = inR;
+    else fica = (inL && inR) || (inL && !inB) || (inR && !inB);
+    if (fica) ocultosSet.add(id);
   });
 
   /* Mapas por nome de jogo: leitura só com hasOwn (id 'toString' não lê o
@@ -891,8 +1595,8 @@ function mesclarConqCfg(base, local, remoto){
       const lMudou = !syncIgual(vb, vl), rMudou = !syncIgual(vb, vr);
       let v;
       if (!lMudou && !rMudou) v = vb;
-      else if (lMudou && !rMudou) v = vl;
-      else if (!lMudou && rMudou) v = vr;
+      else if (lMudou && !rMudou) v = confirmadoVence(campo, k, 'remoto', vb) ? vr : vl;
+      else if (!lMudou && rMudou) v = confirmadoVence(campo, k, 'local', vb) ? vl : vr;
       else if (syncIgual(vl, vr)) v = vl;
       else v = combinarAmbos(vl, vr);
       if (v !== undefined) definirMapaSeguro(out, k, syncClone(v));
@@ -909,16 +1613,17 @@ function mesclarConqCfg(base, local, remoto){
       new Set([...Object.keys(ib), ...Object.keys(il), ...Object.keys(ir)]).forEach(idx => {
         const vb = lerMapaSeguro(ib, idx), vl = lerMapaSeguro(il, idx), vr = lerMapaSeguro(ir, idx);
         if (semBase) {
-          const v = vr !== undefined ? vr : vl;
+          const v = desempateCfg(vl, vr);
           if (v !== undefined) definirMapaSeguro(sub, idx, syncClone(v));
           return;
         }
         const lMudou = !syncIgual(vb, vl), rMudou = !syncIgual(vb, vr);
+        const idAninhado = appId + '|' + idx;
         let v;
         if (!lMudou && !rMudou) v = vb;
-        else if (lMudou && !rMudou) v = vl;
-        else if (!lMudou && rMudou) v = vr;
-        else v = vr !== undefined ? vr : vl;
+        else if (lMudou && !rMudou) v = confirmadoVence(campo, idAninhado, 'remoto', vb) ? vr : vl;
+        else if (!lMudou && rMudou) v = confirmadoVence(campo, idAninhado, 'local', vb) ? vl : vr;
+        else v = desempateCfg(vl, vr);
         if (v !== undefined) definirMapaSeguro(sub, idx, syncClone(v));
       });
       if (Object.keys(sub).length) definirMapaSeguro(out, appId, sub);
@@ -928,10 +1633,12 @@ function mesclarConqCfg(base, local, remoto){
 
   const escalar = (k, def) => {
     const vb = lerMapaSeguro(b, k), vl = lerMapaSeguro(l, k), vr = lerMapaSeguro(r, k);
-    if (semBase) return vr || vl || def;
+    if (semBase) return desempateCfg(vl, vr) || def;
     const lMudou = !syncIgual(vb, vl), rMudou = !syncIgual(vb, vr);
     if (lMudou && !rMudou) return vl ?? def;
-    return vr ?? vl ?? def;
+    if (!lMudou && rMudou) return vr ?? def;
+    if (!lMudou && !rMudou) return vb ?? def;
+    return desempateCfg(vl, vr) ?? def;
   };
 
   const prioRaw = String(escalar('prioridade', 'steam'));
@@ -949,7 +1656,7 @@ function mesclarConqCfg(base, local, remoto){
       if (nl !== null && nr !== null) return Math.max(nl, nr);
       return nr !== null ? nr : nl;
     }),
-    banners: mesclarMapa('banners', (vl, vr) => vr ?? vl),
+    banners: mesclarMapa('banners', (vl, vr) => desempateCfg(vl, vr)),
     psnWorker,
     psnKey: String(l.psnKey || ''),
     prioridade: (prioRaw === 'psn' || prioRaw === 'melhor') ? prioRaw : 'steam'
@@ -958,21 +1665,20 @@ function mesclarConqCfg(base, local, remoto){
      teto, em vez de ser apagado e a deleção propagar. */
   const conhecidos = new Set(['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners', 'psnWorker', 'psnKey', 'prioridade']);
   const chavesDesconhecidas = new Set([...Object.keys(b), ...Object.keys(l), ...Object.keys(r)]
-    .filter(k => !conhecidos.has(k) && k !== '__proto__' && !k.includes('|') && k.length <= 80
-      && !SYNC_CAMPOS_SEGREDO.has(k.toLowerCase())));
+    .filter(k => !conhecidos.has(k) && campoDesconhecidoSyncOk(k)));
   const orcamento = {restante: 16384};
   let nDesc = 0;
   for (const k of chavesDesconhecidas) {
     if (++nDesc > 32 || orcamento.restante <= 0) break;
     const vb = lerMapaSeguro(b, k), vl = lerMapaSeguro(l, k), vr = lerMapaSeguro(r, k);
     let v;
-    if (semBase) v = vr !== undefined ? vr : vl;
+    if (semBase) v = desempateCfg(vl, vr);
     else {
       const lMudou = !syncIgual(vb, vl), rMudou = !syncIgual(vb, vr);
       if (!lMudou && !rMudou) v = vb;
       else if (lMudou && !rMudou) v = vl;
       else if (!lMudou && rMudou) v = vr;
-      else v = syncIgual(vl, vr) ? vl : vr;
+      else v = syncIgual(vl, vr) ? vl : desempateCfg(vl, vr);
     }
     if (v === undefined) continue;
     orcamento.restante -= k.length + 3;
@@ -989,22 +1695,29 @@ function mesclarConqCfg(base, local, remoto){
    continua operando sobre o estado montado: estas funções puras só
    separam (envio) e montam (recebimento) o transporte. */
 
-/* Id do documento a partir da chave estável do item. encodeURIComponent é
-   reversível e injetivo ('%' vira %25, '/' vira %2F); só escapamos à mão
-   os ids que o Firestore reserva ('.', '..', '__...__'). */
+/* Id do documento a partir da chave estável do item/conquista.
+   encodeURIComponent é reversível e injetivo ('%' vira %25, '/' vira
+   %2F); escapamos à mão os ids que o Firestore reserva ('.', '..',
+   '__...__', '__proto__') e o vazio (marcador hub-esc~v1~, que também
+   escapa ids que já começam com o marcador). */
 function idDocItem(id){
   let s = String(id ?? '');
   // encodeURIComponent lança em surrogate solto; troca por U+FFFD.
   s = s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
   let enc;
   try { enc = encodeURIComponent(s); } catch { enc = encodeURIComponent(s.replace(/[^\x00-\x7F]/g, '?')); }
-  if (!enc) enc = '%00';
+  if (!enc || s.startsWith(SYNC_ESC_PREFIXO)) enc = SYNC_ESC_PREFIXO + enc;
   if (enc === '.' || enc === '..') enc = enc.replace(/\./g, '%2E');
   if (/^__.*__$/.test(enc)) enc = '%5F' + enc.slice(1);
   return enc;
 }
 function idDeDocItem(docId){
-  try { return decodeURIComponent(String(docId ?? '')); } catch { return String(docId ?? ''); }
+  const s = String(docId ?? '');
+  if (s.startsWith(SYNC_ESC_PREFIXO)) {
+    try { return decodeURIComponent(s.slice(SYNC_ESC_PREFIXO.length)); }
+    catch { return s.slice(SYNC_ESC_PREFIXO.length); }
+  }
+  try { return decodeURIComponent(s); } catch { return s; }
 }
 
 /* JSON canônico (chaves ordenadas) para o hash não depender da ordem em
@@ -1028,6 +1741,10 @@ function hashSyncDoc(ent){
    reescrita de todos os itens. */
 function hashItemDoc(doc){
   if (!doc || typeof doc !== 'object') return '';
+  /* Tombstone: identidade e o fato da exclusao; em/carimbo fora do hash
+     pra tombstone velho nao ser reescrito (nem disparar aplicarRemoto no
+     outro aparelho) a cada envio, mesmo se o em divergir entre aparelhos. */
+  if (doc.excluido) return hashSyncDoc({id: doc.id, excluido: 1});
   const {ord, rev, ...conteudo} = doc;
   return hashSyncDoc(conteudo);
 }
@@ -1043,21 +1760,27 @@ function separarItensDados(dados, carimbos, excluidos){
   const ids = new Set();
   const ordem = new Map();
   (Array.isArray(d.novos) ? d.novos : []).forEach((n, idx) => {
-    const id = n && (n.key || n.id);
-    if (id) { ids.add(String(id)); if (!ordem.has(String(id))) ordem.set(String(id), idx); }
+    if (!n || typeof n !== 'object') return;
+    const id = Object.hasOwn(n, 'key') ? n.key : n.id;
+    if (typeof id === 'string' || typeof id === 'number') {
+      ids.add(String(id)); if (!ordem.has(String(id))) ordem.set(String(id), idx);
+    }
   });
   Object.keys(d.edicoes || {}).forEach(id => ids.add(id));
   Object.keys(d.capas || {}).forEach(id => ids.add(id));
   const novosPorId = new Map();
   (Array.isArray(d.novos) ? d.novos : []).forEach(n => {
-    const id = n && (n.key || n.id);
-    if (id && !novosPorId.has(String(id))) novosPorId.set(String(id), n);
+    if (!n || typeof n !== 'object') return;
+    const id = Object.hasOwn(n, 'key') ? n.key : n.id;
+    if ((typeof id === 'string' || typeof id === 'number') && !novosPorId.has(String(id))) {
+      novosPorId.set(String(id), n);
+    }
   });
   const carimbosPorItem = new Map();
   const carimbosPrincipal = {};
   Object.entries(car).forEach(([caminho, ts]) => {
     const [secao, entidade] = syncSplitCaminho(caminho);
-    if ((secao === 'edicoes' || secao === 'capas' || secao === 'novos') && entidade) {
+    if (secao === 'edicoes' || secao === 'capas' || secao === 'novos') {
       if (!carimbosPorItem.has(entidade)) carimbosPorItem.set(entidade, {});
       carimbosPorItem.get(entidade)[caminho] = ts;
     } else {
@@ -1095,8 +1818,8 @@ function montarDadosItens(docs){
   const edicoes = {}, capas = {}, carimbos = {}, excluidos = {};
   lista.forEach(doc => {
     if (!doc || typeof doc !== 'object') return;
-    const id = typeof doc.id === 'string' ? doc.id : '';
-    if (!id || id.length > 160) return;
+    const id = typeof doc.id === 'string' ? doc.id : null;
+    if (id === null || id.length > 500) return;
     if (doc.carimbos && typeof doc.carimbos === 'object' && !Array.isArray(doc.carimbos)) {
       Object.entries(doc.carimbos).forEach(([c, ts]) => {
         if (Number(ts) > 0) carimbos[c] = Math.max(Number(carimbos[c]) || 0, Number(ts));
@@ -1126,12 +1849,20 @@ function montarDadosItens(docs){
    unidos por carimbo: edição antiga não apaga item novo, e tombstone de
    exclusão mais novo que a edição legada impede ressurreição. */
 function montarRemotoTransporte(principal, docsItens){
-  const p = (principal && typeof principal === 'object') ? principal : null;
+  /* Leitura desembrulha a fronteira (nome reservado/vazio/longo, array
+     aninhado) antes de qualquer schema/mescla. `atualizado` e Timestamp
+     do SDK (tem toMillis): passa cru, sem clonar. */
+  const pBruto = (principal && typeof principal === 'object') ? principal : null;
+  const p = pBruto ? restaurarDeFirestoreSync({...pBruto, atualizado: undefined}) : null;
+  if (p && Object.hasOwn(pBruto, 'atualizado')) p.atualizado = pBruto.atualizado;
+  const docsDecodificados = docsItens
+    ? (Array.isArray(docsItens) ? docsItens : Object.values(docsItens)).map(d => restaurarDeFirestoreSync(d))
+    : null;
   if (!p && !docsItens) return null;
   const carPrincipal = (p && p.syncMeta && p.syncMeta.carimbos && typeof p.syncMeta.carimbos === 'object')
     ? p.syncMeta.carimbos : {};
   const temLegado = !!(p && (Array.isArray(p.novos) || (p.edicoes && typeof p.edicoes === 'object') || (p.capas && typeof p.capas === 'object')));
-  const itens = docsItens ? montarDadosItens(docsItens) : null;
+  const itens = docsDecodificados ? montarDadosItens(docsDecodificados) : null;
   const temItens = !!(itens && (itens.novos.length || Object.keys(itens.edicoes).length
     || Object.keys(itens.capas).length || Object.keys(itens.excluidos).length));
 
@@ -1143,6 +1874,32 @@ function montarRemotoTransporte(principal, docsItens){
     fontes: (p && p.fontes && typeof p.fontes === 'object' && !Array.isArray(p.fontes)) ? p.fontes : undefined
   };
   let secoes, carimbos;
+  /* Tombstone no principal legado (aparelho antigo excluiu) contra doc
+     vivo em itens: simetrico ao tombstone de itens contra legado. Se o
+     tombstone e mais novo que todos os carimbos do doc vivo, o item
+     nao ressuscita. */
+  const aplicarTombstonesPrincipal = lado => {
+    Object.entries(carPrincipal).forEach(([c, ts]) => {
+      if (!c.endsWith('|__excluido')) return;
+      const [secC, id] = syncSplitCaminho(c);
+      if (secC !== 'novos') return;
+      const tsExcl = Number(ts) || 0;
+      if (!tsExcl) return;
+      const tsDoc = Math.max(0, ...Object.entries(itens ? itens.carimbos : {})
+        .filter(([cc]) => {
+          const [s2, e2] = syncSplitCaminho(cc);
+          return e2 === id && (s2 === 'novos' || s2 === 'edicoes' || s2 === 'capas');
+        })
+        .map(([, t2]) => Number(t2) || 0));
+      if (tsExcl >= tsDoc) {
+        lado.novos = (lado.novos || []).filter(n =>
+          String(n && (Object.hasOwn(n, 'key') ? n.key : n.id)) !== id);
+        if (lado.edicoes) delete lado.edicoes[id];
+        if (lado.capas) delete lado.capas[id];
+      }
+    });
+    return lado;
+  };
   if (temLegado && temItens) {
     const legado = {
       edicoes: (p.edicoes && typeof p.edicoes === 'object' && !Array.isArray(p.edicoes)) ? syncClone(p.edicoes) : {},
@@ -1153,20 +1910,24 @@ function montarRemotoTransporte(principal, docsItens){
     // Tombstone mais novo que qualquer carimbo legado do item: o item
     // excluído não volta pelo documento legado de um aparelho antigo.
     Object.entries(itens.excluidos).forEach(([id, tsExcl]) => {
-      const prefixos = [`edicoes|${id}|`, `capas|${id}|`];
+      /* Entidade exata: carimbo de 'a|b' nao conta pro tombstone de 'a'. */
       const tsLegado = Math.max(0, ...Object.entries(carPrincipal)
-        .filter(([c]) => prefixos.some(pre => c.startsWith(pre)))
+        .filter(([c]) => {
+          const [secC, entC] = syncSplitCaminho(c);
+          return entC === id && (secC === 'edicoes' || secC === 'capas');
+        })
         .map(([, ts]) => Number(ts) || 0));
       if (tsExcl >= tsLegado) {
-        legado.novos = legado.novos.filter(n => String(n && (n.key || n.id)) !== id);
+        legado.novos = legado.novos.filter(n =>
+          String(n && (Object.hasOwn(n, 'key') ? n.key : n.id)) !== id);
         delete legado.edicoes[id];
         delete legado.capas[id];
       }
     });
-    const ladoItens = {
-      edicoes: itens.edicoes, novos: itens.novos, capas: itens.capas,
+    const ladoItens = aplicarTombstonesPrincipal({
+      edicoes: {...itens.edicoes}, novos: [...itens.novos], capas: {...itens.capas},
       colecoes: [], perfil: {}, fontes: {}
-    };
+    });
     const mescla = syncMesclar(null, legado, ladoItens, carPrincipal, itens.carimbos);
     secoes = {...mescla.dados, ...dadosPequenos};
     carimbos = {...mescla.carimbos};
@@ -1177,7 +1938,10 @@ function montarRemotoTransporte(principal, docsItens){
       if (Number(ts) > 0) carimbos[c] = Math.max(Number(carimbos[c]) || 0, Number(ts));
     });
   } else if (temItens || (docsItens && p && p.itensSeparados)) {
-    secoes = {edicoes: itens.edicoes, novos: itens.novos, capas: itens.capas, ...dadosPequenos};
+    const ladoItens = aplicarTombstonesPrincipal({
+      edicoes: {...itens.edicoes}, novos: [...itens.novos], capas: {...itens.capas}
+    });
+    secoes = {edicoes: ladoItens.edicoes, novos: ladoItens.novos, capas: ladoItens.capas, ...dadosPequenos};
     carimbos = {...carPrincipal};
     Object.entries(itens.carimbos).forEach(([c, ts]) => {
       if (Number(ts) > 0) carimbos[c] = Math.max(Number(carimbos[c]) || 0, Number(ts));
@@ -1200,6 +1964,8 @@ function montarRemotoTransporte(principal, docsItens){
     conquistas: p ? p.conquistas : undefined,
     conquistasSeparadas: !!(p && p.conquistasSeparadas),
     conquistasCfg: p ? p.conquistasCfg : undefined,
+    ordemNovos: (p && Array.isArray(p.ordemNovos)) ? p.ordemNovos.filter(x => typeof x === 'string') : undefined,
+    ordemColecoes: (p && Array.isArray(p.ordemColecoes)) ? p.ordemColecoes.filter(x => typeof x === 'string') : undefined,
     syncMeta: {carimbos},
     rev: p ? p.rev : undefined,
     atualizado: p ? p.atualizado : undefined

@@ -165,16 +165,23 @@ function normalizarNaoDuplicados(v){
   const proib = new Set(['__proto__', 'constructor', 'prototype']);
   const vistos = new Set();
   const out = [];
+  /* Teto de bytes alem do de contagem: 500 grupos x 50 ids longos
+     passava de 4 MB e recriava o documento principal >1 MiB. Marca
+     legitima e punhado de grupos de 2-3 ids; o teto nao morde o uso
+     normal e o orcamento global do envio segura o resto. */
+  let bytesMarcas = 0;
   for (const grupo of v.slice(0, 500)) {
     const lista = Array.isArray(grupo) ? grupo
       : (grupo && typeof grupo === 'object' && Array.isArray(grupo.ids) ? grupo.ids : null);
     if (!lista) continue;
     const ids = [...new Set(lista
-      .filter(x => typeof x === 'string' && x && x.length <= 160 && !proib.has(x)))]
-      .sort().slice(0, 50);
+      .filter(x => typeof x === 'string' && x && x.length <= 500 && !proib.has(x)))]
+      .sort().slice(0, 500);
     if (ids.length < 2) continue;
     const chave = ids.join('\n');
     if (vistos.has(chave)) continue;
+    bytesMarcas += chave.length + 12;
+    if (bytesMarcas > 32768) break;
     vistos.add(chave);
     out.push({ids});
   }
@@ -188,18 +195,47 @@ function grupoCobertoNaoDuplicado(ids, marcas){
 /* Grupos de mesmo nome+categoria ainda apontados: some o conjunto exato
    marcado (ou subconjunto dele, ex.: um do trio foi excluído); um terceiro
    com o mesmo nome volta a ser apontado. */
-function gruposPossiveisDuplicados(itens, marcas){
+function tituloHomonimoNorm(t){
+  /* Acento e pontuacao nao separam homonimo: 'Homem-Aranha' x
+     'Homem Aranha' e 'A Múmia' x 'A Mumia' agrupam. */
+  return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+function gruposPossiveisDuplicados(itens, marcas, marcasJaNormalizadas){
   const porTitulo = new Map();
   (Array.isArray(itens) ? itens : []).forEach(i => {
     if (!i || !i.t || !i.c) return;
-    const k = i.c + '|' + String(i.t).trim().toLowerCase();
+    const k = i.c + '|' + tituloHomonimoNorm(i.t);
     if (!porTitulo.has(k)) porTitulo.set(k, []);
     porTitulo.get(k).push(i);
   });
+  /* Marcas normalizadas UMA vez e indexadas por id (antes:
+     grupos x marcas, quadratico com milhares de homonimos). */
+  const marcasNorm = (marcasJaNormalizadas && Array.isArray(marcas)
+    ? marcas : (normalizarNaoDuplicados(marcas) || [])).map(m => new Set(m.ids));
+  const marcasPorId = new Map();
+  marcasNorm.forEach(m => m.forEach(id => {
+    if (!marcasPorId.has(id)) marcasPorId.set(id, []);
+    marcasPorId.get(id).push(m);
+  }));
   return [...porTitulo.values()]
     .filter(g => g.length > 1)
-    .filter(g => !grupoCobertoNaoDuplicado(g.map(i => String(i.key || i.id)), marcas))
+    .filter(g => {
+      const ids = g.map(i => String(i.key || i.id));
+      const candidatas = marcasPorId.get(ids[0]) || [];
+      return !candidatas.some(m => ids.every(id => m.has(id)));
+    })
     .sort((a, b) => String(a[0].t).localeCompare(String(b[0].t), 'pt-BR'));
+}
+/* Orfa so poda com prova de tombstone: id ausente pode ainda chegar do
+   outro aparelho; id excluido (tombstone) nao volta. */
+function podarNaoDuplicadosOrfaos(marcas, idsExistentes, carimbos){
+  const existem = new Set((idsExistentes || []).map(String));
+  const car = carimbos || {};
+  return (normalizarNaoDuplicados(marcas) || [])
+    .map(m => ({ids: m.ids.filter(id =>
+      existem.has(id) || !(Number(car[`novos|${id}|__excluido`]) > 0))}))
+    .filter(m => m.ids.length >= 2);
 }
 function marcarNaoDuplicados(marcas, ids){
   const atual = normalizarNaoDuplicados(marcas) || [];

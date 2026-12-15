@@ -21,7 +21,23 @@ let steamDirHandle = null;
 let steamPermEstado = 'none'; // 'none' | 'granted' | 'prompt' | 'unsupported'
 let steamScanInfo = {lendo: false, ultimoEm: 0, jogos: 0, erro: ''};
 let conqUI = {q: '', filtro: 'todas', ord: 'recentes', dir: 'desc', editando: false};
-let conqDlgUI = {appId: null, filtro: 'todas', q: '', reveladas: new Set()};
+let conqDlgUI = {appId: null, filtro: 'todas', q: '', reveladas: new Set(), limite: 240};
+/* Preview: selecao linear dos desbloqueios mais recentes (sem sort
+   da lista inteira pra mostrar 5). */
+function topRecentesConq(achs, max){
+  const top = [];
+  for (const a of (Array.isArray(achs) ? achs : [])) {
+    if (!a || !a[5]) continue;
+    const ts = Number(a[6] || 0);
+    let pos = top.findIndex(x => ts > Number(x[6] || 0));
+    if (pos < 0) pos = top.length;
+    if (pos < max) {
+      top.splice(pos, 0, a);
+      if (top.length > max) top.pop();
+    }
+  }
+  return top;
+}
 let vincSteamAppId = null;
 
 function idbAbrirSteam(){
@@ -130,8 +146,22 @@ function extrairTextoSteam(val){
 
 function ehPlatinadoConq(ent){
   if (!ent) return false;
+  const achs = Array.isArray(ent.achs) ? ent.achs : null;
+  /* Lista completa manda: contador fantasma (done/tot de resumo à frente
+     da lista) ou flag velha não marca platinado com item visível travado
+     — isso alimentava o auto-Platinado errado. */
+  if (achs && achs.length > 0 && achs.length >= Number(ent.tot || 0)) {
+    if (achs.some(a => a && a[5] && a[7] === 'platinum')) return true;
+    return achs.every(a => a && a[5]);
+  }
+  if (achs && achs.some(a => a && a[5] && a[7] === 'platinum')) return true;
+  /* Visivel travado: done>=tot fantasma nunca platina. Flag explicita
+     so vale com lista incompleta (DLC travado + platina ganha). */
+  if (achs && achs.length && achs.some(a => a && !a[5])) {
+    return !!ent.platina && achs.length < Number(ent.tot || 0)
+      && Number(ent.done || 0) < Number(ent.tot || 0);
+  }
   if (ent.platina) return true;
-  if (Array.isArray(ent.achs) && ent.achs.some(a => a && a[5] && a[7] === 'platinum')) return true;
   return ent.tot > 0 && ent.done >= ent.tot;
 }
 
@@ -267,6 +297,26 @@ function conquistasMapaRaw(){
   const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
   const filtrarAchs = arr => Array.isArray(arr) ? arr.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null) : null;
   const out = {};
+  const curarFantasmaMapa = (ent, evidenciaFantasma = false) => {
+    /* Tot/done fantasma legado vivo na exibicao (tot24/done24, lista20
+       com 19 desbloq e 1 travado): mesma cura da mescla — tot volta
+       pro tamanho da lista, done pro visivel, platina fantasma sai.
+       Travar todas passa a zerar de verdade. Evidencia de qualquer
+       lado da mescla (done>=tot do proprio lado) cura na origem,
+       antes do clamp visivel+fora meia-curar pra 23/24 e escapar. */
+    if (ent && Array.isArray(ent.achs) && ent.achs.length
+        && Number(ent.tot || 0) > 0
+        && ent.achs.length >= Math.ceil(Number(ent.tot || 0) / 2)
+        && (evidenciaFantasma || Number(ent.done || 0) >= Number(ent.tot || 0))
+        && ent.achs.some(a => a && !a[5])
+        && !ent.achs.some(a => a && a[5] && a[7] === 'platinum')) {
+      ent.tot = ent.achs.length;
+      ent.done = ent.achs.filter(a => a && a[5]).length;
+      ent.platina = 0;
+      return true;
+    }
+    return false;
+  };
   const srcs = [syncRef, localRef];
   const qtdDesbloq = achs => (Array.isArray(achs) ? achs.filter(a => a && a[5]).length : 0);
   for (const src of srcs) {
@@ -289,6 +339,7 @@ function conquistasMapaRaw(){
           delete cloned.achs;
         }
         if (cloned.tot > 0 && cloned.done > cloned.tot) cloned.done = cloned.tot;
+        curarFantasmaMapa(cloned);
         definirMapaConq(out, id, cloned);
       } else if (temAchsCur && temAchsEnt) {
         /* Mesma mescla do sync (mesclarListasConquistas): casado transfere,
@@ -298,18 +349,28 @@ function conquistasMapaRaw(){
         const dCur = qtdDesbloq(cur.achs);
         const dEnt = qtdDesbloq(achsEnt);
         const m = typeof mesclarListasConquistas === 'function'
-          ? mesclarListasConquistas(cur.achs, achsEnt, Math.max(toInt(cur.done), dCur), Math.max(doneEnt, dEnt))
+          ? mesclarListasConquistas(cur.achs, achsEnt, Math.max(toInt(cur.done), dCur), Math.max(doneEnt, dEnt),
+              {ultA: toInt(cur.ult), ultB: ultEnt})
           : {lista: achsEnt.length >= cur.achs.length ? achsEnt : cur.achs, matches: 0, base: achsEnt.length >= cur.achs.length ? 'b' : 'a', migrouIdentidade: false, fallbackIndice: false};
         const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
         merged.achs = m.lista;
         merged.done = Math.max(toInt(cur.done), doneEnt, qtdDesbloq(m.lista));
-        merged.tot = (m.matches > 0 || m.migrouIdentidade || m.fallbackIndice)
-          ? Math.max(m.lista.length, toInt(cur.tot), totEnt)
-          : Math.max(m.lista.length, toInt((m.base === 'a' ? cur : ent).tot));
+        /* Tot sem fantasma (igual mesclarEntradaConquista): só resumo à
+           frente de lista incompleta mantém tot acima da lista adotada. */
+        merged.tot = Math.max(m.lista.length,
+          cur.achs.length < toInt(cur.tot) ? toInt(cur.tot) : 0,
+          achsEnt.length < totEnt ? totEnt : 0);
+        if (merged.done >= merged.tot && merged.tot > 0) {
+          merged.done = Math.min(merged.done,
+            qtdDesbloq(m.lista) + Math.max(0, merged.tot - m.lista.length));
+        }
         if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
         merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
+        curarFantasmaMapa(merged,
+          (toInt(cur.tot) > 0 && toInt(cur.done) >= toInt(cur.tot))
+          || (totEnt > 0 && doneEnt >= totEnt));
         definirMapaConq(out, id, merged);
       } else if (temAchsEnt && !temAchsCur) {
         const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
@@ -324,6 +385,9 @@ function conquistasMapaRaw(){
         if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
         merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
+        curarFantasmaMapa(merged,
+          (toInt(cur.tot) > 0 && toInt(cur.done) >= toInt(cur.tot))
+          || (totEnt > 0 && doneEnt >= totEnt));
         definirMapaConq(out, id, merged);
       } else {
         const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
@@ -335,8 +399,30 @@ function conquistasMapaRaw(){
         if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
         merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
+        curarFantasmaMapa(merged,
+          (toInt(cur.tot) > 0 && toInt(cur.done) >= toInt(cur.tot))
+          || (totEnt > 0 && doneEnt >= totEnt));
         definirMapaConq(out, id, merged);
       }
+    }
+  }
+  /* Persiste a cura no steamLocal (ideal): fantasma nao volta no
+     proximo boot nem alimenta reconstruirConquistasSync. */
+  if (localRef && typeof localRef === 'object') {
+    let curouLocal = false;
+    for (const [id, ent] of Object.entries(out)) {
+      const loc = lerMapaConq(localRef, id);
+      if (loc && Number(loc.tot || 0) > 0
+          && Number(loc.done || 0) >= Number(loc.tot || 0) && Number(loc.tot || 0) > ent.tot
+          && Array.isArray(ent.achs) && ent.achs.some(a => a && !a[5])) {
+        loc.tot = ent.tot;
+        loc.done = Math.min(Number(loc.done || 0), ent.done);
+        delete loc.platina;
+        curouLocal = true;
+      }
+    }
+    if (curouLocal && typeof idbGravarSteam === 'function') {
+      try { idbGravarSteam('localData', localRef); } catch {}
     }
   }
   _conqMapaCache = {ver: _conqMapaVer, syncRef, localRef, syncLen, localLen, remLen, mapa: out};
@@ -345,11 +431,69 @@ function conquistasMapaRaw(){
 
 /* Identidade estavel da conquista (a[8]: api_name Steam ou psn:<trophyId>).
    Overrides manuais vivem em destravadosId/travadosId por identidade, com
-   espelho legado por indice em destravados/travados: aparelho antigo le o
-   indice e nao apaga o campo novo (desconhecido preservado), e a uniao de
-   listas que anexa/desloca itens nao desloca a marca por identidade. */
-function identidadeConquista(a){
+   espelho legado por indice em destravados/travados E a identidade tambem
+   embutida como chave nao-numerica "id~<identidade>" dentro de
+   destravados/travados: o aparelho antigo (-22) repassa esses dois mapas
+   crus, mas descarta destravadosId/travadosId (campos desconhecidos pra
+   ele) — a copia embutida sobrevive a ida e volta pelo aparelho antigo e
+   a leitura aceita os dois formatos (normalizarConqCfg sincroniza). */
+function identidadeBrutaConquista(a){
   return (Array.isArray(a) && typeof a[8] === 'string' && a[8].trim()) ? a[8].trim().toLowerCase() : '';
+}
+/* Chave de marca por identidade: identidade "segura" (<=160, sem espaco
+   nem '|', fora do prefixo reservado) fica como sempre foi — marcas
+   existentes nao mudam. Identidade com espaco/'|'/longa demais era
+   descartada pela normalizacao da cfg e a marca se perdia (ou invertia
+   na reordenacao): vira 'enc~<uri>' reversivel, ou 'enc~h~<hash>' se
+   longa demais pra caber no teto de 160 da chave. A forma codificada
+   sobrevive a normalizarConqCfg e ao aparelho antigo (embutida). */
+function hashIdentidadeLonga(s){
+  const cyrb = (str, seed) => {
+    let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+  };
+  return cyrb(s, 0) + cyrb(s, 0x9e3779b9);
+}
+function codificarIdentidadeMarca(ident){
+  const id = String(ident || '').trim().toLowerCase();
+  if (!id) return '';
+  if (id.length <= 160 && !/[\s|]/.test(id) && !id.startsWith('enc~')) return id;
+  /* Minusculas: a normalizacao da cfg baixa a caixa da chave inteira
+     (%7C viraria %7c e a marca nao casaria na leitura). */
+  const uri = encodeURIComponent(id).toLowerCase();
+  return uri.length <= 140 ? 'enc~' + uri : 'enc~h~' + hashIdentidadeLonga(id);
+}
+function identidadeConquista(a){
+  return codificarIdentidadeMarca(identidadeBrutaConquista(a));
+}
+function chaveIdentidadeEmbutida(ident){
+  if (!ident) return '';
+  const cod = String(ident).startsWith('enc~') ? String(ident) : codificarIdentidadeMarca(ident);
+  return 'id~' + encodeURIComponent(cod);
+}
+function identidadeDeChaveEmbutida(k){
+  if (typeof k !== 'string' || !k.startsWith('id~')) return '';
+  try {
+    const ident = decodeURIComponent(k.slice(3)).trim().toLowerCase();
+    if (!ident || ident.length > 2000) return '';
+    /* Payload ja codificado volta como esta; payload cru legado com
+       espaco/'|'/longo codifica pra casar com identidadeConquista. */
+    return ident.startsWith('enc~') ? ident : codificarIdentidadeMarca(ident);
+  } catch { return ''; }
+}
+/* Marca por identidade aceitando a chave codificada e a crua legada. */
+function lerMarcaIdentidade(subId, identCod, identBruta){
+  if (!subId) return undefined;
+  const v = lerMapaConq(subId, identCod);
+  if (v !== undefined) return v;
+  return (identBruta && identBruta !== identCod) ? lerMapaConq(subId, identBruta) : undefined;
 }
 function aplicarOverridesJogo(appId, ent){
   if (!ent || typeof ent !== 'object') return ent;
@@ -359,33 +503,141 @@ function aplicarOverridesJogo(appId, ent){
   const destId = conquistasCfg.destravadosId && lerMapaConq(conquistasCfg.destravadosId, sid);
   const travId = conquistasCfg.travadosId && lerMapaConq(conquistasCfg.travadosId, sid);
   const tem = m => m && typeof m === 'object' && Object.keys(m).length > 0;
-  if (!tem(dest) && !tem(trav) && !tem(destId) && !tem(travId)) return ent;
-  if (!Array.isArray(ent.achs) || !ent.achs.length) return {...ent};
+  if (!Array.isArray(ent.achs) || !ent.achs.length) {
+    return (tem(dest) || tem(trav) || tem(destId) || tem(travId)) ? {...ent} : ent;
+  }
+  /* Fantasma curavel na exibicao SO com done>=tot + visivel travado sem
+     platina ganha: tot volta pra lista e done pro visivel. Sem alargar
+     pra done<tot (49/54 com lista de 5 e resumo legitimo a frente; o
+     fantasma meia-curado 23/24 se evita curando na origem, nao aqui). */
+  const totEnt = Number(ent.tot || 0);
+  const fantasmaCurado = totEnt > 0 && Number(ent.done || 0) >= totEnt
+    && ent.achs.some(a => a && !a[5])
+    && !ent.achs.some(a => a && a[5] && a[7] === 'platinum');
+  if (!tem(dest) && !tem(trav) && !tem(destId) && !tem(travId)) {
+    if (fantasmaCurado) {
+      return {...ent, tot: ent.achs.length,
+        done: ent.achs.filter(a => a && a[5]).length, platina: 0};
+    }
+    /* Sem override, lista completa ainda corrige contador/flag fantasma
+       do resumo (done acima dos desbloqueios visiveis, platina com item
+       travado): a lista e a verdade quando mostra todos os itens. */
+    const tot = Number(ent.tot || 0);
+    if (tot > 0 && ent.achs.length >= tot) {
+      const doneVisivel = ent.achs.filter(a => a && a[5]).length;
+      const temPlatDef = ent.achs.some(a => a && a[7] === 'platinum');
+      const platina = temPlatDef
+        ? (ent.achs.some(a => a && a[5] && a[7] === 'platinum') ? 1 : 0)
+        : (ent.achs.every(a => a && a[5]) ? 1 : 0);
+      if (Number(ent.done || 0) !== doneVisivel || (ent.platina ? 1 : 0) !== platina) {
+        return {...ent, done: doneVisivel, platina};
+      }
+    }
+    return ent;
+  }
   const baseDesbloq = ent.achs.filter(a => a && a[5]).length;
-  let done = 0, ult = 0;
+  /* Lado com marca por identidade: espelho numerico que nao corresponde
+     a identidade do item e resto de antes de uma reordenacao — nao pode
+     fixar a marca na conquista errada. Item sem identidade segue pelo
+     indice (unico caminho dele). */
+  const temIdentidade = (subIdx, subId) => !!(
+    (subId && Object.keys(subId).length)
+    || (subIdx && Object.keys(subIdx).some(k => identidadeDeChaveEmbutida(k))));
+  const destTemIdent = temIdentidade(dest, destId);
+  const travTemIdent = temIdentidade(trav, travId);
+  /* Marca de indice inequivoca (aparelho antigo marcou depois que ja
+     havia marca por identidade): destravado com timestamp que nao e
+     espelho de nenhuma marca por identidade; travado quando o lado
+     nao reordenou (todo espelho bate na posicao). Sem isto a marca do
+     aparelho antigo era ignorada pra sempre. */
+  const valoresDestId = new Set();
+  if (destId) Object.values(destId).forEach(v => valoresDestId.add(Number(v) || 0));
+  if (dest) Object.entries(dest).forEach(([k, v]) => {
+    if (identidadeDeChaveEmbutida(k)) valoresDestId.add(Number(v) || 0);
+  });
+  const valoresTravId = new Set();
+  if (travId) Object.values(travId).forEach(v => valoresTravId.add(Number(v) || 0));
+  if (trav) Object.entries(trav).forEach(([k, v]) => {
+    if (identidadeDeChaveEmbutida(k)) valoresTravId.add(Number(v) || 0);
+  });
+  const ladoReordenou = (subIdx, subId) => {
+    if (!subId || !Object.keys(subId).length) return false;
+    return ent.achs.some((a, idx) => {
+      const ident = identidadeConquista(a);
+      return ident && lerMarcaIdentidade(subId, ident, identidadeBrutaConquista(a))
+        && !(subIdx && lerMapaConq(subIdx, String(idx)));
+    });
+  };
+  const destReordenou = ladoReordenou(dest, destId);
+  const travReordenou = ladoReordenou(trav, travId);
+  let done = 0, ult = 0, travadasManuais = 0;
   const identidadeVista = new Set();
   const achs = ent.achs.map((a, idx) => {
     const k = String(idx);
     const copia = [...a];
     const ident = identidadeConquista(a);
+    const identBruta = identidadeBrutaConquista(a);
     /* Identidade duplicada na lista: so a 1a copia recebe a marca por
-       identidade (done nao replica); as demais caem no indice legado. */
+       identidade (done nao replica). A 2a copia nao e enderecavel por
+       identidade, entao segue a regra de item SEM identidade: a marca
+       por indice dela vale mesmo se outro item reordenou ou tem marca
+       por identidade mais nova. */
     const identNova = ident && !identidadeVista.has(ident);
     if (ident) identidadeVista.add(ident);
-    const travPorId = identNova && travId && lerMapaConq(travId, ident);
-    const destPorId = identNova && destId && lerMapaConq(destId, ident);
-    if (travPorId) {
+    const semIdentidadeEfetiva = !ident || !identNova;
+    const chaveEmb = identNova ? chaveIdentidadeEmbutida(ident) : '';
+    const chaveEmbLegada = (identNova && identBruta && identBruta !== ident)
+      ? 'id~' + encodeURIComponent(identBruta) : '';
+    const travPorId = identNova && (lerMarcaIdentidade(travId, ident, identBruta)
+      || (trav && (lerMapaConq(trav, chaveEmb)
+        || (chaveEmbLegada && lerMapaConq(trav, chaveEmbLegada)))));
+    const destPorId = identNova && (lerMarcaIdentidade(destId, ident, identBruta)
+      || (dest && (lerMapaConq(dest, chaveEmb)
+        || (chaveEmbLegada && lerMapaConq(dest, chaveEmbLegada)))));
+    const travIdx = trav && lerMapaConq(trav, k);
+    const destIdx = dest && lerMapaConq(dest, k);
+    /* Marca de indice antiga (anterior as marcas por identidade) pode
+       ser resto pre-reordenacao: so e inequivoca se POSTERIOR a todas
+       as marcas por identidade (aparelho antigo marcou depois). Vale
+       pros dois lados: travado novo grava timestamp (legado = 1, sem
+       recencia conhecida, segue a regra antiga de nao-reordenacao). */
+    const destIdxInequivoco = !!(destIdx && identNova
+      && !valoresDestId.has(Number(destIdx) || 0)
+      && Number(destIdx) > Math.max(0, ...valoresDestId));
+    const travIdxInequivoco = !!(travIdx && identNova && (!travReordenou
+      || (Number(travIdx) > 1 && destPorId && Number(travIdx) > Number(destPorId))
+      || (Number(travIdx) > 1 && !valoresTravId.has(Number(travIdx) || 0)
+        && Number(travIdx) > Math.max(0, ...valoresTravId))));
+    const destIdTs = Number(destPorId || 0), travIdTs = Number(travPorId || 0);
+    if (travPorId && destPorId && destIdTs > 1 && travIdTs > 1 && destIdTs > travIdTs) {
+      /* Os dois lados por identidade (sync de aparelhos): recencia
+         decide quando os dois tem timestamp; legado travado=1 mantem
+         a precedencia antiga do travado. */
+      copia[5] = 1;
+      copia[6] = Number(copia[6] || destIdTs || 0);
+    } else if (travPorId && destIdxInequivoco
+        && !(travIdTs > 1 && Number(destIdx) <= travIdTs)) {
+      copia[5] = 1;
+      copia[6] = Number(copia[6] || destIdx || 0);
+    } else if (destPorId && travIdxInequivoco
+        && !(destIdTs > 1 && Number(travIdx) > 1 && Number(travIdx) <= destIdTs)) {
       copia[5] = 0;
       copia[6] = 0;
+      travadasManuais++;
+    } else if (travPorId) {
+      copia[5] = 0;
+      copia[6] = 0;
+      travadasManuais++;
     } else if (destPorId) {
       copia[5] = 1;
-      copia[6] = Number(copia[6] || lerMapaConq(destId, ident) || 0);
-    } else if (trav && lerMapaConq(trav, k)) {
+      copia[6] = Number(copia[6] || destIdTs || 0);
+    } else if (travIdx && (!travTemIdent || semIdentidadeEfetiva || travIdxInequivoco)) {
       copia[5] = 0;
       copia[6] = 0;
-    } else if (dest && lerMapaConq(dest, k)) {
+      travadasManuais++;
+    } else if (destIdx && (!destTemIdent || semIdentidadeEfetiva || destIdxInequivoco || !destReordenou)) {
       copia[5] = 1;
-      copia[6] = Number(copia[6] || lerMapaConq(dest, k) || 0);
+      copia[6] = Number(copia[6] || destIdx || 0);
     }
     if (copia[5]) {
       done++;
@@ -394,39 +646,125 @@ function aplicarOverridesJogo(appId, ent){
     }
     return copia;
   });
-  const totFinal = Math.max(achs.length, Number(ent.tot || 0));
+  const totFinal = fantasmaCurado ? achs.length : Math.max(achs.length, Number(ent.tot || 0));
   const doneAnt = Number(ent.done || 0);
-  const doneFinal = (doneAnt > baseDesbloq)
-    ? Math.max(0, Math.min(totFinal, doneAnt + (done - baseDesbloq)))
-    : Math.min(totFinal, done);
+  /* Contador fantasma (resumo a frente da lista) so conta desbloqueio de
+     item que a lista nao mostra: teto = itens fora da lista. Com lista
+     completa o fantasma some (done = visivel) e "travar todas" zera de
+     verdade mesmo se o tot ainda estiver inflado. */
+  /* Travar todas com lista INCOMPLETA nao zera os nao-visiveis: fantasma
+     so some com lista completa. */
+  const fantasma = (fantasmaCurado
+      || (travadasManuais >= achs.length && achs.length >= totFinal)) ? 0
+    : Math.min(Math.max(0, doneAnt - baseDesbloq), Math.max(0, totFinal - achs.length));
+  const doneFinal = Math.max(0, Math.min(totFinal, done + fantasma));
   const temPlatDef = achs.some(a => a && a[7] === 'platinum');
-  const platina = temPlatDef ? (achs.some(a => a && a[5] && a[7] === 'platinum') ? 1 : 0) : (ent.platina ? 1 : 0);
+  const platina = temPlatDef
+    ? (achs.some(a => a && a[5] && a[7] === 'platinum') ? 1 : 0)
+    : (achs.length >= totFinal ? (achs.every(a => a && a[5]) ? 1 : 0) : (ent.platina ? 1 : 0));
   return {...ent, tot: totFinal, done: doneFinal, platina, ult: ult || Number(ent.ult || 0), achs};
 }
 
-/* Migra marcas legadas por indice para identidade usando a lista atual
-   (mantem o espelho por indice). Idempotente; so adiciona onde ainda nao
-   ha marca por identidade — nunca sobrescreve decisao manual nova. */
+/* Migra marcas entre os formatos usando a lista atual (mantem espelhos):
+   embutida -> Id e Id -> embutida sempre (nao dependem de posicao);
+   indice -> identidade so quando nao ha sinal de reordenacao: se alguma
+   marca por identidade nao bate com o espelho numerico na posicao atual
+   dela, a lista reordenou desde que o espelho foi gravado e migrar pelo
+   indice fixaria a marca na conquista errada — nesse caso o indice fica
+   como esta (a identidade continua vencendo na leitura). Idempotente;
+   nunca sobrescreve decisao manual existente. */
 function migrarOverridesIdentidade(fonte){
   if (!fonte || typeof fonte !== 'object') return false;
   let mudou = false;
   const pares = [['destravados', 'destravadosId'], ['travados', 'travadosId']];
-  for (const [campoIdx, campoId] of pares) {
-    const mapaIdx = conquistasCfg[campoIdx];
-    if (!mapaIdx || typeof mapaIdx !== 'object') continue;
-    for (const [sid, sub] of Object.entries(mapaIdx)) {
-      if (!sub || typeof sub !== 'object') continue;
-      const ent = lerMapaConq(fonte, sid);
-      if (!ent || !Array.isArray(ent.achs)) continue;
-      for (const [idx, val] of Object.entries(sub)) {
-        const ident = identidadeConquista(ent.achs[Number(idx)]);
+  const garantirSub = (campo, sid) => {
+    if (!conquistasCfg[campo] || typeof conquistasCfg[campo] !== 'object') conquistasCfg[campo] = {};
+    if (!lerMapaConq(conquistasCfg[campo], sid)) definirMapaConq(conquistasCfg[campo], sid, {});
+    return conquistasCfg[campo][sid];
+  };
+  const sids = new Set();
+  for (const campo of ['destravados', 'travados', 'destravadosId', 'travadosId']) {
+    const mapa = conquistasCfg[campo];
+    if (mapa && typeof mapa === 'object') Object.keys(mapa).forEach(sid => sids.add(sid));
+  }
+  for (const sid of sids) {
+    const ent = lerMapaConq(fonte, sid);
+    const lista = (ent && Array.isArray(ent.achs)) ? ent.achs : null;
+    /* 1) Formatos por identidade se completam (sem depender da lista). */
+    for (const [campoIdx, campoId] of pares) {
+      const subIdx = conquistasCfg[campoIdx] && lerMapaConq(conquistasCfg[campoIdx], sid);
+      const subId = conquistasCfg[campoId] && lerMapaConq(conquistasCfg[campoId], sid);
+      if (subIdx && typeof subIdx === 'object') {
+        for (const [chave, val] of Object.entries(subIdx)) {
+          const ident = identidadeDeChaveEmbutida(chave);
+          if (!ident || (subId && lerMapaConq(subId, ident))) continue;
+          definirMapaConq(garantirSub(campoId, sid), ident, Number(val) || 1);
+          mudou = true;
+        }
+      }
+      const subIdAtual = conquistasCfg[campoId] && lerMapaConq(conquistasCfg[campoId], sid);
+      if (subIdAtual && typeof subIdAtual === 'object') {
+        for (const [ident, val] of Object.entries(subIdAtual)) {
+          const chave = chaveIdentidadeEmbutida(ident);
+          const subIdxAtual = conquistasCfg[campoIdx] && lerMapaConq(conquistasCfg[campoIdx], sid);
+          if (subIdxAtual && lerMapaConq(subIdxAtual, chave)) continue;
+          definirMapaConq(garantirSub(campoIdx, sid), chave, Number(val) || 1);
+          mudou = true;
+        }
+      }
+    }
+    if (!lista) continue;
+    /* 2) Indice -> identidade, com guarda de reordenacao. */
+    const posPorIdent = new Map();
+    const contagemIdent = new Map();
+    lista.forEach((a, idx) => {
+      const ident = identidadeConquista(a);
+      if (!ident) return;
+      contagemIdent.set(ident, (contagemIdent.get(ident) || 0) + 1);
+      if (!posPorIdent.has(ident)) posPorIdent.set(ident, idx);
+    });
+    /* Reordenacao e por LADO, nao global: um lado reordenado nao bloqueia
+       a migracao inequivoca do outro (nem a do proprio lado quando o
+       timestamp prova que nao e espelho). */
+    for (const [campoIdx, campoId] of pares) {
+      const subIdx = conquistasCfg[campoIdx] && lerMapaConq(conquistasCfg[campoIdx], sid);
+      const subId = conquistasCfg[campoId] && lerMapaConq(conquistasCfg[campoId], sid);
+      if (!subIdx || typeof subIdx !== 'object') continue;
+      let reordenouLado = false;
+      if (subId && typeof subId === 'object') {
+        for (const ident of Object.keys(subId)) {
+          const pos = posPorIdent.get(ident)
+            ?? posPorIdent.get(codificarIdentidadeMarca(ident));
+          if (pos === undefined) continue;
+          if (!lerMapaConq(subIdx, String(pos))) reordenouLado = true;
+        }
+      }
+      const valoresId = new Set();
+      if (subId) Object.values(subId).forEach(v => valoresId.add(Number(v) || 0));
+      Object.entries(subIdx).forEach(([k, v]) => {
+        if (identidadeDeChaveEmbutida(k)) valoresId.add(Number(v) || 0);
+      });
+      for (const [idx, val] of Object.entries(subIdx)) {
+        if (!/^\d{1,6}$/.test(idx)) continue;
+        const ident = identidadeConquista(lista[Number(idx)]);
         if (!ident) continue;
+        /* Copia duplicada nao e enderecavel por identidade: a marca por
+           indice dela nao migra (migraria pra 1a copia). */
+        if ((contagemIdent.get(ident) || 0) > 1) continue;
+        const identBruta = identidadeBrutaConquista(lista[Number(idx)]);
         const destId = conquistasCfg.destravadosId && lerMapaConq(conquistasCfg.destravadosId, sid);
         const travId = conquistasCfg.travadosId && lerMapaConq(conquistasCfg.travadosId, sid);
-        if ((destId && lerMapaConq(destId, ident)) || (travId && lerMapaConq(travId, ident))) continue;
-        if (!conquistasCfg[campoId] || typeof conquistasCfg[campoId] !== 'object') conquistasCfg[campoId] = {};
-        if (!lerMapaConq(conquistasCfg[campoId], sid)) definirMapaConq(conquistasCfg[campoId], sid, {});
-        definirMapaConq(conquistasCfg[campoId][sid], ident, Number(val) || 1);
+        if (lerMarcaIdentidade(destId, ident, identBruta)
+            || lerMarcaIdentidade(travId, ident, identBruta)) continue;
+        const inequivoco = campoIdx === 'destravados'
+          ? (!valoresId.has(Number(val) || 0)
+            && Number(val) > Math.max(0, ...valoresId))
+          : (!reordenouLado
+            || (Number(val) > 1 && !valoresId.has(Number(val) || 0)
+              && Number(val) > Math.max(0, ...valoresId)));
+        if (reordenouLado && !inequivoco) continue;
+        definirMapaConq(garantirSub(campoId, sid), ident, Number(val) || 1);
+        definirMapaConq(garantirSub(campoIdx, sid), chaveIdentidadeEmbutida(ident), Number(val) || 1);
         mudou = true;
       }
     }
@@ -462,23 +800,47 @@ function toggleConquistaManual(appId, idx){
   const ent = lerMapaConq(conquistasMapa(true), sid);
   if (!ent || !Array.isArray(ent.achs) || !ent.achs[idx]) return;
   const k = String(idx);
-  const ident = identidadeConquista(ent.achs[idx]);
+  const identCod = identidadeConquista(ent.achs[idx]);
+  const identRaw = identidadeBrutaConquista(ent.achs[idx]);
+  /* Identidade duplicada na lista: marca por identidade mexeria na
+     outra copia (so a 1a recebe). Toggle da copia duplicada e so
+     pelo indice. */
+  const identDuplicada = identCod
+    && ent.achs.filter(a => identidadeConquista(a) === identCod).length > 1;
+  const ident = identDuplicada ? '' : identCod;
   const estavaDone = !!ent.achs[idx][5];
   for (const campo of ['destravados', 'travados', 'destravadosId', 'travadosId']) {
     if (!conquistasCfg[campo] || typeof conquistasCfg[campo] !== 'object') conquistasCfg[campo] = {};
     if (!lerMapaConq(conquistasCfg[campo], sid)) definirMapaConq(conquistasCfg[campo], sid, {});
   }
   const agora = Math.floor(Date.now() / 1000);
+  const chaveEmb = chaveIdentidadeEmbutida(ident);
+  const chaveEmbLegada = (ident && identRaw && identRaw !== ident)
+    ? 'id~' + encodeURIComponent(identRaw) : '';
+  /* Travado grava timestamp igual destravado (legado = 1): sem isso a
+     recencia indice x identidade era assimetrica. */
   if (estavaDone) {
     delete conquistasCfg.destravados[sid][k];
-    if (ident) delete conquistasCfg.destravadosId[sid][ident];
-    conquistasCfg.travados[sid][k] = 1;
-    if (ident) definirMapaConq(conquistasCfg.travadosId[sid], ident, 1);
+    if (ident) {
+      delete conquistasCfg.destravadosId[sid][ident];
+      if (identRaw) delete conquistasCfg.destravadosId[sid][identRaw];
+      delete conquistasCfg.destravados[sid][chaveEmb];
+      if (chaveEmbLegada) delete conquistasCfg.destravados[sid][chaveEmbLegada];
+      definirMapaConq(conquistasCfg.travadosId[sid], ident, agora);
+      definirMapaConq(conquistasCfg.travados[sid], chaveEmb, agora);
+    }
+    conquistasCfg.travados[sid][k] = agora;
   } else {
     delete conquistasCfg.travados[sid][k];
-    if (ident) delete conquistasCfg.travadosId[sid][ident];
+    if (ident) {
+      delete conquistasCfg.travadosId[sid][ident];
+      if (identRaw) delete conquistasCfg.travadosId[sid][identRaw];
+      delete conquistasCfg.travados[sid][chaveEmb];
+      if (chaveEmbLegada) delete conquistasCfg.travados[sid][chaveEmbLegada];
+      definirMapaConq(conquistasCfg.destravadosId[sid], ident, agora);
+      definirMapaConq(conquistasCfg.destravados[sid], chaveEmb, agora);
+    }
     conquistasCfg.destravados[sid][k] = agora;
-    if (ident) definirMapaConq(conquistasCfg.destravadosId[sid], ident, agora);
   }
   for (const campo of ['destravados', 'travados', 'destravadosId', 'travadosId']) {
     if (!Object.keys(conquistasCfg[campo][sid]).length) delete conquistasCfg[campo][sid];
@@ -510,7 +872,10 @@ function definirTodasConquistasManual(appId, modo){
     ent.achs.forEach((a, idx) => {
       mapaD[String(idx)] = agora;
       const ident = identidadeConquista(a);
-      if (ident) definirMapaConq(mapaDId, ident, agora);
+      if (ident) {
+        definirMapaConq(mapaDId, ident, agora);
+        definirMapaConq(mapaD, chaveIdentidadeEmbutida(ident), agora);
+      }
     });
     definirMapaConq(conquistasCfg.destravados, sid, mapaD);
     if (Object.keys(mapaDId).length) definirMapaConq(conquistasCfg.destravadosId, sid, mapaDId);
@@ -518,11 +883,15 @@ function definirTodasConquistasManual(appId, modo){
     delete conquistasCfg.travados[sid];
     delete conquistasCfg.travadosId[sid];
   } else if (modo === 'nenhuma') {
+    const agora = Math.floor(Date.now() / 1000);
     const mapaT = {}, mapaTId = {};
     ent.achs.forEach((a, idx) => {
-      mapaT[String(idx)] = 1;
+      mapaT[String(idx)] = agora;
       const ident = identidadeConquista(a);
-      if (ident) definirMapaConq(mapaTId, ident, 1);
+      if (ident) {
+        definirMapaConq(mapaTId, ident, agora);
+        definirMapaConq(mapaT, chaveIdentidadeEmbutida(ident), agora);
+      }
     });
     definirMapaConq(conquistasCfg.travados, sid, mapaT);
     if (Object.keys(mapaTId).length) definirMapaConq(conquistasCfg.travadosId, sid, mapaTId);
@@ -576,6 +945,10 @@ async function removerJogoSteam(appId){
   if (conquistasCfg.travadosId) delete conquistasCfg.travadosId[sid];
   if (conquistasCfg.banners) delete conquistasCfg.banners[sid];
   salvarConqCfg(true);
+  invalidarCacheConquistas();
+  /* Remover a entrada pode derrubar o Platinado automatico do jogo
+     vinculado: despromove na hora, nao no proximo sync. */
+  sincronizarPlatinadosConquistas(true);
   const conqDlg = document.getElementById('conqDlg');
   if (conqDlg?.open && conqDlgUI.appId === sid) fecharDialogo(conqDlg);
   render();
@@ -691,7 +1064,8 @@ function reconstruirConquistasSync(dispararSync = true){
     if (lerMapaConq(removidos, id)) { delete novo[id]; continue; }
     const atualNovo = lerMapaConq(novo, id);
     definirMapaConq(novo, id, atualNovo && typeof mesclarEntradaConquista === 'function'
-      ? mesclarEntradaConquista(atualNovo, entAntes)
+      ? mesclarEntradaConquistaCurada(atualNovo, entAntes,
+          lerMapaConq(fonte, id)?.achs)
       : (atualNovo || entAntes));
   }
   for (const id of Object.keys(removidos)) delete novo[id];
@@ -787,12 +1161,27 @@ async function processarArquivosSteam(arquivos, silencioso = false){
         }
         const prevEnt = anterior[appId];
         const prevAchs = (prevEnt && Array.isArray(prevEnt.achs)) ? prevEnt.achs : [];
+        /* Filas consumidas em ordem: identidade/nome duplicado casa
+           copia a copia, nao replica o desbloqueio da ultima copia. */
         const prevByApi = new Map();
         const prevByNome = new Map();
+        const enfileirarPrev = (mapa, chave, a) => {
+          if (!mapa.has(chave)) mapa.set(chave, []);
+          mapa.get(chave).push(a);
+        };
         prevAchs.forEach(a => {
-          if (a && typeof a[8] === 'string' && a[8].trim()) prevByApi.set(a[8].trim().toLowerCase(), a);
-          if (a && a[0]) prevByNome.set(String(a[0]).toLowerCase(), a);
+          if (a && typeof a[8] === 'string' && a[8].trim()) enfileirarPrev(prevByApi, a[8].trim().toLowerCase(), a);
+          if (a && a[0]) enfileirarPrev(prevByNome, String(a[0]).toLowerCase(), a);
         });
+        const prevUsados = new Set();
+        const pegarPrev = (mapa, chave) => {
+          const fila = chave ? mapa.get(chave) : null;
+          if (!fila) return null;
+          while (fila.length && prevUsados.has(fila[0])) fila.shift();
+          const a = fila.length ? fila.shift() : null;
+          if (a) prevUsados.add(a);
+          return a;
+        };
         const achs = [];
         let done = 0, ult = 0;
         let totalBits = 0;
@@ -823,10 +1212,14 @@ async function processarArquivosSteam(arquivos, silencioso = false){
               const iconGray = typeof disp.icon_gray === 'string' ? disp.icon_gray.trim() : '';
               const hidden = Number(disp.hidden || 0) ? 1 : 0;
               const antIdx = achs.length;
-              const ant = (apiName && prevByApi.get(apiName.toLowerCase()))
-                || (prevAchs[antIdx] && String(prevAchs[antIdx][0] || '').toLowerCase() === nome.toLowerCase() ? prevAchs[antIdx] : null)
-                || prevByNome.get(nome.toLowerCase())
-                || (prevAchs.length === totalBits ? prevAchs[antIdx] : null);
+              const antPos = (prevAchs[antIdx] && !prevUsados.has(prevAchs[antIdx])
+                && String(prevAchs[antIdx][0] || '').toLowerCase() === nome.toLowerCase())
+                ? prevAchs[antIdx] : null;
+              const ant = pegarPrev(prevByApi, apiName ? apiName.toLowerCase() : '')
+                || (antPos ? (prevUsados.add(antPos), antPos) : null)
+                || pegarPrev(prevByNome, nome.toLowerCase())
+                || (prevAchs.length === totalBits && prevAchs[antIdx] && !prevUsados.has(prevAchs[antIdx])
+                  ? (prevUsados.add(prevAchs[antIdx]), prevAchs[antIdx]) : null);
               if (!earned && ant && ant[5]) {
                 earned = true;
                 ts = Number(ant[6] || 0);
@@ -858,9 +1251,13 @@ async function processarArquivosSteam(arquivos, silencioso = false){
     for (const [appId, entLida] of Object.entries(lidos)) {
       const baseExist = lerMapaConq(steamLocal, appId) || (typeof conquistasSync !== 'undefined' ? lerMapaConq(conquistasSync, appId) : null);
       if (baseExist && typeof mesclarEntradaConquista === 'function') {
+        const baseAchs = Array.isArray(baseExist.achs) ? baseExist.achs
+          : (typeof decodificarAchs === 'function' ? decodificarAchs(baseExist) : null);
+        const alinhada = alinharListaImportada(baseAchs || [], entLida.achs);
         const a = {...baseExist, achsStr: Array.isArray(baseExist.achs) ? JSON.stringify(baseExist.achs) : baseExist.achsStr};
-        const b = {...entLida, achsStr: JSON.stringify(entLida.achs)};
-        const merged = mesclarEntradaConquista(a, b);
+        const b = {...entLida, achs: alinhada, achsStr: JSON.stringify(alinhada),
+          ult: alinhada !== entLida.achs ? Math.floor(Date.now() / 1000) : entLida.ult};
+        const merged = mesclarEntradaConquistaCurada(a, b);
         const achsF = typeof decodificarAchs === 'function' ? decodificarAchs(merged) : null;
         if (achsF && achsF.length) {
           steamLocal[appId] = {...merged, achs: achsF};
@@ -1238,10 +1635,126 @@ function extrairConquistasDeHTMLSteam(html, appId, nomeFallback = ''){
 }
 
 
-/* A lista recem-importada foi de fato adotada na mescla? Compara as
-   identidades (a[8], ou nome sem identidade) importadas com as da lista
-   final: se menos da metade esta la, a mescla descartou a lista nova
-   (listas incompativeis) e o import NAO pode dizer ok:true. */
+/* Alinhamento por CONJUNTO pra import com renomeio+reordenacao (ou DLC
+   no meio): o alinhamento posicional da mescla reprovava e o import
+   travava pra sempre (1 renomeio + ordem invertida, 5 renomeios PT->EN
+   + DLC no meio, renomeio+PT->EN+reordenacao). Casa por identidade,
+   depois por nome unico, icone unico e descricao unica; ids renomeados
+   em minoria pareiam na ordem relativa dos que sobraram. Com maioria
+   casada, devolve a lista nova REORDENADA na ordem da salva (extras de
+   DLC no fim): a mescla posicional existente adota a recente e transfere
+   desbloqueio posicao a posicao, sem inflar done/tot e sem mexer nos
+   indices dos overrides. Sem maioria ou sem renomeio, devolve a lista
+   como veio (mesma referencia). */
+function alinharListaImportada(prevAchs, novaAchs){
+  if (!Array.isArray(prevAchs) || !prevAchs.length
+      || !Array.isArray(novaAchs) || !novaAchs.length) return novaAchs;
+  const idDe = a => identidadeBrutaConquista(a);
+  const nomeDe = a => (a && a[0]) ? String(a[0]).trim().toLowerCase() : '';
+  const iconeDe = a => {
+    const s = String((a && (a[2] || a[3])) || '').trim();
+    const m = /\/([^/?#]+)$/.exec(s);
+    return (m ? m[1] : s).toLowerCase();
+  };
+  const descDe = a => (a && a[1]) ? String(a[1]).trim().toLowerCase() : '';
+  const parPrev = new Map(); // idx salva -> idx nova
+  const novaUsada = new Set();
+  const parear = (i, j) => { parPrev.set(i, j); novaUsada.add(j); };
+  /* 1) Identidade (duplicada casa copia a copia, em ordem). */
+  const filaNovaPorId = new Map();
+  novaAchs.forEach((a, j) => {
+    const id = idDe(a);
+    if (!id) return;
+    if (!filaNovaPorId.has(id)) filaNovaPorId.set(id, []);
+    filaNovaPorId.get(id).push(j);
+  });
+  prevAchs.forEach((a, i) => {
+    const fila = filaNovaPorId.get(idDe(a));
+    if (fila && fila.length) parear(i, fila.shift());
+  });
+  /* 2) Nome/icone/descricao unicos nos dois lados (renomeio com mesmo
+     nome casa aqui mesmo com identidade conflitante dos dois lados). */
+  const parearUnico = chaveDe => {
+    const conta = (arr, usados, ehPrev) => {
+      const mapa = new Map();
+      arr.forEach((a, idx) => {
+        if (ehPrev ? parPrev.has(idx) : novaUsada.has(idx)) return;
+        const k = chaveDe(a);
+        if (!k) return;
+        mapa.set(k, mapa.has(k) ? null : idx);
+      });
+      return mapa;
+    };
+    const mapaPrev = conta(prevAchs, parPrev, true);
+    const mapaNova = conta(novaAchs, novaUsada, false);
+    mapaPrev.forEach((i, k) => {
+      const j = mapaNova.get(k);
+      if (i !== null && j !== null && j !== undefined
+          && !parPrev.has(i) && !novaUsada.has(j)) parear(i, j);
+    });
+  };
+  parearUnico(nomeDe);
+  parearUnico(iconeDe);
+  parearUnico(descDe);
+  const minLen = Math.min(prevAchs.length, novaAchs.length);
+  if (parPrev.size < Math.ceil(minLen * 2 / 3)) return novaAchs;
+  const sobraPrev = prevAchs.map((_, i) => i).filter(i => !parPrev.has(i));
+  const sobraNova = novaAchs.map((_, j) => j).filter(j => !novaUsada.has(j));
+  /* Renomeados sao minoria e o excedente novo (DLC) nao passa deles:
+     fora disso o pareamento relativo seria chute — recusa como antes. */
+  if (sobraPrev.length > Math.floor(minLen / 3)) return novaAchs;
+  if (sobraNova.length - sobraPrev.length > Math.max(1, sobraPrev.length)
+      && sobraPrev.length > 0) return novaAchs;
+  let temRenomeio = false;
+  parPrev.forEach((j, i) => {
+    const idP = idDe(prevAchs[i]), idN = idDe(novaAchs[j]);
+    if (idP && idN && idP !== idN) temRenomeio = true;
+  });
+  if (sobraPrev.length && sobraNova.length) temRenomeio = true;
+  if (!temRenomeio) return novaAchs;
+  /* 3) Sobra pareia na ordem relativa (renomeio PT->EN sem nome/icone
+     em comum); excedente novo e DLC e vai pro fim. */
+  sobraPrev.forEach((i, n) => { if (n < sobraNova.length) parear(i, sobraNova[n]); });
+  const reordenada = [];
+  prevAchs.forEach((_, i) => {
+    if (parPrev.has(i)) reordenada.push(novaAchs[parPrev.get(i)]);
+  });
+  novaAchs.forEach((a, j) => { if (!novaUsada.has(j)) reordenada.push(a); });
+  return reordenada.length === novaAchs.length ? reordenada : novaAchs;
+}
+
+/* Mescla de entrada com cura de fantasma NA ORIGEM: se um dos lados
+   afirma done>=tot e a lista mesclada mostra visivel travado sem
+   platina ganha, a lista ganha igual lista x lista (tot = lista,
+   done = visivel) em vez do clamp visivel+fora que meia-curava
+   24/24 -> 23/24 e escapava de toda cura seguinte (travar todas
+   deixava done=4). Resumo legitimo a frente (done<tot, ex. 49/54
+   com lista de 5) nao e tocado. listaEvidencia: lista conhecida do
+   chamador quando a mescla devolve so resumo (reconstruir sem lista
+   no sync) — a cura vale pro resumo tambem. */
+function mesclarEntradaConquistaCurada(a, b, listaEvidencia){
+  const mesclado = typeof mesclarEntradaConquista === 'function'
+    ? mesclarEntradaConquista(a, b)
+    : (b || a);
+  if (!mesclado || typeof mesclado !== 'object') return mesclado;
+  const evidencia = [a, b].some(ent => ent
+    && Number(ent.tot || 0) > 0 && Number(ent.done || 0) >= Number(ent.tot || 0));
+  if (!evidencia) return mesclado;
+  const lista = (typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null)
+    || (Array.isArray(listaEvidencia) && listaEvidencia.length ? listaEvidencia : null);
+  if (!lista || !lista.length) return mesclado;
+  if (!lista.some(x => x && !x[5])) return mesclado;
+  if (lista.some(x => x && x[5] && x[7] === 'platinum')) return mesclado;
+  const curado = {...mesclado, tot: lista.length,
+    done: lista.filter(x => x && x[5]).length};
+  delete curado.platina;
+  return curado;
+}
+
+/* A lista recem-importada foi de fato adotada na mescla? TODAS as
+   identidades importadas precisam estar na lista final: renomear 5/20
+   api_name passava no antigo "metade presente" e o import dizia ok:true
+   sem importar os novos (para sempre). Sem identidade, vale o nome. */
 function listaImportadaAdotada(importada, final){
   const chaves = arr => new Set((Array.isArray(arr) ? arr : [])
     .map(a => identidadeConquista(a) || (a && a[0] ? 'nome:' + String(a[0]).toLowerCase() : ''))
@@ -1249,9 +1762,8 @@ function listaImportadaAdotada(importada, final){
   const imp = chaves(importada);
   if (!imp.size) return true;
   const fin = chaves(final);
-  let presentes = 0;
-  imp.forEach(k => { if (fin.has(k)) presentes++; });
-  return presentes >= Math.ceil(imp.size / 2);
+  for (const k of imp) if (!fin.has(k)) return false;
+  return true;
 }
 
 async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = null, silenciosoLote = false){
@@ -1270,19 +1782,39 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
   }
   const anterior = lerMapaConq(conquistasMapaRaw(), sid);
   const prevAchs = (anterior && Array.isArray(anterior.achs)) ? anterior.achs : [];
+  /* Renomeio+reordenacao/DLC no meio: alinha por conjunto ANTES de
+     transferir done (o fallback posicional passa a ser o par certo). */
+  parsed.achs = alinharListaImportada(prevAchs, parsed.achs);
   const prevByApi = new Map();
   const prevByNome = new Map();
+  const enfileirarPrev = (mapa, chave, a) => {
+    if (!mapa.has(chave)) mapa.set(chave, []);
+    mapa.get(chave).push(a);
+  };
   prevAchs.forEach(a => {
-    if (a && typeof a[8] === 'string' && a[8].trim()) prevByApi.set(a[8].trim().toLowerCase(), a);
-    if (a && a[0]) prevByNome.set(String(a[0]).toLowerCase(), a);
+    if (a && typeof a[8] === 'string' && a[8].trim()) enfileirarPrev(prevByApi, a[8].trim().toLowerCase(), a);
+    if (a && a[0]) enfileirarPrev(prevByNome, String(a[0]).toLowerCase(), a);
   });
+  const prevUsados = new Set();
+  const pegarPrev = (mapa, chave) => {
+    const fila = chave ? mapa.get(chave) : null;
+    if (!fila) return null;
+    while (fila.length && prevUsados.has(fila[0])) fila.shift();
+    const a = fila.length ? fila.shift() : null;
+    if (a) prevUsados.add(a);
+    return a;
+  };
   let done = 0, ult = Number(anterior?.ult || 0);
   const achs = parsed.achs.map((a, idx) => {
     const ak = typeof a[8] === 'string' && a[8].trim() ? a[8].trim().toLowerCase() : '';
-    const ant = (ak && prevByApi.get(ak))
-      || (prevAchs[idx] && String(prevAchs[idx][0] || '').toLowerCase() === a[0].toLowerCase() ? prevAchs[idx] : null)
-      || prevByNome.get(a[0].toLowerCase())
-      || (prevAchs.length === parsed.achs.length ? prevAchs[idx] : null);
+    const antPos = (prevAchs[idx] && !prevUsados.has(prevAchs[idx])
+      && String(prevAchs[idx][0] || '').toLowerCase() === a[0].toLowerCase())
+      ? prevAchs[idx] : null;
+    const ant = pegarPrev(prevByApi, ak)
+      || (antPos ? (prevUsados.add(antPos), antPos) : null)
+      || pegarPrev(prevByNome, a[0].toLowerCase())
+      || (prevAchs.length === parsed.achs.length && prevAchs[idx] && !prevUsados.has(prevAchs[idx])
+        ? (prevUsados.add(prevAchs[idx]), prevAchs[idx]) : null);
     if (ant && ant[5]) {
       a[5] = 1;
       a[6] = Number(ant[6] || 0);
@@ -1292,11 +1824,16 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
     return a;
   });
   const nomeFinal = parsed.nome || anterior?.n || `App ${sid}`;
+  /* Renomeio de api_name alinhado por posicao/nome: a lista importada e a
+     vigente — ult novo faz a mescla adota-la (e nao a antiga com done
+     fantasma maior) sem mexer no progresso. */
+  const renomeou = prevAchs.length > 0 && typeof listasAlinhadasRenomeio === 'function'
+    && listasAlinhadasRenomeio(prevAchs, achs);
   const bruto = {
     n: nomeFinal,
     tot: achs.length,
     done,
-    ult: ult || Math.floor(Date.now() / 1000),
+    ult: renomeou ? Math.floor(Date.now() / 1000) : (ult || Math.floor(Date.now() / 1000)),
     online: 1,
     achsStr: JSON.stringify(achs)
   };
@@ -1306,7 +1843,7 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
     if (Array.isArray(anterior.achs) && anterior.achs.length) antSync.achsStr = JSON.stringify(anterior.achs);
     delete antSync.achs;
     mesclado = typeof mesclarEntradaConquista === 'function'
-      ? mesclarEntradaConquista(antSync, bruto)
+      ? mesclarEntradaConquistaCurada(antSync, bruto)
       : bruto;
   }
   const achsFinais = (typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null) || achs;
@@ -1394,7 +1931,10 @@ function unixParaISO(ts){
 function sincronizarPlatinadosConquistas(silencioso = false){
   if (prefs.autoPlatina === false) return 0;
   const mapa = conquistasMapa(true);
-  if (!mapa || !Object.keys(mapa).length) return 0;
+  /* Mapa vazio ainda despromove platAuto orfao (remover a ultima
+     entrada de conquistas nao pode deixar o Platinado automatico). */
+  if ((!mapa || !Object.keys(mapa).length)
+      && !Object.values(edicoes || {}).some(ed => ed && ed.platAuto)) return 0;
   let mudaram = 0;
   const nomes = [];
   for (const jogo of ITEMS) {
@@ -1405,10 +1945,38 @@ function sincronizarPlatinadosConquistas(silencioso = false){
     const platId = (prioId && ehPlatinadoConq(mapa[prioId]))
       ? prioId
       : ids.find(id => ehPlatinadoConq(lerMapaConq(mapa, id)));
+    const edAtual = edicoes[jogo.key] || {};
+    if (!platId && atual(jogo) === 'Platinado' && edAtual.platAuto
+        && Number(edAtual.statusEm || 0) === Number(edAtual.platAutoEm || 0)) {
+      /* Despromove: Platinado automatico sem edicao manual posterior
+         (statusEm igual ao da promocao) e ehPlatinado caiu (travar
+         manual/fantasma curado) volta pro status anterior. */
+      const anterior = (typeof edAtual.platAutoAnterior === 'string' && edAtual.platAutoAnterior
+        && edAtual.platAutoAnterior !== 'Platinado') ? edAtual.platAutoAnterior : 'Zerado';
+      const patchDespromove = {...edAtual, s: anterior, statusEm: Date.now(),
+        platAuto: null, platAutoAnterior: null, platAutoEm: null, platAutoK: null};
+      /* Data de conclusao que a promocao pos sozinha sai junto; data
+         manual (ou editada depois) fica. */
+      if (edAtual.platAutoK
+          && (edAtual.k === edAtual.platAutoK || jogo.k === edAtual.platAutoK)) {
+        patchDespromove.k = null;
+      }
+      edicoes[jogo.key] = patchDespromove;
+      mudaram++;
+      nomes.push(jogo.t);
+      continue;
+    }
     if (!platId || atual(jogo) === 'Platinado') continue;
     const platEnt = mapa[platId];
-    const patch = {...(edicoes[jogo.key] || {}), s: 'Platinado', statusEm: Date.now()};
-    if (!jogo.k && !patch.k) patch.k = unixParaISO(platEnt.ult) || hojeISO();
+    const agoraPlat = Date.now();
+    const patch = {...edAtual, s: 'Platinado', statusEm: agoraPlat,
+      platAuto: 1, platAutoAnterior: atual(jogo) || 'Jogando', platAutoEm: agoraPlat};
+    if (!jogo.k && !patch.k) {
+      patch.k = unixParaISO(platEnt.ult) || hojeISO();
+      patch.platAutoK = patch.k;
+    } else {
+      patch.platAutoK = null;
+    }
     edicoes[jogo.key] = patch;
     mudaram++;
     nomes.push(jogo.t);
@@ -1418,8 +1986,8 @@ function sincronizarPlatinadosConquistas(silencioso = false){
   recarregarItens();
   if (!silencioso) {
     toast(mudaram === 1
-      ? `“${nomes[0]}” marcado como Platinado automaticamente!`
-      : `${mudaram} jogos marcados como Platinado automaticamente!`);
+      ? `Status de “${nomes[0]}” ajustado automaticamente pelas conquistas.`
+      : `Status de ${mudaram} jogos ajustado automaticamente pelas conquistas.`);
   }
   return mudaram;
 }
@@ -1466,7 +2034,11 @@ function autoVincularConquistasExatas(){
   }
   cands.forEach(({appId, jogo}) => {
     const cur = ITEMS.find(x => x.key === jogo.key) || jogo;
-    const ids = [...idsConquistaDe(cur), String(appId)];
+    /* Acumula do edicoes ja atualizado: Steam+PSN do mesmo jogo nao
+       perde o primeiro vinculo pro segundo candidato. */
+    const ja = (edicoes[jogo.key] && Array.isArray(edicoes[jogo.key].conqIds))
+      ? edicoes[jogo.key].conqIds : idsConquistaDe(cur);
+    const ids = [...ja, String(appId)];
     edicoes[jogo.key] = {...(edicoes[jogo.key] || {}), ...patchIdsConquista(ids)};
   });
   gravarEdicoes();
@@ -1587,8 +2159,15 @@ async function sincronizarPSN(silencioso = false){
       const dNovo = toInt(t.done), dPrev = toInt(prevT.done);
       const totNovo = toInt(t.tot), totPrev = toInt(prevT.tot);
       const ultNovo = toInt(t.ult), ultPrev = toInt(prevT.ult);
+      /* Platina de qualquer copia sobrevive ao dedup (a copia com plat
+         pode ter done menor e era descartada inteira). */
+      const platDup = (Number(t.plat || t.platinum || 0) > 0
+        || Number(prevT.plat || prevT.platinum || 0) > 0) ? 1 : 0;
       if (dNovo > dPrev || (dNovo === dPrev && (totNovo > totPrev || (totNovo === totPrev && ultNovo > ultPrev)))) {
+        if (platDup) t.plat = 1;
         unicos.set(tid, t);
+      } else if (platDup) {
+        prevT.plat = 1;
       }
     }
     const titles = [...unicos.values()];
@@ -1620,7 +2199,7 @@ async function sincronizarPSN(silencioso = false){
         if (Array.isArray(prev.achs) && prev.achs.length) prevSync.achsStr = JSON.stringify(prev.achs);
         delete prevSync.achs;
         mesclado = typeof mesclarEntradaConquista === 'function'
-          ? mesclarEntradaConquista(prevSync, item)
+          ? mesclarEntradaConquistaCurada(prevSync, item)
           : item;
         if (Array.isArray(prev.achs) && prev.achs.length) {
           const achsF = (typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null) || prev.achs;
@@ -1744,19 +2323,27 @@ async function buscarTrofeusPsnPorId(psnKey){
       return {ok: false, sid, erro: msg, authErro: resp.status === 401 || /NPSSO/i.test(msg)};
     }
     const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
-    const achs = Array.isArray(data.achs) ? data.achs.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null) : [];
+    let achs = Array.isArray(data.achs) ? data.achs.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null) : [];
     const cur = ent || lerMapaConq(conquistasSync, sid) || {};
     if (!achs.length && toInt(cur.tot) > 0) {
       return {ok: false, sid, erro: 'Resposta vazia da PSN; lista atual preservada.', authErro: false};
     }
-    const totBruto = Math.max(toInt(data.tot), achs.length, toInt(cur.tot));
+    /* Lista presente manda no tot: herdar cur.tot recriava o fantasma
+       (tot maior que a lista completa) a cada import PSN. */
+    const totBruto = achs.length
+      ? Math.max(toInt(data.tot), achs.length)
+      : Math.max(toInt(data.tot), toInt(cur.tot));
     const doneRaw = data.done != null ? toInt(data.done) : toInt(cur.done);
     const doneBruto = totBruto > 0 ? Math.min(doneRaw, totBruto) : doneRaw;
+    const achsCur = Array.isArray(cur.achs) ? cur.achs : [];
+    achs = alinharListaImportada(achsCur, achs);
+    const renomeouPsn = achsCur.length > 0 && typeof listasAlinhadasRenomeio === 'function'
+      && listasAlinhadasRenomeio(achsCur, achs);
     const bruto = {
       n: String(cur.n || nome),
       tot: totBruto,
       done: doneBruto,
-      ult: toInt(data.ult || cur.ult),
+      ult: renomeouPsn ? Math.floor(Date.now() / 1000) : toInt(data.ult || cur.ult),
       psn: 1,
       plat: String(cur.plat || 'PSN'),
       svc: String(data.svc || svc)
@@ -1770,7 +2357,7 @@ async function buscarTrofeusPsnPorId(psnKey){
       if (Array.isArray(cur.achs) && cur.achs.length) curSync.achsStr = JSON.stringify(cur.achs);
       delete curSync.achs;
       mesclado = typeof mesclarEntradaConquista === 'function'
-        ? mesclarEntradaConquista(curSync, bruto)
+        ? mesclarEntradaConquistaCurada(curSync, bruto)
         : bruto;
     }
     const achsFinais = (typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null) || achs;
@@ -1816,7 +2403,7 @@ async function puxarTrofeusPsnJogo(psnKey, abrirApos = false){
     const vivoSync = {...vivo};
     if (Array.isArray(vivo.achs) && vivo.achs.length) vivoSync.achsStr = JSON.stringify(vivo.achs);
     delete vivoSync.achs;
-    novoFinal = mesclarEntradaConquista(vivoSync, res.novo);
+    novoFinal = mesclarEntradaConquistaCurada(vivoSync, res.novo);
     achsFinais = (typeof decodificarAchs === 'function' ? decodificarAchs(novoFinal) : null) || res.achs;
   }
   steamLocal[sid] = {...novoFinal, achs: achsFinais};
@@ -1845,13 +2432,32 @@ function pendentesListaConquistas(){
     const psn = ehJogoPsn(appId);
     const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
     const desbloqLista = temLista ? ent.achs.filter(a => a && a[5]).length : 0;
-    if (temLista && (!psn || (ent.achs.length >= Number(ent.tot || 0) && desbloqLista >= Number(ent.done || 0)))) continue;
+    const listaCompleta = temLista && ent.achs.length >= Number(ent.tot || 0)
+      && desbloqLista >= Number(ent.done || 0);
+    /* Lista PSN completa mas sem trophyId (pre-redeploy do Worker): entra
+       na fila so pra completar a identidade — sem isto ela nunca chegava
+       e os ocultos seguiam casando so por posicao. A trava do /health em
+       carregarListasConquistasPendentes evita baixar de novo a toa
+       enquanto o Worker antigo nao emite trophyId. */
+    let semIdentidade = psn && listaCompleta
+      && ent.achs.some(a => !identidadeConquista(a));
+    if (semIdentidade) {
+      /* Ja tentou com Worker novo e continua sem trophyId: fora da fila
+         por 30 dias em vez de baixar pra sempre. */
+      try {
+        const tentativas = JSON.parse(localStorage.getItem('hub-psn-sem-trophyid-v1') || '{}');
+        const em = Number(tentativas && tentativas[appId]) || 0;
+        if (em && Date.now() - em < 30 * 24 * 3600 * 1000) semIdentidade = false;
+      } catch {}
+    }
+    if (temLista && (!psn || listaCompleta) && !semIdentidade) continue;
     if (psn && !temWorkerPsn) continue;
     if (!psn && Number(ent.done || 0) > 0) continue;
     const jogo = jogoPorSteamId(appId);
     fila.push({
       appId,
       ehPsn: psn,
+      soIdentidade: !!semIdentidade,
       nome: jogo ? jogo.t : (ent.n || `App ${appId}`),
       ult: Number(ent.ult || 0)
     });
@@ -1877,10 +2483,34 @@ function pendentesListaConquistas(){
 
 async function carregarListasConquistasPendentes(silenciosoSeVazio = false, silenciosoFinal = false){
   if (conqLoteInfo.ativo) return 0;
-  const fila = pendentesListaConquistas();
+  let fila = pendentesListaConquistas();
   if (!fila.length) {
     if (!silenciosoSeVazio) toast('Todas as listas de conquistas e ícones já estão carregadas!');
     return 0;
+  }
+  /* Pendente so de identidade PSN: so baixa se o Worker ja emite
+     trophyId (/health anuncia "trophy-id"); com Worker antigo seria
+     baixar todas as listas completas de novo sem ganhar nada. */
+  if (fila.some(x => x.soIdentidade)) {
+    let workerComTrophyId = false;
+    const rawWorker = String(conquistasCfg.psnWorker || '').trim().replace(/\/+$/, '');
+    const workerUrl = typeof urlWorkerSegura === 'function' ? urlWorkerSegura(rawWorker) : rawWorker;
+    if (workerUrl) {
+      try {
+        const {resp, data} = await fetchJsonComTimeout(`${workerUrl}/health`,
+          {method: 'GET', mode: 'cors', cache: 'no-store', headers: headersPsnWorker(workerUrl)}, 8000);
+        workerComTrophyId = !!(resp.ok && data && Array.isArray(data.features)
+          && data.features.includes('trophy-id'));
+      } catch {}
+    }
+    if (!workerComTrophyId) {
+      fila = fila.filter(x => !x.soIdentidade);
+      if (!fila.length) {
+        conqLoteInfo = {ativo: false, atual: 0, total: 0, ok: 0, falhas: 0, nomeAtual: '', cancelar: false};
+        if (!silenciosoSeVazio) toast('Listas PSN completas, mas o Worker ainda não emite trophyId. Reimplante o psn-worker.js na Cloudflare e sincronize de novo.');
+        return 0;
+      }
+    }
   }
   conqLoteInfo = {ativo: true, atual: 0, total: fila.length, ok: 0, falhas: 0, nomeAtual: fila[0].nome, cancelar: false};
   renderControlesConquistas();
@@ -1905,12 +2535,20 @@ async function carregarListasConquistasPendentes(silenciosoSeVazio = false, sile
             const vivoSync = {...vivo};
             if (Array.isArray(vivo.achs) && vivo.achs.length) vivoSync.achsStr = JSON.stringify(vivo.achs);
             delete vivoSync.achs;
-            novoFinal = mesclarEntradaConquista(vivoSync, res.novo);
+            novoFinal = mesclarEntradaConquistaCurada(vivoSync, res.novo);
             achsFinais = (typeof decodificarAchs === 'function' ? decodificarAchs(novoFinal) : null) || res.achs;
           }
           steamLocal[item.appId] = {...novoFinal, achs: achsFinais};
           delete steamLocal[item.appId].achsStr;
           definirMapaConq(conquistasSync, item.appId, novoFinal);
+          if (item.soIdentidade && Array.isArray(achsFinais)
+              && achsFinais.some(a => !identidadeConquista(a))) {
+            try {
+              const tentativas = JSON.parse(localStorage.getItem('hub-psn-sem-trophyid-v1') || '{}');
+              tentativas[item.appId] = Date.now();
+              localStorage.setItem('hub-psn-sem-trophyid-v1', JSON.stringify(tentativas));
+            } catch {}
+          }
           conqLoteInfo.ok++;
         } else {
           conqLoteInfo.falhas++;
@@ -1936,6 +2574,10 @@ async function carregarListasConquistasPendentes(silenciosoSeVazio = false, sile
     const carregados = conqLoteInfo.ok;
     const falhas = conqLoteInfo.falhas;
     await idbGravarSteam('localData', steamLocal);
+    /* steamLocal foi mutado no lugar durante o lote: invalida o cache
+       do mapa ANTES de reconstruir, senao a reconstrucao usa o mapa
+       obsoleto de antes do lote. */
+    invalidarCacheConquistas();
     reconstruirConquistasSync(true);
     sincronizarPlatinadosConquistas(silenciosoFinal);
     conqLoteInfo.ativo = false;
@@ -2469,7 +3111,12 @@ function renderConquistas(){
   if (!bannerHtml) {
     const pend = pendentesListaConquistas();
     if (pend.length) {
-      bannerHtml = `<div class="conq-banner"><div class="conq-banner-txt"><b>${pend.length} ${pend.length === 1 ? 'jogo sem lista de conquistas e ícones' : 'jogos sem lista de conquistas e ícones'}</b><small>Carregue tudo de uma vez para exibir os ícones nos cards e abrir na hora.</small></div><div class="keys-actions"><div class="group"><button class="btn" type="button" data-conq-carregar-todos>Carregar todos (${pend.length})</button></div></div></div>`;
+      const soIdent = pend.every(x => x.soIdentidade);
+      bannerHtml = `<div class="conq-banner"><div class="conq-banner-txt"><b>${pend.length} ${soIdent
+        ? (pend.length === 1 ? 'jogo PSN sem trophyId nas conquistas' : 'jogos PSN sem trophyId nas conquistas')
+        : (pend.length === 1 ? 'jogo sem lista de conquistas e ícones' : 'jogos sem lista de conquistas e ícones')}</b><small>${soIdent
+        ? 'Carregue uma vez para completar a identidade dos troféus (requer o Worker atualizado).'
+        : 'Carregue tudo de uma vez para exibir os ícones nos cards e abrir na hora.'}</small></div><div class="keys-actions"><div class="group"><button class="btn" type="button" data-conq-carregar-todos>Carregar todos (${pend.length})</button></div></div></div>`;
     }
   }
 
@@ -2492,11 +3139,9 @@ function renderConquistas(){
     else subBits.push(`<span>Faltam ${faltam}</span>`);
     (outros || []).forEach(o => {
       const oLbl = rotuloServicoConq(o.appId, o.ent);
-      subBits.push(`<span class="conq-alt-svc" role="button" tabindex="0" data-conq-alt="${esc(o.appId)}" title="Ver lista em ${esc(oLbl)} (${o.pct}%${o.plat ? ' · Platina' : ''})">+${esc(oLbl)}</span>`);
+      subBits.push(`<button type="button" class="conq-alt-svc" data-conq-alt="${esc(o.appId)}" title="Ver lista em ${esc(oLbl)} (${o.pct}%${o.plat ? ' · Platina' : ''})">+${esc(oLbl)}</button>`);
     });
-    const desbloq = Array.isArray(ent.achs)
-      ? ent.achs.filter(a => a && a[5]).sort((a, b) => (Number(b[6] || 0) - Number(a[6] || 0)))
-      : [];
+    const desbloq = topRecentesConq(ent.achs, 5);
     const previewImgs = [];
     for (const a of desbloq) {
       if (previewImgs.length >= 5) break;
@@ -2511,14 +3156,18 @@ function renderConquistas(){
     const iconsHtml = `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`;
     const semListaTit = ehPsn ? 'Clique para carregar os troféus da PlayStation' : 'Clique para carregar a lista de conquistas da Steam';
     const steamBannerId = steamAppIdDe(appId, jogo);
+    /* Sem interactive aninhado: o card visual e div, a acao principal e
+       um botao stretched transparente por cima, e vinculo/alt sao
+       botoes reais acima dele (teclado e leitor de tela alcancam). */
     return `<article class="conq-row${plat ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}"${steamBannerId ? ` data-steam-banner="${esc(steamBannerId)}"` : ''}>
-      <button class="conq-row-open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir ${ehPsn ? 'troféus' : 'conquistas'} de ${esc(nome)}"${temLista ? '' : ` title="${semListaTit}"`}>
+      <button class="conq-row-open-btn" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir ${ehPsn ? 'troféus' : 'conquistas'} de ${esc(nome)}"${temLista ? '' : ` title="${semListaTit}"`}></button>
+      <div class="conq-row-open">
         <div class="conq-row-cover${imgSrc ? ' has-img' : ''}">
           ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"${steamBannerId ? ` data-steam-app="${esc(steamBannerId)}"` : ''} data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
           <span class="ini" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
         </div>
         <div class="conq-row-mid">
-          <div class="conq-row-head"><span class="conq-link-ind${jogo ? ' is-linked' : ''}" role="button" tabindex="0" data-conq-link="${esc(appId)}" title="${esc(jogo ? `Vinculado a ${jogo.t} · clique para abrir detalhes` : 'Sem jogo vinculado · clique para vincular')}" aria-label="${esc(jogo ? `Abrir detalhes de ${jogo.t}` : `Vincular ${nome} ao catálogo`)}">${linkIndSVG(!!jogo)}</span><h3>${esc(nome)}</h3>${oculto ? '<span class="conq-hidden-pill">Oculto</span>' : ''}</div>
+          <div class="conq-row-head"><button type="button" class="conq-link-ind${jogo ? ' is-linked' : ''}" data-conq-link="${esc(appId)}" title="${esc(jogo ? `Vinculado a ${jogo.t} · clique para abrir detalhes` : 'Sem jogo vinculado · clique para vincular')}" aria-label="${esc(jogo ? `Abrir detalhes de ${jogo.t}` : `Vincular ${nome} ao catálogo`)}">${linkIndSVG(!!jogo)}</button><h3>${esc(nome)}</h3>${oculto ? '<span class="conq-hidden-pill">Oculto</span>' : ''}</div>
           <div class="conq-row-sub">${subBits.join('<span>·</span>')}</div>
           <div class="conq-row-prog">
             <div class="conq-prog-meta">
@@ -2530,7 +3179,7 @@ function renderConquistas(){
         </div>
         ${platHtml}
         ${iconsHtml}
-      </button>
+      </div>
       <button class="conq-row-menu" type="button" data-conq-menu="${esc(appId)}" aria-label="Opções de ${esc(nome)}" title="Opções">⋯</button>
     </article>`;
   }).join('')}</div>${restantesConq > 0 ? `<div style="text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-conq-mais>Mostrar mais (${restantesConq} ${restantesConq === 1 ? 'restante' : 'restantes'})</button></div>` : ''}` : (!bannerHtml ? `<p class="saude-vazio" style="grid-column:1/-1">${entries.length ? 'Nenhum jogo corresponde ao filtro atual.' : 'Nenhuma conquista carregada ainda.'}</p>` : '');
@@ -2624,6 +3273,8 @@ function renderConquistasDlg(){
   const qBusca = conqDlgUI.q.trim();
   if (qBusca) lista = lista.filter(a => casaTexto(a.nome, qBusca) || (a.desc && casaTexto(a.desc, qBusca)));
   lista.sort((a, b) => (b.done - a.done) || (b.ts - a.ts) || (a.idx - b.idx));
+  const listaTotalDlg = lista.length;
+  const listaVisivelDlg = lista.slice(0, conqDlgUI.limite || 240);
 
   const fOpts = [['todas',`Todas (${achs.length})`],['desbloq',`Desbloqueadas (${ent.done})`],['faltam',`Faltam (${Math.max(0, achs.length - ent.done)})`]];
   if (secretasTot) fOpts.push(['secretas', `Secretas (${secretasTot})`]);
@@ -2674,7 +3325,7 @@ function renderConquistasDlg(){
         <input id="conqDlgBusca" class="field" type="search" placeholder="Filtrar conquista…" value="${esc(conqDlgUI.q)}" autocomplete="off">
       </div>
       <div class="ach-list">
-        ${lista.length ? lista.map(a => {
+        ${listaVisivelDlg.length ? listaVisivelDlg.map(a => {
           const ehSecreta = a.hidden && !a.done;
           const revelada = conqDlgUI.reveladas.has(a.idx);
           const arq = a.done ? (a.icon || a.iconGray) : (a.iconGray || a.icon);
@@ -2731,17 +3382,24 @@ function renderConquistasDlg(){
             </span>
             ${dtStr ? `<div class="ach-right"><span class="ach-date">${esc(dtStr)}</span></div>` : ''}
           </div>`;
-        }).join('') : '<p class="saude-vazio">Nenhuma conquista neste filtro.</p>'}
+        }).join('') + (listaTotalDlg > listaVisivelDlg.length
+          ? `<div style="text-align:center;padding:14px 0 4px"><button class="btn" type="button" data-conq-dlg-mais>Mostrar mais (${listaTotalDlg - listaVisivelDlg.length} restantes)</button></div>`
+          : '') : '<p class="saude-vazio">Nenhuma conquista neste filtro.</p>'}
       </div>
     </div>`;
 
   const qInp = document.getElementById('conqDlgBusca');
   if (qInp) qInp.addEventListener('input', e => {
     const pos = e.target.selectionStart;
-    conqDlgUI.q = e.target.value;
-    renderConquistasDlg();
-    const novo = document.getElementById('conqDlgBusca');
-    if (novo) { novo.focus(); try { novo.setSelectionRange(pos, pos); } catch {} }
+    const valor = e.target.value;
+    clearTimeout(qInp._debounceConqDlg);
+    qInp._debounceConqDlg = setTimeout(() => {
+      conqDlgUI.q = valor;
+      conqDlgUI.limite = 240;
+      renderConquistasDlg();
+      const novo = document.getElementById('conqDlgBusca');
+      if (novo) { novo.focus(); try { novo.setSelectionRange(pos, pos); } catch {} }
+    }, 120);
   });
 }
 
@@ -2795,7 +3453,7 @@ async function atualizarConquistasSteamJogo(appId){
       const antesDone = Number(antesEnt?.done || 0);
       const antesLista = typeof antesEnt?.achsStr === 'string' ? antesEnt.achsStr.length : 0;
       definirMapaConq(conquistasSync, sid, typeof mesclarEntradaConquista === 'function'
-        ? mesclarEntradaConquista(antesEnt, rem)
+        ? mesclarEntradaConquistaCurada(antesEnt, rem)
         : rem);
       gravarRawLocal(CONQUISTAS_KEY, JSON.stringify(conquistasSync));
       reconstruirConquistasSync(false);
@@ -2830,7 +3488,7 @@ function abrirConquistasDlg(appId){
     if (ehJogoPsn(sid)) return puxarTrofeusPsnJogo(sid, true);
     return puxarConquistasParaJogo(sid, jogoPorSteamId(sid)?.key || null, null);
   }
-  conqDlgUI = {appId: sid, filtro: 'todas', q: '', reveladas: new Set()};
+  conqDlgUI = {appId: sid, filtro: 'todas', q: '', reveladas: new Set(), limite: 240};
   renderConquistasDlg();
   const dlg = document.getElementById('conqDlg');
   if (dlg && !dlg.open) dlg.showModal();
@@ -3075,7 +3733,12 @@ async function iniciarConquistasSteam(){
       return;
     }
     const fBtn = e.target.closest('[data-conq-dlg-f]');
-    if (fBtn) { conqDlgUI.filtro = fBtn.dataset.conqDlgF; renderConquistasDlg(); return; }
+    if (fBtn) { conqDlgUI.filtro = fBtn.dataset.conqDlgF; conqDlgUI.limite = 240; renderConquistasDlg(); return; }
+    if (e.target.closest('[data-conq-dlg-mais]')) {
+      conqDlgUI.limite = (conqDlgUI.limite || 240) + 240;
+      renderConquistasDlg();
+      return;
+    }
     const revBtn = e.target.closest('[data-conq-revelar]');
     if (revBtn) {
       const idx = Number(revBtn.dataset.conqRevelar);

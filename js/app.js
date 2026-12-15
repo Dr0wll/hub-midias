@@ -1,4 +1,16 @@
 /* ---------- início ---------- */
+if (typeof sanitizarBootLocal === 'function') {
+  try {
+    const bootLimpo = sanitizarBootLocal({edicoes, novos, capas, colecoes, perfil, fontes: configFontes});
+    edicoes = bootLimpo.edicoes;
+    novos = bootLimpo.novos;
+    capas = bootLimpo.capas;
+    colecoes = bootLimpo.colecoes;
+    perfil = bootLimpo.perfil;
+    if (bootLimpo.fontes && Object.keys(bootLimpo.fontes).length) configFontes = bootLimpo.fontes;
+    if (typeof recarregarItens === 'function') recarregarItens();
+  } catch {}
+}
 iniciarDialogos();
 iniciarAccordions();
 iniciarSelects();

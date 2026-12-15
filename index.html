@@ -14,9 +14,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=56">
+<link rel="stylesheet" href="css/base.css?v=59">
 <link rel="stylesheet" href="css/conquistas.css?v=9">
-<link rel="stylesheet" href="css/extras.css?v=3">
+<link rel="stylesheet" href="css/extras.css?v=5">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -375,7 +375,7 @@
         </button>
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
           <p class="hint" id="fb-status" style="margin-top:0">Carregando…</p>
-          <p class="hint" id="hub-versao" style="margin-top:2px">Versão do Hub: 2026.12.14-25</p>
+          <p class="hint" id="hub-versao" style="margin-top:2px">Versão do Hub: 2026.12.14-33</p>
           <div class="keys-actions" style="margin-top:12px"><div class="group">
             <button class="btn" id="fb-entrar" type="button">Entrar com Google</button>
             <button class="link" id="fb-sair" type="button">Sair</button>
@@ -422,17 +422,22 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/persistencia.js?v=1"></script>
+<script src="js/persistencia.js?v=6"></script>
 <script>
 /* Boot: a camada de persistência (IndexedDB) hidrata o cache em memória
    antes do resto do app carregar, pra todo o código continuar síncrono.
-   Se o IndexedDB falhar, hubPersistenciaPronto resolve no modo
-   localStorage e o app carrega do mesmo jeito. */
+   Se o IndexedDB falhar antes da migração, hubPersistenciaPronto resolve
+   no modo localStorage e o app carrega do mesmo jeito.
+   Se persistencia.js FALHAR ao carregar (ou vier de outra versão, cache
+   misturado) com o marcador de migração presente, os dados moram no
+   IndexedDB e esta página não sabe lê-los: NÃO cai em pré-migração
+   vazia. Marca a camada ausente (o core bloqueia leitura/escrita das
+   chaves grandes e o sync) e mostra o erro na tela. */
 (function(){
   var arquivos = [
-    'js/core.js?v=29', 'js/catalogo.js?v=54', 'js/midias.js?v=25',
-    'js/firebase.js?v=40', 'js/concluidas.js?v=19', 'js/conquistas.js?v=26',
-    'js/ids.js?v=5', 'js/syncmerge.js?v=17', 'js/extras.js?v=21', 'js/app.js?v=9'
+    'js/core.js?v=33', 'js/catalogo.js?v=57', 'js/midias.js?v=26',
+    'js/firebase.js?v=47', 'js/concluidas.js?v=25', 'js/conquistas.js?v=31',
+    'js/ids.js?v=9', 'js/syncmerge.js?v=25', 'js/extras.js?v=23', 'js/app.js?v=11'
   ];
   var carregar = function(){
     arquivos.forEach(function(src){
@@ -442,8 +447,46 @@
       document.body.appendChild(el);
     });
   };
-  if (window.hubPersistenciaPronto) hubPersistenciaPronto.then(carregar, carregar);
-  else carregar();
+  var camadaOk = window.hubPersistenciaPronto
+    && window.HubPersistencia && window.HubPersistencia.versao >= 3;
+  if (camadaOk) {
+    hubPersistenciaPronto.then(carregar, carregar);
+    return;
+  }
+  var marcador = null;
+  try { marcador = localStorage.getItem('hub-persistencia-idb-v1'); } catch (e) {}
+  var bloquearSemCamada = function() {
+    window.__hubPersistenciaAusente = true;
+    window.__erroArmazenamento = 'A camada de armazenamento local não carregou (ou veio de outra versão) '
+      + 'e os dados moram no IndexedDB. Não vou abrir vazio nem sincronizar por cima da nuvem; recarregue a página.';
+    try {
+      var aviso = document.createElement('div');
+      aviso.id = 'hubPersistenciaAviso';
+      aviso.setAttribute('role', 'alert');
+      aviso.style.cssText = 'position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;'
+        + 'transform:translateX(-50%);z-index:60;max-width:min(560px,calc(100vw - 24px));'
+        + 'background:#13151d;color:#e6e8ee;border:1px solid #d8b25c;border-radius:14px;'
+        + 'padding:12px 16px;font-size:.9rem;line-height:1.45;box-shadow:0 20px 44px -10px rgba(0,0,0,.95)';
+      aviso.textContent = window.__erroArmazenamento;
+      document.body.appendChild(aviso);
+    } catch (e) {}
+    carregar();
+  };
+  if (marcador) { bloquearSemCamada(); return; }
+  /* Sem marcador: LS limpo com banco cheio tambem nao abre vazio.
+     So carrega como pre-migracao se o banco comprovadamente nao existe;
+     sem como comprovar, bloqueia (seguro). */
+  if (window.indexedDB && indexedDB.databases) {
+    indexedDB.databases().then(function(dbs) {
+      var existe = (dbs || []).some(function(d) { return d && d.name === 'hub-midias-persistencia-v1'; });
+      if (existe) bloquearSemCamada();
+      else carregar();
+    }, bloquearSemCamada);
+  } else if (window.indexedDB) {
+    bloquearSemCamada();
+  } else {
+    carregar();
+  }
 })();
 </script>
 </body>

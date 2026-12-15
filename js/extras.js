@@ -75,7 +75,25 @@ function iniciarExtras(){
   if (grid) grid.addEventListener('click', e => {
     const acao = e.target.closest('[data-diag-acao]')?.dataset.diagAcao;
     if (acao === 'atualizar') renderDiagnostico();
+    if (acao === 'revisar-queda') {
+      if (typeof revisarQuedaBloqueada === 'function') revisarQuedaBloqueada();
+      renderDiagnostico();
+    }
     if (acao === 'exportar') exportarDiagnostico();
+    if (acao === 'restaurar-divergente') {
+      const chaveDiv = e.target.closest('[data-diag-acao]')?.dataset.chave || '';
+      if (chaveDiv && typeof confirm === 'function'
+          && confirm('Restaurar a cópia divergente por cima dos dados atuais desta chave? A página recarrega em seguida.')) {
+        const restaurar = (typeof HubPersistencia !== 'undefined' && HubPersistencia.restaurarDivergente)
+          || (typeof persistenciaRestaurarDivergente === 'function' ? persistenciaRestaurarDivergente : null);
+        if (restaurar) {
+          restaurar(chaveDiv).then(ok => {
+            if (ok) { toast('Cópia restaurada. Recarregando…'); location.reload(); }
+            else toast('Não consegui restaurar a cópia divergente.');
+          }).catch(() => toast('Não consegui restaurar a cópia divergente.'));
+        }
+      }
+    }
     if (acao === 'limpar-conflitos') limparHistoricoConflitos();
     const disp = e.target.closest('[data-diag-dispensar]');
     if (disp) dispensarConflito(Number(disp.dataset.diagDispensar));
@@ -259,20 +277,37 @@ function coletarDiagnostico(){
   }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) avisos.push('Você está offline agora: edições ficam neste aparelho até a conexão voltar.');
   const pendentesArm = typeof chavesNaoPersistidas === 'function' ? chavesNaoPersistidas() : [];
-  if (pendentesArm.length) {
-    avisos.push(`Armazenamento local cheio: falha ao persistir (${pendentesArm.join(', ')}). Exporte um backup e libere espaço.`);
-  } else if (typeof window !== 'undefined' && window.__erroArmazenamento) {
+  // Avisos da camada de persistência com a causa real (quota x banco
+  // fechado x divergência x outra aba), derivados das fontes.
+  if (persInfo && Array.isArray(persInfo.avisos)) {
+    persInfo.avisos.forEach(a => { if (!avisos.includes(a)) avisos.push(a); });
+  }
+  if (pendentesArm.length && !(persInfo && persInfo.avisos && persInfo.avisos.length)) {
+    avisos.push(`Falha ao persistir neste aparelho (${pendentesArm.join(', ')}). Exporte um backup e libere espaço.`);
+  } else if (!pendentesArm.length && typeof window !== 'undefined' && window.__erroArmazenamento
+      && !avisos.includes(window.__erroArmazenamento)) {
     avisos.push(window.__erroArmazenamento);
   }
   if (typeof syncUltimoErro !== 'undefined' && syncUltimoErro && !avisos.some(a => a.includes(syncUltimoErro))) {
     avisos.push(`Sincronização: ${syncUltimoErro}`);
   }
+  if (typeof syncOrcamentoAviso !== 'undefined' && syncOrcamentoAviso
+      && !avisos.some(a => a.includes(syncOrcamentoAviso))) {
+    avisos.push(`Tamanho do documento: ${syncOrcamentoAviso}`);
+  }
   if (typeof window !== 'undefined' && Array.isArray(window.__errosApp) && window.__errosApp.length) {
     avisos.push(`Erros recentes no app (${window.__errosApp.length}): ${window.__errosApp[window.__errosApp.length - 1].msg}`);
   }
 
+  const quedaBloqueada = (() => {
+    try {
+      const d = JSON.parse(lerRawLocal('hub-guarda-destrave-v1') || 'null');
+      return !!(d && !d.ok);
+    } catch { return false; }
+  })();
   return {
     geradoEm: new Date().toISOString(),
+    quedaBloqueada,
     online: typeof navigator === 'undefined' ? null : navigator.onLine,
     contaConectada: typeof fbUser !== 'undefined' && !!fbUser,
     statusSync: document.getElementById('syncDot')?.dataset.state || 'off',
@@ -290,7 +325,15 @@ function coletarDiagnostico(){
       modo: persInfo ? persInfo.modo : 'localStorage',
       bytesIndexedDB: persInfo ? persInfo.bytesIndexedDB : 0,
       bytesLocalStorage: persInfo ? persInfo.bytesLocalStorage : localBytes,
+      bytesPendentes: persInfo ? (persInfo.bytesPendentes || 0) : 0,
       migradoEm: persInfo ? persInfo.migradoEm : null,
+      adotadoEm: persInfo ? (persInfo.adotadoEm || null) : null,
+      persistente: persInfo ? persInfo.persistente : null,
+      divergencias: persInfo ? (persInfo.divergencias || []) : [],
+      copiasDivergentes: persInfo ? (persInfo.copiasDivergentes || []) : [],
+      outraAba: persInfo ? (persInfo.outraAba || null) : null,
+      chavesFaltando: persInfo ? (persInfo.chavesFaltando || []) : [],
+      falhasDetalhe: persInfo ? (persInfo.falhasDetalhe || []) : [],
       erroPersistencia: persInfo ? persInfo.erro : null,
       maioresChaves: localChaves.slice(0, 6)
     },
@@ -305,7 +348,29 @@ function coletarDiagnostico(){
           desbloq: Array.isArray(e?.achs) ? e.achs.filter(a => a && a[5]).length : 0
         }))
       : [],
-    conflitos: podarConflitosDiag().slice(-10),
+    conflitos: podarConflitosDiag().slice(-10).map(c => {
+      const campo = String(c?.caminho || '').split('|').pop() || '';
+      const segredo = typeof nomeSegredoSync === 'function'
+        ? nomeSegredoSync(campo)
+        : /token|secret|senha|password|apikey|privatekey|bearer|credential|credencial|npsso|sgdb|psnkey|chave|oauth|authorization|cookie|session|jwt/.test(campo.toLowerCase().replace(/[^a-z0-9]/g, ''));
+      if (segredo) return {...c, local: '[oculto]', remoto: '[oculto]'};
+      const limparValor = v => {
+        if (typeof v === 'string') {
+          return typeof limparUrlSegredoSync === 'function' ? limparUrlSegredoSync(v) : v;
+        }
+        if (Array.isArray(v)) return v.map(limparValor);
+        if (v && typeof v === 'object') {
+          const out = {};
+          for (const [k, val] of Object.entries(v)) {
+            const ehSegredo = typeof nomeSegredoSync === 'function' ? nomeSegredoSync(k) : false;
+            if (!ehSegredo) out[k] = limparValor(val);
+          }
+          return out;
+        }
+        return v;
+      };
+      return {...c, local: limparValor(c.local), remoto: limparValor(c.remoto)};
+    }),
     avisos
   };
 }
@@ -333,6 +398,7 @@ function renderDiagnostico(){
     <div class="diag-acoes">
       <button class="btn" type="button" data-diag-acao="atualizar">Atualizar diagnóstico</button>
       <button class="btn" type="button" data-diag-acao="exportar">Exportar diagnóstico (sem chaves)</button>
+      ${d.quedaBloqueada ? '<button class="btn" type="button" data-diag-acao="revisar-queda">Revisar queda bloqueada</button>' : ''}
     </div>
     <div class="diag-grade">
       <article class="diag-card">
@@ -374,7 +440,10 @@ function renderDiagnostico(){
         <h2>Este aparelho</h2>
         ${diagLinha('Dados locais neste aparelho', diagFmtBytes(d.armazenamentoLocal.bytes))}
         ${diagLinha('Guardados em', d.armazenamentoLocal.modo === 'indexeddb' ? 'IndexedDB (sem o teto do localStorage)' : (d.armazenamentoLocal.modo === 'erro' ? 'IndexedDB inacessível — veja os avisos' : 'localStorage (IndexedDB indisponível)'))}
-        ${d.armazenamentoLocal.modo === 'indexeddb' ? diagLinha('No IndexedDB', diagFmtBytes(d.armazenamentoLocal.bytesIndexedDB)) + diagLinha('Restante no localStorage', diagFmtBytes(d.armazenamentoLocal.bytesLocalStorage)) : ''}
+        ${d.armazenamentoLocal.modo === 'indexeddb' ? diagLinha('No IndexedDB (confirmado)', diagFmtBytes(d.armazenamentoLocal.bytesIndexedDB)) + diagLinha('Restante no localStorage', diagFmtBytes(d.armazenamentoLocal.bytesLocalStorage)) : ''}
+        ${d.armazenamentoLocal.bytesPendentes ? diagLinha('Ainda não confirmado no banco', diagFmtBytes(d.armazenamentoLocal.bytesPendentes)) : ''}
+        ${d.armazenamentoLocal.migradoEm ? diagLinha('Migrado pro IndexedDB em', diagData(d.armazenamentoLocal.migradoEm)) : ''}
+        ${d.armazenamentoLocal.modo === 'indexeddb' ? diagLinha('Proteção contra limpeza do navegador', d.armazenamentoLocal.persistente === true ? 'Ativa (storage.persist concedido)' : d.armazenamentoLocal.persistente === false ? 'Não concedida pelo navegador' : 'Desconhecida') : ''}
         ${d.armazenamentoLocal.modo !== 'indexeddb' && d.armazenamentoLocal.erroPersistencia ? diagLinha('Motivo', d.armazenamentoLocal.erroPersistencia) : ''}
         ${d.armazenamentoLocal.maioresChaves.map(c => diagLinha(c.chave + (c.onde ? ' · ' + c.onde : ''), diagFmtBytes(c.bytes))).join('')}
         ${diagLinha('Espaço do navegador', 'calculando…')}
@@ -383,6 +452,11 @@ function renderDiagnostico(){
         <h2>Avisos</h2>
         ${avisosHtml}
       </article>
+      ${d.armazenamentoLocal.copiasDivergentes && d.armazenamentoLocal.copiasDivergentes.length ? `<article class="diag-card diag-card-largo">
+        <h2>Cópias divergentes preservadas</h2>
+        <p class="diag-ok">Edição de aba antiga que NÃO entrou nos dados atuais. Restaurar grava a cópia por cima da chave atual e recarrega a página.</p>
+        <ul class="diag-avisos">${d.armazenamentoLocal.copiasDivergentes.map(c => `<li>${esc(c.original)} (${esc(diagFmtBytes(c.bytes))}) <button class="link" type="button" data-diag-acao="restaurar-divergente" data-chave="${esc(c.chave)}">Restaurar esta cópia</button></li>`).join('')}</ul>
+      </article>` : ''}
       ${d.conflitos.length ? `<article class="diag-card diag-card-largo">
         <div class="diag-card-topo">
           <h2>Conflitos de sincronização resolvidos</h2>
@@ -426,27 +500,38 @@ function restaurarConflito(indice){
         return (p1 < 0 || p2 <= p1) ? [s, '', ''] : [s.slice(0, p1), s.slice(p1 + 1, p2), s.slice(p2 + 1)];
       })();
   if (campo === '__excluido') return toast('Conflitos de exclusão devem ser ajustados editando ou removendo o item manualmente.');
+  if (campo === 'key' || campo === 'id') return toast('Conflito de identidade do item: ajuste editando o item manualmente.');
+  if ((secao === 'edicoes' || secao === 'capas')
+      && typeof syncCarimbos !== 'undefined' && syncCarimbos
+      && Number(syncCarimbos[`novos|${entidade}|__excluido`]) > 0
+      && !(typeof novos !== 'undefined' && Array.isArray(novos)
+        && novos.some(x => String(x.key || x.id) === entidade))) {
+    return toast('Esse item foi excluído; não dá pra restaurar.');
+  }
   const perdedor = c.vencedor === 'local' ? c.remoto : c.local;
   if (secao === 'guarda') return toast('Registro da guarda de proteção — verifique o estado da biblioteca antes de sobrescrever.');
   if (campo === '__proto__') return;
   const definir = (obj, k, v) => Object.defineProperty(obj, k,
     {value: v, enumerable: true, writable: true, configurable: true});
+  /* Perdedor null = campo nao existia do lado perdedor: restaurar apaga o
+     campo em vez de gravar null (null gravado vira valor sincronizado). */
+  const definirOuApagar = (obj, k, v) => { if (v === null) delete obj[k]; else definir(obj, k, v); };
   if (secao === 'edicoes') {
     /* Entidade 'toString' não pode escrever na função herdada. */
     if (!Object.hasOwn(edicoes, entidade) || !edicoes[entidade] || typeof edicoes[entidade] !== 'object') {
       definir(edicoes, entidade, {});
     }
-    definir(edicoes[entidade], campo, perdedor);
+    definirOuApagar(edicoes[entidade], campo, perdedor);
     gravarEdicoes();
   }
-  else if (secao === 'capas') { definir(capas, entidade, perdedor); gravarJSON(CAPAS_KEY, capas); }
-  else if (secao === 'perfil') { definir(perfil, campo, perdedor); gravarJSON(PERFIL_KEY, perfil); }
-  else if (secao === 'fontes') { definir(configFontes, campo, perdedor); if (typeof normalizarFontes === 'function') normalizarFontes(); gravarFontes(); }
+  else if (secao === 'capas') { definirOuApagar(capas, entidade, perdedor); gravarJSON(CAPAS_KEY, capas); }
+  else if (secao === 'perfil') { definirOuApagar(perfil, campo, perdedor); gravarJSON(PERFIL_KEY, perfil); }
+  else if (secao === 'fontes') { definirOuApagar(configFontes, campo, perdedor); if (typeof normalizarFontes === 'function') normalizarFontes(); gravarFontes(); }
   else if (secao === 'novos' || secao === 'colecoes') {
     const listaItens = secao === 'novos' ? novos : colecoes;
     const item = listaItens.find(x => (x.key || x.id) === entidade);
     if (!item) return toast('Esse item não existe mais; não dá pra restaurar.');
-    Object.defineProperty(item, campo, {value: perdedor, enumerable: true, writable: true, configurable: true});
+    definirOuApagar(item, campo, perdedor);
     gravarJSON(secao === 'novos' ? NOVOS_KEY : COLECOES_KEY, listaItens);
   } else return;
   const idxReal = typeof syncConflitos !== 'undefined' ? syncConflitos.indexOf(c) : -1;

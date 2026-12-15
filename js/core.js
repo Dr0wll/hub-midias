@@ -31,40 +31,105 @@ const _chavesCorrompidas = (typeof window !== 'undefined' && window.__chavesCorr
   ? window.__chavesCorrompidas
   : (typeof window !== 'undefined' ? (window.__chavesCorrompidas = new Set()) : new Set());
 function chavesNaoPersistidas(){ return [..._chavesNaoPersistidas]; }
-function esquecerChaveNaoPersistida(k){
-  _chavesNaoPersistidas.delete(k);
-  if (_chavesNaoPersistidas.size === 0 && typeof window !== 'undefined') delete window.__erroArmazenamento;
+/* Marca de não-persistida NUNCA é esquecida sem regravar com sucesso
+   (auditoria 9): quem limpa é o hook de recuperação, quando a escrita
+   confirma. Mantida por compatibilidade, sem efeito. */
+function esquecerChaveNaoPersistida(){ return false; }
+/* persistencia.js falhando ao carregar (ou versão mista barrada pelo
+   index) com marcador presente: os dados moram no IndexedDB e esta
+   camada não sabe lê-los. NÃO é pré-migração: chave grande não lê vazio
+   do localStorage limpo, não grava vazio por cima e o sync bloqueia.
+   A lista espelha CHAVES_PERSISTENCIA_IDB de js/persistencia.js. */
+const CHAVES_IDB_SEM_CAMADA = [
+  'hub-midias-novos-v1', 'hub-midias-edicoes-v1', 'hub-midias-capas-v1',
+  'hub-midias-fundos-v1', 'hub-midias-colecoes-v1', 'hub-midias-perfil-v1',
+  'hub-midias-fontes-v1', 'hub-midias-conquistas-v1', 'hub-midias-conq-cfg-v1',
+  'hub-midias-notif-v1', 'hub-midias-saiu-v1', 'hub-steam-headers-v1',
+  'hub-sync-base-v1', 'hub-sync-base-conqcfg-v1', 'hub-sync-carimbos-v1',
+  'hub-sync-conflitos-v1', 'hub-sync-relogio-v1', 'hub-guarda-destrave-v1',
+  'hub-conq-enviadas-v1', 'hub-conq-del-enviados-v1', 'hub-itens-enviados-v1'
+];
+function persistenciaAusenteComMarcador(){
+  /* Flag do index (banco existe mas camada nao carregou) vale mesmo
+     sem marcador: LS limpo + banco cheio nao abre vazio. */
+  if (typeof window !== 'undefined' && window.__hubPersistenciaAusente) return true;
+  let marcador = false;
+  try { marcador = !!localStorage.getItem('hub-persistencia-idb-v1'); } catch {}
+  if (!marcador) return false;
+  if (typeof persistenciaLerRaw !== 'function') return true;
+  // Camada de outra versão (cache misturado): não confia nela.
+  return typeof PERSISTENCIA_VERSAO === 'undefined' || PERSISTENCIA_VERSAO < 3;
+}
+function persistenciaBloqueiaSyncLocal(){
+  if (persistenciaAusenteComMarcador()) return true;
+  return typeof persistenciaBloqueiaSync === 'function' && persistenciaBloqueiaSync();
+}
+function mensagemBloqueioSyncLocal(){
+  if (persistenciaAusenteComMarcador()) {
+    return 'A camada de armazenamento local não carregou e os dados moram no IndexedDB. '
+      + 'Sincronização bloqueada pra não mandar vazio por cima da nuvem; recarregue a página.';
+  }
+  if (typeof persistenciaErroAtual === 'function' && persistenciaErroAtual()) {
+    return persistenciaErroAtual();
+  }
+  return 'Armazenamento local indisponível; sincronização bloqueada pra proteger a nuvem.';
 }
 function temErroPersistenciaLocal(){
-  return _chavesNaoPersistidas.size > 0 || !!(typeof window !== 'undefined' && window.__erroArmazenamento);
+  return _chavesNaoPersistidas.size > 0
+    || persistenciaAusenteComMarcador()
+    || (typeof persistenciaErroAtual === 'function' && !!persistenciaErroAtual())
+    || !!(typeof window !== 'undefined' && window.__erroArmazenamento);
 }
 /* Persistência local (js/persistencia.js): chaves grandes no IndexedDB
-   com cache em memória, resto no localStorage. Sem a camada (testes que
-   carregam o core sozinho), cai direto no localStorage como antes. */
+   com cache em memória, resto no localStorage. Sem a camada e sem
+   marcador (testes que carregam o core sozinho, aparelho nunca migrado),
+   cai direto no localStorage como antes. O aviso global
+   __erroArmazenamento é derivado das fontes dentro da camada; aqui só
+   marcamos a chave e avisamos com a causa real. */
 function _marcarFalhaPersistencia(k, e){
   _chavesNaoPersistidas.add(k);
   registrarErroApp('storage:' + k, e);
-  if (typeof window !== 'undefined' && !window.__erroArmazenamento) {
-    window.__erroArmazenamento = (typeof persistenciaModo === 'function' && persistenciaModo() === 'indexeddb')
-      ? 'Armazenamento local cheio (IndexedDB). Exporte um backup e libere espaço.'
-      : 'Armazenamento local cheio (localStorage). Exporte um backup e libere espaço.';
+  if (typeof persistenciaErroAtual !== 'function'
+      && typeof window !== 'undefined' && !window.__erroArmazenamento) {
+    const msg = (e && e.message) || '';
+    window.__erroArmazenamento = /quota|cheio/i.test(msg)
+      ? 'Armazenamento local cheio (localStorage). Exporte um backup e libere espaço.'
+      : `Não consegui salvar ${k} no armazenamento local: ${msg || 'erro desconhecido'}`;
   }
   const agora = Date.now();
   if (typeof toast === 'function' && (!_marcarFalhaPersistencia._ultAviso || agora - _marcarFalhaPersistencia._ultAviso > 10000)) {
     _marcarFalhaPersistencia._ultAviso = agora;
-    toast('Armazenamento local cheio! Não foi possível salvar todas as alterações neste aparelho.');
+    const causa = (typeof persistenciaErroAtual === 'function' && persistenciaErroAtual())
+      || (typeof window !== 'undefined' && window.__erroArmazenamento)
+      || 'Não foi possível salvar todas as alterações neste aparelho.';
+    toast(causa);
   }
 }
 function _limparFalhaPersistencia(k){
   _chavesNaoPersistidas.delete(k);
-  if (_chavesNaoPersistidas.size === 0 && typeof window !== 'undefined') delete window.__erroArmazenamento;
+  if (typeof persistenciaErroAtual !== 'function'
+      && _chavesNaoPersistidas.size === 0 && typeof window !== 'undefined') {
+    delete window.__erroArmazenamento;
+  }
 }
 if (typeof persistenciaAoFalhar === 'function') persistenciaAoFalhar(_marcarFalhaPersistencia);
 if (typeof persistenciaAoRecuperar === 'function') persistenciaAoRecuperar(_limparFalhaPersistencia);
+if (typeof persistenciaAoAvisar === 'function') {
+  persistenciaAoAvisar(msg => { if (typeof toast === 'function') toast(msg); });
+}
+function _ehChaveGrandeSemCamada(k){
+  return persistenciaAusenteComMarcador() && CHAVES_IDB_SEM_CAMADA.includes(k);
+}
 function lerRawLocal(k){
+  if (_ehChaveGrandeSemCamada(k)) return null;
   return typeof persistenciaLerRaw === 'function' ? persistenciaLerRaw(k) : localStorage.getItem(k);
 }
 function gravarRawLocal(k, raw){
+  if (_ehChaveGrandeSemCamada(k)) {
+    _marcarFalhaPersistencia(k, new Error('camada de persistência não carregou; dados no IndexedDB inacessíveis'));
+    if (typeof window !== 'undefined') window.__erroArmazenamento = mensagemBloqueioSyncLocal();
+    return false;
+  }
   let ok;
   try {
     ok = typeof persistenciaGravarRaw === 'function'
@@ -80,13 +145,42 @@ function gravarRawLocal(k, raw){
   }
   // No IndexedDB a confirmação é assíncrona: quem limpa a marca é o hook
   // de recuperação, quando a transação commita. No localStorage já gravou.
-  if (!(typeof persistenciaModo === 'function' && persistenciaModo() === 'indexeddb'
+  if (!(typeof persistenciaModo === 'function'
+        && (persistenciaModo() === 'indexeddb' || persistenciaModo() === 'erro')
         && typeof ehChavePersistenciaIdb === 'function' && ehChavePersistenciaIdb(k))) {
     _limparFalhaPersistencia(k);
   }
   return true;
 }
+/* Várias chaves numa transação só (estado de sync atômico). Sem a
+   camada, grava uma a uma no localStorage e o chamador faz rollback. */
+function gravarVariosRawLocal(mapa, opts){
+  const entradas = Object.entries(mapa || {});
+  if (entradas.some(([k]) => _ehChaveGrandeSemCamada(k))) {
+    entradas.forEach(([k]) => {
+      if (_ehChaveGrandeSemCamada(k)) {
+        _marcarFalhaPersistencia(k, new Error('camada de persistência não carregou; dados no IndexedDB inacessíveis'));
+      }
+    });
+    if (typeof window !== 'undefined') window.__erroArmazenamento = mensagemBloqueioSyncLocal();
+    return false;
+  }
+  if (typeof persistenciaGravarVariosRaw === 'function') {
+    return persistenciaGravarVariosRaw(mapa, opts || {});
+  }
+  let ok = true;
+  for (const [k, raw] of entradas) {
+    const r = raw === null ? removerRawLocal(k) : gravarRawLocal(k, raw);
+    if (r === false) ok = false;
+  }
+  return ok;
+}
 function removerRawLocal(k){
+  if (_ehChaveGrandeSemCamada(k)) {
+    _marcarFalhaPersistencia(k, new Error('camada de persistência não carregou; dados no IndexedDB inacessíveis'));
+    if (typeof window !== 'undefined') window.__erroArmazenamento = mensagemBloqueioSyncLocal();
+    return false;
+  }
   let ok;
   try {
     ok = typeof persistenciaRemoverRaw === 'function'
@@ -100,7 +194,8 @@ function removerRawLocal(k){
     if (typeof persistenciaRemoverRaw !== 'function') _marcarFalhaPersistencia(k, new Error('falha ao remover ' + k));
     return false;
   }
-  if (!(typeof persistenciaModo === 'function' && persistenciaModo() === 'indexeddb'
+  if (!(typeof persistenciaModo === 'function'
+        && (persistenciaModo() === 'indexeddb' || persistenciaModo() === 'erro')
         && typeof ehChavePersistenciaIdb === 'function' && ehChavePersistenciaIdb(k))) {
     _limparFalhaPersistencia(k);
   }
@@ -172,16 +267,36 @@ if (Object.keys(statusAntigo).length) {
     const atualEd = Object.hasOwn(edicoes, k) && edicoes[k] && typeof edicoes[k] === 'object' ? edicoes[k] : {};
     Object.defineProperty(edicoes, k, {value: {...atualEd, s: statusAntigo[k]}, enumerable: true, writable: true, configurable: true});
   });
-  gravarJSON(EDICOES_KEY, edicoes);
-  try { localStorage.removeItem(STATUS_ANTIGO_KEY); } catch(e){}
+  const gravouStatus = gravarJSON(EDICOES_KEY, edicoes);
+  /* So apaga o status antigo depois da confirmacao assincrona do IDB:
+     apagar antes perdia o status se a escrita falhasse. */
+  if (gravouStatus !== false) {
+    if (typeof persistenciaConfirmar === 'function') {
+      persistenciaConfirmar([EDICOES_KEY]).then(ok => {
+        if (ok) { try { localStorage.removeItem(STATUS_ANTIGO_KEY); } catch(e){} }
+      }).catch(() => {});
+    } else {
+      try { localStorage.removeItem(STATUS_ANTIGO_KEY); } catch(e){}
+    }
+  }
 }
 try {
   if (!localStorage.getItem(NOTA_MIG_KEY)) {
     if (migrarNotasObjeto(edicoes, novos)) {
-      gravarRawLocal(EDICOES_KEY, JSON.stringify(edicoes));
-      gravarRawLocal(NOVOS_KEY, JSON.stringify(novos));
+      const okEd = gravarRawLocal(EDICOES_KEY, JSON.stringify(edicoes));
+      const okNv = gravarRawLocal(NOVOS_KEY, JSON.stringify(novos));
+      /* Flag so depois da confirmacao: marcar antes e a escrita falhar
+         deixava nota na escala velha pra sempre. */
+      if (okEd !== false && okNv !== false) {
+        if (typeof persistenciaConfirmar === 'function') {
+          persistenciaConfirmar([EDICOES_KEY, NOVOS_KEY]).then(ok => {
+            if (ok) { try { localStorage.setItem(NOTA_MIG_KEY, '1'); } catch(e){} }
+          }).catch(() => {});
+        } else localStorage.setItem(NOTA_MIG_KEY, '1');
+      }
+    } else {
+      localStorage.setItem(NOTA_MIG_KEY, '1');
     }
-    localStorage.setItem(NOTA_MIG_KEY, '1');
   }
 } catch(e){}
 const PERFIL_KEY = 'hub-midias-perfil-v1';
@@ -498,7 +613,7 @@ function indiceBuscaTexto(texto){
     const hit = _indiceBuscaCache.get(raw);
     if (hit) return hit;
   }
-  const norm = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const norm = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const idx = {norm, flat: norm.replace(/ /g, ''), siglas: null, raw};
   if (raw.length <= 200) {
     if (_indiceBuscaCache.size >= 10000) _indiceBuscaCache.delete(_indiceBuscaCache.keys().next().value);
@@ -515,7 +630,7 @@ function siglasDe(texto){
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/['’]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim().split(' ').filter(Boolean);
   if (palavras.length < 2) return [];
   const mk = (lista, mapRom) => lista.map(w => {
