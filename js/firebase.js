@@ -412,6 +412,29 @@ function marcarConqSeparadas(v){
   conqSeparadas = !!v;
   try { localStorage.setItem('hub-conq-separadas-v1', v ? '1' : '0'); } catch {}
 }
+/* Itens da biblioteca em documentos próprios (usuarios/{uid}/itens/{id}):
+   novos+edicao+capa+carimbos do item num documento só. O principal fica
+   com as seções pequenas e o marcador itensSeparados. */
+let fbItensCol = null, fbItensUnsub = null, itensSeparados = false, fbItensPronto = false;
+let itensIndisponivel = false, itensMigracaoUltimaTentativa = 0, aguardandoItensParaEnviar = false;
+let ultimoPrincipalRemoto = undefined; // undefined = ainda não chegou; null = documento não existe
+const itensRemotosCache = new Map();
+let ultimaAssinaturaRemotoMontado = '';
+try { itensSeparados = localStorage.getItem('hub-itens-separados-v1') === '1'; } catch {}
+function marcarItensSeparados(v){
+  itensSeparados = !!v;
+  try { localStorage.setItem('hub-itens-separados-v1', v ? '1' : '0'); } catch {}
+}
+function carimbosParaEnvio(){
+  const agora = agoraSync();
+  const limiteCarimbo = agora - 90 * 24 * 3600 * 1000;
+  const tetoFuturo = agora + MAX_RELOGIO_OFFSET;
+  return Object.fromEntries(
+    Object.entries(syncCarimbos)
+      .filter(([, ts]) => Number(ts) >= limiteCarimbo)
+      .map(([c, ts]) => [c, Number(ts) > tetoFuturo ? agora : Number(ts)])
+  );
+}
 function hashConqDoc(ent){
   const texto = JSON.stringify(ent);
   let h = 5381;
@@ -465,6 +488,82 @@ async function enviarConquistasSeparadas(colRef = fbConqCol){
   } catch {}
   return true;
 }
+/* Escreve só os itens que mudaram desde o último envio (registro de hash,
+   igual às conquistas), em lotes de até 450 operações. Item excluído vira
+   documento-tombstone para o outro aparelho entender a exclusão e não
+   ressuscitar. Permission-denied sobe para o chamador cair no modo legado. */
+async function enviarItensSeparados(colRef, enviadosDados, carimbosEnvio){
+  if (!colRef) return {escritos: 0};
+  const registro = lerJSON('hub-itens-enviados-v1', {});
+  const idsAtuais = new Set();
+  (enviadosDados.novos || []).forEach(n => { const id = n && (n.key || n.id); if (id) idsAtuais.add(String(id)); });
+  Object.keys(enviadosDados.edicoes || {}).forEach(id => idsAtuais.add(id));
+  Object.keys(enviadosDados.capas || {}).forEach(id => idsAtuais.add(id));
+  const excluidos = {};
+  const idsBase = new Set();
+  if (syncBase) {
+    (syncBase.novos || []).forEach(n => { const id = n && (n.key || n.id); if (id) idsBase.add(String(id)); });
+    Object.keys(syncBase.edicoes || {}).forEach(id => idsBase.add(id));
+    Object.keys(syncBase.capas || {}).forEach(id => idsBase.add(id));
+  }
+  const candidatosExclusao = new Set([...idsBase, ...Object.keys(registro).map(idDeDocItem)]);
+  candidatosExclusao.forEach(id => {
+    if (id && !idsAtuais.has(id)) {
+      excluidos[id] = Number(carimbosEnvio[`novos|${id}|__excluido`]) || agoraSync();
+    }
+  });
+  const {docs} = separarItensDados(enviadosDados, carimbosEnvio, excluidos);
+  const ops = [];
+  Object.entries(docs).forEach(([docId, doc]) => {
+    const limpo = JSON.parse(JSON.stringify(doc)); // tira undefined, que o Firestore recusa
+    const hash = hashItemDoc(limpo);
+    if (registro[docId] !== hash) ops.push({docId, doc: {...limpo, rev: fbClientId}, hash});
+  });
+  let escritos = 0;
+  const gravarRegistro = () => { try { localStorage.setItem('hub-itens-enviados-v1', JSON.stringify(registro)); } catch {} };
+  for (let i = 0; i < ops.length; i += 450) {
+    const lote = ops.slice(i, i + 450);
+    try {
+      if (fbDb && typeof fbDb.batch === 'function') {
+        const batch = fbDb.batch();
+        lote.forEach(op => batch.set(colRef.doc(op.docId), op.doc));
+        await batch.commit();
+      } else {
+        for (const op of lote) await colRef.doc(op.docId).set(op.doc);
+      }
+    } catch (err) {
+      gravarRegistro();
+      throw err;
+    }
+    lote.forEach(op => { registro[op.docId] = op.hash; });
+    escritos += lote.length;
+    gravarRegistro();
+  }
+  return {escritos};
+}
+/* Depois de aplicar o remoto montado, itens locais idênticos aos recebidos
+   entram no registro de hash para não serem reenviados à toa. */
+function atualizarRegistroItensRecebidos(){
+  if (!itensRemotosCache.size || typeof separarItensDados !== 'function') return;
+  try {
+    const excluidos = {};
+    const idsLocais = new Set((novos || []).map(n => String(n && (n.key || n.id))));
+    itensRemotosCache.forEach(doc => {
+      if (doc && doc.excluido && doc.id && !idsLocais.has(String(doc.id))) excluidos[doc.id] = Number(doc.em) || 0;
+    });
+    const {docs} = separarItensDados(dadosLocaisSync(), syncCarimbos, excluidos);
+    const registro = lerJSON('hub-itens-enviados-v1', {});
+    let mudou = false;
+    itensRemotosCache.forEach((doc, docId) => {
+      const local = docs[docId];
+      if (local && hashItemDoc(local) === hashItemDoc(doc) && registro[docId] !== hashItemDoc(doc)) {
+        registro[docId] = hashItemDoc(doc);
+        mudou = true;
+      }
+    });
+    if (mudou) localStorage.setItem('hub-itens-enviados-v1', JSON.stringify(registro));
+  } catch {}
+}
 let fbAplicandoRemoto = false, fbPendente = false, fbEmVoo = 0, fbSeq = 0;
 let fbUidAtual = null, fbEnvioAtivo = false, fbReenviarApos = false, fbSessaoId = 0;
 let syncUltimoErro = '';
@@ -497,6 +596,7 @@ function agendarEnvio(){
 }
 function enviarAgora(){
   if (!fbDocRef || !fbDocPronto) return;
+  if (itensSeparados && fbItensCol && !fbItensPronto && !itensIndisponivel) { fbPendente = true; return; }
   if (fbEnvioAtivo) { fbReenviarApos = true; fbPendente = true; return; }
   clearTimeout(fbTimer);
   fbTimer = null;
@@ -604,28 +704,7 @@ function enviarAgora(){
         }
       }
     }
-    const limiteCarimbo = agora - 90 * 24 * 3600 * 1000;
-    const tetoFuturo = agora + MAX_RELOGIO_OFFSET;
-    const carimbosEnvio = Object.fromEntries(
-      Object.entries(syncCarimbos)
-        .filter(([, ts]) => Number(ts) >= limiteCarimbo)
-        .map(([c, ts]) => [c, Number(ts) > tetoFuturo ? agora : Number(ts)])
-    );
-    const dados = JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
-    let assinatura = JSON.stringify({...dados, rev: null});
-    dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
-    const envioConq = (conqSeparadas && fbConqPronto)
-      ? enviarConquistasSeparadas(conqColEnvio).catch(err => {
-          syncUltimoErro = 'Conquistas separadas: ' + (err.code || '') + ' ' + (err.message || err);
-          if (err.code === 'permission-denied') {
-            marcarConqSeparadas(false);
-            dados.conquistas = sanitizarConquistasParaSync(conquistasSync);
-            dados.conquistasSeparadas = false;
-            assinatura = JSON.stringify({...dados, rev: null});
-            setStatusFb('Conquistas separadas sem permissão nas regras do Firestore; voltei ao modo antigo. Atualize as regras (Configurações > Sincronização e acesso).');
-          }
-        })
-      : Promise.resolve();
+    const carimbosEnvio = carimbosParaEnvio();
     const finalizarEnvio = () => {
       if (sessaoEnvio !== fbSessaoId) return true;
       fbEmVoo = Math.max(0, fbEmVoo - 1);
@@ -637,63 +716,113 @@ function enviarAgora(){
       }
       return false;
     };
-    // Conquistas vão sempre (elas têm documentos próprios e podem ter
-    // mudado mesmo sem edição no resto); só o documento principal é
-    // pulado quando nada mudou desde o último envio.
-    envioConq.then(() => {
-      if (!mesmoDono()) return null;
-      return assinatura === enviarAgora._ultimaAssinatura ? null : docRefEnvio.set(dados);
-    })
-      .then(() => {
-        if (!mesmoDono()) { finalizarEnvio(); return; }
-        enviarAgora._ultimaAssinatura = assinatura;
-        if (!confirmarPersistenciaDadosLocais()) {
-          syncUltimoErro = 'Armazenamento local cheio: alteração não persistiu neste aparelho; base de sync não avançada.';
-          setStatusFb(syncUltimoErro);
-          setSyncEstado('err', 'Armazenamento local cheio');
-          finalizarEnvio();
-          return;
+    const executarEnvio = async () => {
+      // Migração oportunista: se as regras foram atualizadas, os itens
+      // separam sozinhos neste envio (a guarda acima já aprovou o estado).
+      if (!itensSeparados && typeof migrarItensSeNecessario === 'function') {
+        await migrarItensSeNecessario(enviados, carimbosEnvio, true).catch(() => false);
+      }
+      if (!mesmoDono()) { finalizarEnvio(); return; }
+      let modoSeparado = !!(itensSeparados && fbItensCol);
+      const montarDadosPrincipal = () => {
+        if (modoSeparado) {
+          // Principal leve: seções pequenas + marcador. Carimbos de item
+          // viajam no documento do item; os do principal têm teto de
+          // quantidade para nunca recriarem o teto de 1 MiB.
+          const {carimbosPrincipal} = separarItensDados(enviados, carimbosEnvio, {});
+          const carPrincipal = Object.fromEntries(
+            Object.entries(carimbosPrincipal).sort((a, b) => b[1] - a[1]).slice(0, 2000));
+          return JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 3, itensSeparados: true, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carPrincipal}, rev: {cli: fbClientId, seq: meuSeq}}));
         }
-        const prevBase = syncBase;
-        const prevBaseCfg = syncBaseConqCfg;
-        const prevUltLocal = syncUltimoLocal;
-        syncBase = enviados;
-        syncBaseConqCfg = cfgEnviado;
-        syncUltimoLocal = enviados;
-        syncUltimoCfg = cfgEnviado;
-        if (destraveSigUsada) {
-          // Destrave consumido: limpa para uma queda futura idêntica
-          // perguntar de novo em vez de auto-liberar.
-          try {
-            const dAtual = lerJSON('hub-guarda-destrave-v1', null);
-            if (dAtual && dAtual.sig === destraveSigUsada) localStorage.removeItem('hub-guarda-destrave-v1');
-          } catch {}
+        return JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
+      };
+      let dados = montarDadosPrincipal();
+      let assinatura = JSON.stringify({...dados, rev: null});
+      dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
+      // Itens primeiro, marcador depois: o principal nunca anuncia itens
+      // separados que ainda não foram escritos.
+      if (modoSeparado) {
+        try {
+          await enviarItensSeparados(fbItensCol, enviados, carimbosEnvio);
+        } catch (err) {
+          if (err && err.code === 'permission-denied') {
+            marcarItensSeparados(false);
+            modoSeparado = false;
+            dados = montarDadosPrincipal();
+            assinatura = JSON.stringify({...dados, rev: null});
+            dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
+            setStatusFb('Itens separados sem permissão nas regras do Firestore; voltei ao modo antigo. Atualize as regras (Configurações > Sincronização e acesso).');
+          } else throw err;
         }
-        if (!gravarSyncLocal()) {
-          syncBase = prevBase;
-          syncBaseConqCfg = prevBaseCfg;
-          syncUltimoLocal = prevUltLocal;
-          setStatusFb('Armazenamento local cheio: base de sync não avançada.');
-          setSyncEstado('err', 'Armazenamento local cheio');
-          finalizarEnvio();
-          return;
-        }
-        if (!(typeof temErroPersistenciaLocal === 'function' && temErroPersistenciaLocal())) {
-          syncUltimoErro = syncUltimoErro.startsWith('Conquistas não enviadas') ? syncUltimoErro : '';
-        }
-        if (finalizarEnvio()) return;
-        if (fbPendente || fbEmVoo > 0) return;
-        const hora = new Date().toLocaleTimeString('pt-BR', {timeStyle:'short'});
-        setStatusFb('Sincronizado às ' + hora);
-        setSyncEstado('ok', 'Sincronizado às ' + hora);
-      })
-      .catch(err => {
-        if (!mesmoDono()) return;
-        syncUltimoErro = (err.code || '') + ' ' + (err.message || err);
-        setStatusFb('Erro ao sincronizar: ' + err.message);
-        setSyncEstado('err', 'Erro ao sincronizar');
+      }
+      if (!mesmoDono()) { finalizarEnvio(); return; }
+      // Conquistas vão sempre (documentos próprios); só o principal é
+      // pulado quando nada mudou desde o último envio.
+      if (conqSeparadas && fbConqPronto) {
+        await enviarConquistasSeparadas(conqColEnvio).catch(err => {
+          syncUltimoErro = 'Conquistas separadas: ' + (err.code || '') + ' ' + (err.message || err);
+          if (err.code === 'permission-denied') {
+            marcarConqSeparadas(false);
+            dados.conquistas = sanitizarConquistasParaSync(conquistasSync);
+            dados.conquistasSeparadas = false;
+            assinatura = JSON.stringify({...dados, rev: null});
+            setStatusFb('Conquistas separadas sem permissão nas regras do Firestore; voltei ao modo antigo. Atualize as regras (Configurações > Sincronização e acesso).');
+          }
+        });
+      }
+      if (!mesmoDono()) { finalizarEnvio(); return; }
+      if (assinatura !== enviarAgora._ultimaAssinatura) await docRefEnvio.set(dados);
+      if (!mesmoDono()) { finalizarEnvio(); return; }
+      enviarAgora._ultimaAssinatura = assinatura;
+      if (!confirmarPersistenciaDadosLocais()) {
+        syncUltimoErro = 'Armazenamento local cheio: alteração não persistiu neste aparelho; base de sync não avançada.';
+        setStatusFb(syncUltimoErro);
+        setSyncEstado('err', 'Armazenamento local cheio');
         finalizarEnvio();
-      });
+        return;
+      }
+      const prevBase = syncBase;
+      const prevBaseCfg = syncBaseConqCfg;
+      const prevUltLocal = syncUltimoLocal;
+      syncBase = enviados;
+      syncBaseConqCfg = cfgEnviado;
+      syncUltimoLocal = enviados;
+      syncUltimoCfg = cfgEnviado;
+      if (destraveSigUsada) {
+        // Destrave consumido: limpa para uma queda futura idêntica
+        // perguntar de novo em vez de auto-liberar. E libera a migração
+        // de itens para tentar de novo já no próximo snapshot.
+        itensMigracaoUltimaTentativa = 0;
+        try {
+          const dAtual = lerJSON('hub-guarda-destrave-v1', null);
+          if (dAtual && dAtual.sig === destraveSigUsada) localStorage.removeItem('hub-guarda-destrave-v1');
+        } catch {}
+      }
+      if (!gravarSyncLocal()) {
+        syncBase = prevBase;
+        syncBaseConqCfg = prevBaseCfg;
+        syncUltimoLocal = prevUltLocal;
+        setStatusFb('Armazenamento local cheio: base de sync não avançada.');
+        setSyncEstado('err', 'Armazenamento local cheio');
+        finalizarEnvio();
+        return;
+      }
+      if (!(typeof temErroPersistenciaLocal === 'function' && temErroPersistenciaLocal())) {
+        syncUltimoErro = syncUltimoErro.startsWith('Conquistas não enviadas') ? syncUltimoErro : '';
+      }
+      if (finalizarEnvio()) return;
+      if (fbPendente || fbEmVoo > 0) return;
+      const hora = new Date().toLocaleTimeString('pt-BR', {timeStyle:'short'});
+      setStatusFb('Sincronizado às ' + hora);
+      setSyncEstado('ok', 'Sincronizado às ' + hora);
+    };
+    executarEnvio().catch(err => {
+      if (!mesmoDono()) return;
+      syncUltimoErro = ((err && err.code) || '') + ' ' + ((err && err.message) || err);
+      setStatusFb('Erro ao sincronizar: ' + ((err && err.message) || err));
+      setSyncEstado('err', 'Erro ao sincronizar');
+      finalizarEnvio();
+    });
   } catch (err) {
     fbEmVoo = Math.max(0, fbEmVoo - 1);
     fbEnvioAtivo = false;
@@ -816,6 +945,7 @@ function aplicarRemoto(d){
     ].every(v => v !== false);
     aplicarCoresConta();
     if (d.conquistasSeparadas) marcarConqSeparadas(true);
+    if (d.itensSeparados) marcarItensSeparados(true);
     if (!d.conquistasSeparadas && d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas) && Object.keys(d.conquistas).length) {
       const remotas = sanitizarConquistasParaSync(d.conquistas);
       Object.entries(remotas).forEach(([id, ent]) => {
@@ -905,6 +1035,75 @@ function aplicarRemoto(d){
     [...achatadoLocal].some(([c, v]) => !syncIgual(v, achatadoRemoto.has(c) ? achatadoRemoto.get(c) : undefined));
   if (basePersistida && (difere || cfgDifere)) agendarEnvio();
 }
+/* Migração legado -> itens separados: escreve os documentos dos itens e
+   só então marca migrado (o marcador no principal vai no envio seguinte).
+   Sem permissão nas regras, fica no modo legado sem perder nada e tenta
+   de novo depois (throttle de 30s) — atualizou as regras, migra sozinho. */
+async function migrarItensSeNecessario(dadosOpt, carimbosOpt, jaGuardado){
+  if (!fbDocRef || !fbDocPronto || itensSeparados || !fbItensCol) return false;
+  if (ultimoPrincipalRemoto === undefined) return false; // ainda não viu o remoto
+  if (!fbItensPronto && !itensIndisponivel) return false;
+  if (Date.now() - itensMigracaoUltimaTentativa < 30000) return false;
+  const enviados = dadosOpt || dadosLocaisSync();
+  if (!jaGuardado && syncBase && typeof aplicarGuardaEncolhimento === 'function') {
+    const cfgSem = {...conquistasCfg}; delete cfgSem.psnKey;
+    const guarda = aplicarGuardaEncolhimento(syncBase, enviados, syncBase, {
+      baseCfg: syncBaseConqCfg, localCfg: cfgSem, remotoCfg: syncBaseConqCfg || cfgSem,
+      carimbosLocal: syncCarimbos,
+      chavesCorrompidas: typeof window !== 'undefined' ? window.__chavesCorrompidas : null,
+      cfgEditadoLocalmente: conqCfgEditadoLocalmente,
+      secaoKeys: {edicoes: EDICOES_KEY, novos: NOVOS_KEY, capas: CAPAS_KEY, colecoes: COLECOES_KEY, perfil: PERFIL_KEY, fontes: FONTES_KEY, conquistasCfg: CONQ_CFG_KEY}
+    });
+    if (guarda.alertas.some(a => a.lado === 'local')) return false; // destrave decide no envio
+  }
+  itensMigracaoUltimaTentativa = Date.now();
+  const sessaoMig = fbSessaoId;
+  const tinhaItens = (enviados.novos || []).length > 0;
+  try {
+    await enviarItensSeparados(fbItensCol, enviados, carimbosOpt || carimbosParaEnvio());
+  } catch (err) {
+    if (sessaoMig !== fbSessaoId) return false;
+    if (err && err.code === 'permission-denied') {
+      setStatusFb('Para separar os itens e nunca encher o documento principal, atualize as regras do Firestore (Configurações > Sincronização e acesso > Copiar regras).');
+    } else {
+      syncUltimoErro = 'Migração de itens: ' + ((err && err.code) || '') + ' ' + ((err && err.message) || err);
+    }
+    return false;
+  }
+  if (sessaoMig !== fbSessaoId) return false;
+  const estavaIndisponivel = itensIndisponivel;
+  marcarItensSeparados(true);
+  if (tinhaItens) toast('Itens da biblioteca movidos para documentos próprios: o documento principal ficou leve pra sempre.');
+  if (estavaIndisponivel && fbUidAtual) {
+    // O listener de leitura morreu por permissão; religa para receber itens.
+    const uidReligar = fbUidAtual;
+    setTimeout(() => { if (fbUidAtual === uidReligar) ligarSync(uidReligar); }, 2000);
+  }
+  return true;
+}
+function tentarMigrarItensSeparados(){
+  migrarItensSeNecessario().then(ok => { if (ok) agendarEnvio(); }).catch(() => {});
+}
+/* Monta principal + itens e aplica se mudou. Chamado pelos dois listeners:
+   aplicar com um lado atrasado é seguro porque a mescla é de três vias
+   (o lado velho coincide com a base e o lado novo vence). */
+function assinaturaRemotoMontado(){
+  const p = ultimoPrincipalRemoto;
+  const principalSemTs = p ? {...p, atualizado: null} : null;
+  const docs = [...itensRemotosCache.entries()].map(([docId, doc]) => docId + ':' + hashItemDoc(doc)).sort();
+  return hashSyncDoc({principal: principalSemTs, docs, indisponivel: itensIndisponivel});
+}
+function tentarAplicarRemotoMontado(){
+  if (ultimoPrincipalRemoto === undefined) return;
+  if (!fbItensPronto && !itensIndisponivel) return;
+  const assinatura = assinaturaRemotoMontado();
+  if (assinatura === ultimaAssinaturaRemotoMontado) return;
+  ultimaAssinaturaRemotoMontado = assinatura;
+  const montado = montarRemotoTransporte(ultimoPrincipalRemoto, itensIndisponivel ? null : [...itensRemotosCache.values()]);
+  if (!montado) return;
+  aplicarRemoto(montado);
+  atualizarRegistroItensRecebidos();
+}
 function tentarMigrarConquistasSeparadas(){
   if (!fbDocRef || !fbDocPronto || conqSeparadas || conqMigracaoTentada) return;
   conqMigracaoTentada = true;
@@ -938,12 +1137,20 @@ function ligarSync(uid){
     syncConflitos = [];
     gravarSyncLocal();
     marcarConqSeparadas(false);
-    try { localStorage.removeItem('hub-conq-enviadas-v1'); localStorage.removeItem('hub-conq-del-enviados-v1'); } catch {}
+    marcarItensSeparados(false);
+    try { localStorage.removeItem('hub-conq-enviadas-v1'); localStorage.removeItem('hub-conq-del-enviados-v1'); localStorage.removeItem('hub-itens-enviados-v1'); } catch {}
   }
   try { localStorage.setItem(SYNC_UID_KEY, uid); } catch {}
   fbUidAtual = uid;
   fbDocRef = fbDb.collection('usuarios').doc(uid);
   fbConqCol = fbDocRef.collection('conquistas');
+  fbItensCol = fbDocRef.collection('itens');
+  fbItensPronto = false;
+  itensIndisponivel = false;
+  aguardandoItensParaEnviar = false;
+  ultimoPrincipalRemoto = undefined;
+  itensRemotosCache.clear();
+  ultimaAssinaturaRemotoMontado = '';
   fbProntoTimer = setTimeout(() => {
     if (!fbDocPronto && fbDocRef && sessaoAtual === fbSessaoId && typeof navigator !== 'undefined' && navigator.onLine !== false) {
       syncUltimoErro = 'Sem resposta inicial do servidor (timeout).';
@@ -1056,16 +1263,54 @@ function ligarSync(uid){
       setSyncEstado('err', 'Erro ao sincronizar conquistas');
     }
   });
-  let ultimoDocRevChave = '';
+  let fbItensPrimeiroSnap = true;
+  fbItensUnsub = fbItensCol.onSnapshot({includeMetadataChanges: true}, snap => {
+    if (sessaoAtual !== fbSessaoId) return;
+    if (snap.metadata.hasPendingWrites) return; // eco da própria escrita
+    if (fbItensPrimeiroSnap && Array.isArray(snap.docs)) {
+      itensRemotosCache.clear();
+      snap.docs.forEach(doc => itensRemotosCache.set(doc.id, doc.data()));
+    } else {
+      snap.docChanges().forEach(mudanca => {
+        if (mudanca.type === 'removed') itensRemotosCache.delete(mudanca.doc.id);
+        else itensRemotosCache.set(mudanca.doc.id, mudanca.doc.data());
+      });
+    }
+    const doServidor = !snap.metadata.fromCache;
+    if (!doServidor && typeof navigator !== 'undefined' && navigator.onLine !== false) return;
+    fbItensPrimeiroSnap = false;
+    fbItensPronto = true;
+    tentarAplicarRemotoMontado();
+    tentarMigrarItensSeparados();
+    if (aguardandoItensParaEnviar) { aguardandoItensParaEnviar = false; enviarAgora(); }
+    else if (fbPendente && !fbTimer) agendarEnvio();
+  }, err => {
+    if (sessaoAtual !== fbSessaoId) return;
+    if (err && err.code === 'permission-denied') {
+      // Regras ainda sem a coleção itens: modo legado íntegro até atualizar.
+      itensIndisponivel = true;
+      fbItensPronto = true;
+      setStatusFb('Itens separados sem permissão nas regras do Firestore; usando modo antigo. Atualize as regras (Configurações > Sincronização e acesso).');
+      tentarAplicarRemotoMontado();
+      if (aguardandoItensParaEnviar) { aguardandoItensParaEnviar = false; enviarAgora(); }
+    } else {
+      syncUltimoErro = 'Itens: ' + ((err && err.code) || '') + ' ' + ((err && err.message) || err);
+      setStatusFb('Erro ao sincronizar itens: ' + ((err && err.message) || err));
+      setSyncEstado('err', 'Erro ao sincronizar itens');
+    }
+  });
   fbUnsub = fbDocRef.onSnapshot({includeMetadataChanges: true}, snap => {
     if (sessaoAtual !== fbSessaoId) return;
     if (!snap.exists) {
       if (!snap.metadata.fromCache) {
         clearTimeout(fbProntoTimer); fbProntoTimer = null;
         fbDocPronto = true;
+        ultimoPrincipalRemoto = null;
         if (syncUltimoErro.startsWith('Sem resposta inicial')) syncUltimoErro = '';
+        tentarAplicarRemotoMontado();
         tentarMigrarConquistasSeparadas();
-        enviarAgora();
+        if (fbItensPronto || itensIndisponivel) enviarAgora();
+        else aguardandoItensParaEnviar = true;
       } else {
         setSyncEstado(navigator.onLine ? 'ok' : 'off', navigator.onLine ? 'Sincronizado' : 'Offline (cache local)');
       }
@@ -1077,20 +1322,21 @@ function ligarSync(uid){
     fbDocPronto = true;
     if (syncUltimoErro.startsWith('Sem resposta inicial')) syncUltimoErro = '';
     const d = snap.data();
+    ultimoPrincipalRemoto = d;
     const ehEcoProprio = !!(d && d.rev && d.rev.cli === fbClientId);
     if (ehEcoProprio) {
+      // Marca o montado como visto para o listener de itens não reaplicar
+      // o próprio estado; edição de item do outro aparelho muda a assinatura.
+      if (fbItensPronto || itensIndisponivel) ultimaAssinaturaRemotoMontado = assinaturaRemotoMontado();
       if (!snap.metadata.hasPendingWrites) setSyncEstado('ok', 'Sincronizado');
       tentarMigrarConquistasSeparadas();
+      tentarMigrarItensSeparados();
       if (fbPendente && !fbTimer) agendarEnvio();
       return;
     }
-    const tsMs = (d && d.atualizado && typeof d.atualizado.toMillis === 'function') ? d.atualizado.toMillis() : 0;
-    const revChave = `${tsMs}|${d?.rev?.cli || ''}|${d?.rev?.seq || ''}`;
-    if (revChave === '0||' || revChave !== ultimoDocRevChave) {
-      ultimoDocRevChave = revChave;
-      aplicarRemoto(d);
-    }
+    tentarAplicarRemotoMontado();
     tentarMigrarConquistasSeparadas();
+    tentarMigrarItensSeparados();
     if (fbPendente && !fbTimer) agendarEnvio();
     if (snap.metadata.fromCache && !navigator.onLine) {
       setStatusFb('Offline · usando cache local');
@@ -1110,12 +1356,15 @@ function desligarSync(){
   clearTimeout(fbTimer); fbTimer = null;
   clearTimeout(fbProntoTimer); fbProntoTimer = null;
   fbPendente = false; fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false; conqMigracaoTentada = false;
+  fbItensPronto = false; itensIndisponivel = false; aguardandoItensParaEnviar = false;
+  ultimoPrincipalRemoto = undefined; itensRemotosCache.clear(); ultimaAssinaturaRemotoMontado = '';
   fbUidAtual = null; fbEnvioAtivo = false; fbReenviarApos = false;
   syncUltimoLocal = null;
   enviarAgora._ultimaAssinatura = null;
   if (fbUnsub) fbUnsub();
   if (fbConqUnsub) fbConqUnsub();
-  fbUnsub = null; fbDocRef = null; fbConqCol = null; fbConqUnsub = null;
+  if (fbItensUnsub) fbItensUnsub();
+  fbUnsub = null; fbDocRef = null; fbConqCol = null; fbConqUnsub = null; fbItensCol = null; fbItensUnsub = null;
 }
 function gerarRegrasFirestoreAcesso(){
   return `rules_version = '2';
@@ -1155,6 +1404,9 @@ service cloud.firestore {
     match /usuarios/{uid} {
       allow read, write: if acessoPermitido() && request.auth.uid == uid;
       match /conquistas/{jogo} {
+        allow read, write: if acessoPermitido() && request.auth.uid == uid;
+      }
+      match /itens/{item} {
         allow read, write: if acessoPermitido() && request.auth.uid == uid;
       }
     }

@@ -108,6 +108,13 @@ function coletarDiagnostico(){
   });
 
   const conqSeparadas = (() => { try { return localStorage.getItem('hub-conq-separadas-v1') === '1'; } catch { return false; } })();
+  const itensSeparados = (() => { try { return localStorage.getItem('hub-itens-separados-v1') === '1'; } catch { return false; } })();
+  // Carimbos que ficam no principal são só os de colecoes/perfil/fontes/cfg;
+  // os de item viajam no documento do item.
+  const carimbosTodos = typeof syncCarimbos !== 'undefined' ? syncCarimbos : {};
+  const carimbosPrincipal = itensSeparados
+    ? Object.fromEntries(Object.entries(carimbosTodos).filter(([c]) => !/^(edicoes|capas|novos)\|/.test(c)))
+    : carimbosTodos;
   const secoes = [
     ['Edições', typeof edicoes !== 'undefined' ? edicoes : {}],
     ['Mídias adicionadas', typeof novos !== 'undefined' ? novos : []],
@@ -115,13 +122,33 @@ function coletarDiagnostico(){
     ['Coleções e sequências', typeof colecoes !== 'undefined' ? colecoes : []],
     ['Conquistas sincronizadas', typeof conquistasSync !== 'undefined' ? conquistasSync : {}],
     ['Perfil', typeof perfil !== 'undefined' ? perfil : {}],
-    ['Carimbos de sync', typeof syncCarimbos !== 'undefined' ? syncCarimbos : {}]
+    ['Carimbos de sync', carimbosPrincipal]
   ].map(([nome, valor]) => ({
     nome,
     bytes: diagBytes(valor),
     noDocPrincipal: !(conqSeparadas && nome.startsWith('Conquistas'))
+      && !(itensSeparados && ['Edições', 'Mídias adicionadas', 'Capas'].includes(nome))
   }));
+  const idsItens = new Set([
+    ...(typeof novos !== 'undefined' && Array.isArray(novos) ? novos.map(n => String(n && (n.key || n.id))) : []),
+    ...Object.keys(typeof edicoes !== 'undefined' ? edicoes : {}),
+    ...Object.keys(typeof capas !== 'undefined' ? capas : {})
+  ]);
+  const colecoesDiag = {
+    principal: {bytes: 0},
+    itens: {
+      separados: itensSeparados,
+      documentos: itensSeparados ? idsItens.size : 0,
+      bytes: secoes.filter(s => ['Edições', 'Mídias adicionadas', 'Capas'].includes(s.nome)).reduce((a, s) => a + s.bytes, 0)
+    },
+    conquistas: {
+      separadas: conqSeparadas,
+      documentos: conqSeparadas ? Object.keys(typeof conquistasSync !== 'undefined' ? conquistasSync : {}).length : 0,
+      bytes: (secoes.find(s => s.nome.startsWith('Conquistas')) || {}).bytes || 0
+    }
+  };
   const docBytes = secoes.reduce((a, s) => a + (s.noDocPrincipal ? s.bytes : 0), 0);
+  colecoesDiag.principal.bytes = docBytes;
   const docLimite = 1024 * 1024;
 
   const mapa = typeof conquistasMapa === 'function' ? conquistasMapa(true) : {};
@@ -147,7 +174,7 @@ function coletarDiagnostico(){
   localChaves.sort((a, b) => b.bytes - a.bytes);
 
   const avisos = [];
-  if (docBytes > docLimite * 0.8) avisos.push(conqSeparadas ? 'O documento principal passou de 80% do limite mesmo sem as conquistas. Vale investigar as seções acima.' : 'O documento de sincronização passou de 80% do limite do Firebase. Atualize as regras do Firestore para separar as conquistas em documentos próprios.');
+  if (docBytes > docLimite * 0.8) avisos.push(itensSeparados && conqSeparadas ? 'O documento principal passou de 80% do limite mesmo com itens e conquistas separados. Vale investigar as seções acima.' : 'O documento de sincronização passou de 80% do limite do Firebase. Atualize as regras do Firestore para separar itens e conquistas em documentos próprios.');
   if (semCapa) avisos.push(`${semCapa} ${semCapa === 1 ? 'mídia está' : 'mídias estão'} sem capa.`);
   if (duplicados) avisos.push(`${duplicados} possível(is) duplicado(s) com mesmo nome e categoria.`);
   if (pendentes) avisos.push(`${pendentes} jogo(s) com conquistas aguardando a lista completa. Use a Sincronização universal.`);
@@ -175,7 +202,7 @@ function coletarDiagnostico(){
     contaConectada: typeof fbUser !== 'undefined' && !!fbUser,
     statusSync: document.getElementById('syncDot')?.dataset.state || 'off',
     biblioteca: {total: itens.length, porCat, concluidos, semCapa, semNotaConcluido, duplicados},
-    documento: {bytes: docBytes, limite: docLimite, pct: Math.round(docBytes / docLimite * 100), secoes, conquistasSeparadas: conqSeparadas},
+    documento: {bytes: docBytes, limite: docLimite, pct: Math.round(docBytes / docLimite * 100), secoes, conquistasSeparadas: conqSeparadas, itensSeparados, colecoes: colecoesDiag},
     conquistas: {
       steam: steam.length, psn: psn.length, comLista: comLista.length, soResumo: soResumo.length, pendentes,
       ultimaSteam: typeof steamScanInfo !== 'undefined' ? steamScanInfo.ultimoEm : null,
@@ -233,7 +260,8 @@ function renderDiagnostico(){
         ${diagLinha('Estado', statusSync)}
         ${(typeof syncUltimoErro !== 'undefined' && syncUltimoErro) ? diagLinha('Último erro', syncUltimoErro) : ''}
         ${diagLinha('Documento principal', `${diagFmtBytes(d.documento.bytes)} de 1 MB (${d.documento.pct}%)`)}
-        ${diagLinha('Conquistas', d.documento.conquistasSeparadas ? 'Documentos próprios, um por jogo' : 'Ainda dentro do documento principal')}
+        ${diagLinha('Itens da biblioteca', d.documento.itensSeparados ? `Documentos próprios, um por item (${d.documento.colecoes.itens.documentos} docs, ${diagFmtBytes(d.documento.colecoes.itens.bytes)} no total)` : 'Ainda dentro do documento principal')}
+        ${diagLinha('Conquistas', d.documento.conquistasSeparadas ? `Documentos próprios, um por jogo (${d.documento.colecoes.conquistas.documentos} docs, ${diagFmtBytes(d.documento.colecoes.conquistas.bytes)} no total)` : 'Ainda dentro do documento principal')}
         <div class="diag-trilho diag-trilho-grande"><span style="width:${Math.min(100, d.documento.pct)}%"></span></div>
         ${secoesHtml}
       </article>

@@ -744,3 +744,226 @@ function mesclarConqCfg(base, local, remoto){
     prioridade: (prioRaw === 'psn' || prioRaw === 'melhor') ? prioRaw : 'steam'
   };
 }
+
+/* ---------- transporte por item: um documento por mídia ----------
+   O documento principal do Firestore tem teto de 1 MiB; com a biblioteca
+   crescendo, novos+edicoes+capas (e os carimbos deles) viram documentos
+   próprios em usuarios/{uid}/itens/{id}, igual às conquistas. A mescla
+   continua operando sobre o estado montado: estas funções puras só
+   separam (envio) e montam (recebimento) o transporte. */
+
+/* Id do documento a partir da chave estável do item. encodeURIComponent é
+   reversível e injetivo ('%' vira %25, '/' vira %2F); só escapamos à mão
+   os ids que o Firestore reserva ('.', '..', '__...__'). */
+function idDocItem(id){
+  let s = String(id ?? '');
+  // encodeURIComponent lança em surrogate solto; troca por U+FFFD.
+  s = s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
+  let enc;
+  try { enc = encodeURIComponent(s); } catch { enc = encodeURIComponent(s.replace(/[^\x00-\x7F]/g, '?')); }
+  if (!enc) enc = '%00';
+  if (enc === '.' || enc === '..') enc = enc.replace(/\./g, '%2E');
+  if (/^__.*__$/.test(enc)) enc = '%5F' + enc.slice(1);
+  return enc;
+}
+function idDeDocItem(docId){
+  try { return decodeURIComponent(String(docId ?? '')); } catch { return String(docId ?? ''); }
+}
+
+/* JSON canônico (chaves ordenadas) para o hash não depender da ordem em
+   que o Firestore devolve os campos. */
+function canonicoSync(v){
+  if (Array.isArray(v)) return '[' + v.map(canonicoSync).join(',') + ']';
+  if (v && typeof v === 'object') {
+    return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonicoSync(v[k])).join(',') + '}';
+  }
+  const s = JSON.stringify(v ?? null);
+  return s === undefined ? 'null' : s;
+}
+function hashSyncDoc(ent){
+  const texto = canonicoSync(ent);
+  let h = 5381;
+  for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
+  return h.toString(36) + ':' + texto.length;
+}
+/* Hash do conteúdo do documento do item. `ord` (posição na lista) e `rev`
+   (aparelho que escreveu) ficam fora: renumerar a lista não pode disparar
+   reescrita de todos os itens. */
+function hashItemDoc(doc){
+  if (!doc || typeof doc !== 'object') return '';
+  const {ord, rev, ...conteudo} = doc;
+  return hashSyncDoc(conteudo);
+}
+
+/* Separa o estado montado em documentos por item + carimbos que ficam no
+   documento principal (colecoes/perfil/fontes/cfg: seções pequenas, e os
+   carimbos delas são podados por idade/teto no envio).
+   `excluidos`: {id: ts} de itens apagados que precisam de tombstone. */
+function separarItensDados(dados, carimbos, excluidos){
+  const d = dados || {};
+  const car = carimbos || {};
+  const docs = {};
+  const ids = new Set();
+  const ordem = new Map();
+  (Array.isArray(d.novos) ? d.novos : []).forEach((n, idx) => {
+    const id = n && (n.key || n.id);
+    if (id) { ids.add(String(id)); if (!ordem.has(String(id))) ordem.set(String(id), idx); }
+  });
+  Object.keys(d.edicoes || {}).forEach(id => ids.add(id));
+  Object.keys(d.capas || {}).forEach(id => ids.add(id));
+  const novosPorId = new Map();
+  (Array.isArray(d.novos) ? d.novos : []).forEach(n => {
+    const id = n && (n.key || n.id);
+    if (id && !novosPorId.has(String(id))) novosPorId.set(String(id), n);
+  });
+  const carimbosPorItem = new Map();
+  const carimbosPrincipal = {};
+  Object.entries(car).forEach(([caminho, ts]) => {
+    const [secao, entidade] = syncSplitCaminho(caminho);
+    if ((secao === 'edicoes' || secao === 'capas' || secao === 'novos') && entidade) {
+      if (!carimbosPorItem.has(entidade)) carimbosPorItem.set(entidade, {});
+      carimbosPorItem.get(entidade)[caminho] = ts;
+    } else {
+      carimbosPrincipal[caminho] = ts;
+    }
+  });
+  ids.forEach(id => {
+    const doc = {id};
+    if (ordem.has(id)) doc.ord = ordem.get(id);
+    if (novosPorId.has(id)) doc.novo = syncClone(novosPorId.get(id));
+    if (d.edicoes && Object.hasOwn(d.edicoes, id)) doc.edicao = syncClone(d.edicoes[id]);
+    if (d.capas && Object.hasOwn(d.capas, id)) doc.capa = syncClone(d.capas[id]);
+    const carItem = carimbosPorItem.get(id);
+    if (carItem && Object.keys(carItem).length) doc.carimbos = {...carItem};
+    docs[idDocItem(id)] = doc;
+  });
+  const excl = excluidos instanceof Map ? Object.fromEntries(excluidos) : (excluidos || {});
+  Object.entries(excl).forEach(([id, ts]) => {
+    if (ids.has(id)) return; // item presente de novo vence o tombstone
+    const doc = {id, excluido: 1, em: Number(ts) || 0};
+    const carItem = {...(carimbosPorItem.get(id) || {})};
+    const ck = `novos|${id}|__excluido`;
+    if (!(Number(carItem[ck]) > 0)) carItem[ck] = Number(ts) || 0;
+    doc.carimbos = carItem;
+    docs[idDocItem(id)] = doc;
+  });
+  return {docs, carimbosPrincipal};
+}
+
+/* Monta {novos, edicoes, capas, carimbos, excluidos} a partir dos
+   documentos da coleção itens. */
+function montarDadosItens(docs){
+  const lista = Array.isArray(docs) ? docs : Object.values(docs || {});
+  const proib = new Set(['__proto__', 'constructor', 'prototype']);
+  const novosComOrd = [];
+  const edicoes = {}, capas = {}, carimbos = {}, excluidos = {};
+  lista.forEach(doc => {
+    if (!doc || typeof doc !== 'object') return;
+    const id = typeof doc.id === 'string' ? doc.id : '';
+    if (!id || proib.has(id)) return;
+    if (doc.carimbos && typeof doc.carimbos === 'object' && !Array.isArray(doc.carimbos)) {
+      Object.entries(doc.carimbos).forEach(([c, ts]) => {
+        if (Number(ts) > 0) carimbos[c] = Math.max(Number(carimbos[c]) || 0, Number(ts));
+      });
+    }
+    if (doc.excluido) {
+      const ts = Number(doc.em) || Number(carimbos[`novos|${id}|__excluido`]) || 0;
+      excluidos[id] = Math.max(Number(excluidos[id]) || 0, ts);
+      return;
+    }
+    if (doc.novo && typeof doc.novo === 'object' && !Array.isArray(doc.novo)) {
+      novosComOrd.push({ord: Number.isFinite(Number(doc.ord)) ? Number(doc.ord) : Number.MAX_SAFE_INTEGER, id, novo: syncClone(doc.novo)});
+    }
+    if (Object.hasOwn(doc, 'edicao') && doc.edicao && typeof doc.edicao === 'object' && !Array.isArray(doc.edicao)) {
+      edicoes[id] = syncClone(doc.edicao);
+    }
+    if (Object.hasOwn(doc, 'capa')) capas[id] = syncClone(doc.capa);
+  });
+  novosComOrd.sort((a, b) => (a.ord - b.ord) || String(a.id).localeCompare(String(b.id)));
+  return {novos: novosComOrd.map(x => x.novo), edicoes, capas, carimbos, excluidos};
+}
+
+/* Monta o objeto remoto que aplicarRemoto consome, a partir do documento
+   principal + documentos de itens (null = coleção indisponível).
+   Se um aparelho com versão antiga sobrescreveu o principal com as seções
+   legadas (novos/edicoes/capas) depois da migração, os dois lados são
+   unidos por carimbo: edição antiga não apaga item novo, e tombstone de
+   exclusão mais novo que a edição legada impede ressurreição. */
+function montarRemotoTransporte(principal, docsItens){
+  const p = (principal && typeof principal === 'object') ? principal : null;
+  if (!p && !docsItens) return null;
+  const carPrincipal = (p && p.syncMeta && p.syncMeta.carimbos && typeof p.syncMeta.carimbos === 'object')
+    ? p.syncMeta.carimbos : {};
+  const temLegado = !!(p && (Array.isArray(p.novos) || (p.edicoes && typeof p.edicoes === 'object') || (p.capas && typeof p.capas === 'object')));
+  const itens = docsItens ? montarDadosItens(docsItens) : null;
+  const temItens = !!(itens && (itens.novos.length || Object.keys(itens.edicoes).length
+    || Object.keys(itens.capas).length || Object.keys(itens.excluidos).length));
+
+  const dadosPequenos = {
+    colecoes: Array.isArray(p?.colecoes) ? p.colecoes : [],
+    perfil: (p && p.perfil && typeof p.perfil === 'object') ? p.perfil : {},
+    fontes: (p && p.fontes && typeof p.fontes === 'object') ? p.fontes : {}
+  };
+  let secoes, carimbos;
+  if (temLegado && temItens) {
+    const legado = {
+      edicoes: (p.edicoes && typeof p.edicoes === 'object' && !Array.isArray(p.edicoes)) ? syncClone(p.edicoes) : {},
+      novos: Array.isArray(p.novos) ? syncClone(p.novos) : [],
+      capas: (p.capas && typeof p.capas === 'object' && !Array.isArray(p.capas)) ? syncClone(p.capas) : {},
+      ...syncClone(dadosPequenos)
+    };
+    // Tombstone mais novo que qualquer carimbo legado do item: o item
+    // excluído não volta pelo documento legado de um aparelho antigo.
+    Object.entries(itens.excluidos).forEach(([id, tsExcl]) => {
+      const prefixos = [`edicoes|${id}|`, `capas|${id}|`];
+      const tsLegado = Math.max(0, ...Object.entries(carPrincipal)
+        .filter(([c]) => prefixos.some(pre => c.startsWith(pre)))
+        .map(([, ts]) => Number(ts) || 0));
+      if (tsExcl >= tsLegado) {
+        legado.novos = legado.novos.filter(n => String(n && (n.key || n.id)) !== id);
+        delete legado.edicoes[id];
+        delete legado.capas[id];
+      }
+    });
+    const ladoItens = {
+      edicoes: itens.edicoes, novos: itens.novos, capas: itens.capas,
+      colecoes: [], perfil: {}, fontes: {}
+    };
+    const mescla = syncMesclar(null, legado, ladoItens, carPrincipal, itens.carimbos);
+    secoes = mescla.dados;
+    carimbos = {...mescla.carimbos};
+    Object.entries(carPrincipal).forEach(([c, ts]) => {
+      if (Number(ts) > 0) carimbos[c] = Math.max(Number(carimbos[c]) || 0, Number(ts));
+    });
+    Object.entries(itens.carimbos).forEach(([c, ts]) => {
+      if (Number(ts) > 0) carimbos[c] = Math.max(Number(carimbos[c]) || 0, Number(ts));
+    });
+  } else if (temItens || (docsItens && p && p.itensSeparados)) {
+    secoes = {edicoes: itens.edicoes, novos: itens.novos, capas: itens.capas, ...dadosPequenos};
+    carimbos = {...carPrincipal};
+    Object.entries(itens.carimbos).forEach(([c, ts]) => {
+      if (Number(ts) > 0) carimbos[c] = Math.max(Number(carimbos[c]) || 0, Number(ts));
+    });
+  } else {
+    secoes = {
+      edicoes: (p && p.edicoes && typeof p.edicoes === 'object') ? p.edicoes : {},
+      novos: Array.isArray(p?.novos) ? p.novos : [],
+      capas: (p && p.capas && typeof p.capas === 'object') ? p.capas : {},
+      ...dadosPequenos
+    };
+    carimbos = {...carPrincipal};
+  }
+  return {
+    escalaNotas: p ? p.escalaNotas : 10,
+    esquema: p ? p.esquema : undefined,
+    itensSeparados: !!(p && p.itensSeparados),
+    edicoes: secoes.edicoes, novos: secoes.novos, capas: secoes.capas,
+    colecoes: secoes.colecoes, perfil: secoes.perfil, fontes: secoes.fontes,
+    conquistas: p ? p.conquistas : undefined,
+    conquistasSeparadas: !!(p && p.conquistasSeparadas),
+    conquistasCfg: p ? p.conquistasCfg : undefined,
+    syncMeta: {carimbos},
+    rev: p ? p.rev : undefined,
+    atualizado: p ? p.atualizado : undefined
+  };
+}

@@ -437,8 +437,10 @@ teste('G2: firebase.js bloqueia envio com snapshot de cache, limita relogioOffse
   let setCalls = 0;
   let onDocSnap = null;
   let onConqSnap = null;
+  let onItensSnap = null;
   let docOpts = null;
   let conqOpts = null;
+  let itensOpts = null;
   const fakeDocRef = {
     set: async () => { setCalls++; },
     onSnapshot: (opts, cb) => {
@@ -446,10 +448,12 @@ teste('G2: firebase.js bloqueia envio com snapshot de cache, limita relogioOffse
       else { docOpts = opts; onDocSnap = cb; }
       return () => {};
     },
-    collection: () => ({
+    collection: nome => ({
       onSnapshot: (opts, cb) => {
-        if (typeof opts === 'function') { onConqSnap = opts; conqOpts = null; }
-        else { conqOpts = opts; onConqSnap = cb; }
+        const fn = typeof opts === 'function' ? opts : cb;
+        const o = typeof opts === 'function' ? null : opts;
+        if (nome === 'itens') { onItensSnap = fn; itensOpts = o; }
+        else { onConqSnap = fn; conqOpts = o; }
         return () => {};
       },
       doc: () => ({set: async () => {}, delete: async () => {}})
@@ -460,6 +464,9 @@ teste('G2: firebase.js bloqueia envio com snapshot de cache, limita relogioOffse
   try {
     assert.equal(docOpts?.includeMetadataChanges, true, 'fbDocRef.onSnapshot precisa includeMetadataChanges: true');
     assert.equal(conqOpts?.includeMetadataChanges, true, 'fbConqCol.onSnapshot precisa includeMetadataChanges: true');
+    assert.equal(itensOpts?.includeMetadataChanges, true, 'fbItensCol.onSnapshot precisa includeMetadataChanges: true');
+    // Coleção de itens vazia confirmada pelo servidor (ainda sem migração)
+    onItensSnap({docs: [], docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}});
 
     // 1) Snapshot de cache online NAO libera fbDocPronto nem envia
     const remoteBase = {
@@ -1721,6 +1728,302 @@ teste('FINAL-5: origem do Worker so confirma com prompt (sem segredo fica penden
   resposta = true;
   assert.equal(ctx.confirmarOrigemWorkerManual('https://novo.workers.dev', true), true);
   assert.equal(ctx.obterOrigemConfirmadaWorker(), 'https://novo.workers.dev');
+});
+
+
+/* ---------- itens em documentos próprios (um por item) ---------- */
+function fakeColItens(store, ops, negar){
+  return {
+    doc: docId => ({
+      set: async d => {
+        if (negar) { const e = new Error('Missing or insufficient permissions'); e.code = 'permission-denied'; throw e; }
+        ops.push(docId);
+        store.set(docId, structuredClone(d));
+      },
+      delete: async () => { ops.push('del:' + docId); store.delete(docId); }
+    })
+  };
+}
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+
+teste('ITEM-1: id de documento reversível/sem colisão e separar->montar preserva tudo', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const ids = ['jogo|Baldur\'s Gate 3', 'a/b', '__proto__', '__x__', '.', '..', 'a%20b', 'a b', 'Pokémon|Edição', 'nabc123', ''];
+  const docIds = ids.map(id => ctx.idDocItem(id));
+  assert.equal(new Set(docIds).size, ids.length, 'sem colisão de docId');
+  docIds.forEach(d => {
+    assert.ok(!d.includes('/'), 'docId sem barra: ' + d);
+    assert.ok(!/^__.*__$/.test(d) && d !== '.' && d !== '..', 'docId fora dos reservados: ' + d);
+  });
+  ids.slice(0, -1).forEach(id => assert.equal(ctx.idDeDocItem(ctx.idDocItem(id)), id, 'roundtrip ' + id));
+
+  const dados = {
+    novos: [{key: 'jogo|Hades', id: 'jogo|Hades', c: 'jogo', t: 'Hades'}, {key: 'm2', id: 'm2', c: 'livro', t: 'Duna'}],
+    edicoes: {'jogo|Hades': {s: 'Zerado', n: 10}, orfao: {s: 'Jogando'}},
+    capas: {'jogo|Hades': {u: 'https://x/y.jpg'}, m2: null},
+    colecoes: [], perfil: {}, fontes: {}
+  };
+  const carimbos = {'edicoes|jogo|Hades|n': 100, 'capas|m2|': 200, 'colecoes|c1|__excluido': 300, 'perfil||coresAbas': 400};
+  const {docs, carimbosPrincipal} = ctx.separarItensDados(dados, carimbos, {morto: 500});
+  assert.deepEqual(Object.keys(carimbosPrincipal).sort(), ['colecoes|c1|__excluido', 'perfil||coresAbas'],
+    'carimbos de item saem do principal');
+  const montado = ctx.montarDadosItens(Object.values(docs));
+  assert.equal(montado.novos.length, 2);
+  assert.equal(montado.edicoes['jogo|Hades'].n, 10);
+  assert.equal(montado.edicoes.orfao.s, 'Jogando', 'edição órfã preservada');
+  assert.equal(montado.capas.m2, null, 'capa null preservada');
+  assert.equal(montado.carimbos['edicoes|jogo|Hades|n'], 100);
+  assert.equal(montado.excluidos.morto, 500, 'tombstone montado');
+  assert.equal(montado.carimbos['novos|morto|__excluido'], 500);
+});
+
+teste('ITEM-2: migração legado->itens sem perda, principal leve e segundo envio sem reescrever', async () => {
+  const novos12 = Array.from({length: 12}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'Jogo ' + i}));
+  const ed12 = Object.fromEntries(novos12.map(n => [n.key, {s: 'Jogando', n: 8}]));
+  const estado = () => ({edicoes: structuredClone(ed12), novos: structuredClone(novos12), capas: {k0: {u: 'https://x/0.jpg'}}, colecoes: [], perfil: {}, fontes: {}});
+  const store = new Map(), ops = [];
+  let payload = null;
+  const ctxA = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
+  ctxA.__set({
+    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbItensCol: fakeColItens(store, ops), fbItensPronto: true,
+    ultimoPrincipalRemoto: {escalaNotas: 10, esquema: 2, ...estado(), conquistasCfg: {}, syncMeta: {carimbos: {}}},
+    syncBase: estado(), syncUltimoLocal: estado(),
+    novos: structuredClone(novos12), edicoes: structuredClone(ed12), capas: {k0: {u: 'https://x/0.jpg'}},
+    colecoes: [], perfil: {}, configFontes: {}, syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxA.enviarAgora();
+  await dormir(25);
+  assert.equal(ops.length, 12, 'migração escreve um documento por item');
+  assert.ok(payload && payload.itensSeparados === true && payload.esquema === 3, 'principal ganha marcador');
+  assert.ok(!('novos' in payload) && !('edicoes' in payload) && !('capas' in payload), 'principal sem seções pesadas');
+  assert.equal(ctxA.__get('itensSeparados'), true);
+
+  // Segundo envio sem mudança: nenhum item reescrito
+  ctxA.enviarAgora();
+  await dormir(25);
+  assert.equal(ops.length, 12, 'hash impede reescrita de item inalterado');
+
+  // Aparelho novo monta a biblioteca inteira dos documentos
+  const ctxB = criarContextoConquistas({confirm: () => true});
+  ctxB.__set({syncBase: null, syncUltimoLocal: {edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    novos: [], edicoes: {}, capas: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''});
+  ctxB.aplicarRemoto(ctxB.montarRemotoTransporte(payload, [...store.values()]));
+  assert.equal(ctxB.__get('novos').length, 12, 'migração sem perda no aparelho novo');
+  assert.equal(ctxB.__get('edicoes').k5.n, 8);
+  assert.equal(ctxB.__get('capas').k0.u, 'https://x/0.jpg');
+});
+
+teste('ITEM-3: dois aparelhos — editar e excluir propagam, só mudados são escritos', async () => {
+  const mk = () => ({
+    novos: [1, 2, 3].map(i => ({key: 'm' + i, id: 'm' + i, c: 'jogo', t: 'J' + i})),
+    edicoes: {m1: {s: 'Jogando', n: 8}, m2: {s: 'Na fila'}, m3: {s: 'Na fila'}},
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  });
+  const store = new Map(), ops = [];
+  let payload = null;
+  const ctxA = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
+  const estA = mk();
+  ctxA.__set({
+    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbItensCol: fakeColItens(store, ops), fbItensPronto: true,
+    ultimoPrincipalRemoto: {escalaNotas: 10, esquema: 2, ...mk(), conquistasCfg: {}, syncMeta: {carimbos: {}}},
+    syncBase: mk(), syncUltimoLocal: mk(),
+    novos: estA.novos, edicoes: estA.edicoes, capas: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxA.enviarAgora();
+  await dormir(25);
+  assert.equal(ops.length, 3, 'migração escreve os 3 itens');
+
+  // Edita m1 e exclui m2: só esses dois documentos são escritos
+  const novosA = structuredClone(estA.novos).filter(n => n.key !== 'm2');
+  const edA = structuredClone(estA.edicoes); edA.m1 = {s: 'Jogando', n: 10}; delete edA.m2;
+  ctxA.__set({novos: novosA, edicoes: edA});
+  ops.length = 0;
+  ctxA.enviarAgora();
+  await dormir(25);
+  assert.equal(ops.length, 2, 'só item editado + tombstone do excluído');
+  const docM2 = [...store.values()].find(d => d.id === 'm2');
+  assert.equal(docM2.excluido, 1, 'exclusão vira tombstone, não some sem deixar rastro');
+
+  // Aparelho B recebe pelo caminho real (cache + montar + aplicar)
+  const ctxB = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
+  const estB = mk();
+  ctxB.__set({
+    fbDocRef: {set: async () => {}}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbItensCol: fakeColItens(store, ops), fbItensPronto: true,
+    ultimoPrincipalRemoto: payload,
+    syncBase: mk(), syncUltimoLocal: mk(),
+    novos: estB.novos, edicoes: estB.edicoes, capas: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  store.forEach((doc, docId) => ctxB.__get('itensRemotosCache').set(docId, structuredClone(doc)));
+  ctxB.tentarAplicarRemotoMontado();
+  assert.deepEqual([...ctxB.__get('novos')].map(n => n.key).sort(), ['m1', 'm3'], 'excluído some sem ressuscitar');
+  assert.equal(ctxB.__get('edicoes').m1.n, 10, 'edição do outro aparelho chega');
+
+  // B enviar sem mudar nada não reescreve item nenhum
+  ops.length = 0;
+  ctxB.enviarAgora();
+  await dormir(25);
+  assert.equal(ops.length, 0, 'recebido idêntico não é reenviado');
+});
+
+teste('ITEM-4: regras negadas = fallback legado íntegro (migração e já separado)', async () => {
+  const estado = () => ({novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}], edicoes: {m1: {s: 'Jogando'}}, capas: {}, colecoes: [], perfil: {}, fontes: {}});
+  const store = new Map(), ops = [];
+  let payload = null;
+  const ctx = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
+  const est = estado();
+  ctx.__set({
+    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbItensCol: fakeColItens(store, ops, true), fbItensPronto: true,
+    ultimoPrincipalRemoto: {escalaNotas: 10, esquema: 2, ...estado(), conquistasCfg: {}, syncMeta: {carimbos: {}}},
+    syncBase: estado(), syncUltimoLocal: estado(),
+    novos: est.novos, edicoes: est.edicoes, capas: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctx.enviarAgora();
+  await dormir(25);
+  assert.ok(payload && Array.isArray(payload.novos) && payload.novos.length === 1, 'sem permissão migra nada e envia legado completo');
+  assert.equal(ctx.__get('itensSeparados'), false);
+  assert.equal(ctx.__get('syncBase').novos.length, 1, 'base avança no fallback');
+
+  // Já marcado separado e as regras voltam a negar: volta ao legado sem perder
+  payload = null;
+  ctx.__set({itensSeparados: true, edicoes: {m1: {s: 'Zerado', n: 9}}});
+  ctx.enviarAgora();
+  await dormir(25);
+  assert.ok(payload && payload.edicoes.m1.n === 9, 'fallback envia a edição no documento legado');
+  assert.equal(ctx.__get('itensSeparados'), false, 'marcador local desligado no fallback');
+});
+
+teste('ITEM-5: biblioteca de 3.000 itens sem documento perto de 1 MiB, lotes <= 450', async () => {
+  const ctx = criarContextoConquistas({confirm: () => true});
+  const novos = Array.from({length: 3000}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'Jogo numero ' + i, adicionadoEm: 1700000000000 + i}));
+  const edicoes = Object.fromEntries(novos.map(n => [n.key, {s: 'Zerado', n: 8, k: '2026-12-01'}]));
+  const capas = Object.fromEntries(novos.map(n => [n.key, {u: 'https://cdn.exemplo.com/capas/' + n.key + '.jpg'}]));
+  const carimbos = Object.fromEntries(novos.map(n => ['edicoes|' + n.key + '|n', 1700000000000]));
+  const store = new Map(), ops = [], lotes = [];
+  ctx.__set({fbDb: {batch: () => {
+    const pendentes = [];
+    return {
+      set: (ref, doc) => pendentes.push([ref, doc]),
+      commit: async () => { lotes.push(pendentes.length); for (const [ref, doc] of pendentes) await ref.set(doc); }
+    };
+  }}});
+  const col = fakeColItens(store, ops);
+  const r = await ctx.enviarItensSeparados(col, {novos, edicoes, capas, colecoes: [], perfil: {}, fontes: {}}, carimbos);
+  assert.equal(r.escritos, 3000);
+  assert.ok(lotes.length >= 7 && lotes.every(n => n <= 450), 'lotes respeitam o limite do Firestore: ' + lotes.join(','));
+  const maiorDoc = Math.max(...[...store.values()].map(d => JSON.stringify(d).length));
+  assert.ok(maiorDoc < 1024 * 1024, 'maior documento de item: ' + maiorDoc + ' bytes');
+  const {carimbosPrincipal} = ctx.separarItensDados({novos, edicoes, capas}, carimbos, {});
+  assert.equal(Object.keys(carimbosPrincipal).length, 0, 'nenhum carimbo de item fica no principal');
+  const montado = ctx.montarRemotoTransporte(
+    {escalaNotas: 10, esquema: 3, itensSeparados: true, colecoes: [], perfil: {}, fontes: {}, conquistasCfg: {}, syncMeta: {carimbos: {}}},
+    [...store.values()]);
+  assert.equal(montado.novos.length, 3000, 'montagem recupera os 3.000 itens');
+  assert.equal(montado.edicoes.k2999.n, 8);
+});
+
+teste('ITEM-6: guarda/destrave funcionam sobre o transporte por item', async () => {
+  const baseNovos = Array.from({length: 12}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'Jogo ' + i}));
+  const baseEd = Object.fromEntries(baseNovos.map(n => [n.key, {s: 'Jogando', n: 8}]));
+  const base = () => ({edicoes: structuredClone(baseEd), novos: structuredClone(baseNovos), capas: {}, colecoes: [], perfil: {}, fontes: {}});
+  const store = new Map(), ops = [];
+  let payload = null;
+  const ctxA = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
+  ctxA.__set({
+    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbItensCol: fakeColItens(store, ops), fbItensPronto: true, itensSeparados: true,
+    syncBase: base(), syncUltimoLocal: {...base(), novos: structuredClone(baseNovos.slice(0, 2)),
+      edicoes: {k0: {s: 'Jogando', n: 8}, k1: {s: 'Jogando', n: 8}}},
+    novos: structuredClone(baseNovos.slice(0, 2)),
+    edicoes: {k0: {s: 'Jogando', n: 8}, k1: {s: 'Jogando', n: 8}},
+    colecoes: [], perfil: {}, configFontes: {}, syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxA.enviarAgora();
+  await dormir(25);
+  assert.ok(payload && payload.itensSeparados === true, 'destrave confirmado envia no modo separado');
+  const tombstones = [...store.values()].filter(d => d.excluido);
+  assert.equal(tombstones.length, 10, 'tombstones viajam como documentos');
+  const montado = ctxA.montarRemotoTransporte(payload, [...store.values()]);
+  const tombCarimbos = Object.keys(montado.syncMeta.carimbos).filter(k => k.startsWith('novos|') && k.endsWith('|__excluido'));
+  assert.equal(tombCarimbos.length, 10, 'carimbos de exclusão chegam montados ao outro aparelho');
+
+  const ctxB = criarContextoConquistas({confirm: () => true});
+  ctxB.__set({syncBase: base(), syncUltimoLocal: base(),
+    novos: structuredClone(baseNovos), edicoes: structuredClone(baseEd),
+    colecoes: [], perfil: {}, configFontes: {}, syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''});
+  ctxB.aplicarRemoto(montado);
+  assert.equal(ctxB.__get('novos').length, 2, 'exclusão destravada não ressuscita no outro aparelho');
+
+  // Recusar o destrave: nada é escrito, nem item nem principal
+  const store2 = new Map(), ops2 = [];
+  let payload2 = null;
+  const ctxC = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => false});
+  ctxC.__set({
+    fbDocRef: {set: async d => { payload2 = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbItensCol: fakeColItens(store2, ops2), fbItensPronto: true, itensSeparados: true,
+    syncBase: base(), syncUltimoLocal: {...base(), novos: structuredClone(baseNovos.slice(0, 2)),
+      edicoes: {k0: {s: 'Jogando', n: 8}, k1: {s: 'Jogando', n: 8}}},
+    novos: structuredClone(baseNovos.slice(0, 2)),
+    edicoes: {k0: {s: 'Jogando', n: 8}, k1: {s: 'Jogando', n: 8}},
+    colecoes: [], perfil: {}, configFontes: {}, syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxC.enviarAgora();
+  await dormir(25);
+  assert.equal(payload2, null, 'destrave recusado não envia principal');
+  assert.equal(ops2.length, 0, 'destrave recusado não escreve item nenhum');
+});
+
+teste('ITEM-7: aparelho antigo sobrescrevendo o principal não apaga nem ressuscita', () => {
+  const ctx = carregar('js/syncmerge.js');
+  // Principal legado escrito por versão antiga: m1 nota velha, m2 ainda
+  // presente (excluído no novo), m3 editado no aparelho antigo por último.
+  const principalLegado = {
+    escalaNotas: 10, esquema: 2,
+    novos: [1, 2, 3].map(i => ({key: 'm' + i, id: 'm' + i, c: 'jogo', t: 'J' + i})),
+    edicoes: {m1: {n: 5}, m2: {n: 7}, m3: {n: 9}},
+    capas: {}, colecoes: [], perfil: {}, fontes: {}, conquistasCfg: {},
+    syncMeta: {carimbos: {'edicoes|m1|n': 100, 'edicoes|m3|n': 500}}
+  };
+  const docsItens = [
+    {id: 'm1', ord: 0, novo: {key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}, edicao: {n: 10}, carimbos: {'edicoes|m1|n': 900}},
+    {id: 'm2', excluido: 1, em: 800, carimbos: {'novos|m2|__excluido': 800}},
+    {id: 'm3', ord: 2, novo: {key: 'm3', id: 'm3', c: 'jogo', t: 'J3'}, edicao: {n: 6}, carimbos: {'edicoes|m3|n': 100}}
+  ];
+  const montado = ctx.montarRemotoTransporte(principalLegado, docsItens);
+  assert.deepEqual([...montado.novos.map(n => n.key)].sort(), ['m1', 'm3'], 'excluído não ressuscita pelo legado');
+  assert.equal(montado.edicoes.m1.n, 10, 'edição mais nova (itens) vence a velha (legado)');
+  assert.equal(montado.edicoes.m3.n, 9, 'edição feita no aparelho antigo não se perde');
+});
+
+teste('ITEM-8: diagnóstico conta coleções separadas fora do principal', () => {
+  const ctx = {console, TextEncoder, navigator: {onLine: true},
+    document: {getElementById: () => null, addEventListener: () => {}},
+    localStorage: {length: 0, key: () => null,
+      getItem: k => (k === 'hub-conq-separadas-v1' || k === 'hub-itens-separados-v1') ? '1' : null},
+    esc: s => String(s), ITEMS: [],
+    edicoes: {a: {s: 'Jogando'}}, novos: [{key: 'a', id: 'a', c: 'jogo', t: 'A'}], capas: {a: {u: 'https://x'}},
+    colecoes: [], perfil: {}, syncCarimbos: {'edicoes|a|s': 123, 'perfil||coresAbas': 456},
+    conquistasSync: {'10': {n: 'Jogo', tot: 1, done: 1, ult: 1}},
+    conquistasCfg: {psnWorker: 'https://w'},
+    conquistasAtivo: () => true, conquistasMapa: () => ({}), pendentesListaConquistas: () => []};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/extras.js'), 'utf8'), ctx);
+  const diag = ctx.coletarDiagnostico();
+  assert.equal(diag.documento.itensSeparados, true);
+  assert.equal(diag.documento.colecoes.itens.documentos, 1);
+  assert.equal(diag.documento.colecoes.conquistas.documentos, 1);
+  const secEd = diag.documento.secoes.find(s => s.nome === 'Edições');
+  assert.equal(secEd.noDocPrincipal, false, 'edições fora do principal quando separadas');
+  const secCar = diag.documento.secoes.find(s => s.nome === 'Carimbos de sync');
+  assert.ok(secCar.bytes < JSON.stringify({'edicoes|a|s': 123, 'perfil||coresAbas': 456}).length,
+    'carimbos do principal excluem os de item');
 });
 
 rodarTestes();
