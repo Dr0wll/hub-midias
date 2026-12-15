@@ -348,29 +348,71 @@ function conquistasMapaRaw(){
            carregou), fica a maior lista — nunca infla. */
         const dCur = qtdDesbloq(cur.achs);
         const dEnt = qtdDesbloq(achsEnt);
-        const m = typeof mesclarListasConquistas === 'function'
+        const totCurNum = toInt(cur.tot);
+        const resumoAFrenteCur = cur.achs.length < totCurNum && toInt(cur.done) > dCur;
+        const resumoAFrenteEnt = achsEnt.length < totEnt && doneEnt > dEnt;
+        let m = typeof mesclarListasConquistas === 'function'
           ? mesclarListasConquistas(cur.achs, achsEnt, Math.max(toInt(cur.done), dCur), Math.max(doneEnt, dEnt),
               {ultA: toInt(cur.ult), ultB: ultEnt})
           : {lista: achsEnt.length >= cur.achs.length ? achsEnt : cur.achs, matches: 0, base: achsEnt.length >= cur.achs.length ? 'b' : 'a', migrouIdentidade: false, fallbackIndice: false};
+        const transferirCasadosConq = (baseArr, outraArr) => {
+          const chApi = x => (Array.isArray(x) && typeof x[8] === 'string' && x[8].trim()) ? x[8].trim().toLowerCase() : '';
+          const chNom = x => (Array.isArray(x) && x[0]) ? String(x[0]).trim().toLowerCase() : '';
+          const porApi = new Map(), porNome = new Map();
+          outraArr.forEach(y => {
+            if (!Array.isArray(y)) return;
+            const ak = chApi(y), nk = chNom(y);
+            if (ak && !porApi.has(ak)) porApi.set(ak, y);
+            if (nk) porNome.set(nk, porNome.has(nk) ? null : y);
+          });
+          return baseArr.map(x => {
+            if (!Array.isArray(x)) return x;
+            const ak = chApi(x), nk = chNom(x);
+            const y = (ak && porApi.get(ak)) || (nk ? porNome.get(nk) : null);
+            if (!Array.isArray(y)) return x;
+            const c = [...x];
+            if (y[5] && !c[5]) { c[5] = 1; c[6] = Number(y[6] || 0); }
+            else if (c[5] && y[5] && y[6] && (!c[6] || Number(y[6]) < Number(c[6]))) c[6] = Number(y[6]);
+            return c;
+          });
+        };
+        const totPrelim = Math.max(m.lista.length, m.supersetRecusadoTot || 0,
+          cur.achs.length < totCurNum ? totCurNum : 0, achsEnt.length < totEnt ? totEnt : 0);
+        const tetoAdotado = qtdDesbloq(m.lista) + Math.max(0, totPrelim - m.lista.length);
+        if (resumoAFrenteCur && m.base === 'b' && tetoAdotado < toInt(cur.done) && qtdDesbloq(m.lista) <= dCur) {
+          m = {...m, lista: transferirCasadosConq(cur.achs, achsEnt), base: 'a'};
+        } else if (resumoAFrenteEnt && m.base === 'a' && tetoAdotado < doneEnt && qtdDesbloq(m.lista) <= dEnt) {
+          m = {...m, lista: transferirCasadosConq(achsEnt, cur.achs), base: 'b'};
+        }
         const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
         merged.achs = m.lista;
         merged.done = Math.max(toInt(cur.done), doneEnt, qtdDesbloq(m.lista));
+        if (m.lista.length >= Math.max(cur.achs.length, achsEnt.length)
+            && qtdDesbloq(m.lista) > (resumoAFrenteCur ? dCur : dEnt)
+            && m.lista.some(x => x && !x[5]) && !m.lista.some(x => x && x[5] && x[7] === 'platinum')) {
+          merged.done = Math.max(qtdDesbloq(m.lista),
+            Math.min(merged.done, qtdDesbloq(m.lista) + Math.max(0, Math.max(totCurNum, totEnt) - m.lista.length)));
+        }
         /* Tot sem fantasma (igual mesclarEntradaConquista): só resumo à
            frente de lista incompleta mantém tot acima da lista adotada. */
-        merged.tot = Math.max(m.lista.length,
-          cur.achs.length < toInt(cur.tot) ? toInt(cur.tot) : 0,
+        merged.tot = Math.max(m.lista.length, m.supersetRecusadoTot || 0,
+          cur.achs.length < totCurNum ? totCurNum : 0,
           achsEnt.length < totEnt ? totEnt : 0);
-        if (merged.done >= merged.tot && merged.tot > 0) {
+        const temResumoAFrente = (resumoAFrenteCur && toInt(cur.done) > qtdDesbloq(m.lista) && m.lista.length < totCurNum)
+          || (resumoAFrenteEnt && doneEnt > qtdDesbloq(m.lista) && m.lista.length < totEnt);
+        if (!temResumoAFrente && merged.done >= merged.tot && merged.tot > 0) {
           merged.done = Math.min(merged.done,
             qtdDesbloq(m.lista) + Math.max(0, merged.tot - m.lista.length));
         }
         if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
         merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
-        curarFantasmaMapa(merged,
-          (toInt(cur.tot) > 0 && toInt(cur.done) >= toInt(cur.tot))
-          || (totEnt > 0 && doneEnt >= totEnt));
+        if (!temResumoAFrente && !(m.supersetRecusadoTot > m.lista.length)) {
+          curarFantasmaMapa(merged,
+            (totCurNum > 0 && toInt(cur.done) >= totCurNum)
+            || (totEnt > 0 && doneEnt >= totEnt));
+        }
         definirMapaConq(out, id, merged);
       } else if (temAchsEnt && !temAchsCur) {
         const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
@@ -512,6 +554,7 @@ function aplicarOverridesJogo(appId, ent){
      fantasma meia-curado 23/24 se evita curando na origem, nao aqui). */
   const totEnt = Number(ent.tot || 0);
   const fantasmaCurado = totEnt > 0 && Number(ent.done || 0) >= totEnt
+    && ent.achs.length >= Math.ceil(totEnt / 2)
     && ent.achs.some(a => a && !a[5])
     && !ent.achs.some(a => a && a[5] && a[7] === 'platinum');
   if (!tem(dest) && !tem(trav) && !tem(destId) && !tem(travId)) {
@@ -1755,6 +1798,10 @@ function alinharListaImportada(prevAchs, novaAchs){
    chamador quando a mescla devolve so resumo (reconstruir sem lista
    no sync) — a cura vale pro resumo tambem. */
 function mesclarEntradaConquistaCurada(a, b, listaEvidencia){
+  const decA = (typeof decodificarAchs === 'function' ? decodificarAchs(a) : null) || [];
+  const decB = (typeof decodificarAchs === 'function' ? decodificarAchs(b) : null) || [];
+  const resAFrente = (e, l) => !!e && l.length > 0 && Number(e.tot || 0) > l.length
+    && Number(e.done || 0) > l.filter(x => x && x[5]).length;
   const mesclado = typeof mesclarEntradaConquista === 'function'
     ? mesclarEntradaConquista(a, b)
     : (b || a);
@@ -1765,6 +1812,9 @@ function mesclarEntradaConquistaCurada(a, b, listaEvidencia){
   const lista = (typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null)
     || (Array.isArray(listaEvidencia) && listaEvidencia.length ? listaEvidencia : null);
   if (!lista || !lista.length) return mesclado;
+  const totMesclado = Number(mesclado.tot || 0);
+  if ((resAFrente(a, decA) || resAFrente(b, decB)) && lista.length < totMesclado) return mesclado;
+  if (totMesclado > 0 && lista.length < Math.ceil(totMesclado / 2)) return mesclado;
   if (!lista.some(x => x && !x[5])) return mesclado;
   if (lista.some(x => x && x[5] && x[7] === 'platinum')) return mesclado;
   const curado = {...mesclado, tot: lista.length,

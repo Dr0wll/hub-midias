@@ -4520,21 +4520,21 @@ teste('B4-WORKER-DUP: trophyId duplicado no Worker tem earned = OR e linha unica
   assert.equal(dados.achs[1][5], 1);
 });
 
-teste('B4-VERSAO: Hub -36 visivel, ?v= de todos os arquivos alterados vs -35 e cache novo sincronizados', () => {
+teste('B4-VERSAO: Hub -37 visivel, ?v= de todos os arquivos alterados vs -36 e cache novo sincronizados', () => {
   const html = readFileSync(join(raiz, 'index.html'), 'utf8');
   const sw = readFileSync(join(raiz, 'sw.js'), 'utf8');
-  assert.match(html, /Versão do Hub: 2026\.12\.14-36/, 'versao -36 no index (Diagnostico le daqui)');
-  assert.doesNotMatch(html, /2026\.12\.14-35/);
-  const base35 = {'js/firebase.js': 48, 'js/concluidas.js': 27,
-    'js/syncmerge.js': 26, 'js/extras.js': 24};
+  assert.match(html, /Versão do Hub: 2026\.12\.14-37/, 'versao -37 no index (Diagnostico le daqui)');
+  assert.doesNotMatch(html, /2026\.12\.14-36/);
+  const base36 = {'js/firebase.js': 49, 'js/concluidas.js': 28,
+    'js/conquistas.js': 33, 'js/syncmerge.js': 27, 'js/extras.js': 25};
   const refs = {};
   for (const m of html.matchAll(/['"](js\/[^"'?]+|css\/[^"'?]+)\?v=(\d+)['"]/g)) refs[m[1]] = Number(m[2]);
-  for (const [arquivo, v35] of Object.entries(base35)) {
-    assert.ok(refs[arquivo] > v35, `${arquivo} ?v= subiu vs -35 (${refs[arquivo]} > ${v35})`);
+  for (const [arquivo, v36] of Object.entries(base36)) {
+    assert.ok(refs[arquivo] > v36, `${arquivo} ?v= subiu vs -36 (${refs[arquivo]} > ${v36})`);
     assert.ok(sw.includes(`${arquivo}?v=${refs[arquivo]}`), `sw.js pre-cache sincronizado: ${arquivo}`);
   }
-  assert.match(sw, /hub-v43/, 'cache do SW novo vs -35');
-  assert.doesNotMatch(sw, /hub-v42/, 'cache antigo nao volta');
+  assert.match(sw, /hub-v44/, 'cache do SW novo vs -36');
+  assert.doesNotMatch(sw, /hub-v43/, 'cache antigo nao volta');
 });
 
 teste('R2-SCHEMA-1: array aninhado profundo nao gera nested array em nenhuma paridade/secao', () => {
@@ -6974,6 +6974,484 @@ teste('AUD11-10: resumo 54/54 + platina com lista parcial nao desaba ao mesclar 
     {n: 'J', tot: 54, done: 49, ult: 200, achsStr: JSON.stringify(parcial49)}, entZerada);
   assert.equal(m49.tot, 54);
   assert.equal(m49.done, 49, 'F4-2: resumo 49/54 sem par preservado');
+});
+
+/* ---------- auditoria 12: 16 bordas adversariais sobre -36 ---------- */
+teste('AUD12-1: retry de religar tem limite finito e backoff real sem zerar em ligarSync', () => {
+  const delays = [];
+  const pendentes = [];
+  const fakeSetTimeout = (fn, ms) => {
+    const id = delays.length + 1;
+    if (ms === 5000 || ms === 15000 || ms === 30000) {
+      delays.push(ms);
+      pendentes.push(fn);
+    }
+    return id;
+  };
+  const ctx = criarContextoConquistas({
+    setTimeout: fakeSetTimeout,
+    clearTimeout: () => {},
+    navigator: {onLine: true}
+  });
+  const listenersErr = [];
+  const fakeDocRef = {
+    set: async () => {},
+    onSnapshot: (opts, ok, err) => { listenersErr.push(err); return () => {}; },
+    collection: () => ({
+      onSnapshot: (opts, ok, err) => { listenersErr.push(err); return () => {}; },
+      doc: () => ({set: async () => {}, delete: async () => {}})
+    })
+  };
+  ctx.__set({fbDb: {collection: () => ({doc: () => fakeDocRef})}});
+  ctx.ligarSync('u_retry');
+  // Dispara erro persistente em cadeia ate 10 ciclos
+  for (let i = 0; i < 10; i++) {
+    const errFn = listenersErr[listenersErr.length - 1];
+    if (errFn) errFn({code: 'unavailable', message: 'offline persistente'});
+    const prox = pendentes.shift();
+    if (!prox) break;
+    prox();
+  }
+  ctx.desligarSync();
+  assert.deepEqual(delays, [5000, 15000, 30000],
+    'Item 1: backoff finito 5s->15s->30s sem loop infinito a cada 5s (vistos: ' + JSON.stringify(delays) + ')');
+});
+
+teste('AUD12-2: aparelho novo sem flag itensSeparados nao envia principal legado vazio durante carga dos itens', async () => {
+  const agora = Date.now();
+  const setsPrincipal = [];
+  const setsItens = [];
+  let onDocSnap = null, onItensSnap = null, onConqSnap = null;
+  const ctx = criarContextoConquistas({
+    firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+  });
+  const docItem = (id, t, edicao) => ({
+    id, data: () => ({id, ord: 0, novo: {key: id, id, c: 'jogo', t}, edicao, carimbos: {}})
+  });
+  const fakeDocRef = {
+    set: async d => { validarFirestoreFake(d); setsPrincipal.push(structuredClone(d)); },
+    onSnapshot: (o, c) => { onDocSnap = typeof o === 'function' ? o : c; return () => {}; },
+    collection: nome => ({
+      onSnapshot: (o, c) => {
+        const fn = typeof o === 'function' ? o : c;
+        if (nome === 'itens') onItensSnap = fn; else onConqSnap = fn;
+        return () => {};
+      },
+      doc: id => ({set: async d => { validarFirestoreFake(d, id); setsItens.push(structuredClone(d)); }, delete: async () => {}})
+    })
+  };
+  ctx.__set({
+    fbDb: {collection: () => ({doc: () => fakeDocRef})},
+    itensSeparados: false,
+    syncBase: null, syncUltimoLocal: null,
+    novos: [], edicoes: {}, capas: {}, colecoes: [], perfil: {}, configFontes: {}
+  });
+  ctx.ligarSync('u_novo_boot');
+  try {
+    // Principal separado chega primeiro; itens ainda carregando (fbItensPronto = false)
+    onDocSnap({
+      exists: true, metadata: {fromCache: false, hasPendingWrites: false},
+      data: () => ({
+        escalaNotas: 10, esquema: 3, itensSeparados: true,
+        colecoes: [], perfil: {}, fontes: {}, ordemNovos: ['m_rem'], ordemColecoes: [],
+        rev: {cli: 'pc', seq: 1}, atualizado: {toMillis: () => agora}
+      })
+    });
+    // Usuario adiciona 1 item local enquanto itens ainda estao carregando
+    ctx.__set({
+      novos: [{key: 'm_loc', id: 'm_loc', c: 'jogo', t: 'Local'}],
+      edicoes: {m_loc: {s: 'Na fila'}}
+    });
+    ctx.agendarEnvio();
+    ctx.enviarAgora();
+    await dormir(25);
+    assert.equal(setsPrincipal.filter(p => !p.itensSeparados || (p.novos && p.novos.length > 0 && !p.esquema)).length, 0,
+      'Item 2: nao pode gravar principal legado por cima do separado antes dos itens carregarem');
+    assert.equal(setsPrincipal.length, 0, 'Item 2: envio aguardando carga dos itens nao escreve antes de fbItensPronto');
+
+    // Itens terminam de carregar: agora sim aplica remoto e envia seguro com itensSeparados
+    const dRem = docItem('m_rem', 'Remoto', {s: 'Zerado'});
+    onItensSnap({docs: [dRem], docChanges: () => [{type: 'added', doc: dRem}],
+      metadata: {fromCache: false, hasPendingWrites: false}});
+    onConqSnap({docs: [], docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}});
+    await dormir(30);
+    assert.ok(ctx.__get('novos').some(n => n.key === 'm_rem'), 'Item 2: item remoto preservado');
+    assert.ok(ctx.__get('novos').some(n => n.key === 'm_loc'), 'Item 2: edicao local preservada');
+    assert.ok(setsPrincipal.length >= 1 && setsPrincipal.every(p => p.itensSeparados === true),
+      'Item 2: envio pos-carga sai em itensSeparados=true');
+  } finally {
+    ctx.desligarSync();
+  }
+});
+
+teste('AUD12-3: acumulador salami separa local e remoto (25+25 disjuntos nao soma metade)', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const mk = (n, fn) => ({
+    edicoes: Object.fromEntries(Array.from({length: n}, (_, i) => ['k' + i, {s: 'Jogando', n: 8}])),
+    novos: Array.from({length: n}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'Orig_' + i})),
+    capas: {}, colecoes: [], perfil: {}, fontes: {}, ...(fn ? fn() : {})
+  });
+  const base100 = mk(100);
+  const local25 = mk(100);
+  const rem25 = mk(100);
+  for (let i = 0; i < 25; i++) local25.novos[i].t = 'Loc_' + i;
+  for (let i = 25; i < 50; i++) rem25.novos[i].t = 'Rem_' + i;
+  const g = ctx.aplicarGuardaEncolhimento(base100, local25, rem25, {
+    carimbosLocal: {}, carimbosRemoto: {}, picos: {novos: 100}
+  });
+  assert.equal(g.alertas.length, 0, 'Item 3: 25 locais + 25 remotos disjuntos nao cruzam 50 juntos');
+  assert.equal(g.restaurarCampos.length, 0, 'Item 3: nenhuma restauracao apaga edicao remota');
+});
+
+teste('AUD12-4: gravarGuardaPicos persiste #ids e repetir envio de 25 campos nao gera destrave falso', async () => {
+  const store = new Map();
+  const ctx = criarContextoConquistas({store, firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}});
+  const base100 = {
+    edicoes: Object.fromEntries(Array.from({length: 100}, (_, i) => ['k' + i, {s: 'Jogando'}])),
+    novos: Array.from({length: 100}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'Orig_' + i})),
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  };
+  const loc25 = structuredClone(base100);
+  for (let i = 0; i < 25; i++) loc25.novos[i].t = 'Loc_' + i;
+  const g1 = ctx.aplicarGuardaEncolhimento(base100, loc25, base100, {carimbosLocal: {}, picos: {novos: 100}});
+  assert.equal(g1.alertas.length, 0);
+  ctx.gravarGuardaPicos(g1.picos);
+  const persistido = JSON.parse(store.get('hub-guarda-picos-v1') || '{}');
+  const temIds = Object.keys(persistido).some(k => k.endsWith('#ids'));
+  assert.equal(temIds, true, 'Item 4: gravarGuardaPicos persiste chaves #ids');
+  const g2 = ctx.aplicarGuardaEncolhimento(base100, loc25, base100, {carimbosLocal: {}, picos: persistido});
+  assert.equal(g2.alertas.length, 0, 'Item 4: repetir o mesmo envio de 25 campos nao soma para 50');
+});
+
+teste('AUD12-5: fatias de 2 sem ritmo humano acumulam ate metade e ritmo humano 1-a-1 nao alerta', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const mk = n => ({
+    edicoes: Object.fromEntries(Array.from({length: n}, (_, i) => ['k' + i, {s: 'Jogando'}])),
+    novos: Array.from({length: n}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'T_' + i})),
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  });
+  let baseAtual = mk(100);
+  let picos = {novos: 100};
+  let alertou = false;
+  for (let ciclo = 0; ciclo < 26; ciclo++) {
+    const prox = structuredClone(baseAtual);
+    prox.novos[ciclo * 2].t = 'S_' + (ciclo * 2);
+    prox.novos[ciclo * 2 + 1].t = 'S_' + (ciclo * 2 + 1);
+    const g = ctx.aplicarGuardaEncolhimento(baseAtual, prox, baseAtual, {carimbosLocal: {}, picos});
+    picos = g.picos;
+    baseAtual = prox;
+    if (g.alertas.some(a => a.secao === 'novos' && a.campo === 't')) { alertou = true; break; }
+  }
+  assert.equal(alertou, true, 'Item 5: fatias de 2 sem ritmo humano acumulam ate cruzar metade');
+
+  // 50 mudancas de 1 titulo por passo com carimbos em ritmo humano (5s entre passos) nao alertam
+  let baseRitmo = mk(100);
+  let picosRitmo = {novos: 100};
+  let alertouRitmo = false;
+  for (let i = 0; i < 55; i++) {
+    const prox = structuredClone(baseRitmo);
+    prox.novos[i].t = 'Hum_' + i;
+    const g = ctx.aplicarGuardaEncolhimento(baseRitmo, prox, baseRitmo, {
+      carimbosLocal: {[`novos|k${i}|t`]: 1000000 + i * 5000},
+      picos: picosRitmo
+    });
+    picosRitmo = g.picos;
+    baseRitmo = prox;
+    if (g.alertas.some(a => a.secao === 'novos' && a.campo === 't')) alertouRitmo = true;
+  }
+  assert.equal(alertouRitmo, false, 'Item 5: edicoes em ritmo humano de 1 por vez nao pedem destrave');
+});
+
+teste('AUD12-6: marcador >=80% nao ignora 20% de corrupcao pos-destrave', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const base100 = {
+    edicoes: Object.fromEntries(Array.from({length: 100}, (_, i) => ['k' + i, {s: 'Jogando', n: 8}])),
+    novos: Array.from({length: 100}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'J' + i})),
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  };
+  const remEsv = structuredClone(base100);
+  Object.values(remEsv.edicoes).forEach(e => { e.s = null; });
+  const carRem = {'guarda|edicoes|__destrave': 1000000};
+  for (let i = 0; i < 100; i++) carRem[`edicoes|k${i}|s`] = i < 80 ? 1000000 : 1060000;
+  const g = ctx.aplicarGuardaEncolhimento(base100, base100, remEsv, {carimbosRemoto: carRem, picos: {edicoes: 100}});
+  assert.ok(g.alertas.some(a => a.secao === 'edicoes' && a.lado === 'remoto'),
+    'Item 6: 20% pos-destrave em cima de 80% destravado deve alertar');
+  assert.equal(g.restaurarCampos.length, 20, 'Item 6: restaura exatamente os 20 nao cobertos');
+  assert.ok(g.restaurarCampos.every(r => Number(r.entidade.slice(1)) >= 80), 'Item 6: os 80 destravados ficam livres');
+});
+
+teste('AUD12-7: alerta de entidade nao pula a guarda de campos (60 apagados + 40 renomeados)', () => {
+  const ctx = criarContextoConquistas();
+  const base100 = {
+    edicoes: Object.fromEntries(Array.from({length: 100}, (_, i) => ['k' + i, {s: 'Jogando'}])),
+    novos: Array.from({length: 100}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'Orig_' + i})),
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  };
+  const remCorrupto = {
+    edicoes: Object.fromEntries(Array.from({length: 40}, (_, i) => ['k' + i, {s: 'Jogando'}])),
+    novos: Array.from({length: 40}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'Lixo_' + i})),
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  };
+  const carRem = Object.fromEntries(Array.from({length: 40}, (_, i) => [`novos|k${i}|t`, 9000]));
+  const g = ctx.aplicarGuardaEncolhimento(base100, base100, remCorrupto, {carimbosRemoto: carRem, picos: {novos: 100, edicoes: 100}});
+  assert.ok(g.alertas.some(a => a.secao === 'novos' && !a.campo), 'Item 7: alerta de entidade presente');
+  assert.ok(g.alertas.some(a => a.secao === 'novos' && a.campo === 't'), 'Item 7: guarda de campos TAMBEM roda');
+  ctx.__set({
+    syncBase: structuredClone(base100), syncUltimoLocal: structuredClone(base100),
+    novos: structuredClone(base100.novos), edicoes: structuredClone(base100.edicoes),
+    capas: {}, colecoes: [], perfil: {}, configFontes: {}, syncCarimbos: {}, syncConflitos: []
+  });
+  ctx.aplicarRemoto({escalaNotas: 10, ...remCorrupto, syncMeta: {carimbos: carRem}});
+  const nv = ctx.__get('novos');
+  assert.equal(nv.length, 100, 'Item 7: 60 itens apagados preservados');
+  assert.equal(nv.find(n => n.key === 'k0').t, 'Orig_0', 'Item 7: 40 titulos corrompidos restaurados da base');
+});
+
+teste('AUD12-8: restauracao de colecao preserva remocao local de membro mesmo mais antiga', () => {
+  const ctx = criarContextoConquistas();
+  const base100 = {
+    edicoes: Object.fromEntries(Array.from({length: 100}, (_, i) => ['k' + i, {s: 'Jogando'}])),
+    novos: Array.from({length: 100}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'J' + i})),
+    capas: {},
+    colecoes: [{id: 'c1', nome: 'Serie', itens: Array.from({length: 100}, (_, i) => 'k' + i)}],
+    perfil: {}, fontes: {}
+  };
+  const localRem = structuredClone(base100);
+  localRem.colecoes[0].itens = localRem.colecoes[0].itens.filter(id => id !== 'k5');
+  const remEsv = structuredClone(base100);
+  remEsv.colecoes[0].itens = [];
+  ctx.__set({
+    syncBase: structuredClone(base100), syncUltimoLocal: structuredClone(localRem),
+    novos: structuredClone(localRem.novos), edicoes: structuredClone(localRem.edicoes),
+    capas: {}, colecoes: structuredClone(localRem.colecoes), perfil: {}, configFontes: {},
+    syncCarimbos: {'colecoes|c1|itens': 2000}, syncConflitos: []
+  });
+  ctx.aplicarRemoto({escalaNotas: 10, ...remEsv, syncMeta: {carimbos: {'colecoes|c1|itens': 5000}}});
+  const itens = ctx.__get('colecoes')[0].itens;
+  assert.equal(itens.length, 99, 'Item 8: 99 membros preservados');
+  assert.equal(itens.includes('k5'), false, 'Item 8: k5 removido localmente nao ressuscita na restauracao');
+});
+
+teste('AUD12-9: backup sem data usa tsBackup=1, preserva carimbos inalterados e nao vence edicao mais nova', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const tsAntigo = 1700000000000;
+  const estAntes = {
+    edicoes: {m1: {s: 'Jogando', n: 9}, m2: {s: 'Zerado', n: 8}},
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'Um'}, {key: 'm2', id: 'm2', c: 'jogo', t: 'Dois'}],
+    capas: {}, colecoes: [], perfil: {}, fontes: {ordem: ['igdb'], on: {igdb: true}}
+  };
+  ctx.__set({
+    syncBase: structuredClone(estAntes), syncUltimoLocal: structuredClone(estAntes),
+    novos: structuredClone(estAntes.novos), edicoes: structuredClone(estAntes.edicoes),
+    capas: {}, colecoes: [], perfil: {}, configFontes: estAntes.fontes,
+    syncCarimbos: {'edicoes|m1|s': tsAntigo, 'edicoes|m1|n': tsAntigo}, syncConflitos: []
+  });
+  const res = ctx.aplicarDadosBackup({
+    versao: 2, escalaNotas: 10,
+    edicoes: {m1: {s: 'Jogando', n: 9}, m2: {s: 'Na fila', n: 7}},
+    novos: structuredClone(estAntes.novos), capas: {}, colecoes: []
+  }, {agoraMs: 1900000000000});
+  assert.equal(res.tsBackup, 1, 'Item 9: backup sem data nao usa agoraMs');
+  const car = ctx.__get('syncCarimbos');
+  assert.equal(car['edicoes|m1|n'], tsAntigo, 'Item 9: carimbo de campo inalterado preservado');
+  assert.equal(car['edicoes|m2|s'], 1, 'Item 9: campo alterado pelo backup recebe tsBackup=1');
+  // Outro aparelho editou m2.s em 1700000000000 -> vence sobre o backup sem data
+  const m = ctx.syncMesclar(estAntes, ctx.dadosLocaisSync(),
+    {...estAntes, edicoes: {...estAntes.edicoes, m2: {s: 'Platinado', n: 8}}},
+    car, {'edicoes|m2|s': tsAntigo}, 1900000000000);
+  assert.equal(m.dados.edicoes.m2.s, 'Platinado', 'Item 9: edicao mais nova do outro aparelho vence backup sem data');
+});
+
+teste('AUD12-10: exclusao ou readicao sem carimbo nao apaga entidade editada/readicionada em silencio', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const mk = t => ({edicoes: {m1: {s: 'Jogando', n: 8}}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t}],
+    capas: {}, colecoes: [], perfil: {}, fontes: {}});
+  const excl = {edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}};
+
+  // (a) Exclusao sem carimbo (0) vs entidade editada sem carimbo (0)
+  const rA = ctx.syncMesclar(mk('Base'), excl, mk('EditadoSemCarimbo'), {}, {}, 10000);
+  assert.equal(rA.dados.novos.length, 1, 'Item 10a: exclusao sem carimbo nao apaga entidade editada em silencio');
+  assert.equal(rA.dados.novos[0].t, 'EditadoSemCarimbo');
+  assert.ok(rA.conflitos.some(c => c.caminho === 'novos|m1|__excluido' && c.vencedor === 'edicao'),
+    'Item 10a: conflito registrado');
+
+  // (b) Exclusao sem carimbo (0) vs entidade com __adicionado > 0 e conteudo igual a base
+  const rB = ctx.syncMesclar(mk('Base'), excl, mk('Base'), {}, {'novos|m1|__adicionado': 5000}, 10000);
+  assert.equal(rB.dados.novos.length, 1, 'Item 10b: __adicionado vence exclusao sem carimbo');
+  assert.ok(rB.conflitos.some(c => c.caminho === 'novos|m1|__excluido' && c.vencedor === 'edicao'));
+});
+
+teste('AUD12-11: texto livre e URLs com prefixo_underscore, otp:/pin:, headers HTTP e query/path novos nao vazam', async () => {
+  const ctx = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const casos = [
+    ['client_secret=SEG_CS1', 'SEG_CS1'],
+    ['my_token=SEG_MT2', 'SEG_MT2'],
+    ['otp: 123456', '123456'],
+    ['pin: 9876', '9876'],
+    ['codigo: 654321', '654321'],
+    ['Authorization: Basic U0VHX0JBU0lDMQ==', 'U0VHX0JBU0lDMQ=='],
+    ['Cookie: sid=SEG_COOKIE_99', 'SEG_COOKIE_99'],
+    ['X-Api-Key: SEG_XAPI_88', 'SEG_XAPI_88'],
+    ['https://x.exemplo/?reset=SEG_Q1&magic=SEG_M1&invite=SEG_I1&verify=SEG_V1&ok=1', 'SEG_Q1'],
+    ['https://x.exemplo/?magic=SEG_M2&ok=1', 'SEG_M2'],
+    ['https://x.exemplo/?invite=SEG_I2&ok=1', 'SEG_I2'],
+    ['https://x.exemplo/?verify=SEG_V2&ok=1', 'SEG_V2'],
+    ['https://x.exemplo/#reset=SEG_F1', 'SEG_F1'],
+    ['https://x.exemplo/recovery/SEG_REC123/a', 'SEG_REC123'],
+    ['https://x.exemplo/2fa/123456', '123456']
+  ];
+  for (const [fnNome, fn] of [['sync', ctx.limparUrlSegredoSync], ['fb', ctx.limparUrlSegredoFb], ['entrada', ctx.limparUrlSegredoEntrada]]) {
+    for (const [bruto, seg] of casos) {
+      const limpo = fn(bruto);
+      assert.ok(!limpo.includes(seg), `${fnNome}: "${bruto}" vazou "${seg}" -> "${limpo}"`);
+    }
+    assert.ok(fn('https://x.exemplo/?reset=SEG_Q1&ok=1').includes('ok=1'), `${fnNome}: ok=1 fica`);
+  }
+  const notaSuja = casos.map(c => c[0]).join(' | ');
+  const est = () => ({edicoes: {m1: {s: 'Jogando', nota: notaSuja}},
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J'}], capas: {}, colecoes: [], perfil: {}, fontes: {ordem: ['igdb'], on: {igdb: true}}});
+  const backup = ctx.montarBackup(est());
+  const bStr = JSON.stringify(backup);
+  for (const [, seg] of casos) assert.ok(!bStr.includes(seg), 'Item 11 backup vazou ' + seg);
+
+  let payload = null;
+  ctx.__set({
+    fbDocRef: {set: async d => { validarFirestoreFake(d); payload = structuredClone(d); }},
+    fbDocPronto: true, fbUidAtual: 'u1', itensSeparados: false, conqSeparadas: false,
+    syncBase: est(), syncUltimoLocal: est(),
+    novos: est().novos, edicoes: est().edicoes, capas: {}, colecoes: [], perfil: {}, configFontes: est().fontes,
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctx.enviarAgora();
+  await dormir(25);
+  assert.ok(payload, 'envio executado');
+  const pStr = JSON.stringify(payload);
+  for (const [, seg] of casos) assert.ok(!pStr.includes(seg), 'Item 11 envio vazou ' + seg);
+});
+
+teste('AUD12-12: nomes colados/plurais bloqueados sem falso positivo obvio nas 3 copias', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const novosSecretos = ['mycred', 'dadoslogin', 'logins', 'userpass', 'keyData',
+    'recoveryPhrase', 'magicUrl', 'contaBancaria', 'pw', 'tkn'];
+  for (const nome of novosSecretos) {
+    assert.equal(ctx.nomeSegredoSync(nome), true, 'sync bloqueia ' + nome);
+    assert.equal(ctx.nomeSegredoFb(nome), true, 'fb bloqueia ' + nome);
+    assert.equal(ctx.nomeSegredoEntrada(nome), true, 'entrada bloqueia ' + nome);
+  }
+  const benignos = ['compass', 'gamePass', 'seasonPass', 'battlePass', 'bypass',
+    'keyAntiga', 'author', 'titulo', 'precoValor', 'ultimoAcesso', 'platform', 'overview'];
+  for (const nome of benignos) {
+    assert.equal(ctx.nomeSegredoSync(nome), false, 'sync permite ' + nome);
+    assert.equal(ctx.nomeSegredoFb(nome), false, 'fb permite ' + nome);
+    assert.equal(ctx.nomeSegredoEntrada(nome), false, 'entrada permite ' + nome);
+  }
+});
+
+teste('AUD12-13: orcamento mede colecoes em Firestore e trunca excedente sem apagar secao inteira', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  // 500 colecoes x ~320 mapas vazios em campo desconhecido -> JSON pequeno (<900KB), Firestore >1MB
+  const cols = Array.from({length: 500}, (_, i) => ({
+    id: 'c' + i, nome: 'C' + i, itens: ['m1', 'm2'],
+    cor: '#3b82f6', metaExtra: Array.from({length: 120}, () => ({}))
+  }));
+  const doc = {
+    escalaNotas: 10, esquema: 3, itensSeparados: true,
+    fontes: {ordem: ['igdb'], on: {igdb: true}}, perfil: {},
+    colecoes: ctx.prepararParaFirestore(cols), syncMeta: {carimbos: {}}
+  };
+  assert.ok(ctx.tamanhoFirestoreFb(doc) > 950000, 'setup estoura 1 MiB no Firestore');
+  const orc = ctx.aplicarOrcamentoPrincipal(doc, 950000);
+  assert.ok(ctx.tamanhoFirestoreFb(orc.dados) <= 950000, 'Item 13: coube no limite Firestore');
+  assert.ok(Array.isArray(orc.dados.colecoes) && orc.dados.colecoes.length >= 100,
+    'Item 13: colecoes NAO pode ser apagada inteira (sobraram ' + (orc.dados.colecoes?.length || 0) + ')');
+  assert.equal(orc.segurouDados, true, 'Item 13: sinaliza que houve truncamento');
+});
+
+teste('AUD12-14: protecao do resumo parcial vale em conquistasMapaRaw e mesclarEntradaConquistaCurada', () => {
+  const ctx = criarContextoConquistas();
+  const parcial5 = Array.from({length: 5}, (_, i) => [`P${i}`, '', '', '', 0, 1, 100, '', `API_P${i}`]);
+  const parcial4de5 = Array.from({length: 5}, (_, i) => [`P${i}`, '', '', '', 0, i < 4 ? 1 : 0, 100, '', `API_P${i}`]);
+  const zerada54 = Array.from({length: 54}, (_, i) => [`Z${i}`, '', '', '', 0, 0, 0, '', `API_Z${i}`]);
+
+  ctx.__set({
+    conquistasSync: {'999': {n: 'BG3', tot: 54, done: 54, ult: 200, platina: 1, achs: parcial5}},
+    steamLocal: {'999': {n: 'BG3', tot: 54, done: 0, ult: 100, achs: zerada54}}
+  });
+  const entMapa = ctx.conquistasMapaRaw()['999'];
+  assert.equal(entMapa.tot, 54, 'Item 14 mapa: tot=54');
+  assert.equal(entMapa.done, 54, 'Item 14 mapa: done=54 (nao 5)');
+  assert.equal(entMapa.platina, 1, 'Item 14 mapa: platina preservada');
+
+  const cur = ctx.mesclarEntradaConquistaCurada(
+    {n: 'BG3', tot: 54, done: 54, ult: 200, platina: 1, achsStr: JSON.stringify(parcial4de5)},
+    {n: 'BG3', tot: 54, done: 0, ult: 100, achsStr: JSON.stringify(zerada54)});
+  assert.equal(cur.tot, 54, 'Item 14 curada: nao colapsa para tot=5');
+  assert.ok(cur.done >= 53, 'Item 14 curada: done nao desaba para 4 (done=' + cur.done + ')');
+});
+
+teste('AUD12-15: flip pro resumo nunca descarta lista completa 53/54 (preserva 54 itens, 53 donos e datas)', () => {
+  const ctx = criarContextoConquistas();
+  const parcial5 = Array.from({length: 5}, (_, i) => [`P${i}`, '', '', '', 0, 1, 100, '', `API_P${i}`]);
+  const completa53 = Array.from({length: 54}, (_, i) =>
+    [`C${i}`, '', '', '', 0, i < 53 ? 1 : 0, i < 53 ? 1700000000 + i : 0, '', `API_C${i}`]);
+  const entParcial = {n: 'BG3', tot: 54, done: 54, ult: 200, platina: 1, achsStr: JSON.stringify(parcial5)};
+  const entComp = {n: 'BG3', tot: 54, done: 53, ult: 300, achsStr: JSON.stringify(completa53)};
+
+  const m = ctx.mesclarEntradaConquista(entParcial, entComp);
+  const lista = JSON.parse(m.achsStr);
+  assert.equal(lista.length, 54, 'Item 15: nunca encolhe para lista de 5');
+  assert.equal(lista.filter(a => a[5]).length, 53, 'Item 15: todos os 53 donos preservados');
+  assert.equal(lista[10][6], 1700000010, 'Item 15: datas originais preservadas');
+
+  ctx.__set({conquistasSync: {'501': entParcial}, steamLocal: {'501': {...entComp, achs: completa53}}});
+  ctx.invalidarCacheConquistas();
+  const mapaEnt = ctx.conquistasMapaRaw()['501'];
+  assert.equal(mapaEnt.achs.length, 54, 'Item 15 mapa: preserva lista completa de 54');
+  assert.equal(mapaEnt.achs.filter(a => a[5]).length, 53, 'Item 15 mapa: 53 donos preservados');
+});
+
+teste('AUD12-16: DLC na cauda antes de sem-id nao ganha done, oculto duplicado nao rouba done e tot atualiza na recusa', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const mk = (nome, id, done) => [nome, '', '', '', 0, done ? 1 : 0, done ? 100 : 0, '', id || ''];
+
+  // (a) Cauda final: DLC inserido ANTES dos 10 sem-identidade no fim (API_0..9 seguidos por 4 DLC e depois EN_10..19)
+  const antA = Array.from({length: 20}, (_, i) => i < 10 ? mk('PT_' + i, 'API_' + i, true) : mk('PT_' + i, '', i < 15));
+  const novaCauda = [
+    ...Array.from({length: 10}, (_, i) => mk('EN_' + i, 'API_' + i, false)),
+    ...Array.from({length: 4}, (_, i) => mk('DLC_' + i, 'DLC_' + i, false)),
+    ...Array.from({length: 10}, (_, i) => mk('EN_' + (10 + i), 'API_' + (10 + i), false))
+  ];
+  const mA = ctx.mesclarEntradaConquista(
+    {n: 'J', tot: 20, done: 15, ult: 100, achsStr: JSON.stringify(antA)},
+    {n: 'J', tot: 24, done: 0, ult: 200, achsStr: JSON.stringify(novaCauda)});
+  const lA = JSON.parse(mA.achsStr);
+  assert.equal(lA.filter(a => a[8].startsWith('DLC_') && a[5]).length, 0,
+    'Item 16a: DLC inserido na cauda antes do bloco final nao ganha desbloqueio');
+  assert.equal(lA.filter(a => a[5]).length, 15, 'Item 16a: done preservado');
+  assert.equal(mA.tot, 24, 'Item 16c: adocao recusada ainda atualiza tot=24 sem congelar lista antiga');
+
+  // (b) Trofeu oculto duplicado inserido no segmento entre ancoras
+  const antDup = [
+    mk('A0', 'API_0', true), mk('Oculto', '', true), mk('Oculto', '', false), mk('A9', 'API_9', false)
+  ];
+  const novaDup = [
+    mk('A0', 'API_0', false), mk('Oculto', 'DLC_HID', false), mk('Oculto', 'API_H1', false),
+    mk('Oculto', 'API_H2', false), mk('A9', 'API_9', false)
+  ];
+  const mDup = ctx.mesclarEntradaConquista(
+    {n: 'J', tot: 4, done: 2, ult: 100, achsStr: JSON.stringify(antDup)},
+    {n: 'J', tot: 5, done: 0, ult: 200, achsStr: JSON.stringify(novaDup)});
+  const lDup = JSON.parse(mDup.achsStr);
+  assert.equal(lDup.filter(a => a[8] === 'DLC_HID' && a[5]).length, 0,
+    'Item 16b: trofeu oculto duplicado inserido no segmento nao recebe done do outro oculto');
+  assert.equal(lDup.filter(a => a[5]).length, 2, 'Item 16b: nenhum desbloqueio perdido');
 });
 
 rodarTestes();

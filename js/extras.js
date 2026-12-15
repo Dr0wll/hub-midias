@@ -352,7 +352,7 @@ function coletarDiagnostico(){
       const campo = String(c?.caminho || '').split('|').pop() || '';
       const segredo = typeof nomeSegredoSync === 'function'
         ? nomeSegredoSync(campo)
-        : /token|secret|senha|password|apikey|privatekey|bearer|credential|credencial|cred|sess|login|npsso|sgdb|psnkey|chave|oauth|authorization|cookie|session|jwt|authenticator|autenticador|refresh|access|acesso|loginsecure|steamguard|palavradepasse|reseturl|recoveryurl|signedurl|presignedurl|creditcard|cardnumber|bankaccount|keypair|certificado|cartao|passaporte|passport|cvc|ssn|(?:key|pass|acesso|access|auth|token|secret|senha|chave|codigo|refresh|login|cred|sess)(?:valor|value)/.test(campo.toLowerCase().replace(/[^a-z0-9]/g, ''));
+        : /token|secret|senha|password|apikey|privatekey|bearer|credential|credencial|cred|sess|login|npsso|sgdb|psnkey|chave|oauth|authorization|cookie|session|jwt|authenticator|autenticador|refresh|access|acesso|loginsecure|steamguard|palavradepasse|reseturl|recoveryurl|signedurl|presignedurl|creditcard|cardnumber|bankaccount|keypair|certificado|cartao|passaporte|passport|cvc|ssn|pw|tkn|keydata|recoveryphrase|magicurl|contabancaria|mycred|userpass|(?:key|pass|acesso|access|auth|token|secret|senha|chave|codigo|refresh|login|cred|sess|pw|tkn)(?:valor|value)/.test(campo.toLowerCase().replace(/[^a-z0-9]/g, ''));
       if (segredo) return {...c, local: '[oculto]', remoto: '[oculto]'};
       const limparValor = v => {
         if (typeof v === 'string') {

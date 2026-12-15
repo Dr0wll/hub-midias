@@ -355,11 +355,11 @@ const SEGREDO_PERMITIDOS_ENTRADA = new Set(['keyantiga', 'chaveantiga', 'author'
   'refreshrate', 'refreshinterval', 'codename', 'zipcode', 'countrycode', 'codigopostal', 'cookieconsent',
   'playsession', 'sessionduration', 'isprivate', 'privateprofile', 'secretending', 'palavrachave',
   'authprovider', 'worldseed', 'publickey', 'shortcutkey', 'tokencount', 'tmdbid', 'gamepass',
-  'seasonpass', 'battlepass']);
-/* Rodada 2/3: allowlist EXATA (authorToken/secretariaToken nao passam),
-   acentos normalizados e casamento por segmento camel/snake
-   (sessionId, igdbTok, userPin, otpCode) alem das variantes coladas e
-   familias cred/sess/login. As tres copias (concluidas/firebase/syncmerge)
+  'seasonpass', 'battlepass', 'compass', 'bypass', 'surpass', 'trespass', 'overpass', 'underpass']);
+/* Rodada 2/3/4: allowlist EXATA (authorToken/secretariaToken nao passam),
+   acentos normalizados e casamento por segmento camel/snake,
+   familias cred/sess/login, colados/plurais (mycred, logins, userpass, pw, tkn)
+   e texto livre/headers. As tres copias (concluidas/firebase/syncmerge)
    sao identicas e testadas na mesma tabela. */
 function nomeSegredoEntrada(k){
   if (typeof k !== 'string') return false;
@@ -370,7 +370,7 @@ function nomeSegredoEntrada(k){
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const segSecretos = new Set(['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'pwd',
+  const segSecretos = new Set(['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'pwd', 'pw', 'tkn',
     'apikey', 'bearer', 'credential', 'credentials', 'credencial', 'credenciais', 'cred', 'creds',
     'npsso', 'sgdb', 'psnkey', 'chave', 'oauth', 'private', 'auth', 'authentication', 'authorization',
     'autenticacao', 'autorizacao', 'cookie', 'session', 'sessao', 'sessid', 'phpsessid', 'sess', 'login',
@@ -380,8 +380,6 @@ function nomeSegredoEntrada(k){
     'csrf', 'xsrf', 'dsn', 'psk', 'cvv', 'cvc', 'iban', 'cpf', 'ssn', 'passport', 'passaporte',
     'certificado', 'certificate', 'cartao', 'keypair', 'connectionstring', 'databaseurl', 'redisurl',
     'mongouri', 'dbpass', 'authenticator', 'autenticador', 'refresh', 'access', 'acesso']);
-  /* Segmento com sufixo numerico (tok2, auth2, jwt2, otp2, key2, pass1, cred1, login123) conta
-     pela base. */
   const baseSeg = s => s.replace(/\d+$/, '');
   if (segmentos.some(s => segSecretos.has(s) || segSecretos.has(baseSeg(s)))) return true;
   if (segmentos.length > 1 && baseSeg(segmentos[segmentos.length - 1]) === 'key') return true;
@@ -395,13 +393,16 @@ function nomeSegredoEntrada(k){
     'databaseurl', 'redisurl', 'mongouri', 'codigo', 'semente', 'autenticador', 'verificacao',
     'webhook', 'palavrapasse', 'palavradepasse', 'linkmagico', 'magiclink', 'resetlink', 'reseturl',
     'recoveryurl', 'signedurl', 'presignedurl', 'steamguard', 'dadosbancarios', 'cartaocredito',
-    'creditcard', 'cardnumber', 'numerocartao', 'bankaccount', 'keypair', 'certificado', 'cartao',
-    'passaporte', 'passport', 'authenticator', 'loginsecure'].some(x => norm.includes(x))) return true;
-  if (/^(auth|private|jwt|otp|pwd|pin|sig|code|hmac|tok|key|pass|cred|sess|login|totp|mfa|seed|csrf|xsrf|dsn|psk|cvv|cvc|iban|cpf|ssn|acesso|access|refresh|codigo|secure)\d*$/.test(norm)) return true;
+    'creditcard', 'cardnumber', 'numerocartao', 'bankaccount', 'contabancaria', 'keypair', 'certificado',
+    'cartao', 'passaporte', 'passport', 'authenticator', 'loginsecure', 'login', 'keydata', 'keyinfo',
+    'keyraw', 'keyval', 'keymaterial', 'recoveryphrase', 'seedphrase', 'secretphrase', 'magicurl',
+    'inviteurl', 'verifyurl', 'confirmurl'].some(x => norm.includes(x))) return true;
+  if (/^(auth|private|jwt|otp|pwd|pw|tkn|pin|sig|code|hmac|tok|key|pass|cred|creds|sess|login|totp|mfa|seed|csrf|xsrf|dsn|psk|cvv|cvc|iban|cpf|ssn|acesso|access|refresh|codigo|secure)\d*$/.test(norm)) return true;
   if (['2fa'].includes(norm)) return true;
-  /* Colado sem separador: radical curto + value/valor/code/id (ou inverso), sufixo key. */
-  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)(value|valor|code|id)$/.test(norm)) return true;
-  if (/^(value|valor)(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)$/.test(norm)) return true;
+  if (/(?:cred|creds)\d*$/.test(norm)) return true;
+  if (norm.length > 4 && norm.endsWith('pass')) return true;
+  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|tkn|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)(value|valor|code|id)$/.test(norm)) return true;
+  if (/^(value|valor)(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|tkn|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)$/.test(norm)) return true;
   if (norm.length > 3 && norm.endsWith('key')
       && !['hotkey', 'monkey', 'donkey', 'hockey', 'turkey'].includes(norm)) return true;
   return false;
@@ -410,7 +411,7 @@ function limparValoresSegredoEntrada(texto){
   if (typeof texto !== 'string' || !texto) return texto;
   return texto
     .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[oculto]')
-    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[oculto]')
+    .replace(/\b((?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[oculto]')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[oculto]')
     .replace(/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g, '[oculto]')
     .replace(/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}\b/g, '[oculto]')
@@ -419,7 +420,10 @@ function limparValoresSegredoEntrada(texto){
     .replace(/\bAIza[0-9A-Za-z_-]{30,}\b/g, '[oculto]')
     .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[oculto]')
     .replace(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, '[oculto]')
-    .replace(/\b(token|api_?key|secret|password|senha|npsso|psn_?key|sgdb_?key|access_?token|refresh_?token|auth_?token|session_?id|cred|login_?secure)\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{8,}["']?/gi, '$1=[oculto]');
+    .replace(/(?<![A-Za-z0-9-])((?:Set-)?Cookie\s*:\s*)[^\r\n|]+/gi, '$1[oculto]')
+    .replace(/(?<![A-Za-z0-9-])((?:X-(?:Api|Auth|Hub|SGDB|Secret|Access|Session|Token)[A-Za-z0-9-]*|Authorization)\s*:\s*)[^\s\r\n"'|]+/gi, '$1[oculto]')
+    .replace(/(?<![A-Za-z0-9_])(otp|pin|codigo|c[oó]digo|totp|mfa|2fa)\s*[:=]\s*["']?[A-Za-z0-9._~+/-]{4,}["']?/gi, '$1=[oculto]')
+    .replace(/(?<![A-Za-z0-9])([A-Za-z0-9_-]*(?:token|secret|api_?key|password|passwd|senha|npsso|psn_?key|sgdb_?key|session_?id|sess_?id|cred|login_?secure))\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{6,}["']?/gi, '$1=[oculto]');
 }
 /* URL conhecida (psnWorker/banner/capa/video) com userinfo ou parametro
    sensivel (?api_key=) nao vaza: limpa userinfo, parametros sensiveis e
@@ -446,8 +450,8 @@ function limparUrlSegredoEntrada(v){
         try { dec = decodeURIComponent(seg); } catch {}
         const eq = dec.indexOf('=');
         if (eq > 0 && nomeSegredoEntrada(dec.slice(0, eq))) continue;
-        const minSeg = /^(otp|pin|token|auth|totp|mfa|code|codigo)$/i.test(dec) ? 6 : 8;
-        if ((nomeSegredoEntrada(dec) || /^(reset|confirm|confirmar|redefinir|recuperar|magic|verify|login|cred|sess|convite|invite)$/i.test(dec)) && segs[i + 1] && segs[i + 1].length >= minSeg) { i++; continue; }
+        const minSeg = /^(2fa|otp|pin|token|auth|totp|mfa|code|codigo|recovery)$/i.test(dec) ? 6 : 8;
+        if ((nomeSegredoEntrada(dec) || /^(reset|confirm|confirmar|redefinir|recuperar|magic|verify|recovery|login|cred|sess|convite|invite|2fa)$/i.test(dec)) && segs[i + 1] && segs[i + 1].length >= minSeg) { i++; continue; }
         limpos.push(seg);
       }
       return origem + limpos.join('/');
@@ -461,13 +465,15 @@ function limparUrlSegredoEntrada(v){
         const norm = dec.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
           .toLowerCase().replace(/[^a-z0-9]/g, '');
         return !(norm === 'key' || ['sig', 'signature', 'keypairid', 'phpsessid',
-          'code', 'hmac', 'xamzsignature', 'xamzcredential', 'xamzsecuritytoken'].includes(norm)
+          'code', 'hmac', 'xamzsignature', 'xamzcredential', 'xamzsecuritytoken',
+          'reset', 'magic', 'invite', 'convite', 'verify', 'recovery', 'confirm',
+          'confirmar', 'redefinir', 'recuperar', '2fa'].includes(norm)
           || nomeSegredoEntrada(dec));
       });
       if (params.length) out = out + '?' + params.join('&');
     }
-    if (fragmento && (/(?:token|secret|api_?key|auth|password|session|cookie|jwt|otp|pin|chave|credential|signature|sig|code|hmac|sess|cred|senha|segredo|codigo|sessao|assinatura|credencial|acesso|verificacao|authenticator|refresh|access|loginsecure|steamloginsecure|convite|invite|(?:key|pass|acesso|access|auth|token|secret|senha|chave|codigo|refresh|login|cred|sess)(?:valor|value))=/i.test(fragmento)
-        || /^#\/?(?:otp|pin|token|auth|totp|mfa|code|codigo)\/[A-Za-z0-9._~%+-]{6,}/i.test(fragmento)
+    if (fragmento && (/(?:token|secret|api_?key|auth|password|session|cookie|jwt|otp|pin|chave|credential|signature|sig|code|hmac|sess|cred|senha|segredo|codigo|sessao|assinatura|credencial|acesso|verificacao|authenticator|refresh|access|loginsecure|steamloginsecure|convite|invite|reset|magic|verify|recovery|confirm|confirmar|redefinir|recuperar|2fa|(?:key|pass|acesso|access|auth|token|secret|senha|chave|codigo|refresh|login|cred|sess|pw|tkn)(?:valor|value))=/i.test(fragmento)
+        || /^#\/?(?:2fa|otp|pin|token|auth|totp|mfa|code|codigo)\/[A-Za-z0-9._~%+-]{6,}/i.test(fragmento)
         || /^#\/?(?:reset|senha|password|recovery|confirm|verify|magic|login|cred|sess|convite|invite|redefinir|confirmar|recuperar|segredo|refresh|access|authenticator)\/[A-Za-z0-9._~%+-]{8,}/i.test(fragmento))) {
       fragmento = '';
     }
@@ -475,9 +481,7 @@ function limparUrlSegredoEntrada(v){
   };
   const s = v.trim();
   if (/^[a-z][a-z0-9+.-]*:\/\/[^\s]+$/i.test(s)) return limparValoresSegredoEntrada(limparUma(s));
-  /* URL embutida em texto livre (nota) ou protocol-relative: limpa so
-     os parametros/segmentos sensiveis, sem mutilar a nota legitima. */
-  const urlsLimpas = v.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar|login|cred|sess|convite|invite|otp|pin)[=\/][^\s"'<>]*))/gi, m => {
+  const urlsLimpas = v.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar|recovery|login|cred|sess|convite|invite|magic|verify|otp|pin|2fa)[=\/][^\s"'<>]*))/gi, m => {
     const pont = /[.,;)\]]+$/.exec(m);
     const sufixo = pont ? pont[0] : '';
     const corpo = sufixo ? m.slice(0, -sufixo.length) : m;
@@ -746,14 +750,40 @@ function hashEntradaTexto(texto){
    determinístico derivado do conteúdo, igual nos dois aparelhos. Tipo
    errado em campo conhecido é sanitizado (itens string -> []), nunca
    preservado cru quebrando push/includes. */
+function tamFsEntrada(v){
+  if (v === null || typeof v === 'boolean') return 1;
+  if (typeof v === 'number') return 8;
+  if (typeof v === 'string') {
+    let b = v.length;
+    try { b = new TextEncoder().encode(v).length; } catch {}
+    return b + 1;
+  }
+  if (Array.isArray(v)) {
+    let t = 16;
+    for (const el of v) t += tamFsEntrada(el);
+    return t;
+  }
+  if (v && typeof v === 'object') {
+    let t = 32;
+    for (const [k, val] of Object.entries(v)) {
+      let bk = k.length;
+      try { bk = new TextEncoder().encode(k).length; } catch {}
+      t += bk + 1 + tamFsEntrada(val);
+    }
+    return t;
+  }
+  return 1;
+}
 function sanitizarColecoes(raw){
   if (!Array.isArray(raw)) return [];
   const out = [];
   const idsVistos = new Set();
   const orcamentoDesconhecidos = {restante: 65536};
   let totalItens = 0;
+  let bytesFsRestantes = 750 * 1024;
   for (const c of raw.slice(0, 500)) {
     if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
+    if (bytesFsRestantes < 128) break;
     const nome = (typeof c.nome === 'string' && c.nome.trim())
       ? corteBemFormadoEntrada(limparUrlSegredoEntrada(c.nome.trim().slice(0, 120))) : 'Coleção sem nome';
     let itens = [];
@@ -772,7 +802,11 @@ function sanitizarColecoes(raw){
     idsVistos.add(id);
     const outC = {id, nome, itens};
     preservarDesconhecidosEntrada(c, outC, new Set(['id', 'nome', 'itens']), Math.min(4096, orcamentoDesconhecidos.restante));
-    orcamentoDesconhecidos.restante -= JSON.stringify(outC).length;
+    while (tamFsEntrada(outC) > bytesFsRestantes && outC.itens.length > 0) outC.itens.pop();
+    const fsTam = tamFsEntrada(outC);
+    if (fsTam > bytesFsRestantes) break;
+    bytesFsRestantes -= fsTam;
+    orcamentoDesconhecidos.restante -= Math.min(orcamentoDesconhecidos.restante, fsTam);
     out.push(outC);
   }
   return out;
@@ -1245,7 +1279,7 @@ function aplicarDadosBackup(d, opts = {}){
   if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();
   const dataRaw = d.exportado || d.exportadoEm || d.geradoEm;
   const parsedTs = dataRaw ? Date.parse(dataRaw) : NaN;
-  const tsBackup = (Number.isFinite(parsedTs) && parsedTs > 0) ? Math.min(parsedTs, agoraMs) : agoraMs;
+  const tsBackup = (Number.isFinite(parsedTs) && parsedTs > 0) ? Math.min(parsedTs, agoraMs) : 1;
   /* Carimbos/picos do import nascem ja, mas o ENVIO so agenda depois da
      persistencia confirmada no IndexedDB (importarBackup chama
      agendarEnvioImport): timer de 800ms partindo antes da confirmacao

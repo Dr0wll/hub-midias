@@ -126,11 +126,11 @@ const SEGREDO_PERMITIDOS_FB = new Set(['keyantiga', 'chaveantiga', 'author', 'au
   'refreshrate', 'refreshinterval', 'codename', 'zipcode', 'countrycode', 'codigopostal', 'cookieconsent',
   'playsession', 'sessionduration', 'isprivate', 'privateprofile', 'secretending', 'palavrachave',
   'authprovider', 'worldseed', 'publickey', 'shortcutkey', 'tokencount', 'tmdbid', 'gamepass',
-  'seasonpass', 'battlepass']);
-/* Rodada 2/3: allowlist EXATA (authorToken/secretariaToken nao passam),
-   acentos normalizados e casamento por segmento camel/snake
-   (sessionId, igdbTok, userPin, otpCode) alem das variantes coladas e
-   familias cred/sess/login. As tres copias (concluidas/firebase/syncmerge)
+  'seasonpass', 'battlepass', 'compass', 'bypass', 'surpass', 'trespass', 'overpass', 'underpass']);
+/* Rodada 2/3/4: allowlist EXATA (authorToken/secretariaToken nao passam),
+   acentos normalizados e casamento por segmento camel/snake,
+   familias cred/sess/login, colados/plurais (mycred, logins, userpass, pw, tkn)
+   e texto livre/headers. As tres copias (concluidas/firebase/syncmerge)
    sao identicas e testadas na mesma tabela. */
 function nomeSegredoFb(k){
   if (typeof k !== 'string') return false;
@@ -141,7 +141,7 @@ function nomeSegredoFb(k){
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-  const segSecretos = new Set(['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'pwd',
+  const segSecretos = new Set(['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'pwd', 'pw', 'tkn',
     'apikey', 'bearer', 'credential', 'credentials', 'credencial', 'credenciais', 'cred', 'creds',
     'npsso', 'sgdb', 'psnkey', 'chave', 'oauth', 'private', 'auth', 'authentication', 'authorization',
     'autenticacao', 'autorizacao', 'cookie', 'session', 'sessao', 'sessid', 'phpsessid', 'sess', 'login',
@@ -151,8 +151,6 @@ function nomeSegredoFb(k){
     'csrf', 'xsrf', 'dsn', 'psk', 'cvv', 'cvc', 'iban', 'cpf', 'ssn', 'passport', 'passaporte',
     'certificado', 'certificate', 'cartao', 'keypair', 'connectionstring', 'databaseurl', 'redisurl',
     'mongouri', 'dbpass', 'authenticator', 'autenticador', 'refresh', 'access', 'acesso']);
-  /* Segmento com sufixo numerico (tok2, auth2, jwt2, otp2, key2, pass1, cred1, login123) conta
-     pela base. */
   const baseSeg = s => s.replace(/\d+$/, '');
   if (segmentos.some(s => segSecretos.has(s) || segSecretos.has(baseSeg(s)))) return true;
   if (segmentos.length > 1 && baseSeg(segmentos[segmentos.length - 1]) === 'key') return true;
@@ -166,13 +164,16 @@ function nomeSegredoFb(k){
     'databaseurl', 'redisurl', 'mongouri', 'codigo', 'semente', 'autenticador', 'verificacao',
     'webhook', 'palavrapasse', 'palavradepasse', 'linkmagico', 'magiclink', 'resetlink', 'reseturl',
     'recoveryurl', 'signedurl', 'presignedurl', 'steamguard', 'dadosbancarios', 'cartaocredito',
-    'creditcard', 'cardnumber', 'numerocartao', 'bankaccount', 'keypair', 'certificado', 'cartao',
-    'passaporte', 'passport', 'authenticator', 'loginsecure'].some(x => norm.includes(x))) return true;
-  if (/^(auth|private|jwt|otp|pwd|pin|sig|code|hmac|tok|key|pass|cred|sess|login|totp|mfa|seed|csrf|xsrf|dsn|psk|cvv|cvc|iban|cpf|ssn|acesso|access|refresh|codigo|secure)\d*$/.test(norm)) return true;
+    'creditcard', 'cardnumber', 'numerocartao', 'bankaccount', 'contabancaria', 'keypair', 'certificado',
+    'cartao', 'passaporte', 'passport', 'authenticator', 'loginsecure', 'login', 'keydata', 'keyinfo',
+    'keyraw', 'keyval', 'keymaterial', 'recoveryphrase', 'seedphrase', 'secretphrase', 'magicurl',
+    'inviteurl', 'verifyurl', 'confirmurl'].some(x => norm.includes(x))) return true;
+  if (/^(auth|private|jwt|otp|pwd|pw|tkn|pin|sig|code|hmac|tok|key|pass|cred|creds|sess|login|totp|mfa|seed|csrf|xsrf|dsn|psk|cvv|cvc|iban|cpf|ssn|acesso|access|refresh|codigo|secure)\d*$/.test(norm)) return true;
   if (['2fa'].includes(norm)) return true;
-  /* Colado sem separador: radical curto + value/valor/code/id (ou inverso), sufixo key. */
-  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)(value|valor|code|id)$/.test(norm)) return true;
-  if (/^(value|valor)(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)$/.test(norm)) return true;
+  if (/(?:cred|creds)\d*$/.test(norm)) return true;
+  if (norm.length > 4 && norm.endsWith('pass')) return true;
+  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|tkn|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)(value|valor|code|id)$/.test(norm)) return true;
+  if (/^(value|valor)(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pw|tkn|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)$/.test(norm)) return true;
   if (norm.length > 3 && norm.endsWith('key')
       && !['hotkey', 'monkey', 'donkey', 'hockey', 'turkey'].includes(norm)) return true;
   return false;
@@ -181,7 +182,7 @@ function limparValoresSegredoFb(texto){
   if (typeof texto !== 'string' || !texto) return texto;
   return texto
     .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[oculto]')
-    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[oculto]')
+    .replace(/\b((?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[oculto]')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[oculto]')
     .replace(/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g, '[oculto]')
     .replace(/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}\b/g, '[oculto]')
@@ -190,7 +191,10 @@ function limparValoresSegredoFb(texto){
     .replace(/\bAIza[0-9A-Za-z_-]{30,}\b/g, '[oculto]')
     .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[oculto]')
     .replace(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, '[oculto]')
-    .replace(/\b(token|api_?key|secret|password|senha|npsso|psn_?key|sgdb_?key|access_?token|refresh_?token|auth_?token|session_?id|cred|login_?secure)\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{8,}["']?/gi, '$1=[oculto]');
+    .replace(/(?<![A-Za-z0-9-])((?:Set-)?Cookie\s*:\s*)[^\r\n|]+/gi, '$1[oculto]')
+    .replace(/(?<![A-Za-z0-9-])((?:X-(?:Api|Auth|Hub|SGDB|Secret|Access|Session|Token)[A-Za-z0-9-]*|Authorization)\s*:\s*)[^\s\r\n"'|]+/gi, '$1[oculto]')
+    .replace(/(?<![A-Za-z0-9_])(otp|pin|codigo|c[oó]digo|totp|mfa|2fa)\s*[:=]\s*["']?[A-Za-z0-9._~+/-]{4,}["']?/gi, '$1=[oculto]')
+    .replace(/(?<![A-Za-z0-9])([A-Za-z0-9_-]*(?:token|secret|api_?key|password|passwd|senha|npsso|psn_?key|sgdb_?key|session_?id|sess_?id|cred|login_?secure))\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{6,}["']?/gi, '$1=[oculto]');
 }
 /* URL conhecida (psnWorker/banner/capa/video) com userinfo ou parametro
    sensivel (?api_key=) nao vaza: limpa userinfo, parametros sensiveis e
@@ -217,8 +221,8 @@ function limparUrlSegredoFb(v){
         try { dec = decodeURIComponent(seg); } catch {}
         const eq = dec.indexOf('=');
         if (eq > 0 && nomeSegredoFb(dec.slice(0, eq))) continue;
-        const minSeg = /^(otp|pin|token|auth|totp|mfa|code|codigo)$/i.test(dec) ? 6 : 8;
-        if ((nomeSegredoFb(dec) || /^(reset|confirm|confirmar|redefinir|recuperar|magic|verify|login|cred|sess|convite|invite)$/i.test(dec)) && segs[i + 1] && segs[i + 1].length >= minSeg) { i++; continue; }
+        const minSeg = /^(2fa|otp|pin|token|auth|totp|mfa|code|codigo|recovery)$/i.test(dec) ? 6 : 8;
+        if ((nomeSegredoFb(dec) || /^(reset|confirm|confirmar|redefinir|recuperar|magic|verify|recovery|login|cred|sess|convite|invite|2fa)$/i.test(dec)) && segs[i + 1] && segs[i + 1].length >= minSeg) { i++; continue; }
         limpos.push(seg);
       }
       return origem + limpos.join('/');
@@ -232,13 +236,15 @@ function limparUrlSegredoFb(v){
         const norm = dec.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
           .toLowerCase().replace(/[^a-z0-9]/g, '');
         return !(norm === 'key' || ['sig', 'signature', 'keypairid', 'phpsessid',
-          'code', 'hmac', 'xamzsignature', 'xamzcredential', 'xamzsecuritytoken'].includes(norm)
+          'code', 'hmac', 'xamzsignature', 'xamzcredential', 'xamzsecuritytoken',
+          'reset', 'magic', 'invite', 'convite', 'verify', 'recovery', 'confirm',
+          'confirmar', 'redefinir', 'recuperar', '2fa'].includes(norm)
           || nomeSegredoFb(dec));
       });
       if (params.length) out = out + '?' + params.join('&');
     }
-    if (fragmento && (/(?:token|secret|api_?key|auth|password|session|cookie|jwt|otp|pin|chave|credential|signature|sig|code|hmac|sess|cred|senha|segredo|codigo|sessao|assinatura|credencial|acesso|verificacao|authenticator|refresh|access|loginsecure|steamloginsecure|convite|invite|(?:key|pass|acesso|access|auth|token|secret|senha|chave|codigo|refresh|login|cred|sess)(?:valor|value))=/i.test(fragmento)
-        || /^#\/?(?:otp|pin|token|auth|totp|mfa|code|codigo)\/[A-Za-z0-9._~%+-]{6,}/i.test(fragmento)
+    if (fragmento && (/(?:token|secret|api_?key|auth|password|session|cookie|jwt|otp|pin|chave|credential|signature|sig|code|hmac|sess|cred|senha|segredo|codigo|sessao|assinatura|credencial|acesso|verificacao|authenticator|refresh|access|loginsecure|steamloginsecure|convite|invite|reset|magic|verify|recovery|confirm|confirmar|redefinir|recuperar|2fa|(?:key|pass|acesso|access|auth|token|secret|senha|chave|codigo|refresh|login|cred|sess|pw|tkn)(?:valor|value))=/i.test(fragmento)
+        || /^#\/?(?:2fa|otp|pin|token|auth|totp|mfa|code|codigo)\/[A-Za-z0-9._~%+-]{6,}/i.test(fragmento)
         || /^#\/?(?:reset|senha|password|recovery|confirm|verify|magic|login|cred|sess|convite|invite|redefinir|confirmar|recuperar|segredo|refresh|access|authenticator)\/[A-Za-z0-9._~%+-]{8,}/i.test(fragmento))) {
       fragmento = '';
     }
@@ -246,9 +252,7 @@ function limparUrlSegredoFb(v){
   };
   const s = v.trim();
   if (/^[a-z][a-z0-9+.-]*:\/\/[^\s]+$/i.test(s)) return limparValoresSegredoFb(limparUma(s));
-  /* URL embutida em texto livre (nota) ou protocol-relative: limpa so
-     os parametros/segmentos sensiveis, sem mutilar a nota legitima. */
-  const urlsLimpas = v.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar|login|cred|sess|convite|invite|otp|pin)[=\/][^\s"'<>]*))/gi, m => {
+  const urlsLimpas = v.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar|recovery|login|cred|sess|convite|invite|magic|verify|otp|pin|2fa)[=\/][^\s"'<>]*))/gi, m => {
     const pont = /[.,;)\]]+$/.exec(m);
     const sufixo = pont ? pont[0] : '';
     const corpo = sufixo ? m.slice(0, -sufixo.length) : m;
@@ -718,6 +722,53 @@ function aplicarOrcamentoPrincipal(dadosBrutos, limite = LIMITE_DOC_FIRESTORE, o
       avisos.push(aviso);
     }
   }
+  // 4b. Colecoes acima do limite Firestore: remove desconhecidos, poda itens
+  //     excedentes e mantem o prefixo que cabe no limite em vez de derrubar a secao inteira.
+  if (excesso > 0 && Array.isArray(dados.colecoes) && dados.colecoes.length) {
+    let segurouCol = false;
+    const colConhecidas = new Set(['id', 'nome', 'itens']);
+    const descCol = [];
+    dados.colecoes.forEach(col => {
+      if (!col || typeof col !== 'object') return;
+      for (const k of Object.keys(col)) {
+        if (!colConhecidas.has(k)) {
+          descCol.push({col, k, tamanho: tamanhoFirestoreFb(col[k]) + bytesTextoFb(k) + 1});
+        }
+      }
+    });
+    for (const dCol of escolherCortes(descCol)) {
+      if (excesso <= 0) break;
+      cortar(dCol.tamanho);
+      delete dCol.col[dCol.k];
+      segurouCol = true;
+    }
+    if (excesso > 0) {
+      const porItens = dados.colecoes
+        .filter(c => c && typeof c === 'object' && Array.isArray(c.itens) && c.itens.length > 0)
+        .map(c => ({c, tam: tamanhoFirestoreFb(c.itens)}))
+        .sort((a, b) => b.tam - a.tam);
+      for (const {c} of porItens) {
+        if (excesso <= 0) break;
+        while (c.itens.length > 0 && excesso > 0) {
+          const remItem = c.itens.pop();
+          excesso -= tamanhoFirestoreFb(remItem);
+          segurouCol = true;
+        }
+      }
+    }
+    if (excesso > 0) {
+      while (dados.colecoes.length > 1 && excesso > 0) {
+        const remCol = dados.colecoes.pop();
+        cortar(tamanhoFirestoreFb(remCol));
+        segurouCol = true;
+      }
+    }
+    if (segurouCol) {
+      excesso = tamanhoFirestoreFb(dados) + 32 - limite;
+      segurouDados = true;
+      avisos.push('parte das coleções segurada por tamanho (fica neste aparelho)');
+    }
+  }
   // 5. Secao inteira omitida, maior primeiro (ausente != vazia)
   if (excesso > 0) {
     const secoes = escolherCortes(['colecoes', 'conquistas', 'fontes', 'perfil', 'conquistasCfg',
@@ -1120,9 +1171,10 @@ function gravarGuardaPicos(novosPicos){
   if (!novosPicos || typeof novosPicos !== 'object') return;
   const limpos = {};
   for (const [k, v] of Object.entries(novosPicos)) {
-    if (k.length > 60) continue;
-    /* Assinaturas dos perdidos ja contados (anti-salami idempotente). */
-    if (k.endsWith('#perdidosIds') && typeof v === 'string' && v.length <= 32768) {
+    if (k.length > 80) continue;
+    /* Assinaturas dos perdidos ja contados (anti-salami idempotente) e
+       timestamps acumulados de ritmo humano das fatias. */
+    if ((k.endsWith('#perdidosIds') || k.endsWith('#ids')) && typeof v === 'string' && v.length <= 65536) {
       limpos[k] = v;
       continue;
     }
@@ -1399,13 +1451,24 @@ function registrarCarimbosLocais(){
   gravarSyncLocal();
 }
 function syncImportacaoConcluida(tsImport, opts = {}){
-  const agora = agoraSync();
-  const ts = (Number.isFinite(tsImport) && tsImport > 0) ? Math.min(tsImport, agora) : agora;
+  const ts = (Number.isFinite(tsImport) && tsImport > 0) ? Math.min(tsImport, agoraSync()) : 1;
   const atualLocal = dadosLocaisSync();
-  syncCarimbos = typeof syncCarimbar === 'function' ? syncCarimbar(syncBase || {}, atualLocal, ts, {}) : {};
+  const mapaAtual = typeof syncAchatar === 'function' ? syncAchatar(atualLocal) : null;
+  const mapaPrev = (syncUltimoLocal && typeof syncAchatar === 'function') ? syncAchatar(syncUltimoLocal) : null;
+  const carPreservados = {};
+  if (mapaAtual && mapaPrev && typeof syncIgual === 'function') {
+    Object.entries(syncCarimbos || {}).forEach(([c, v]) => {
+      const nv = Number(v);
+      if (!(nv > 0) || c.endsWith('|__destrave')) return;
+      if (syncIgual(mapaPrev.get(c), mapaAtual.get(c))) carPreservados[c] = nv;
+    });
+  }
+  syncCarimbos = typeof syncCarimbar === 'function'
+    ? syncCarimbar(syncBase || {}, atualLocal, ts, carPreservados, syncUltimoLocal || null)
+    : {};
   /* Import é ação decidida pelo Pedro: marca guarda de campos com tsBackup
-     (nunca "agora") para não pedir destrave em seguida nem vencer edições
-     mais novas do outro aparelho. */
+     (ou sentinela 1 quando sem data, nunca "agora") para não pedir destrave
+     em seguida nem vencer edições mais novas do outro aparelho. */
   ['edicoes', 'novos', 'colecoes'].forEach(sec => {
     syncCarimbos[`guarda|${sec}|__destrave`] = ts;
   });
@@ -1447,7 +1510,7 @@ function marcarConqSeparadas(v){
    novos+edicao+capa+carimbos do item num documento só. O principal fica
    com as seções pequenas e o marcador itensSeparados. */
 let fbItensCol = null, fbItensUnsub = null, itensSeparados = false, fbItensPronto = false;
-let itensIndisponivel = false, itensMigracaoUltimaTentativa = 0, aguardandoItensParaEnviar = false;
+let itensIndisponivel = false, itensMigrando = false, itensMigracaoUltimaTentativa = 0, aguardandoItensParaEnviar = false;
 let ultimoPrincipalRemoto = undefined; // undefined = ainda não chegou; null = documento não existe
 const itensRemotosCache = new Map();
 let ultimaAssinaturaRemotoMontado = '';
@@ -1862,7 +1925,10 @@ function agendarEnvio(){
   clearTimeout(fbTimer);
   fbPendente = true;
   setSyncEstado('syncing', 'Sincronizando…');
-  if (fbDocPronto) fbTimer = setTimeout(enviarAgora, 800);
+  if (fbDocPronto) {
+    if (fbItensCol && !fbItensPronto && !itensIndisponivel) aguardandoItensParaEnviar = true;
+    else fbTimer = setTimeout(enviarAgora, 800);
+  }
 }
 /* Revisao manual da queda bloqueada (botao do Diagnostico): esquece a
    recusa guardada e tenta enviar de novo — a guarda repergunta na hora.
@@ -1885,7 +1951,11 @@ function enviarAgora(){
     return;
   }
   if (!fbDocRef || !fbDocPronto) return;
-  if (itensSeparados && fbItensCol && !fbItensPronto && !itensIndisponivel) { fbPendente = true; return; }
+  if ((fbItensCol && !fbItensPronto && !itensIndisponivel) || itensMigrando) {
+    fbPendente = true;
+    aguardandoItensParaEnviar = true;
+    return;
+  }
   if (fbEnvioAtivo) { fbReenviarApos = true; fbPendente = true; return; }
   clearTimeout(fbTimer);
   fbTimer = null;
@@ -2060,12 +2130,11 @@ function enviarAgora(){
               });
             } else if (a.campo) {
               /* Alerta de campo nao mexe no pico/acumulador de entidades;
-                 limpa apenas o acumulador salami de campos desta secao. */
+                 limpa acumuladores salami por lado e legado desta secao. */
               String(a.campo).split('+').filter(Boolean).forEach(campo => {
-                const pref = `c:${a.secao}.${campo}`;
-                delete picosReancorados[pref + '#mud'];
-                delete picosReancorados[pref + '#ids'];
-                delete picosReancorados[pref + '#anc'];
+                for (const pref of [`c:l:${a.secao}.${campo}`, `c:r:${a.secao}.${campo}`, `c:${a.secao}.${campo}`]) {
+                  for (const suf of ['#mud', '#ids', '#anc', '#t0', '#t1', '#comTs']) delete picosReancorados[pref + suf];
+                }
               });
             } else if (ehCfg(a)) {
               delete picosReancorados[a.secao];
@@ -2530,6 +2599,7 @@ function aplicarRemoto(d){
   let guardaRestaurar = {};
   let guardaRestaurarCampos = [];
   let guardaRestaurarCfg = null;
+  let guardaAlertas = [];
   /* Pico remoto: quem reancora e a guarda abaixo, pelo ritmo dos
      tombstones remotos (sem reancora cega no cruzamento da metade). */
   if (typeof aplicarGuardaEncolhimento === 'function') {
@@ -2549,6 +2619,7 @@ function aplicarRemoto(d){
     guardaRestaurar = guarda.restaurar || {};
     guardaRestaurarCampos = guarda.restaurarCampos || [];
     guardaRestaurarCfg = guarda.restaurarCfg || null;
+    guardaAlertas = guarda.alertas || [];
     gravarGuardaPicos(guarda.picos);
     if (guarda.alertas.length) {
       const agoraA = agoraSync();
@@ -2628,10 +2699,14 @@ function aplicarRemoto(d){
           && String(Object.hasOwn(n, 'key') ? n.key : n.id) === String(entidade));
         if (!item) return;
         if (secao === 'colecoes' && campo === 'itens') {
+          if (edLocalSobrevive(item.itens)) return;
           const atuais = Array.isArray(item.itens) ? item.itens.map(String) : [];
+          const localSet = Array.isArray(vLocal) ? new Set(vLocal.map(String)) : null;
+          const localAlterou = localSet !== null && !syncIgual(vBase, vLocal) && !guardaAlertas.some(a => a.secao === 'colecoes' && a.lado === 'local');
           const baseMembros = (Array.isArray(valor) ? valor : []).map(String).filter(mId =>
             !(idsNovosBase.has(mId) && !idsNovosFinal.has(mId))
-            && !(Number(lerMapaFb(carUnidos, `novos|${mId}|__excluido`)) > 0 && !idsNovosFinal.has(mId)));
+            && !(Number(lerMapaFb(carUnidos, `novos|${mId}|__excluido`)) > 0 && !idsNovosFinal.has(mId))
+            && (!localAlterou || localSet.has(mId)));
           const baseSet = new Set((Array.isArray(valor) ? valor : []).map(String));
           const extrasLocais = (Array.isArray(vLocal) ? vLocal.map(String) : [])
             .filter(mId => !baseSet.has(mId) && !(idsNovosBase.has(mId) && !idsNovosFinal.has(mId)));
@@ -2889,6 +2964,7 @@ async function migrarItensSeNecessario(dadosOpt, carimbosOpt, jaGuardado){
   itensMigracaoUltimaTentativa = Date.now();
   const sessaoMig = fbSessaoId;
   const tinhaItens = (enviados.novos || []).length > 0;
+  itensMigrando = true;
   try {
     const resMig = await enviarItensSeparados(fbItensCol, enviados, carimbosOpt || carimbosParaEnvio());
     if (resMig && resMig.segurados > 0) return false; // item segurado: segue legado, tenta de novo
@@ -2900,6 +2976,8 @@ async function migrarItensSeNecessario(dadosOpt, carimbosOpt, jaGuardado){
       syncUltimoErro = 'Migração de itens: ' + ((err && err.code) || '') + ' ' + ((err && err.message) || err);
     }
     return false;
+  } finally {
+    itensMigrando = false;
   }
   if (sessaoMig !== fbSessaoId) return false;
   const estavaIndisponivel = itensIndisponivel;
@@ -3027,8 +3105,8 @@ function tentarMigrarConquistasSeparadas(){
       setStatusFb('Para separar as conquistas e nunca encher o documento, atualize as regras do Firestore (Configurações > Sincronização e acesso > Copiar regras).');
     });
 }
-function ligarSync(uid){
-  desligarSync();
+function ligarSync(uid, opts = {}){
+  desligarSync({preservarRetry: !!opts.ehRetry});
   fbSessaoId++;
   const sessaoAtual = fbSessaoId;
   let uidSalvo = '';
@@ -3061,13 +3139,20 @@ function ligarSync(uid){
       setSyncEstado('err', 'Sem resposta do servidor');
     }
   }, 12000);
+  let cicloComErro = false;
+  const confirmarCanaisSaudaveis = () => {
+    if (!cicloComErro && fbDocPronto && (fbItensPronto || itensIndisponivel) && fbConqPronto) {
+      fbRetryTentativas = 0;
+    }
+  };
   const agendarReligarSync = (uidReligar, sessaoReligar) => {
+    cicloComErro = true;
     if (sessaoReligar !== fbSessaoId || fbUidAtual !== uidReligar || fbRetryTimer || fbRetryTentativas >= 3) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     const espera = [5000, 15000, 30000][fbRetryTentativas++] || 30000;
     fbRetryTimer = setTimeout(() => {
       fbRetryTimer = null;
-      if (sessaoReligar === fbSessaoId && fbUidAtual === uidReligar && fbDb) ligarSync(uidReligar);
+      if (sessaoReligar === fbSessaoId && fbUidAtual === uidReligar && fbDb) ligarSync(uidReligar, {ehRetry: true});
     }, espera);
   };
   let fbConqPrimeiroSnap = true;
@@ -3154,8 +3239,8 @@ function ligarSync(uid){
       }
     });
     if (!doServidor && (typeof navigator === 'undefined' || navigator.onLine !== false)) return;
-    if (doServidor) fbRetryTentativas = 0;
     fbConqPronto = true;
+    if (doServidor) confirmarCanaisSaudaveis();
     const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
     const idsNaNuvem = new Set((snap.docs || []).map(doc => typeof idDeDocItem === 'function' ? idDeDocItem(doc.id) : decodeURIComponent(doc.id)));
     const docsAtualPorId = new Map();
@@ -3256,6 +3341,7 @@ function ligarSync(uid){
     }
     fbItensPrimeiroSnap = false;
     fbItensPronto = true;
+    if (doServidor) confirmarCanaisSaudaveis();
     if (itensAplicarAoConfirmar) {
       itensAplicarAoConfirmar = false;
       /* Forca reaplicar do cache: a assinatura pode ja ter sido marcada
@@ -3306,6 +3392,7 @@ function ligarSync(uid){
     if (syncUltimoErro.startsWith('Sem resposta inicial')) syncUltimoErro = '';
     const d = snap.data();
     ultimoPrincipalRemoto = d;
+    if (d && d.itensSeparados && !itensSeparados) marcarItensSeparados(true);
     const ehEcoProprio = !!(d && d.rev && d.rev.cli === fbClientId);
     if (ehEcoProprio) {
       /* Eco pendente offline (hasPendingWrites) ainda nao e o servidor:
@@ -3318,7 +3405,7 @@ function ligarSync(uid){
         tentarAplicarRemotoMontado();
       }
       if (!snap.metadata.hasPendingWrites) {
-        fbRetryTentativas = 0;
+        confirmarCanaisSaudaveis();
         setSyncEstado('ok', 'Sincronizado');
       }
       tentarMigrarConquistasSeparadas();
@@ -3326,7 +3413,7 @@ function ligarSync(uid){
       if (fbPendente && !fbTimer) agendarEnvio();
       return;
     }
-    if (!snap.metadata.fromCache) fbRetryTentativas = 0;
+    if (!snap.metadata.fromCache) confirmarCanaisSaudaveis();
     tentarAplicarRemotoMontado();
     tentarMigrarConquistasSeparadas();
     tentarMigrarItensSeparados();
@@ -3345,13 +3432,14 @@ function ligarSync(uid){
     agendarReligarSync(uid, sessaoAtual);
   });
 }
-function desligarSync(){
+function desligarSync(opts = {}){
   fbSessaoId++;
   clearTimeout(fbTimer); fbTimer = null;
   clearTimeout(fbProntoTimer); fbProntoTimer = null;
-  clearTimeout(fbRetryTimer); fbRetryTimer = null; fbRetryTentativas = 0;
+  clearTimeout(fbRetryTimer); fbRetryTimer = null;
+  if (!opts || !opts.preservarRetry) fbRetryTentativas = 0;
   fbPendente = false; fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false; conqMigracaoTentada = false;
-  fbItensPronto = false; itensIndisponivel = false; aguardandoItensParaEnviar = false;
+  fbItensPronto = false; itensIndisponivel = false; itensMigrando = false; aguardandoItensParaEnviar = false;
   ultimoPrincipalRemoto = undefined; itensRemotosCache.clear(); ultimaAssinaturaRemotoMontado = '';
   fbUidAtual = null; fbEnvioAtivo = false; fbReenviarApos = false;
   syncUltimoLocal = null;
