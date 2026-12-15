@@ -1174,14 +1174,26 @@ async function processarArquivosSteam(arquivos, silencioso = false){
           if (a && a[0]) enfileirarPrev(prevByNome, String(a[0]).toLowerCase(), a);
         });
         const prevUsados = new Set();
-        const pegarPrev = (mapa, chave) => {
+        const pegarPrev = (mapa, chave, seguro) => {
           const fila = chave ? mapa.get(chave) : null;
           if (!fila) return null;
-          while (fila.length && prevUsados.has(fila[0])) fila.shift();
-          const a = fila.length ? fila.shift() : null;
-          if (a) prevUsados.add(a);
+          const idx = fila.findIndex(cand => !prevUsados.has(cand)
+            && (!seguro || seguro(cand)));
+          if (idx < 0) return null;
+          const a = fila.splice(idx, 1)[0];
+          prevUsados.add(a);
           return a;
         };
+        const idsPrevImport = new Set(prevAchs.map(a => identidadeBrutaConquista(a)).filter(Boolean));
+        const idsNovaImport = new Set();
+        for (const stDef0 of Object.values(statsDef)) {
+          if (stDef0 && typeof stDef0 === 'object' && (stDef0.type === 'ACHIEVEMENTS' || stDef0.type === 4) && stDef0.bits && typeof stDef0.bits === 'object') {
+            for (const bitObj of Object.values(stDef0.bits)) {
+              const api = bitObj && typeof bitObj.name === 'string' ? bitObj.name.trim().toLowerCase() : '';
+              if (api) idsNovaImport.add(api);
+            }
+          }
+        }
         const achs = [];
         let done = 0, ult = 0;
         let totalBits = 0;
@@ -1212,13 +1224,17 @@ async function processarArquivosSteam(arquivos, silencioso = false){
               const iconGray = typeof disp.icon_gray === 'string' ? disp.icon_gray.trim() : '';
               const hidden = Number(disp.hidden || 0) ? 1 : 0;
               const antIdx = achs.length;
+              const apiNovo = apiName ? apiName.toLowerCase() : '';
+              const seguroImport = cand => transferenciaImportSegura(cand, apiNovo, idsPrevImport, idsNovaImport);
               const antPos = (prevAchs[antIdx] && !prevUsados.has(prevAchs[antIdx])
-                && String(prevAchs[antIdx][0] || '').toLowerCase() === nome.toLowerCase())
+                && String(prevAchs[antIdx][0] || '').toLowerCase() === nome.toLowerCase()
+                && seguroImport(prevAchs[antIdx]))
                 ? prevAchs[antIdx] : null;
-              const ant = pegarPrev(prevByApi, apiName ? apiName.toLowerCase() : '')
+              const ant = pegarPrev(prevByApi, apiNovo)
                 || (antPos ? (prevUsados.add(antPos), antPos) : null)
-                || pegarPrev(prevByNome, nome.toLowerCase())
+                || pegarPrev(prevByNome, nome.toLowerCase(), seguroImport)
                 || (prevAchs.length === totalBits && prevAchs[antIdx] && !prevUsados.has(prevAchs[antIdx])
+                  && seguroImport(prevAchs[antIdx])
                   ? (prevUsados.add(prevAchs[antIdx]), prevAchs[antIdx]) : null);
               if (!earned && ant && ant[5]) {
                 earned = true;
@@ -1259,6 +1275,12 @@ async function processarArquivosSteam(arquivos, silencioso = false){
           ult: alinhada !== entLida.achs ? Math.floor(Date.now() / 1000) : entLida.ult};
         const merged = mesclarEntradaConquistaCurada(a, b);
         const achsF = typeof decodificarAchs === 'function' ? decodificarAchs(merged) : null;
+        /* Guarda acumulativa: mescla que perderia desbloqueio nao
+           sobrescreve a entrada salva (fica a anterior). */
+        if (achsF && achsF.length && baseAchs && baseAchs.length
+            && !desbloqueiosPreservadosImport(baseAchs, achsF)) {
+          continue;
+        }
         if (achsF && achsF.length) {
           steamLocal[appId] = {...merged, achs: achsF};
           delete steamLocal[appId].achsStr;
@@ -1766,6 +1788,37 @@ function listaImportadaAdotada(importada, final){
   return true;
 }
 
+/* Auditoria 10 (acumulativo): transferencia por nome/posicao no import
+   nunca rouba o desbloqueio de item cuja identidade casa com outro
+   item da lista nova (API_5 desbloqueado virava API_6), nem entrega
+   pra item novo cuja identidade ja existe na lista salva. Renomeado
+   de verdade (identidade ausente do outro lado) segue transferindo. */
+function transferenciaImportSegura(prev, apiNovo, idsPrev, idsNova){
+  const prevId = identidadeBrutaConquista(prev);
+  const novoId = String(apiNovo || '').trim().toLowerCase();
+  if (prevId && prevId !== novoId && idsNova && idsNova.has(prevId)) return false;
+  if (novoId && novoId !== prevId && idsPrev && idsPrev.has(novoId)) return false;
+  return true;
+}
+
+/* Guarda do import: compara desbloqueios antes/depois. Contagem final
+   menor que a salva, ou identidade desbloqueada presente na lista
+   final mas travada nela, recusa o import sem sobrescrever nada. */
+function desbloqueiosPreservadosImport(prevAchs, achsFinais){
+  const prev = Array.isArray(prevAchs) ? prevAchs : [];
+  const fin = Array.isArray(achsFinais) ? achsFinais : [];
+  const desbloqPrev = prev.filter(a => a && a[5]).length;
+  if (!desbloqPrev) return true;
+  if (fin.filter(a => a && a[5]).length < desbloqPrev) return false;
+  const idsFinDesbloq = new Set(fin.filter(a => a && a[5])
+    .map(a => identidadeBrutaConquista(a)).filter(Boolean));
+  const idsFin = new Set(fin.map(a => identidadeBrutaConquista(a)).filter(Boolean));
+  return !prev.some(a => {
+    const id = identidadeBrutaConquista(a);
+    return a && a[5] && id && idsFin.has(id) && !idsFinDesbloq.has(id);
+  });
+}
+
 async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = null, silenciosoLote = false){
   const sid = String(appId || '').replace(/\D+/g, '');
   if (!sid) return {ok: false, msg: 'Informe um AppID numérico válido.'};
@@ -1796,24 +1849,31 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
     if (a && a[0]) enfileirarPrev(prevByNome, String(a[0]).toLowerCase(), a);
   });
   const prevUsados = new Set();
-  const pegarPrev = (mapa, chave) => {
+  const pegarPrev = (mapa, chave, seguro) => {
     const fila = chave ? mapa.get(chave) : null;
     if (!fila) return null;
-    while (fila.length && prevUsados.has(fila[0])) fila.shift();
-    const a = fila.length ? fila.shift() : null;
-    if (a) prevUsados.add(a);
+    const idx = fila.findIndex(cand => !prevUsados.has(cand)
+      && (!seguro || seguro(cand)));
+    if (idx < 0) return null;
+    const a = fila.splice(idx, 1)[0];
+    prevUsados.add(a);
     return a;
   };
+  const idsPrevImport = new Set(prevAchs.map(a => identidadeBrutaConquista(a)).filter(Boolean));
+  const idsNovaImport = new Set(parsed.achs.map(a => identidadeBrutaConquista(a)).filter(Boolean));
   let done = 0, ult = Number(anterior?.ult || 0);
   const achs = parsed.achs.map((a, idx) => {
     const ak = typeof a[8] === 'string' && a[8].trim() ? a[8].trim().toLowerCase() : '';
+    const seguroImport = cand => transferenciaImportSegura(cand, ak, idsPrevImport, idsNovaImport);
     const antPos = (prevAchs[idx] && !prevUsados.has(prevAchs[idx])
-      && String(prevAchs[idx][0] || '').toLowerCase() === a[0].toLowerCase())
+      && String(prevAchs[idx][0] || '').toLowerCase() === a[0].toLowerCase()
+      && seguroImport(prevAchs[idx]))
       ? prevAchs[idx] : null;
     const ant = pegarPrev(prevByApi, ak)
       || (antPos ? (prevUsados.add(antPos), antPos) : null)
-      || pegarPrev(prevByNome, a[0].toLowerCase())
+      || pegarPrev(prevByNome, a[0].toLowerCase(), seguroImport)
       || (prevAchs.length === parsed.achs.length && prevAchs[idx] && !prevUsados.has(prevAchs[idx])
+        && seguroImport(prevAchs[idx])
         ? (prevUsados.add(prevAchs[idx]), prevAchs[idx]) : null);
     if (ant && ant[5]) {
       a[5] = 1;
@@ -1855,6 +1915,9 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
   }
   if (anterior && prevAchs.length && !listaImportadaAdotada(achs, achsFinais)) {
     return {ok: false, msg: `A lista nova da Steam para “${nomeFinal}” não casou com a lista salva neste aparelho (identidades diferentes) — não importei nada para não inflar o total nem perder desbloqueios. Recarregue pela pasta Steam no PC ou remova o jogo das conquistas e importe de novo.`};
+  }
+  if (anterior && prevAchs.length && !desbloqueiosPreservadosImport(prevAchs, achsFinais)) {
+    return {ok: false, msg: `A lista nova da Steam para “${nomeFinal}” perderia desbloqueios já salvos neste aparelho — não importei nada para não perder progresso. Recarregue pela pasta Steam no PC ou remova o jogo das conquistas e importe de novo.`};
   }
   if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
   steamLocal[sid] = {...mesclado, n: mesclado.n || nomeFinal, tot: Math.max(Number(mesclado.tot || 0), achsFinais.length), done: doneFinal, online: 1, achs: achsFinais};
@@ -2368,6 +2431,9 @@ async function buscarTrofeusPsnPorId(psnKey){
     }
     if (achs.length && ((Array.isArray(cur.achs) && cur.achs.length) || cur.achsStr) && !listaImportadaAdotada(achs, achsFinais)) {
       return {ok: false, sid, erro: 'A lista nova da PSN não casou com a lista salva (identidades diferentes); nada foi importado para não inflar o total.', authErro: false};
+    }
+    if (achsCur.length && !desbloqueiosPreservadosImport(achsCur, achsFinais)) {
+      return {ok: false, sid, erro: 'A lista nova da PSN perderia desbloqueios já salvos; nada foi importado para não perder progresso.', authErro: false};
     }
     return {ok: true, sid, novo: mesclado, achs: achsFinais};
   } catch (err) {
@@ -3037,8 +3103,9 @@ const CONQ_LOTE = 120;
 let conqLimite = CONQ_LOTE, conqAssinatura = '';
 typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('conquistas', () => { conqLimite += CONQ_LOTE; renderConquistas(); });
 typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('conquistas-dlg', () => {
+  if (!conqDlgUI.appId || !document.getElementById('conqDlg')?.open) return;
   conqDlgUI.limite = (conqDlgUI.limite || 240) + 240;
-  renderConquistasDlg();
+  renderConquistasDlg(true);
 });
 function renderConquistas(){
   const grid = document.getElementById('grid');
@@ -3243,9 +3310,16 @@ function conquistasClique(e){
   return false;
 }
 
-function renderConquistasDlg(){
+function renderConquistasDlg(preservarScroll){
   const sheet = document.getElementById('conq-sheet');
   if (!sheet || !conqDlgUI.appId) return;
+  /* Lote novo regenera o sheet inteiro e o corpo rolavel nascia com
+     scrollTop=0, jogando o usuario ao topo no meio da rolagem.
+     Quem carrega lote (sentinela/botao) pede pra preservar a
+     posicao; abrir/trocar filtro/buscar continua voltando ao topo
+     (abrirConquistasDlg zera explicitamente depois do render). */
+  const corpoAntes = preservarScroll ? sheet.querySelector('.conq-dlg-body') : null;
+  const scrollAntes = corpoAntes ? corpoAntes.scrollTop : null;
   const appId = conqDlgUI.appId;
   const ent = conquistasMapa(true)[appId];
   if (!ent) return;
@@ -3394,6 +3468,10 @@ function renderConquistasDlg(){
       </div>
     </div>`;
 
+  if (scrollAntes != null) {
+    const corpoDepois = sheet.querySelector('.conq-dlg-body');
+    if (corpoDepois) corpoDepois.scrollTop = scrollAntes;
+  }
   if (typeof ativarSentinelasLote === 'function') ativarSentinelasLote(sheet);
   const qInp = document.getElementById('conqDlgBusca');
   if (qInp) qInp.addEventListener('input', e => {
@@ -3743,7 +3821,7 @@ async function iniciarConquistasSteam(){
     if (fBtn) { conqDlgUI.filtro = fBtn.dataset.conqDlgF; conqDlgUI.limite = 240; renderConquistasDlg(); return; }
     if (e.target.closest('[data-conq-dlg-mais]')) {
       conqDlgUI.limite = (conqDlgUI.limite || 240) + 240;
-      renderConquistasDlg();
+      renderConquistasDlg(true);
       return;
     }
     const revBtn = e.target.closest('[data-conq-revelar]');

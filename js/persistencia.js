@@ -21,6 +21,11 @@
      presente NÃO abre vazio em silêncio: recupera do localStorage se
      houver cópia, senão modo 'erro' visível (banner + Diagnóstico) e o
      sync fica bloqueado pra não mandar o vazio por cima da nuvem.
+     Lista vazia/ilegível dos dois lados (marcador chaves:[] com banco
+     vazio, marcador+meta ilegíveis com banco parcial) não prova
+     completude nenhuma: mesmo modo 'erro' até nuvem/backup repovoar
+     ou revalidar. Uma lista íntegra manda sozinha (a outra é
+     reescrita com aviso); usuário novo sem marcador abre vazio normal.
      localStorage limpo (marcador sumiu) com banco cheio ADOTA o banco —
      nunca migra vazio por cima nem orfana os dados reais. Chave grande
      no localStorage diferente da do banco (aba pré-migração editou) é
@@ -1260,12 +1265,50 @@ async function _persIniciar(){
 
     if (jaMigrado) {
       _pers.migradoEm = (marcador && marcador.em) || null;
-      const esperadas = (metaChaves || marcadorChaves)
-        ? [...new Set([...(metaChaves || []), ...(marcadorChaves || [])])] : null;
-      if (!esperadas && !idbGrandes.size && !lsGrandes.size) {
+      /* Prova de completude = lista NAO vazia de chaves esperadas.
+         Marcador chaves:[] (ou ilegivel) e meta vazia/ilegivel/ausente
+         nao provam nada: banco vazio pode ser biblioteca apagada e
+         banco parcial pode ter perdido chave — nenhum dos dois abre
+         normal em silencio. Uma lista integra manda sozinha e a
+         outra e reescrita com aviso (nada some/reescreve calado). */
+      const provaMarcador = marcadorChaves && marcadorChaves.length ? marcadorChaves : null;
+      const provaMeta = metaChaves && metaChaves.length ? metaChaves : null;
+      const esperadas = (provaMeta || provaMarcador)
+        ? [...new Set([...(provaMeta || []), ...(provaMarcador || [])])] : null;
+      const avisosProva = [];
+      if (!provaMarcador && provaMeta) {
+        avisosProva.push(['marcador-ilegivel', null, marcadorChaves
+          ? 'O marcador de migração não listava chave nenhuma; valeu a lista de chaves da meta do banco.'
+          : 'O marcador de migração está ilegível; valeu a lista de chaves da meta do banco.']);
+      }
+      if (!provaMeta && provaMarcador) {
+        avisosProva.push(['meta-ilegivel', null, metaChaves
+          ? 'A meta do banco não listava chave nenhuma; valeu a lista de chaves do marcador.'
+          : (existentes.has(PERSISTENCIA_META)
+            ? 'A meta do banco está ilegível; valeu a lista de chaves do marcador.'
+            : 'A meta do banco sumiu; valeu a lista de chaves do marcador.')]);
+      }
+      if (!esperadas) {
+        /* Sem prova nenhuma: o que restou (banco + copia do LS) fica
+           visivel, mas modo 'erro' com sync bloqueado ate nuvem ou
+           backup repovoar as chaves de dado ausentes — ou revalidar
+           'novos' quando o dado esta todo presente e so pode faltar
+           estado de sync/registro que nenhuma lista comprova. Nada e
+           tocado (nem LS, nem banco) pra nao destruir recuperacao. */
+        idbGrandes.forEach((v, k) => { _pers.cache.set(k, v); _pers.persistido.set(k, v); });
+        lsGrandes.forEach((v, k) => { if (!_pers.cache.has(k)) _pers.cache.set(k, v); });
+        const faltandoDado = CHAVES_DADO_SYNC_PERS.filter(k => !idbGrandes.has(k));
+        _pers.chavesFaltando = faltandoDado.length ? faltandoDado : ['hub-midias-novos-v1'];
         _pers.modo = 'erro';
-        _pers.erro = 'O marcador de migração está ilegível e o IndexedDB está vazio: não dá pra saber '
-          + 'se a biblioteca era vazia ou se o banco foi apagado. Não vou sincronizar o vazio por cima da nuvem.';
+        _pers.erro = (!idbGrandes.size
+          ? 'O marcador de migração existe, mas nem ele nem a meta do banco listam as chaves esperadas '
+            + '(marcador vazio ou ilegível) e o IndexedDB está vazio: não dá pra saber se a biblioteca '
+            + 'era vazia ou se o banco foi apagado. '
+          : 'O marcador de migração e a meta do banco estão vazios ou ilegíveis e o IndexedDB pode estar '
+            + `parcial (restaram ${idbGrandes.size} chave(s)): não vou adotar o parcial em silêncio. `)
+          + 'Não vou abrir nem sincronizar por cima da nuvem. Entrar na conta (nuvem) ou importar um '
+          + 'backup repovoa/revalida o banco; se não resolver, recarregue a página.';
+        _persRegistrarDivergencia('sem-prova-completude', _pers.chavesFaltando[0], _pers.erro);
         _persAtualizarAviso();
         return persistenciaInfo();
       }
@@ -1287,6 +1330,7 @@ async function _persIniciar(){
           + 'sincronizar o vazio por cima da nuvem. Entrar na conta (nuvem) ou importar um backup repovoa o banco; '
           + 'se não resolver, recarregue a página.';
         _persRegistrarDivergencia('banco-parcial', irrecuperaveis[0], _pers.erro);
+        avisosProva.forEach(([tipo, k, msg]) => _persRegistrarDivergencia(tipo, k, msg));
         _persAtualizarAviso();
         return persistenciaInfo();
       }
@@ -1294,7 +1338,7 @@ async function _persIniciar(){
       // (aba pré-migração editou depois): IDB manda, nada some em silêncio.
       const gravar = new Map();
       invalidas.forEach(k => { if (!lsGrandes.has(k)) gravar.set(k, null); });
-      const divergenciasBoot = [];
+      const divergenciasBoot = [...avisosProva];
       faltando.forEach(k => {
         gravar.set(k, lsGrandes.get(k));
         divergenciasBoot.push(['recuperada-localstorage', k,

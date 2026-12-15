@@ -825,6 +825,18 @@ function iniciarDialogos(){
   });
 }
 
+/* Estado aberto/fechado por titulo (Saude): o render recria os
+   accordions a cada lote/busca e sem guardar o estado a secao que o
+   usuario fechou reabria acima da viewport, deslocando a leitura.
+   So accordion com data-acc-titulo entra aqui; os das Configuracoes
+   continuam nascendo fechados a cada abertura do dialogo. */
+const _accEstadoPorTitulo = new Map();
+function estadoAccordion(titulo, padrao){
+  return _accEstadoPorTitulo.has(titulo) ? _accEstadoPorTitulo.get(titulo) : padrao;
+}
+function registrarEstadoAccordion(titulo, aberto){
+  if (titulo) _accEstadoPorTitulo.set(String(titulo), !!aberto);
+}
 function iniciarAccordions(){
   document.addEventListener('click', e => {
     const btn = e.target.closest('[data-acc-toggle]');
@@ -833,6 +845,7 @@ function iniciarAccordions(){
     if (!acc) return;
     const open = acc.classList.toggle('is-open');
     btn.setAttribute('aria-expanded', String(open));
+    registrarEstadoAccordion(acc.dataset && acc.dataset.accTitulo, open);
   });
 }
 
@@ -1105,12 +1118,15 @@ function definirStatus(key, valor){
    conquistas) registra um callback por chave e poe um sentinela no fim
    do lote visivel, antes do botao "Mostrar mais" (que fica como
    fallback: acessibilidade e navegador sem IntersectionObserver).
-   Ao aproximar do fim da tela (rootMargin 600px), o observer dispara
-   UMA vez, se desconecta e o callback cresce o limite e re-renderiza;
-   o novo render cria o proximo sentinela. Fim da lista = sem sentinela,
-   sem observer, sem loop. Trocar busca/filtro reseta o limite (como ja
-   fazia) e o render troca os sentinelas: observer de elemento que saiu
-   do DOM e desconectado aqui, sem duplicar. */
+   Ao aproximar do fim da tela (rootMargin de 600px so embaixo), o
+   observer dispara UMA vez, se desconecta e o callback cresce o
+   limite e re-renderiza; o novo render cria o proximo sentinela. Fim
+   da lista = sem sentinela, sem observer, sem loop. Trocar
+   busca/filtro reseta o limite (como ja fazia) e o render troca os
+   sentinelas: observer de elemento que saiu do DOM e desconectado
+   aqui, sem duplicar. Sentinela dentro de container rolavel (corpo
+   do dialogo de conquistas) usa o container como root: sem isso a
+   margem era recortada pelo container e nao havia antecipacao. */
 const _loteCallbacks = new Map();
 const _loteObservers = new Map();
 function registrarLoteInfinito(chave, fn){ _loteCallbacks.set(chave, fn); }
@@ -1131,15 +1147,29 @@ function ativarSentinelasLote(raiz){
     if (antigo && antigo.el === el) return;
     if (antigo) antigo.obs.disconnect();
     let disparou = false;
-    const obs = new IntersectionObserver(entradas => {
-      if (disparou || !entradas.some(e => e.isIntersecting)) return;
-      disparou = true;
-      obs.disconnect();
-      if (_loteObservers.get(chave)?.obs === obs) _loteObservers.delete(chave);
-      fn();
-    }, {rootMargin: '600px 0px'});
+    let obs = null;
+    try {
+      const root = (typeof el.closest === 'function'
+        && el.closest('[data-lote-root], .conq-dlg-body')) || null;
+      obs = new IntersectionObserver(entradas => {
+        /* Guardas de contexto: callback de observer substituido,
+           sentinela fora do DOM ou entrada de outro elemento nao
+           carrega lote (defesa em profundidade alem da spec do IO). */
+        if (disparou || _loteObservers.get(chave)?.obs !== obs || !el.isConnected) return;
+        if (!entradas.some(e => e.isIntersecting && (!e.target || e.target === el))) return;
+        disparou = true;
+        obs.disconnect();
+        if (_loteObservers.get(chave)?.obs === obs) _loteObservers.delete(chave);
+        fn();
+      }, {root, rootMargin: '0px 0px 600px 0px'});
+      obs.observe(el);
+    } catch {
+      /* Observer quebrado nao derruba o render: o botao "Mostrar
+         mais" segue como caminho do lote. */
+      if (obs) { try { obs.disconnect(); } catch {} }
+      return;
+    }
     _loteObservers.set(chave, {obs, el});
-    obs.observe(el);
     ativados++;
   });
   return ativados;

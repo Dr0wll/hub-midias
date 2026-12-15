@@ -270,6 +270,7 @@ function renderGrid(){
     const maisHtml = (titulo, restantes) => {
       if (restantes <= 0) return '';
       typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('saude:' + titulo, () => {
+        if (st.cat !== 'saude') return; // sentinela de vista que ja saiu
         saudeLimites[titulo] = (saudeLimites[titulo] || SAUDE_LOTE) + SAUDE_LOTE;
         renderGrid();
       });
@@ -293,8 +294,13 @@ function renderGrid(){
     const total = grupos.reduce((a, [, l]) => a + l.length, 0);
     document.getElementById('count').textContent = `${total} ${total === 1 ? 'pendência' : 'pendências'}`;
     const accHtml = (titulo, qtd, corpo) => {
-      const open = qtd > 0;
-      return `<div class="acc saude-acc${open ? ' is-open' : ''}">
+      /* Estado guardado por titulo vence o padrao: lote/busca
+         re-renderiza tudo sem reabrir secao fechada (nem fechar a
+         aberta), entao a leitura nao desloca. Sem toque do usuario,
+         o padrao segue sendo aberta quando ha pendencia. */
+      const open = typeof estadoAccordion === 'function'
+        ? estadoAccordion(titulo, qtd > 0) : qtd > 0;
+      return `<div class="acc saude-acc${open ? ' is-open' : ''}" data-acc-titulo="${esc(titulo)}">
         <button class="acc-head" type="button" data-acc-toggle aria-expanded="${open}">
           <span class="acc-title">${esc(titulo)} <span class="acc-count">${qtd}</span></span>
           <svg class="acc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>

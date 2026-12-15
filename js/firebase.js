@@ -145,7 +145,8 @@ function nomeSegredoFb(k){
     'omdb', 'rawg', 'signature', 'sig', 'hmac', 'code', 'verification', 'steamgriddb', 'keyvalue',
     'passcode', 'passphrase', 'authcode', 'otpcode', 'pincode', 'codigo', 'assinatura', 'totp',
     'mfa', 'backupcodes', 'recoverycodes', 'seed', 'mnemonic', 'csrf', 'xsrf', 'dsn', 'psk',
-    'cvv', 'iban', 'cpf', 'connectionstring', 'databaseurl', 'redisurl', 'mongouri', 'dbpass']);
+    'cvv', 'iban', 'cpf', 'connectionstring', 'databaseurl', 'redisurl', 'mongouri', 'dbpass',
+    'authenticator', 'autenticador', 'refresh', 'access', 'acesso']);
   /* Segmento com sufixo numerico (tok2, auth2, jwt2, otp2, key2) conta
      pela base. */
   const baseSeg = s => s.replace(/\d+$/, '');
@@ -160,12 +161,13 @@ function nomeSegredoFb(k){
     'assinatura', 'backupcodes', 'recoverycodes', 'mnemonic', 'walletseed', 'connectionstring',
     'databaseurl', 'redisurl', 'mongouri', 'codigo', 'semente', 'autenticador', 'verificacao',
     'webhook', 'palavrapasse', 'linkmagico', 'magiclink', 'resetlink', 'dadosbancarios',
-    'cartaocredito', 'numerocartao'].some(x => norm.includes(x))) return true;
+    'cartaocredito', 'numerocartao', 'authenticator', 'loginsecure'].some(x => norm.includes(x))) return true;
   if (['auth', 'private', 'jwt', 'otp', 'pwd', 'pin', 'sig', 'code', 'hmac',
     'auth2', 'jwt2', 'otp2', 'tok2', 'key2', 'codigo', 'totp', 'mfa', '2fa', 'seed',
-    'csrf', 'xsrf', 'dsn', 'psk', 'cvv', 'iban', 'cpf', 'acesso', 'pass', 'key'].includes(norm)) return true;
+    'csrf', 'xsrf', 'dsn', 'psk', 'cvv', 'iban', 'cpf', 'acesso', 'pass', 'key', 'secure',
+    'refresh', 'access'].includes(norm)) return true;
   /* Colado sem separador: radical curto + value/code/id, sufixo key. */
-  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pass)(value|code|id)$/.test(norm)) return true;
+  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pass|key|acesso|access|refresh|login|senha|chave|codigo)(value|valor|code|id)$/.test(norm)) return true;
   if (norm.length > 3 && norm.endsWith('key')
       && !['hotkey', 'monkey', 'donkey', 'hockey', 'turkey'].includes(norm)) return true;
   return false;
@@ -214,8 +216,8 @@ function limparUrlSegredoFb(v){
       });
       if (params.length) out = out + '?' + params.join('&');
     }
-    if (fragmento && (/(?:token|secret|api_?key|auth|password|session|cookie|jwt|otp|pin|chave|credential|signature|sig|code|hmac|sess|senha|segredo|codigo|sessao|assinatura|credencial|acesso|verificacao)=/i.test(fragmento)
-        || /^#\/?(?:reset|token|auth|senha|password|recovery|confirm|verify|magic|login|redefinir|confirmar|recuperar|segredo|codigo)\/[A-Za-z0-9._~%+-]{8,}/i.test(fragmento))) {
+    if (fragmento && (/(?:token|secret|api_?key|auth|password|session|cookie|jwt|otp|pin|chave|credential|signature|sig|code|hmac|sess|senha|segredo|codigo|sessao|assinatura|credencial|acesso|verificacao|authenticator|refresh|access|loginsecure|steamloginsecure|(?:key|pass|acesso|access|auth|token|secret|senha|chave|codigo|refresh|login)(?:valor|value))=/i.test(fragmento)
+        || /^#\/?(?:reset|token|auth|senha|password|recovery|confirm|verify|magic|login|redefinir|confirmar|recuperar|segredo|codigo|refresh|access|authenticator)\/[A-Za-z0-9._~%+-]{8,}/i.test(fragmento))) {
       fragmento = '';
     }
     return out + fragmento;
@@ -1092,8 +1094,14 @@ function gravarGuardaPicos(novosPicos){
   if (!novosPicos || typeof novosPicos !== 'object') return;
   const limpos = {};
   for (const [k, v] of Object.entries(novosPicos)) {
+    if (k.length > 60) continue;
+    /* Assinaturas dos perdidos ja contados (anti-salami idempotente). */
+    if (k.endsWith('#perdidosIds') && typeof v === 'string' && v.length <= 32768) {
+      limpos[k] = v;
+      continue;
+    }
     const n = Math.floor(Number(v));
-    if (Number.isFinite(n) && n > 0 && k.length <= 60) limpos[k] = n;
+    if (Number.isFinite(n) && n > 0) limpos[k] = n;
   }
   if (JSON.stringify(limpos) === JSON.stringify(guardaPicos)) return;
   guardaPicos = limpos;
@@ -1110,7 +1118,11 @@ const agoraSync = () => Date.now() + relogioOffset;
   const agoraLim = agoraSync();
   const tetoFuturo = agoraLim + MAX_RELOGIO_OFFSET;
   const entradas = Object.entries(syncCarimbos)
-    .filter(([c, ts]) => (!c.startsWith('novos|') || c.endsWith('__excluido')) && Number.isFinite(Number(ts)) && Number(ts) > 0)
+    /* Carimbos de novos (titulo/categoria/base e __adicionado) sao
+       prova de renomeio/readicao: descartar no boot fazia item
+       readicionado offline morrer pro tombstone velho ao recarregar
+       antes de sincronizar, e renomeio confirmado reverter. */
+    .filter(([c, ts]) => Number.isFinite(Number(ts)) && Number(ts) > 0)
     .map(([c, ts]) => [c, Number(ts) > tetoFuturo ? agoraLim : Number(ts)]);
   entradas.sort((a, b) => b[1] - a[1]);
   if (entradas.length > 3000) {
@@ -1435,6 +1447,18 @@ function carimbosSujosFb(){
         if (cBase.startsWith(prefixo)) { sujos.add(caminho); break; }
       }
     }
+    /* __adicionado de entidade fora da base (readicao ainda nao
+       confirmada) e sujo: nao poda no boot nem no envio por idade,
+       senao o tombstone velho apaga o item readicionado. */
+    if (typeof syncEntidades === 'function') {
+      const localSujo = dadosLocaisSync();
+      for (const secao of ['novos', 'colecoes']) {
+        const idsBaseSec = syncEntidades(syncBase, secao);
+        syncEntidades(localSujo, secao).forEach(id => {
+          if (!idsBaseSec.has(id)) sujos.add(`${secao}|${id}|__adicionado`);
+        });
+      }
+    }
     /* Tombstones da conquistasCfg: limpar marca offline por >90d nao
        pode podar o tombstone e ressuscitar a marca. Sujo = id na base
        da cfg e fora da cfg atual. */
@@ -1714,6 +1738,13 @@ function atualizarRegistroItensRecebidos(){
   } catch {}
 }
 let fbAplicandoRemoto = false, fbPendente = false, fbEmVoo = 0, fbSeq = 0;
+/* Destrave confirmado vive SO em memoria (5 min, pra cadeia de reenvio
+   da mesma acao nao perguntar duas vezes): persistir o "ok" antes do
+   envio deixava o registro armado se o envio fosse interrompido
+   (offline, app fechado, erro) e uma queda futura identica
+   auto-liberava sem perguntar. Consumido quando o estado destravado
+   sobe; erro de envio desarma na hora. A recusa continua persistida. */
+let destraveMemoria = null; // {sig, em}
 /* Envio aguardando eco: a base continua sendo o ancestral comum ate o
    eco do proprio rev voltar. Avancar a base no envio fazia um remoto
    irmao (baseado no ancestral) reverter a edicao enviada sem conflito
@@ -1844,6 +1875,13 @@ function enviarAgora(){
        pelo destrave precisam viajar no documento, senão o outro aparelho
        classifica como queda sem cobertura e ressuscita tudo. */
     let destraveSigUsada = '';
+    /* Prova do destrave (tombstones/marcador/picos reancorados) so e
+       commitada localmente quando o estado destravado sobe: cunhar e
+       persistir antes do upload deixava a prova armada se o envio
+       fosse interrompido (a guarda passava a cobrir sem perguntar).
+       No payload ela viaja via carimbosEnvio. */
+    let destraveCarimbosPendentes = null;
+    let destravePicosPendentes = null;
     if (typeof aplicarGuardaEncolhimento === 'function' && syncBase) {
       const guardaEnv = aplicarGuardaEncolhimento(syncBase, enviados, syncBase, {
         baseCfg: syncBaseConqCfg,
@@ -1871,6 +1909,10 @@ function enviarAgora(){
         const secoesDestravaveis = new Set(['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes', 'conquistasCfg']);
         const ehCfg = a => a.secao === 'conquistasCfg' || a.secao.startsWith('conquistasCfg.');
         const idsPerdidosAlerta = a => {
+          /* Alerta de campo: a assinatura e os caminhos alterados, nao
+             ids perdidos (nenhum) — esvaziamento futuro diferente
+             pergunta de novo. */
+          if (Array.isArray(a.caminhos) && a.caminhos.length) return [...a.caminhos];
           if (ehCfg(a)) {
             const subs = a.secao === 'conquistasCfg'
               ? ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners']
@@ -1899,41 +1941,74 @@ function enviarAgora(){
         const estadoGuarda = hashEstado.toString(36) + ':' + textoEstado.length;
         let destrave = null;
         try { destrave = lerJSON('hub-guarda-destrave-v1', null); } catch {}
-        let liberado = !!(destrave && destrave.sig === assinaturaGuarda && destrave.ok);
+        /* Registro "ok" persistido (versao antiga ou envio interrompido)
+           nunca auto-libera: so a memoria desta sessao, recente. */
+        if (destrave && destrave.ok) {
+          removerRawLocal('hub-guarda-destrave-v1');
+          destrave = null;
+        }
+        let liberado = !!(destraveMemoria && destraveMemoria.sig === assinaturaGuarda
+          && agora - destraveMemoria.em <= 5 * 60 * 1000);
         const recusadoMesmoEstado = !!(destrave && destrave.sig === assinaturaGuarda
           && !destrave.ok && destrave.estado === estadoGuarda);
         if (!liberado && alertasLocais.every(a => secoesDestravaveis.has(a.secao) || ehCfg(a))
             && !recusadoMesmoEstado
             && typeof confirm === 'function') {
           liberado = confirm(`Queda brusca de dados detectada (${alertasLocais.map(a => `${a.secao}: ${a.qtdBase} -> ${a.qtdLocal}`).join(', ')}).\n\nSe foi você apagando de propósito, confirme para sincronizar a exclusão. Se não foi, cancele: nada será enviado e os dados ficam protegidos.`);
-          gravarRawLocal('hub-guarda-destrave-v1', JSON.stringify(
-            {sig: assinaturaGuarda, ok: !!liberado, estado: estadoGuarda, em: agora}));
+          if (liberado) {
+            destraveMemoria = {sig: assinaturaGuarda, em: agora};
+            removerRawLocal('hub-guarda-destrave-v1');
+          } else {
+            destraveMemoria = null;
+            gravarRawLocal('hub-guarda-destrave-v1', JSON.stringify(
+              {sig: assinaturaGuarda, ok: false, estado: estadoGuarda, em: agora}));
+          }
         }
         if (liberado) {
           destraveSigUsada = assinaturaGuarda;
+          let carimbosComDestrave = {...syncCarimbos};
           const secoesDados = alertasLocais.filter(a => !ehCfg(a)).map(a => a.secao);
           if (secoesDados.length) {
             const baseParcial = {...enviados};
             secoesDados.forEach(secao => { baseParcial[secao] = syncBase[secao]; });
-            syncCarimbos = syncCarimbar(baseParcial, enviados, agora, syncCarimbos, null);
+            carimbosComDestrave = syncCarimbar(baseParcial, enviados, agora, carimbosComDestrave, null);
           }
           const subsCfgAlertadas = [...new Set(alertasLocais.filter(ehCfg).flatMap(a =>
             a.secao === 'conquistasCfg'
               ? ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners']
               : [a.secao.slice('conquistasCfg.'.length)]))];
           if (subsCfgAlertadas.length && typeof carimbarCfgExcluidos === 'function') {
-            syncCarimbos = carimbarCfgExcluidos(syncBaseConqCfg, cfgSemSegredo, agora, syncCarimbos, subsCfgAlertadas);
+            carimbosComDestrave = carimbarCfgExcluidos(syncBaseConqCfg, cfgSemSegredo, agora, carimbosComDestrave, subsCfgAlertadas);
           }
           /* Destrave confirmado reancora o pico das seções alertadas no
              tamanho atual: a mesma exclusão legítima não alerta de novo. */
           const picosReancorados = {...guardaPicos};
+          const limparAcumulo = chave => {
+            delete picosReancorados[chave + '#perdidos'];
+            delete picosReancorados[chave + '#perdidosIds'];
+            delete picosReancorados[chave + '#ancora'];
+          };
           alertasLocais.forEach(a => {
             if (a.secao === 'conquistasCfg') {
-              ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners'].forEach(sub => delete picosReancorados['conquistasCfg.' + sub]);
-            } else if (a.qtdLocal > 0) picosReancorados[a.secao] = a.qtdLocal;
-            else delete picosReancorados[a.secao];
+              ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners'].forEach(sub => {
+                delete picosReancorados['conquistasCfg.' + sub];
+                limparAcumulo('conquistasCfg.' + sub);
+              });
+            } else if (a.campo) {
+              /* Alerta de campo nao mexe no pico/acumulador de entidades:
+                 qtdLocal aqui e contagem de entidades, nao de campos. */
+            } else if (ehCfg(a)) {
+              delete picosReancorados[a.secao];
+              limparAcumulo(a.secao);
+            } else if (a.qtdLocal > 0) {
+              picosReancorados[a.secao] = a.qtdLocal;
+              limparAcumulo(a.secao);
+            } else {
+              delete picosReancorados[a.secao];
+              limparAcumulo(a.secao);
+            }
           });
-          gravarGuardaPicos(picosReancorados);
+          destravePicosPendentes = picosReancorados;
           /* Marcador do destrave confirmado viaja nos carimbos: o outro
              aparelho reconhece a queda como decidida pelo Pedro e reancora
              o pico dele (sem isso, a proxima exclusao pequena la alertava
@@ -1941,13 +2016,16 @@ function enviarAgora(){
           alertasLocais.forEach(a => {
             if (a.secao === 'conquistasCfg') {
               subsCfgAlertadas.forEach(sub => {
-                syncCarimbos[`guarda|conquistasCfg.${sub}|__destrave`] = agora;
+                carimbosComDestrave[`guarda|conquistasCfg.${sub}|__destrave`] = agora;
               });
             } else {
-              syncCarimbos[`guarda|${a.secao}|__destrave`] = agora;
+              carimbosComDestrave[`guarda|${a.secao}|__destrave`] = agora;
             }
           });
-          gravarSyncLocal();
+          destraveCarimbosPendentes = {};
+          Object.entries(carimbosComDestrave).forEach(([c, ts]) => {
+            if (syncCarimbos[c] !== ts) destraveCarimbosPendentes[c] = ts;
+          });
         } else {
           guardaEnv.alertas.forEach(a => {
             registrarConflitos([{caminho: `guarda|${a.secao}|envio`, local: a.qtdLocal, remoto: a.qtdRemoto, vencedor: 'bloqueado', em: agora}]);
@@ -1962,7 +2040,7 @@ function enviarAgora(){
         }
       }
     }
-    const carimbosEnvio = carimbosParaEnvio();
+    const carimbosEnvio = {...carimbosParaEnvio(), ...(destraveCarimbosPendentes || {})};
     const finalizarEnvio = () => {
       if (sessaoEnvio !== fbSessaoId) return true;
       fbEmVoo = Math.max(0, fbEmVoo - 1);
@@ -2175,10 +2253,18 @@ function enviarAgora(){
         syncUltimoCfg = cfgEnviado;
       }
       if (destraveSigUsada && !mudouNoEnvio && !segurouAlgo) {
-        // Destrave consumido: limpa para uma queda futura idêntica
-        // perguntar de novo em vez de auto-liberar. E libera a migração
-        // de itens para tentar de novo já no próximo snapshot.
+        // Estado destravado subiu: destrave consumido (memoria e
+        // qualquer registro), pra uma queda futura identica perguntar
+        // de novo. E libera a migracao de itens no proximo snapshot.
         itensMigracaoUltimaTentativa = 0;
+        if (destraveMemoria && destraveMemoria.sig === destraveSigUsada) destraveMemoria = null;
+        /* Commita a prova do destrave so agora que o estado subiu. */
+        if (destraveCarimbosPendentes) {
+          Object.entries(destraveCarimbosPendentes).forEach(([c, ts]) => {
+            syncCarimbos[c] = Math.max(Number(syncCarimbos[c]) || 0, Number(ts) || 0);
+          });
+        }
+        if (destravePicosPendentes) gravarGuardaPicos(destravePicosPendentes);
         try {
           const dAtual = lerJSON('hub-guarda-destrave-v1', null);
           if (dAtual && dAtual.sig === destraveSigUsada) removerRawLocal('hub-guarda-destrave-v1');
@@ -2211,6 +2297,10 @@ function enviarAgora(){
     };
     executarEnvio().catch(err => {
       if (!mesmoDono()) return;
+      /* Envio interrompido desarma o destrave: a proxima tentativa
+         pergunta de novo em vez de auto-liberar. */
+      if (destraveSigUsada && destraveMemoria
+          && destraveMemoria.sig === destraveSigUsada) destraveMemoria = null;
       syncUltimoErro = ((err && err.code) || '') + ' ' + ((err && err.message) || err);
       setStatusFb('Erro ao sincronizar: ' + ((err && err.message) || err));
       setSyncEstado('err', 'Erro ao sincronizar');
@@ -2363,6 +2453,7 @@ function aplicarRemoto(d){
   let base = syncBase || null;
   let baseCfg = syncBaseConqCfg || null;
   let guardaRestaurar = {};
+  let guardaRestaurarCampos = [];
   let guardaRestaurarCfg = null;
   /* Pico remoto: quem reancora e a guarda abaixo, pelo ritmo dos
      tombstones remotos (sem reancora cega no cruzamento da metade). */
@@ -2381,6 +2472,7 @@ function aplicarRemoto(d){
     base = guarda.baseSeguro;
     baseCfg = guarda.baseCfgSeguro;
     guardaRestaurar = guarda.restaurar || {};
+    guardaRestaurarCampos = guarda.restaurarCampos || [];
     guardaRestaurarCfg = guarda.restaurarCfg || null;
     gravarGuardaPicos(guarda.picos);
     if (guarda.alertas.length) {
@@ -2433,6 +2525,23 @@ function aplicarRemoto(d){
   dados.colecoes = aplicarOrdemRemota(dados.colecoes, d.ordemColecoes, 'perfil||__ordemColecoes', base?.colecoes, local.colecoes, 'id');
   /* Ambos zerados com base cheia: a guarda manda restaurar da base. */
   Object.entries(guardaRestaurar).forEach(([secao, valor]) => { dados[secao] = valor; });
+  /* Esvaziamento/renomeio em massa de campos: restaura so os caminhos
+     alertados a partir da base, sem descartar o resto da mescla. */
+  guardaRestaurarCampos.forEach(({secao, entidade, campo, valor}) => {
+    if (secao === 'edicoes') {
+      if (!dados.edicoes || typeof dados.edicoes !== 'object') dados.edicoes = {};
+      if (!Object.hasOwn(dados.edicoes, entidade)
+          || !dados.edicoes[entidade] || typeof dados.edicoes[entidade] !== 'object') {
+        definirMapaFb(dados.edicoes, entidade, {});
+      }
+      definirMapaFb(dados.edicoes[entidade], campo, syncClone(valor));
+    } else if (secao === 'novos' || secao === 'colecoes') {
+      const lista = Array.isArray(dados[secao]) ? dados[secao] : [];
+      const item = lista.find(n => n && typeof n === 'object'
+        && String(Object.hasOwn(n, 'key') ? n.key : n.id) === String(entidade));
+      if (item) definirMapaFb(item, campo, syncClone(valor));
+    }
+  });
   /* Poda de órfãos provados por tombstone (item de coleção excluído). */
   if (typeof podarOrfaosComTombstone === 'function') {
     const poda = podarOrfaosComTombstone(dados, {...syncCarimbos, ...(d.syncMeta?.carimbos || {})});
@@ -2848,9 +2957,20 @@ function ligarSync(uid){
   }, 12000);
   let fbConqPrimeiroSnap = true;
   const reparosPendentes = new Set();
+  /* Itens: snapshot pendente atualiza o cache sempre (mudanca do outro
+     aparelho nao se perde), mas a aplicacao do montado espera a
+     confirmacao da escrita propria — aplicar o eco pendente avancava
+     a base sem confirmacao do servidor. Ao confirmar, reaplica do
+     cache inteiro mesmo se o docChanges so trouxer o doc proprio. */
+  let itensPendentes = false;
+  let itensAplicarAoConfirmar = false;
   fbConqUnsub = fbConqCol.onSnapshot({includeMetadataChanges: true}, snap => {
     if (sessaoAtual !== fbSessaoId) return;
-    if (snap.metadata.hasPendingWrites) return;
+    /* hasPendingWrites NAO descarta o snapshot: ele pode trazer a
+       mudanca do outro aparelho junto do eco proprio, e o docChanges
+       da confirmacao so traz o doc proprio — descartar aqui perdia a
+       mudanca alheia ate recarregar. Eco proprio e idempotente (a
+       mescla de conquistas e acumulativa, nunca rebaixa). */
     const doServidor = !snap.metadata.fromCache;
     let mudou = false;
     const recebidas = {};
@@ -2961,7 +3081,12 @@ function ligarSync(uid){
   let fbItensPrimeiroSnap = true;
   fbItensUnsub = fbItensCol.onSnapshot({includeMetadataChanges: true}, snap => {
     if (sessaoAtual !== fbSessaoId) return;
-    if (snap.metadata.hasPendingWrites) return; // eco da própria escrita
+    const pendente = !!snap.metadata.hasPendingWrites;
+    itensPendentes = pendente;
+    /* docChanges SEMPRE: o snapshot pendente pode trazer mudanca do
+       outro aparelho, e a confirmacao seguinte so traz o doc proprio.
+       Descartar aqui (retorno seco) perdia a mudanca alheia ate
+       recarregar — e editar por cima sobrescrevia sem conflito. */
     if (fbItensPrimeiroSnap && Array.isArray(snap.docs)) {
       itensRemotosCache.clear();
       snap.docs.forEach(doc => itensRemotosCache.set(doc.id, doc.data()));
@@ -2972,9 +3097,25 @@ function ligarSync(uid){
       });
     }
     const doServidor = !snap.metadata.fromCache;
-    if (!doServidor && typeof navigator !== 'undefined' && navigator.onLine !== false) return;
+    if (!doServidor && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+      if (pendente) itensAplicarAoConfirmar = true;
+      return;
+    }
+    if (pendente && doServidor) {
+      /* Cache atualizado com a mudanca alheia; aplicar o montado so
+         quando a escrita propria confirmar (base nao avanca sobre eco
+         nao confirmado). O snapshot de confirmacao reaplica. */
+      itensAplicarAoConfirmar = true;
+      return;
+    }
     fbItensPrimeiroSnap = false;
     fbItensPronto = true;
+    if (itensAplicarAoConfirmar) {
+      itensAplicarAoConfirmar = false;
+      /* Forca reaplicar do cache: a assinatura pode ja ter sido marcada
+         como vista pelo eco do principal durante o pendente. */
+      ultimaAssinaturaRemotoMontado = '';
+    }
     tentarAplicarRemotoMontado();
     tentarMigrarItensSeparados();
     if (aguardandoItensParaEnviar) { aguardandoItensParaEnviar = false; enviarAgora(); }
@@ -3025,7 +3166,11 @@ function ligarSync(uid){
       if (!snap.metadata.hasPendingWrites) confirmarEcoProprio(d);
       // Marca o montado como visto para o listener de itens não reaplicar
       // o próprio estado; edição de item do outro aparelho muda a assinatura.
-      if (fbItensPronto || itensIndisponivel) ultimaAssinaturaRemotoMontado = assinaturaRemotoMontado();
+      // Durante escrita de itens pendente nao marca: o cache pode ja ter
+      // mudanca do outro aparelho ainda nao aplicada.
+      if ((fbItensPronto || itensIndisponivel) && !itensPendentes && !itensAplicarAoConfirmar) {
+        ultimaAssinaturaRemotoMontado = assinaturaRemotoMontado();
+      }
       if (!snap.metadata.hasPendingWrites) setSyncEstado('ok', 'Sincronizado');
       tentarMigrarConquistasSeparadas();
       tentarMigrarItensSeparados();

@@ -375,7 +375,7 @@
         </button>
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
           <p class="hint" id="fb-status" style="margin-top:0">Carregando…</p>
-          <p class="hint" id="hub-versao" style="margin-top:2px">Versão do Hub: 2026.12.14-34</p>
+          <p class="hint" id="hub-versao" style="margin-top:2px">Versão do Hub: 2026.12.14-35</p>
           <div class="keys-actions" style="margin-top:12px"><div class="group">
             <button class="btn" id="fb-entrar" type="button">Entrar com Google</button>
             <button class="link" id="fb-sair" type="button">Sair</button>
@@ -422,7 +422,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/persistencia.js?v=6"></script>
+<script src="js/persistencia.js?v=7"></script>
 <script>
 /* Boot: a camada de persistência (IndexedDB) hidrata o cache em memória
    antes do resto do app carregar, pra todo o código continuar síncrono.
@@ -435,9 +435,9 @@
    chaves grandes e o sync) e mostra o erro na tela. */
 (function(){
   var arquivos = [
-    'js/core.js?v=34', 'js/catalogo.js?v=58', 'js/midias.js?v=26',
-    'js/firebase.js?v=47', 'js/concluidas.js?v=26', 'js/conquistas.js?v=32',
-    'js/ids.js?v=9', 'js/syncmerge.js?v=25', 'js/extras.js?v=23', 'js/app.js?v=11'
+    'js/core.js?v=35', 'js/catalogo.js?v=59', 'js/midias.js?v=26',
+    'js/firebase.js?v=48', 'js/concluidas.js?v=27', 'js/conquistas.js?v=33',
+    'js/ids.js?v=9', 'js/syncmerge.js?v=26', 'js/extras.js?v=24', 'js/app.js?v=11'
   ];
   var carregar = function(){
     arquivos.forEach(function(src){

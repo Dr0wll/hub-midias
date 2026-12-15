@@ -4520,20 +4520,22 @@ teste('B4-WORKER-DUP: trophyId duplicado no Worker tem earned = OR e linha unica
   assert.equal(dados.achs[1][5], 1);
 });
 
-teste('B4-VERSAO: Hub -34 visivel, ?v= de todos os arquivos alterados vs -29 e cache novo sincronizados', () => {
+teste('B4-VERSAO: Hub -35 visivel, ?v= de todos os arquivos alterados vs -34 e cache novo sincronizados', () => {
   const html = readFileSync(join(raiz, 'index.html'), 'utf8');
   const sw = readFileSync(join(raiz, 'sw.js'), 'utf8');
-  assert.match(html, /Versão do Hub: 2026\.12\.14-34/, 'versao -34 no index (Diagnostico le daqui)');
-  assert.doesNotMatch(html, /2026\.12\.14-33/);
-  const base28 = {'js/syncmerge.js': 23};
+  assert.match(html, /Versão do Hub: 2026\.12\.14-35/, 'versao -35 no index (Diagnostico le daqui)');
+  assert.doesNotMatch(html, /2026\.12\.14-34/);
+  const base28 = {'js/catalogo.js': 58, 'js/concluidas.js': 26, 'js/conquistas.js': 32,
+    'js/core.js': 34, 'js/extras.js': 23, 'js/firebase.js': 47,
+    'js/persistencia.js': 6, 'js/syncmerge.js': 25};
   const refs = {};
   for (const m of html.matchAll(/['"](js\/[^"'?]+|css\/[^"'?]+)\?v=(\d+)['"]/g)) refs[m[1]] = Number(m[2]);
   for (const [arquivo, v28] of Object.entries(base28)) {
-    assert.ok(refs[arquivo] > v28, `${arquivo} ?v= subiu vs -31 (${refs[arquivo]} > ${v28})`);
+    assert.ok(refs[arquivo] > v28, `${arquivo} ?v= subiu vs -34 (${refs[arquivo]} > ${v28})`);
     assert.ok(sw.includes(`${arquivo}?v=${refs[arquivo]}`), `sw.js pre-cache sincronizado: ${arquivo}`);
   }
-  assert.match(sw, /hub-v41/, 'cache do SW novo vs -33');
-  assert.doesNotMatch(sw, /hub-v39/, 'cache antigo nao volta');
+  assert.match(sw, /hub-v42/, 'cache do SW novo vs -34');
+  assert.doesNotMatch(sw, /hub-v41/, 'cache antigo nao volta');
 });
 
 teste('R2-SCHEMA-1: array aninhado profundo nao gera nested array em nenhuma paridade/secao', () => {
@@ -5519,7 +5521,7 @@ teste('ROLAGEM-1: sentinela carrega proximo lote, fim para, reset troca observer
 
   let sent = novoSentinela('grade');
   assert.equal(ctx.ativarSentinelasLote(raizFake([sent])), 1);
-  assert.equal(observers.at(-1).opts.rootMargin, '600px 0px', 'antecipa antes do fundo');
+  assert.equal(observers.at(-1).opts.rootMargin, '0px 0px 600px 0px', 'antecipa antes do fundo, margem so embaixo');
   observers.at(-1).disparar(false);
   assert.equal(limite, 240, 'fora da tela nao carrega');
   observers.at(-1).disparar(true);
@@ -5556,6 +5558,909 @@ teste('ROLAGEM-1: sentinela carrega proximo lote, fim para, reset troca observer
   /* Sem IntersectionObserver: nao quebra, botao segue como fallback. */
   delete ctx.IntersectionObserver;
   assert.equal(ctx.ativarSentinelasLote(raizFake([novoSentinela('grade')])), 0);
+});
+
+/* ---------- auditoria 10, itens 1-3 ---------- */
+teste('AUD10-1: listener nao descarta mudanca do outro aparelho durante escrita pendente', () => {
+  const ctx = criarContextoConquistas();
+  const agora = Date.now();
+  const novoM = (id, t) => ({key: id, id, c: 'jogo', t});
+  const estadoBase = () => ({
+    edicoes: {m1: {s: 'Jogando'}, m2: {s: 'Jogando'}},
+    novos: [novoM('m1', 'Um'), novoM('m2', 'Dois')],
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  });
+  ctx.__set({
+    syncBase: estadoBase(), syncUltimoLocal: estadoBase(),
+    novos: estadoBase().novos, edicoes: estadoBase().edicoes,
+    capas: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: '', conquistasSync: {}
+  });
+  let onDocSnap = null, onConqSnap = null, onItensSnap = null;
+  const fakeDocRef = {
+    set: async d => { validarFirestoreFake(d); },
+    onSnapshot: (opts, cb) => { onDocSnap = typeof opts === 'function' ? opts : cb; return () => {}; },
+    collection: nome => ({
+      onSnapshot: (opts, cb) => {
+        const fn = typeof opts === 'function' ? opts : cb;
+        if (nome === 'itens') onItensSnap = fn; else onConqSnap = fn;
+        return () => {};
+      },
+      doc: docId => ({set: async d => { validarFirestoreFake(d, docId); }, delete: async () => {}})
+    })
+  };
+  ctx.__set({fbDb: {collection: () => ({doc: () => fakeDocRef})}});
+  const docItem = (id, t, edicao, carimbos) => ({
+    id, data: () => ({id, ord: id === 'm1' ? 0 : 1, novo: novoM(id, t), edicao, carimbos: carimbos || {}})
+  });
+  const snapItens = (docs, changes, pendente) => ({
+    docs, docChanges: () => changes,
+    metadata: {fromCache: false, hasPendingWrites: !!pendente}
+  });
+  const mud = (type, doc) => ({type, doc});
+  ctx.ligarSync('uid_aud10');
+  try {
+    const dM1 = docItem('m1', 'Um', {s: 'Jogando'});
+    const dM2 = docItem('m2', 'Dois', {s: 'Jogando'});
+    onItensSnap(snapItens([dM1, dM2], [mud('added', dM1), mud('added', dM2)], false));
+    onConqSnap({docs: [], docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}});
+    const principal = rev => ({
+      escalaNotas: 10, itensSeparados: true, colecoes: [], perfil: {}, fontes: {},
+      ordemNovos: ['m1', 'm2'], ordemColecoes: [], rev,
+      atualizado: {toMillis: () => Date.now()}
+    });
+    onDocSnap({exists: true, metadata: {fromCache: false, hasPendingWrites: false},
+      data: () => principal({cli: 'pc', seq: 1})});
+    assert.equal(ctx.__get('novos').length, 2, 'base montada dos itens');
+
+    // Celular editou m1 offline (escrita pendente); PC editou m2 e uma conquista.
+    ctx.__set({
+      edicoes: {m1: {s: 'Jogando', n: 9}, m2: {s: 'Jogando'}},
+      syncCarimbos: {'edicoes|m1|n': agora - 1000}
+    });
+    const dM1Proprio = docItem('m1', 'Um', {s: 'Jogando', n: 9}, {'edicoes|m1|n': agora - 1000});
+    const dM2Pc = docItem('m2', 'Dois', {s: 'Jogando', n: 7}, {'edicoes|m2|n': agora - 60000});
+    onItensSnap(snapItens([dM1Proprio, dM2Pc],
+      [mud('modified', dM1Proprio), mud('modified', dM2Pc)], true));
+    const docConqPc = {id: 'jogo1', data: () => ({n: 'Jogo PC', tot: 10, done: 3, ult: agora})};
+    onConqSnap({docs: [docConqPc], docChanges: () => [mud('added', docConqPc)],
+      metadata: {fromCache: false, hasPendingWrites: true}});
+    assert.equal(ctx.__get('conquistasSync')['jogo1']?.done, 3,
+      'conquista do PC nao some no snapshot pendente');
+
+    // Eco pendente do principal nao pode marcar o montado (com a mudanca
+    // do PC) como ja visto.
+    onDocSnap({exists: true, metadata: {fromCache: false, hasPendingWrites: true},
+      data: () => principal({cli: ctx.__get('fbClientId'), seq: 2})});
+
+    // Editar por cima de m2 a partir do estado velho: nao sobrescreve em
+    // silencio — o conflito fica registrado quando o pendente confirma.
+    ctx.__set({
+      edicoes: {m1: {s: 'Jogando', n: 9}, m2: {s: 'Jogando', n: 5}},
+      syncCarimbos: {'edicoes|m1|n': agora - 1000, 'edicoes|m2|n': agora}
+    });
+    // Confirmacao da escrita propria: docChanges so traz o doc proprio.
+    onItensSnap(snapItens([dM1Proprio, dM2Pc], [mud('modified', dM1Proprio)], false));
+    assert.equal(ctx.__get('edicoes').m1.n, 9, 'edicao propria preservada');
+    assert.ok([5, 7].includes(ctx.__get('edicoes').m2.n),
+      'mudanca do PC chegou sem recarregar (n=' + ctx.__get('edicoes').m2.n + ')');
+    assert.ok(ctx.__get('syncConflitos').some(c => c.caminho === 'edicoes|m2|n'),
+      'editar por cima registra conflito, nao sobrescreve em silencio');
+  } finally {
+    ctx.desligarSync();
+  }
+});
+
+teste('AUD10-2: carimbos de novos (renomeio, dois editando, tombstone, aparelho antigo, boot)', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const dados = t => ({
+    edicoes: {}, capas: {}, colecoes: [], perfil: {}, fontes: {},
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t, base: null}]
+  });
+  const velho = dados('Zebra');
+  const renomeado = dados('Alpha');
+  renomeado.novos[0].c = 'livro';
+  renomeado.novos[0].base = 'm0';
+  const carRen = ctx.syncCarimbar(velho, renomeado, 5000, {});
+  assert.equal(carRen['novos|m1|t'], 5000, 'titulo carimbado');
+  assert.equal(carRen['novos|m1|c'], 5000, 'categoria carimbada');
+  assert.equal(carRen['novos|m1|base'], 5000, 'base carimbada');
+  assert.equal(carRen['novos|m1|key'], undefined, 'identidade nao carimba');
+  assert.equal(carRen['novos|m1|id'], undefined, 'identidade nao carimba');
+  const {docs} = ctx.separarItensDados(renomeado, carRen, {});
+  assert.equal(docs.m1.carimbos['novos|m1|t'], 5000, 'carimbo viaja no doc do item');
+
+  // Irmao offline com titulo velho (sem carimbo de novos: aparelho antigo)
+  // nao reverte o renomeio confirmado.
+  const rIrmao = ctx.syncMesclar(renomeado, renomeado, velho, carRen, {}, 10000);
+  assert.equal(rIrmao.dados.novos[0].t, 'Alpha', 'renomeio confirmado nao reverte');
+  assert.ok(rIrmao.conflitos.some(c => c.caminho === 'novos|m1|t'), 'conflito registrado');
+
+  // Dois editando o titulo: vence o mais recente, nao o maior JSON.
+  const ladoA = dados('Zebra Editada');
+  const ladoB = dados('Alpha Editada');
+  const rDois = ctx.syncMesclar(velho, ladoA, ladoB,
+    ctx.syncCarimbar(velho, ladoA, 2000, {}),
+    ctx.syncCarimbar(velho, ladoB, 3000, {}), 10000);
+  assert.equal(rDois.dados.novos[0].t, 'Alpha Editada', 'mais recente vence');
+
+  // Tombstone antigo nao apaga renomeio novo (base ja sem o item).
+  const semItem = {edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}};
+  const rTomb = ctx.syncMesclar(semItem, renomeado, semItem, carRen,
+    {'novos|m1|__excluido': 1000}, 10000);
+  assert.equal(rTomb.dados.novos.length, 1, 'renomeio novo sobrevive ao tombstone velho');
+  assert.equal(rTomb.dados.novos[0].t, 'Alpha');
+
+  // Aparelho antigo sobrescreveu o principal legado com o titulo velho;
+  // o doc do item (com carimbo) mantem o titulo novo no transporte.
+  const montado = ctx.montarRemotoTransporte(
+    {escalaNotas: 10, itensSeparados: true, novos: velho.novos, edicoes: {}, capas: {},
+     colecoes: [], perfil: {}, fontes: {}, syncMeta: {carimbos: {}}},
+    [docs.m1]);
+  assert.equal(montado.novos.find(n => n.key === 'm1').t, 'Alpha',
+    'aparelho antigo nao apaga dado novo');
+
+  // Poda de boot nao descarta __adicionado nem carimbos de novos.
+  const agora = Date.now();
+  const ctxBoot = criarContextoConquistas({ls: {
+    'hub-sync-carimbos-v1': JSON.stringify({
+      'novos|m1|__adicionado': agora - 1000,
+      'novos|m1|t': agora - 900,
+      'novos|m1|__excluido': agora - 5000,
+      'edicoes|m1|n': agora - 800
+    })
+  }});
+  const carBoot = ctxBoot.__get('syncCarimbos');
+  assert.equal(carBoot['novos|m1|__adicionado'], agora - 1000, '__adicionado sobrevive ao boot');
+  assert.equal(carBoot['novos|m1|t'], agora - 900, 'carimbo de titulo sobrevive ao boot');
+
+  // Item readicionado offline sobrevive a recarregar antes de sincronizar:
+  // tombstone velho do remoto nao apaga de novo.
+  ctxBoot.__set({
+    syncBase: {edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    syncUltimoLocal: {edicoes: {}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'Alpha'}],
+      capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'Alpha'}],
+    edicoes: {}, capas: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxBoot.aplicarRemoto({escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [],
+    perfil: {}, fontes: {},
+    syncMeta: {carimbos: {'novos|m1|__excluido': agora - 5000}}});
+  assert.equal(ctxBoot.__get('novos').length, 1, 'readicionado nao some apos recarregar');
+});
+
+teste('AUD10-3a: prova de exclusao antiga nao cobre segunda exclusao; destrave nao fica armado', async () => {
+  const ctx = carregar('js/syncmerge.js');
+  const mk = n => ({
+    edicoes: {}, capas: {}, colecoes: [], perfil: {}, fontes: {},
+    novos: Array.from({length: n}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'J' + i}))
+  });
+  // Primeira exclusao destravada (tombstone+marker em 1000), readicionou
+  // (2000), segunda exclusao em massa dos mesmos ids sem prova nova.
+  const carVelho = {'guarda|novos|__destrave': 1000};
+  for (let i = 40; i < 100; i++) {
+    carVelho[`novos|k${i}|__excluido`] = 1000;
+    carVelho[`novos|k${i}|__adicionado`] = 2000;
+  }
+  const g = ctx.aplicarGuardaEncolhimento(mk(100), mk(40), mk(100),
+    {carimbosLocal: carVelho, picos: {novos: 100}});
+  assert.ok(g.alertas.some(a => a.secao === 'novos' && a.lado === 'local'),
+    'segunda exclusao em massa pede destrave de novo');
+  // Controle: tombstone mais novo que a readicao cobre e reancora.
+  const carNovo = {'guarda|novos|__destrave': 3000};
+  for (let i = 40; i < 100; i++) {
+    carNovo[`novos|k${i}|__excluido`] = 3000;
+    carNovo[`novos|k${i}|__adicionado`] = 2000;
+  }
+  const gOk = ctx.aplicarGuardaEncolhimento(mk(100), mk(40), mk(100),
+    {carimbosLocal: carNovo, picos: {novos: 100}});
+  assert.equal(gOk.alertas.filter(a => a.secao === 'novos').length, 0,
+    'tombstone pos-readicao cobre');
+  // Cfg: mesma regra com o carimbo de readicao da subsecao.
+  const ids100 = Array.from({length: 100}, (_, i) => 'm' + i);
+  const cfgBase = {ocultos: ids100, destravados: {}, travados: {}, destravadosId: {},
+    travadosId: {}, removidos: {}, banners: {}};
+  const cfgLocal = {...cfgBase, ocultos: ids100.slice(0, 40)};
+  const carCfg = {'guarda|conquistasCfg.ocultos|__destrave': 1000};
+  for (let i = 40; i < 100; i++) {
+    carCfg[`conquistasCfg.ocultos|m${i}|__excluido`] = 1000;
+    carCfg[`conquistasCfg.ocultos|m${i}`] = 2000;
+  }
+  const gCfg = ctx.aplicarGuardaEncolhimento(mk(1), mk(1), mk(1),
+    {carimbosLocal: carCfg, picos: {'conquistasCfg.ocultos': 100},
+     baseCfg: cfgBase, localCfg: cfgLocal, remotoCfg: cfgBase});
+  assert.ok(gCfg.alertas.some(a => a.secao === 'conquistasCfg.ocultos'),
+    'cfg: prova antiga nao cobre segunda limpeza');
+  // Transicao fresca recarimba: excluir de novo nao herda tombstone velho,
+  // readicionar nao herda __adicionado velho.
+  const comItem = mk(1), semItem = mk(0);
+  const carExcl = ctx.syncCarimbar(comItem, semItem, 5000,
+    {'novos|k0|__excluido': 1000, 'novos|k0|__adicionado': 2000}, comItem);
+  assert.equal(carExcl['novos|k0|__excluido'], 5000, 'segunda exclusao ganha tombstone fresco');
+  const carRead = ctx.syncCarimbar(semItem, comItem, 6000,
+    {'novos|k0|__excluido': 5000, 'novos|k0|__adicionado': 2000}, semItem);
+  assert.equal(carRead['novos|k0|__adicionado'], 6000, 'readicao ganha carimbo fresco');
+
+  // Destrave confirmado mas envio interrompido: nao fica armado; a proxima
+  // tentativa pergunta de novo, e o envio que sobe consome o registro.
+  const store = new Map();
+  let prompts = 0, sets = 0, falharSet = true;
+  const ctxD = criarContextoConquistas({store,
+    firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}},
+    confirm: () => { prompts++; return true; }});
+  const base12 = mk(12);
+  ctxD.__set({
+    fbDocRef: {set: async d => {
+      validarFirestoreFake(d);
+      if (falharSet) { const e = new Error('offline'); e.code = 'unavailable'; throw e; }
+      sets++;
+    }},
+    fbDocPronto: true, fbUidAtual: 'u1',
+    syncBase: structuredClone(base12),
+    syncUltimoLocal: {...structuredClone(base12), novos: mk(2).novos},
+    novos: mk(2).novos, edicoes: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxD.enviarAgora();
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal(prompts, 1, 'primeira tentativa pergunta');
+  const armado = store.has('hub-guarda-destrave-v1')
+    ? JSON.parse(store.get('hub-guarda-destrave-v1')) : null;
+  assert.ok(!armado || !armado.ok, 'envio interrompido nao deixa destrave armado');
+  falharSet = false;
+  ctxD.enviarAgora();
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal(prompts, 2, 'segunda tentativa pergunta de novo');
+  assert.equal(sets, 1, 'estado destravado sobe');
+  assert.equal(store.has('hub-guarda-destrave-v1'), false, 'registro consumido ao subir');
+});
+
+teste('AUD10-3b: anti-salami idempotente por assinatura (repetir envio nao soma de novo)', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const mk = n => ({
+    edicoes: {}, capas: {}, colecoes: [], perfil: {}, fontes: {},
+    novos: Array.from({length: n}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'J' + i}))
+  });
+  const tomb = (de, ate) => Object.fromEntries(
+    Array.from({length: de - ate}, (_, i) => [`novos|k${ate + i}|__excluido`, 1000]));
+  // Apagar 10/100 e repetir o mesmo envio antes do eco: nao alerta na 5a.
+  let picos = {novos: 100};
+  for (let vez = 0; vez < 5; vez++) {
+    const g = ctx.aplicarGuardaEncolhimento(mk(100), mk(90), mk(100),
+      {carimbosLocal: tomb(100, 90), picos});
+    assert.equal(g.alertas.filter(a => a.secao === 'novos').length, 0,
+      `repeticao ${vez + 1} do mesmo envio nao alerta`);
+    picos = g.picos;
+  }
+  assert.equal(picos['novos#perdidos'], 10, 'acumulador contou os 10 uma vez so');
+  // Perda maior na mesma base (superset): soma so o que faltava.
+  const gSup = ctx.aplicarGuardaEncolhimento(mk(100), mk(80), mk(100),
+    {carimbosLocal: tomb(100, 80), picos});
+  assert.equal(gSup.picos['novos#perdidos'], 20, 'superset soma so os novos perdidos');
+  picos = gSup.picos;
+  // Ciclo seguinte de verdade (base avancou, outros ids): acumula.
+  const gNovo = ctx.aplicarGuardaEncolhimento(mk(80), mk(70), mk(80),
+    {carimbosLocal: tomb(80, 70), picos});
+  assert.equal(gNovo.picos['novos#perdidos'], 30, 'perda nova acumula normalmente');
+});
+
+teste('AUD10-3c: guarda enxerga esvaziamento/renomeio em massa de campos', async () => {
+  const ctx = carregar('js/syncmerge.js');
+  const mk = (n, fn) => ({
+    edicoes: Object.fromEntries(Array.from({length: n}, (_, i) => ['k' + i, {s: 'Jogando', n: 8}])),
+    novos: Array.from({length: n}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'J' + i})),
+    capas: {}, colecoes: [], perfil: {}, fontes: {},
+    ...(fn ? fn() : {})
+  });
+  const base100 = mk(100);
+  // Esvaziar s/n de 100 edicoes (entidades continuam): pede destrave.
+  const esvaziado = mk(100);
+  Object.values(esvaziado.edicoes).forEach(e => { e.s = null; e.n = null; });
+  const gEsv = ctx.aplicarGuardaEncolhimento(base100, esvaziado, base100,
+    {carimbosLocal: {}, picos: {edicoes: 100, novos: 100}});
+  assert.ok(gEsv.alertas.some(a => a.secao === 'edicoes' && a.lado === 'local'),
+    'esvaziar s/n em massa alerta');
+  // Renomear 100 titulos: pede destrave.
+  const renomeado = mk(100);
+  renomeado.novos.forEach((n, i) => { n.t = 'Novo ' + i; });
+  const gRen = ctx.aplicarGuardaEncolhimento(base100, renomeado, base100,
+    {carimbosLocal: {}, picos: {novos: 100}});
+  assert.ok(gRen.alertas.some(a => a.secao === 'novos' && a.lado === 'local'),
+    'renomear titulos em massa alerta');
+  // Esvaziar colecao de 100 membros: pede destrave.
+  const comCol = mk(100, () => ({colecoes: [{id: 'c1', nome: 'Serie',
+    itens: Array.from({length: 100}, (_, i) => 'k' + i)}]}));
+  const colVazia = mk(100, () => ({colecoes: [{id: 'c1', nome: 'Serie', itens: []}]}));
+  const gCol = ctx.aplicarGuardaEncolhimento(comCol, colVazia, comCol,
+    {carimbosLocal: {}, picos: {colecoes: 1}});
+  assert.ok(gCol.alertas.some(a => a.secao === 'colecoes' && a.lado === 'local'),
+    'esvaziar colecao em massa alerta');
+  // Uso normal nao alerta: renomear 1, esvaziar 1, tirar 1 membro, status de 5.
+  const normal = structuredClone(comCol);
+  normal.novos[0].t = 'Renomeado';
+  normal.edicoes.k1.s = null;
+  normal.colecoes[0].itens = normal.colecoes[0].itens.slice(1);
+  for (let i = 0; i < 5; i++) normal.edicoes['k' + i].s = 'Zerado';
+  const gNormal = ctx.aplicarGuardaEncolhimento(comCol, normal, comCol,
+    {carimbosLocal: {}, picos: {novos: 100, edicoes: 100, colecoes: 1}});
+  assert.equal(gNormal.alertas.length, 0, 'uso normal nao pede destrave');
+  // Renomeio um-a-um offline (carimbos distintos, ritmo humano): nao alerta.
+  const carRitmo = Object.fromEntries(Array.from({length: 100},
+    (_, i) => [`novos|k${i}|t`, 1000000 + i * 4000]));
+  const gRitmo = ctx.aplicarGuardaEncolhimento(base100, renomeado, base100,
+    {carimbosLocal: carRitmo, picos: {novos: 100}});
+  assert.equal(gRitmo.alertas.filter(a => a.secao === 'novos').length, 0,
+    'renomeio incremental com ritmo legitimo nao trava');
+  // Exclusao incremental legitima (tombstones distintos) nao vira alerta
+  // de campo: campo de entidade excluida nao conta.
+  const restante = mk(40);
+  restante.colecoes = [{id: 'c1', nome: 'Serie',
+    itens: Array.from({length: 40}, (_, i) => 'k' + i)}];
+  const carTomb = Object.fromEntries(Array.from({length: 60},
+    (_, i) => [`novos|k${40 + i}|__excluido`, 1000000 + i * 60000]));
+  const gExcl = ctx.aplicarGuardaEncolhimento(comCol, restante, comCol,
+    {carimbosLocal: carTomb, picos: {novos: 100, edicoes: 100, colecoes: 1}});
+  assert.equal(gExcl.alertas.length, 0, 'exclusao incremental legitima nao alerta');
+
+  // Remoto esvaziado em massa nao apaga o local: campos restaurados da base.
+  const ctxR = criarContextoConquistas();
+  const base30 = mk(30);
+  ctxR.__set({
+    syncBase: structuredClone(base30), syncUltimoLocal: structuredClone(base30),
+    novos: structuredClone(base30.novos), edicoes: structuredClone(base30.edicoes),
+    capas: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  const remotoEsv = mk(30);
+  Object.values(remotoEsv.edicoes).forEach(e => { e.s = null; e.n = null; });
+  const agora = Date.now();
+  const carRem = {};
+  for (let i = 0; i < 30; i++) {
+    carRem[`edicoes|k${i}|s`] = agora;
+    carRem[`edicoes|k${i}|n`] = agora;
+  }
+  ctxR.aplicarRemoto({escalaNotas: 10, ...remotoEsv, syncMeta: {carimbos: carRem}});
+  assert.equal(ctxR.__get('edicoes').k0.s, 'Jogando', 'esvaziamento remoto nao apaga status');
+  assert.equal(ctxR.__get('edicoes').k0.n, 8, 'esvaziamento remoto nao apaga nota');
+
+  // Destrave de campo: confirmado envia; o registro nao fica armado.
+  const store = new Map();
+  let prompts = 0, sets = 0;
+  const ctxD = criarContextoConquistas({store,
+    firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}},
+    confirm: () => { prompts++; return true; }});
+  ctxD.__set({
+    fbDocRef: {set: async d => { validarFirestoreFake(d); sets++; }},
+    fbDocPronto: true, fbUidAtual: 'u1',
+    syncBase: structuredClone(base100), syncUltimoLocal: structuredClone(esvaziado),
+    novos: structuredClone(esvaziado.novos), edicoes: structuredClone(esvaziado.edicoes),
+    capas: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxD.enviarAgora();
+  await new Promise(r => setTimeout(r, 25));
+  assert.equal(prompts, 1, 'esvaziamento em massa pede destrave no envio');
+  assert.equal(sets, 1, 'destrave confirmado envia');
+  assert.equal(store.has('hub-guarda-destrave-v1'), false, 'registro consumido');
+});
+
+teste('AUD10-4: segredo com nome variante (valor/authenticator/refresh/access/loginSecure) nao vaza sync/backup/URL', async () => {
+  const ctx = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const secretos = ['keyValor', 'passValor', 'acessoValor', 'authenticator', 'refresh',
+    'access', 'steamLoginSecure', 'keyvalor', 'acesso_valor', 'refreshValor', 'loginValor',
+    'myRefresh', 'authenticatorCode', 'autenticador', 'steam_login_secure', 'accessValor'];
+  const legitimos = ['valor', 'precoValor', 'notaValor', 'acessibilidade', 'accessibility',
+    'isSecure', 'author', 'keyAntiga', 'psnWorker', 'steamId', 'titulo'];
+  for (const nome of secretos) {
+    assert.equal(ctx.nomeSegredoSync(nome), true, 'sync: ' + nome);
+    assert.equal(ctx.nomeSegredoFb(nome), true, 'fb: ' + nome);
+    assert.equal(ctx.nomeSegredoEntrada(nome), true, 'entrada: ' + nome);
+  }
+  for (const nome of legitimos) {
+    assert.equal(ctx.nomeSegredoSync(nome), false, 'legitimo sync: ' + nome);
+    assert.equal(ctx.nomeSegredoFb(nome), false, 'legitimo fb: ' + nome);
+    assert.equal(ctx.nomeSegredoEntrada(nome), false, 'legitimo entrada: ' + nome);
+  }
+  const urls = [
+    'https://x.exemplo/a?keyValor=SEGREDO_X&ok=1',
+    'https://x.exemplo/a?ok=1#acessoValor=SEGREDO_X',
+    'https://x.exemplo/a?refresh=SEGREDO_X&access=SEGREDO_X&authenticator=SEGREDO_X&steamLoginSecure=SEGREDO_X&ok=1',
+    'nota com https://x.exemplo/a?passValor=SEGREDO_X no meio.',
+    'https://x.exemplo/refresh/SEGREDO_X123456/a',
+    'https://x.exemplo/a#/access/SEGREDO_X123456'
+  ];
+  for (const fn of [ctx.limparUrlSegredoSync, ctx.limparUrlSegredoFb, ctx.limparUrlSegredoEntrada]) {
+    for (const u of urls) assert.ok(!fn(u).includes('SEGREDO_X'), 'url limpa: ' + u + ' -> ' + fn(u));
+    assert.ok(fn(urls[0]).includes('ok=1'), 'parametro legitimo fica');
+    assert.ok(fn('https://x.exemplo/a?precoValor=10&ok=1').includes('precoValor=10'),
+      'campo legitimo parecido em URL fica');
+  }
+  // Payload real de envio + backup com os 7 nomes em campo desconhecido
+  // de todas as secoes, URL colada e campo legitimo parecido.
+  const segredos = {keyValor: 'SEGREDO_X', passValor: 'SEGREDO_X', acessoValor: 'SEGREDO_X',
+    authenticator: 'SEGREDO_X', refresh: 'SEGREDO_X', access: 'SEGREDO_X',
+    steamLoginSecure: 'SEGREDO_X'};
+  const estado = () => ({
+    edicoes: {m1: {s: 'Jogando', author: 'Autor', precoValor: 10,
+      nota: 'ver https://x.exemplo/a?keyValor=SEGREDO_X&ok=1 depois', ...segredos}},
+    novos: [{key: 'm1', id: 'm1', c: 'livro', t: 'Duna', author: 'Frank Herbert', ...segredos}],
+    capas: {m1: {u: 'https://x.exemplo/y.jpg?acessoValor=SEGREDO_X&ok=1', ...segredos}},
+    colecoes: [{id: 'c1', nome: 'C', itens: ['m1'], ...segredos}],
+    perfil: {campoNovo: 1, ...segredos}, fontes: {ordem: ['tmdb'], on: {}, ...segredos}});
+  const fonteBackup = {...estado(),
+    conquistas: {'100': {n: 'Hades', tot: 1, done: 1, ult: 1, ...segredos}},
+    conquistasCfg: {ocultos: [], psnKey: 'SEGREDO_X', ...segredos}};
+  const backup = ctx.montarBackup(fonteBackup);
+  assert.ok(!JSON.stringify(backup).includes('SEGREDO_X'), 'backup sem os 7 variantes nem URL');
+  assert.equal(backup.edicoes.m1.precoValor, 10, 'legitimo parecido fica no backup');
+  assert.equal(backup.edicoes.m1.author, 'Autor');
+  let payload = null;
+  const est = estado();
+  ctx.__set({
+    fbDocRef: {set: async d => { validarFirestoreFake(d); payload = structuredClone(d); }},
+    fbDocPronto: true, fbUidAtual: 'u1', itensSeparados: false, conqSeparadas: false,
+    syncBase: estado(), syncUltimoLocal: estado(),
+    novos: est.novos, edicoes: est.edicoes, capas: est.capas, colecoes: est.colecoes,
+    perfil: est.perfil, configFontes: est.fontes, syncCarimbos: {}, syncConflitos: [], syncUltimoErro: '',
+    conquistasSync: {'100': {n: 'Hades', tot: 1, done: 1, ult: 1, ...segredos}},
+    conquistasCfg: {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {},
+      psnWorker: '', psnKey: 'SEGREDO_X', prioridade: 'steam', ...segredos}
+  });
+  ctx.enviarAgora();
+  await dormir(25);
+  assert.ok(payload);
+  assert.ok(!JSON.stringify(payload).includes('SEGREDO_X'), 'envio sem os 7 variantes nem URL');
+  assert.equal(payload.edicoes.m1.precoValor, 10, 'legitimo parecido fica no envio');
+  const storeItens = new Map();
+  const colItens = {doc: docId => ({set: async d => { validarFirestoreFake(d, docId); storeItens.set(docId, structuredClone(d)); },
+    delete: async () => {}})};
+  await ctx.enviarItensSeparados(colItens, estado(), {});
+  assert.ok(!JSON.stringify([...storeItens.values()]).includes('SEGREDO_X'),
+    'doc de item sem os 7 variantes');
+});
+
+teste('AUD10-5a: api parcial + PT->EN + DLC nao perde desbloqueio; sem par recusa adocao', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const mk = (nome, id, done) => [nome, '', '', '', 0, done ? 1 : 0, done ? 100 : 0, '', id || ''];
+  // Antiga PT: 10 com api (desbloqueados) + 10 sem api (5 desbloqueados) = 15/20.
+  const antiga = Array.from({length: 20}, (_, i) =>
+    i < 10 ? mk('PT_' + i, 'API_' + i, true) : mk('PT_' + i, '', i < 15));
+  // Nova EN completa + 4 DLC, zerada (outro aparelho/import).
+  const nova = [...Array.from({length: 20}, (_, i) => mk('EN_' + i, 'API_' + i, false)),
+    ...Array.from({length: 4}, (_, i) => mk('DLC_' + i, 'DLC_' + i, false))];
+  const m = ctx.mesclarEntradaConquista(
+    {n: 'J', tot: 20, done: 15, ult: 100, achsStr: JSON.stringify(antiga)},
+    {n: 'J', tot: 24, done: 0, ult: 200, achsStr: JSON.stringify(nova)});
+  const lista = JSON.parse(m.achsStr);
+  assert.equal(lista.length, 24, 'superset adota a lista nova com DLC');
+  assert.equal(lista.filter(a => a[5]).length, 15, 'done visivel nao cai 15->10');
+  assert.equal(m.done, 15);
+  assert.equal(m.tot, 24);
+  assert.deepEqual(lista.filter(a => a[5]).map(a => a[8]),
+    Array.from({length: 15}, (_, i) => 'API_' + i),
+    'sem-identidade transferem pros donos certos por posicao relativa');
+  assert.equal(lista.filter(a => a[8].startsWith('DLC_') && a[5]).length, 0, 'DLC nao ganha done');
+  // Simetrico (nova local, antiga remota): mesmo resultado.
+  const mInv = ctx.mesclarEntradaConquista(
+    {n: 'J', tot: 24, done: 0, ult: 200, achsStr: JSON.stringify(nova)},
+    {n: 'J', tot: 20, done: 15, ult: 100, achsStr: JSON.stringify(antiga)});
+  assert.equal(JSON.parse(mInv.achsStr).filter(a => a[5]).length, 15, 'simetrico preserva');
+  // Sem alvo livre pro desbloqueio sem par (maior cheia de duplicatas
+  // da identidade casada): recusa o superset e preserva a antiga.
+  const cheiaDup = [...Array.from({length: 10}, (_, i) => mk('EN_' + i, 'API_' + i, false)),
+    ...Array.from({length: 14}, () => mk('EN_dup', 'API_0', false))];
+  const mRec = ctx.mesclarEntradaConquista(
+    {n: 'J', tot: 20, done: 15, ult: 100, achsStr: JSON.stringify(antiga)},
+    {n: 'J', tot: 24, done: 0, ult: 200, achsStr: JSON.stringify(cheiaDup)});
+  assert.equal(JSON.parse(mRec.achsStr).filter(a => a[5]).length, 15,
+    'adocao que perderia desbloqueio sem par e recusada');
+  assert.equal(mRec.done, 15);
+  // Copia duplicada desbloqueada funde no dono da identidade.
+  const mDup = ctx.mesclarListasConquistas(
+    [mk('X', 'API_1', false), mk('X', 'API_1', true), mk('Y', '', true)],
+    [mk('X', 'API_1', false), mk('Y', 'API_2', false), mk('Z', 'API_3', false),
+     mk('W', 'API_4', false)], 2, 0, {});
+  assert.equal(mDup.lista.filter(a => a[5]).length, 2, 'duplicado nao perde nem replica');
+  assert.equal(mDup.lista.find(a => a[8] === 'API_1')[5], 1, 'dono da identidade recebe');
+});
+
+teste('AUD10-5b: renomeio alinhado nao move desbloqueio de dono; guarda do import compara antes/depois', async () => {
+  const ctxS = carregar('js/syncmerge.js');
+  const mk = (nome, id, done) => [nome, '', '', '', 0, done ? 1 : 0, done ? 100 : 0, '', id || ''];
+  // API_5 desbloqueado; na nova, API_6 ocupa a posicao 5, API_5 a 6 e
+  // API_7 foi renomeado — posicao absoluta movia o done pra API_6.
+  const prev = Array.from({length: 20}, (_, i) => mk('Nome_' + i, 'API_' + i, i === 5));
+  const ren = Array.from({length: 20}, (_, i) =>
+    mk('Name_' + i, i === 5 ? 'API_6' : i === 6 ? 'API_5' : i === 7 ? 'NOVO_7' : 'API_' + i, false));
+  const m = ctxS.mesclarListasConquistas(prev, ren, 1, 0, {ultA: 100, ultB: 200});
+  assert.deepEqual(m.lista.filter(a => a[5]).map(a => a[8]), ['API_5'],
+    'desbloqueio fica com o dono da identidade casada');
+  const mInv = ctxS.mesclarListasConquistas(ren, prev, 0, 1, {ultA: 200, ultB: 100});
+  assert.deepEqual(mInv.lista.filter(a => a[5]).map(a => a[8]), ['API_5'], 'simetrico');
+  // Import online do mesmo cenario + api parcial PT->EN com DLC.
+  const ssr = listaApi => JSON.stringify({renderContext: {queryData: JSON.stringify({queries: [
+    {queryKey: ['default_info'], state: {data: {name: 'Game'}}},
+    {queryKey: ['schema_v2'], state: {data: {groups: [{achievements:
+      listaApi.map(a => ({api_name: a[8], name: a[0], description: 'd'}))}]}}}
+  ]})}});
+  const ctx = criarContextoConquistas({
+    fetch: async () => ({ok: true, status: 200, text: async () => `<script id="valve-ssr-data">${ssr(ren)}</script>`})
+  });
+  ctx.__set({
+    idbGravarSteam: async () => {},
+    steamLocal: {'777': {n: 'Game', tot: 20, done: 1, ult: 100, achs: prev}},
+    conquistasSync: {'777': {n: 'Game', tot: 20, done: 1, ult: 100, achsStr: JSON.stringify(prev)}}
+  });
+  const res = await ctx.importarConquistasSteamOnline('777', '', null, true);
+  assert.equal(res.ok, true, 'renomeio importa');
+  assert.deepEqual([...ctx.__get('steamLocal')['777'].achs.filter(a => a[5]).map(a => a[8])],
+    ['API_5'], 'import nao move desbloqueio de dono');
+  const antiga = Array.from({length: 20}, (_, i) =>
+    i < 10 ? mk('PT_' + i, 'API_' + i, true) : mk('PT_' + i, '', i < 15));
+  const novaDlc = [...Array.from({length: 20}, (_, i) => mk('EN_' + i, 'API_' + i, false)),
+    ...Array.from({length: 4}, (_, i) => mk('DLC_' + i, 'DLC_' + i, false))];
+  const ctx2 = criarContextoConquistas({
+    fetch: async () => ({ok: true, status: 200, text: async () => `<script id="valve-ssr-data">${ssr(novaDlc)}</script>`})
+  });
+  ctx2.__set({
+    idbGravarSteam: async () => {},
+    steamLocal: {'888': {n: 'Game', tot: 20, done: 15, ult: 100, achs: antiga}},
+    conquistasSync: {'888': {n: 'Game', tot: 20, done: 15, ult: 100, achsStr: JSON.stringify(antiga)}}
+  });
+  const res2 = await ctx2.importarConquistasSteamOnline('888', '', null, true);
+  assert.equal(res2.ok, true, 'api parcial PT->EN + DLC importa sem perder');
+  const final2 = ctx2.__get('steamLocal')['888'];
+  assert.equal(final2.tot, 24);
+  assert.equal(final2.achs.filter(a => a[5]).length, 15, 'done nao cai no import');
+  assert.equal(final2.done, 15);
+  // Guarda comparando antes/depois (unidade): contagem e dono.
+  assert.equal(ctx.desbloqueiosPreservadosImport(prev, ren), false,
+    'final zerado perde desbloqueio: guarda barra');
+  assert.equal(ctx.desbloqueiosPreservadosImport(prev,
+    ren.map(a => a[8] === 'API_6' ? [...a.slice(0, 5), 1, 100, '', a[8]] : a)), false,
+    'mesma contagem com dono trocado: guarda barra');
+  assert.equal(ctx.desbloqueiosPreservadosImport(prev,
+    ren.map(a => a[8] === 'API_5' ? [...a.slice(0, 5), 1, 100, '', a[8]] : a)), true,
+    'dono certo preserva');
+  assert.equal(ctx.transferenciaImportSegura(prev[5], 'API_6',
+    new Set(prev.map(a => a[8].toLowerCase())), new Set(ren.map(a => a[8].toLowerCase()))), false,
+    'nome/posicao nao rouba item com identidade casada');
+});
+
+teste('AUD10-5c: fuzz de mesclas — done nunca cai, tot nunca infla, dono nunca muda', () => {
+  const ctx = carregar('js/syncmerge.js');
+  let seed = 20261215;
+  const rnd = () => { // mulberry32 deterministico
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+  const mk = (nome, id, done) => [nome, '', '', '', 0, done ? 1 : 0, done ? 100 : 0, '', id || ''];
+  const desbloq = arr => arr.filter(a => a && a[5]).length;
+  for (let iter = 0; iter < 3000; iter++) {
+    const n = 8 + Math.floor(rnd() * 23);
+    const base = Array.from({length: n}, (_, i) => i);
+    const montarLado = (traduz, renomeia, dlc) => {
+      let lista = base.map(i => mk(
+        (rnd() < 0.15 ? 'Oculto' : (traduz ? 'Name_' : 'Nome_') + i),
+        rnd() < 0.3 ? '' : (renomeia && rnd() < 0.25 ? 'NOVO_' + i : 'API_' + i),
+        rnd() < 0.5));
+      const qtdDlc = dlc ? Math.floor(rnd() * 6) : 0;
+      for (let d = 0; d < qtdDlc; d++) {
+        const item = mk('DLC_' + d, 'DLC_' + d, rnd() < 0.2);
+        const pos = rnd() < 0.5 ? lista.length : Math.floor(rnd() * (lista.length + 1));
+        lista.splice(pos, 0, item);
+      }
+      if (rnd() < 0.3) { // reordenacao parcial
+        for (let k = 0; k < 3; k++) {
+          const i = Math.floor(rnd() * lista.length), j = Math.floor(rnd() * lista.length);
+          [lista[i], lista[j]] = [lista[j], lista[i]];
+        }
+      }
+      return lista;
+    };
+    const a = montarLado(false, false, rnd() < 0.3);
+    const b = montarLado(rnd() < 0.5, rnd() < 0.5, rnd() < 0.5);
+    const m = ctx.mesclarListasConquistas(a, b, desbloq(a), desbloq(b),
+      {ultA: 100, ultB: 200});
+    assert.ok(m.lista.length <= Math.max(a.length, b.length),
+      `iter ${iter}: tot nao infla (${m.lista.length} > ${Math.max(a.length, b.length)})`);
+    assert.ok(desbloq(m.lista) >= Math.max(desbloq(a), desbloq(b)),
+      `iter ${iter}: done nao cai (${desbloq(m.lista)} < ${Math.max(desbloq(a), desbloq(b))})`);
+    const idsA = new Map(a.filter(x => x[8]).map(x => [x[8].toLowerCase(), !!x[5]]));
+    const idsB = new Map(b.filter(x => x[8]).map(x => [x[8].toLowerCase(), !!x[5]]));
+    const idsFinal = new Map(m.lista.filter(x => x[8]).map(x => [x[8].toLowerCase(), !!x[5]]));
+    for (const [id, doneA] of idsA) {
+      if (!idsB.has(id)) continue;
+      if (doneA || idsB.get(id)) {
+        assert.equal(idsFinal.get(id), true,
+          `iter ${iter}: desbloqueio de ${id} fica com o dono`);
+      }
+    }
+  }
+});
+
+/* ---------- auditoria 10, itens 6-7 ---------- */
+teste('AUD10-6a: lote no dialogo de conquistas preserva scrollTop e sentinela antecipa dentro do corpo rolavel', () => {
+  const observers = [];
+  class IO {
+    constructor(cb, opts){ this.cb = cb; this.opts = opts; this.els = []; this.desconectado = false; observers.push(this); }
+    observe(el){ this.els.push(el); }
+    disconnect(){ this.desconectado = true; }
+    disparar(){ this.cb(this.els.map(el => ({target: el, isIntersecting: true}))); }
+  }
+  let corpo = null, sentinela = null;
+  const sheet = {
+    _html: '',
+    get innerHTML(){ return this._html; },
+    set innerHTML(html){
+      this._html = html;
+      if (sentinela) sentinela.isConnected = false;
+      corpo = {scrollTop: 0}; // corpo novo nasce no topo, como no navegador
+      sentinela = html.includes('data-lote-sentinela="conquistas-dlg"')
+        ? {dataset: {loteSentinela: 'conquistas-dlg'}, isConnected: true,
+           closest: sel => sel.includes('conq-dlg-body') ? corpo : null}
+        : null;
+    },
+    querySelector: sel => sel === '.conq-dlg-body' ? corpo : null,
+    querySelectorAll: sel => sel === '[data-lote-sentinela]' && sentinela ? [sentinela] : []
+  };
+  const dlg = {open: true, querySelector: sel => sel === '.conq-dlg-body' ? corpo : sheet};
+  const store = new Map();
+  const ctx = {
+    console, Intl, TextEncoder, TextDecoder, setTimeout, clearTimeout, IntersectionObserver: IO,
+    localStorage: {getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)),
+      removeItem: k => store.delete(k), length: 0, key: () => null},
+    document: {
+      documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}},
+      getElementById: id => id === 'conq-sheet' ? sheet : (id === 'conqDlg' ? dlg
+        : (id === 'conqDlgBusca' ? null : {
+            innerHTML: '', textContent: '', style: {setProperty(){}}, dataset: {},
+            classList: {add(){}, remove(){}, toggle(){}, contains: () => false},
+            addEventListener(){}, querySelector: () => null, querySelectorAll: () => [],
+            closest: () => null, setAttribute(){}, getAttribute: () => null})),
+      addEventListener: () => {}, querySelectorAll: () => [], querySelector: () => null
+    },
+    navigator: {onLine: true, userAgent: 'node'}, addEventListener: () => {},
+    matchMedia: () => ({matches: false, addEventListener(){}}), requestAnimationFrame: fn => fn(),
+    CAPAS_KEY: 'hub-midias-capas-v1', FONTES_KEY: 'hub-midias-fontes-v1',
+    capas: {}, configFontes: {},
+    normalizarFontes: () => {}, gravarFontes: () => true, montarFontes: () => {},
+    agendarEnvio: () => {}, render: () => {}, toast: () => {},
+    modalKey: null, modalAberto: () => false
+  };
+  ctx.window = ctx; ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  for (const f of ['js/core.js', 'js/catalogo.js', 'js/firebase.js', 'js/syncmerge.js', 'js/conquistas.js']) {
+    vm.runInContext(readFileSync(join(raiz, f), 'utf8'), ctx, {filename: f});
+  }
+  const achs = Array.from({length: 500}, (_, i) => [`Conq ${i}`, '', '', '', 0, 0, 0, '', `API_${i}`]);
+  ctx.__achsTeste = achs;
+  vm.runInContext(`steamLocal = {'777': {n: 'Jogo', tot: 500, done: 0, ult: 1, achs: __achsTeste}};
+    conqDlgUI = {appId: '777', filtro: 'todas', q: '', reveladas: new Set(), limite: 240};
+    renderConquistasDlg();`, ctx);
+  assert.equal((sheet.innerHTML.match(/ach-item/g) || []).length, 240, 'primeiro lote do dialogo');
+  assert.equal(observers.length, 1);
+  assert.equal(observers[0].opts.root, corpo, 'root do observer e o corpo rolavel do dialogo');
+  assert.equal(observers[0].opts.rootMargin, '0px 0px 600px 0px', 'antecipacao so embaixo, dentro do container');
+  corpo.scrollTop = 4321;
+  observers[0].disparar();
+  assert.equal((sheet.innerHTML.match(/ach-item/g) || []).length, 480, 'sentinela soma o proximo lote');
+  assert.equal(corpo.scrollTop, 4321, 'lote nao joga o usuario ao topo do dialogo');
+  assert.equal(observers.at(-1).opts.root, corpo, 'novo sentinela segue com root no corpo novo');
+  corpo.scrollTop = 9999;
+  observers.at(-1).disparar();
+  assert.equal((sheet.innerHTML.match(/ach-item/g) || []).length, 500, 'ultimo lote completa a lista');
+  assert.equal(corpo.scrollTop, 9999, 'ultimo lote tambem preserva a posicao');
+  assert.equal(sentinela, null, 'fim da lista sem sentinela');
+});
+
+teste('AUD10-6b: Saude mantem accordion fechado apos lote; observer tem guardas de contexto e try/catch', () => {
+  const fakeEl = () => ({innerHTML: '', textContent: '', style: {setProperty(){}}, dataset: {},
+    classList: {add(){}, remove(){}, toggle(){}, contains: () => false},
+    addEventListener(){}, querySelector: () => null, querySelectorAll: () => [], closest: () => null,
+    setAttribute(){}, getAttribute: () => null, clientWidth: 0, offsetWidth: 0});
+  const store = new Map();
+  const gridEl = fakeEl(), countEl = fakeEl();
+  const ouvintesDoc = {};
+  const observers = [];
+  class IO {
+    constructor(cb, opts){ this.cb = cb; this.opts = opts; this.els = []; observers.push(this); }
+    observe(el){ this.els.push(el); }
+    disconnect(){ this.desconectado = true; }
+  }
+  const ctx = {console, Intl, TextEncoder, TextDecoder, setTimeout, clearTimeout, IntersectionObserver: IO,
+    localStorage: {getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k)},
+    document: {getElementById: id => id === 'grid' ? gridEl : id === 'count' ? countEl : fakeEl(),
+      addEventListener: (tipo, fn) => { (ouvintesDoc[tipo] ||= []).push(fn); },
+      querySelectorAll: () => [], querySelector: () => null},
+    navigator: {onLine: true, userAgent: 'node'}, addEventListener: () => {},
+    matchMedia: () => ({matches: false, addEventListener(){}}), requestAnimationFrame: fn => fn()};
+  ctx.window = ctx; ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  for (const f of ['js/core.js', 'js/catalogo.js', 'js/ids.js']) {
+    vm.runInContext(readFileSync(join(raiz, f), 'utf8'), ctx, {filename: f});
+  }
+  vm.runInContext(`iniciarAccordions();
+    ITEMS = [
+      ...Array.from({length: 300}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo',
+        t: 'Sem Capa ' + String(i).padStart(3, '0'), s: 'Na fila'})),
+      ...Array.from({length: 5}, (_, i) => ({key: 'c' + i, id: 'c' + i, c: 'jogo',
+        t: 'Concluido ' + i, s: 'Zerado', n: null, capa: 'https://x/y.jpg'}))
+    ];
+    st.cat = 'saude'; st.q = ''; renderGrid();`, ctx);
+  const secao = titulo => {
+    const m = gridEl.innerHTML.match(new RegExp(
+      `<div class="acc saude-acc( is-open)?" data-acc-titulo="${titulo}">[\\s\\S]*?aria-expanded="(true|false)"`));
+    return m ? {aberta: !!m[1], aria: m[2]} : null;
+  };
+  assert.deepEqual(secao('Sem capa'), {aberta: true, aria: 'true'}, 'secao com pendencia nasce aberta');
+  assert.deepEqual(secao('Concluídos sem nota'), {aberta: true, aria: 'true'});
+  // Usuario fecha "Sem capa" pelo cabecalho (handler real do core).
+  const classes = new Set(['acc', 'saude-acc', 'is-open']);
+  const acc = {dataset: {accTitulo: 'Sem capa'},
+    classList: {toggle: nome => { if (classes.has(nome)) { classes.delete(nome); return false; } classes.add(nome); return true; }}};
+  const btn = {closest: sel => sel === '.acc' ? acc : null, setAttribute: () => {}};
+  (ouvintesDoc.click || []).forEach(fn => fn({target: {closest: sel => sel === '[data-acc-toggle]' ? btn : null}}));
+  assert.equal(classes.has('is-open'), false, 'clique fechou a secao');
+  // Lote de outra secao / da propria lista re-renderiza tudo: fechada fica fechada.
+  vm.runInContext(`saudeLimites['Sem capa'] = 240; renderGrid();`, ctx);
+  assert.deepEqual(secao('Sem capa'), {aberta: false, aria: 'false'},
+    'lote nao reabre secao fechada (sem deslocar a leitura)');
+  assert.deepEqual(secao('Concluídos sem nota'), {aberta: true, aria: 'true'},
+    'secao aberta continua aberta');
+  assert.equal((gridEl.innerHTML.match(/data-key=/g) || []).length, 245, 'lote cresceu mesmo com a secao fechada');
+  // Reabrir tambem fica guardado no proximo render.
+  (ouvintesDoc.click || []).forEach(fn => fn({target: {closest: sel => sel === '[data-acc-toggle]' ? btn : null}}));
+  vm.runInContext(`renderGrid();`, ctx);
+  assert.deepEqual(secao('Sem capa'), {aberta: true, aria: 'true'}, 'estado aberto tambem e guardado');
+
+  // Guardas baratas do observer: callback velho/desconectado/alvo trocado nao carrega.
+  let limite = 240;
+  ctx.registrarLoteInfinito('grade', () => { limite += 240; });
+  const raizFake = sentinelas => ({querySelectorAll: () => sentinelas});
+  const sentA = {dataset: {loteSentinela: 'grade'}, isConnected: true};
+  ctx.ativarSentinelasLote(raizFake([sentA]));
+  const obsA = observers.at(-1);
+  assert.equal(obsA.opts.rootMargin, '0px 0px 600px 0px', 'rootMargin so embaixo');
+  sentA.isConnected = false;
+  const sentB = {dataset: {loteSentinela: 'grade'}, isConnected: true};
+  ctx.ativarSentinelasLote(raizFake([sentB]));
+  const obsB = observers.at(-1);
+  obsA.cb([{target: sentA, isIntersecting: true}]);
+  assert.equal(limite, 240, 'callback de observer substituido nao carrega lote');
+  obsB.cb([{target: sentA, isIntersecting: true}]);
+  assert.equal(limite, 240, 'entrada de outro elemento nao carrega lote');
+  sentB.isConnected = false;
+  obsB.cb([{target: sentB, isIntersecting: true}]);
+  assert.equal(limite, 240, 'sentinela fora do DOM nao carrega lote');
+  sentB.isConnected = true;
+  obsB.cb([{target: sentB, isIntersecting: true}]);
+  assert.equal(limite, 480, 'sentinela valido carrega uma vez');
+  // Construtor do IntersectionObserver explodindo: sem throw, botao assume.
+  ctx.IntersectionObserver = class { constructor(){ throw new Error('IO quebrado'); } };
+  const sentC = {dataset: {loteSentinela: 'grade'}, isConnected: true};
+  assert.equal(ctx.ativarSentinelasLote(raizFake([sentC])), 0, 'try/catch no construtor do observer');
+});
+
+teste('AUD10-7a: marcador chaves:[] com banco vazio e divergencia (erro/sync bloqueado) ate nuvem/backup repovoar', async () => {
+  const idb = criarIdbFake({dados: new Map([
+    ['hub-persistencia-meta-v1', JSON.stringify({chaves: []})]])});
+  const ctx = await criarContextoPersistencia({
+    lsInicial: {'hub-persistencia-idb-v1': MARCADOR_TESTE([])}, idb});
+  assert.equal(ctx.__info.modo, 'erro', 'marcador de migracao com chaves:[] nao abre vazio com sync livre');
+  assert.ok(ctx.__info.erro, 'erro visivel');
+  assert.equal(ctx.persistenciaBloqueiaSync(), true, 'sync bloqueado');
+  assert.ok(ctx.__info.chavesFaltando.includes('hub-midias-novos-v1')
+    && ctx.__info.chavesFaltando.includes('hub-midias-edicoes-v1'),
+    'faltando lista o dado a repovoar: ' + ctx.__info.chavesFaltando);
+  assert.ok(ctx.HubPersistencia.info().divergencias.length >= 1, 'divergencia registrada');
+  assert.equal(ctx.gravarJSON('hub-midias-novos-v1', []), false, 'edicao comum nao repovoa nem desbloqueia');
+  // Nuvem/backup repovoando as chaves de dado destrava, como nos outros casos.
+  ctx.persistenciaComRecuperacaoErro(() => ctx.persistenciaGravarVariosRaw({
+    'hub-midias-novos-v1': JSON.stringify([{key: 'm1', id: 'm1', c: 'jogo', t: 'Hades'}]),
+    'hub-midias-edicoes-v1': JSON.stringify({m1: {s: 'Zerado'}}),
+    'hub-midias-capas-v1': '{}', 'hub-midias-colecoes-v1': '[]',
+    'hub-midias-perfil-v1': '{}', 'hub-midias-fontes-v1': '{}',
+    'hub-midias-conquistas-v1': '{}', 'hub-midias-conq-cfg-v1': '{}'
+  }));
+  await ctx.persistenciaConfirmar();
+  await dormirTeste(20);
+  assert.equal(ctx.HubPersistencia.info().modo, 'indexeddb', 'repovoado volta ao IndexedDB');
+  assert.equal(ctx.persistenciaBloqueiaSync(), false, 'sync desbloqueado apos repovoar');
+  assert.ok(idb.dados.get('hub-midias-novos-v1').includes('Hades'), 'dado repovoado persistiu');
+});
+
+teste('AUD10-7b: marcador+meta ilegiveis com banco parcial nao adota o parcial em silencio', async () => {
+  const novosRaw = JSON.stringify([{key: 'm1', id: 'm1', c: 'jogo', t: 'Hades', s: 'Jogando'}]);
+  const idb = criarIdbFake({dados: new Map([
+    ['hub-midias-novos-v1', novosRaw],
+    ['hub-persistencia-meta-v1', 'lixo{']])});
+  const ctx = await criarContextoPersistencia({
+    lsInicial: {'hub-persistencia-idb-v1': 'lixo{'}, idb});
+  assert.equal(ctx.__info.modo, 'erro', 'sem prova de completude nao adota parcial');
+  assert.equal(ctx.__get('novos').length, 1, 'o que restou continua visivel');
+  assert.equal(ctx.persistenciaBloqueiaSync(), true);
+  assert.ok(ctx.__info.chavesFaltando.includes('hub-midias-edicoes-v1')
+    && ctx.__info.chavesFaltando.includes('hub-midias-conquistas-v1'),
+    'faltando = dado ausente do banco: ' + ctx.__info.chavesFaltando);
+  assert.equal(ctx.gravarJSON('hub-midias-edicoes-v1', {}), false, 'edicao comum bloqueada no modo erro');
+  ctx.persistenciaComRecuperacaoErro(() => ctx.persistenciaGravarVariosRaw({
+    'hub-midias-novos-v1': novosRaw,
+    'hub-midias-edicoes-v1': JSON.stringify({m1: {s: 'Zerado'}}),
+    'hub-midias-capas-v1': '{}', 'hub-midias-colecoes-v1': '[]',
+    'hub-midias-perfil-v1': '{}', 'hub-midias-fontes-v1': '{}',
+    'hub-midias-conquistas-v1': '{}', 'hub-midias-conq-cfg-v1': '{}'
+  }));
+  await ctx.persistenciaConfirmar();
+  await dormirTeste(20);
+  assert.equal(ctx.HubPersistencia.info().modo, 'indexeddb', 'nuvem/backup repovoando destrava');
+  // Meta ausente (nao so ilegivel) + marcador ilegivel: mesma falta de prova.
+  const idb2 = criarIdbFake({dados: new Map([['hub-midias-novos-v1', novosRaw]])});
+  const ctx2 = await criarContextoPersistencia({
+    lsInicial: {'hub-persistencia-idb-v1': 'lixo{'}, idb: idb2});
+  assert.equal(ctx2.__info.modo, 'erro', 'meta ausente + marcador ilegivel tambem nao adota parcial');
+  // Todas as chaves de dado presentes mas nenhuma prova: ainda pode faltar
+  // base/carimbos/registros — erro ate revalidar, sem travar a recuperacao.
+  const todas = new Map([
+    ['hub-midias-novos-v1', novosRaw], ['hub-midias-edicoes-v1', '{}'],
+    ['hub-midias-capas-v1', '{}'], ['hub-midias-colecoes-v1', '[]'],
+    ['hub-midias-perfil-v1', '{}'], ['hub-midias-fontes-v1', '{}'],
+    ['hub-midias-conquistas-v1', '{}'], ['hub-midias-conq-cfg-v1', '{}'],
+    ['hub-persistencia-meta-v1', 'lixo{']]);
+  const ctx3 = await criarContextoPersistencia({
+    lsInicial: {'hub-persistencia-idb-v1': 'lixo{'}, idb: criarIdbFake({dados: todas})});
+  assert.equal(ctx3.__info.modo, 'erro', 'sem prova nao abre normal nem com dado completo');
+  assert.ok(ctx3.__info.chavesFaltando.length >= 1, 'recuperacao tem o que repovoar/revalidar');
+  ctx3.persistenciaComRecuperacaoErro(() => ctx3.persistenciaGravarVariosRaw({
+    'hub-midias-novos-v1': novosRaw}));
+  await ctx3.persistenciaConfirmar();
+  await dormirTeste(20);
+  assert.equal(ctx3.HubPersistencia.info().modo, 'indexeddb', 'revalidacao pela nuvem/backup destrava');
+});
+
+teste('AUD10-7c: meta integra listando chave ausente + marcador ilegivel trata coerente', async () => {
+  const novosRaw = JSON.stringify([{key: 'm1', id: 'm1', c: 'jogo', t: 'Hades'}]);
+  const edicoesRaw = JSON.stringify({m1: {s: 'Zerado'}});
+  const meta = JSON.stringify({chaves: ['hub-midias-novos-v1', 'hub-midias-edicoes-v1']});
+  // Sem copia: a meta prova o que falta — erro visivel, sync bloqueado.
+  const ctx = await criarContextoPersistencia({
+    lsInicial: {'hub-persistencia-idb-v1': 'lixo{'},
+    idb: criarIdbFake({dados: new Map([
+      ['hub-midias-novos-v1', novosRaw], ['hub-persistencia-meta-v1', meta]])})});
+  assert.equal(ctx.__info.modo, 'erro', 'meta integra manda: chave ausente e divergencia');
+  assert.deepEqual([...ctx.__info.chavesFaltando], ['hub-midias-edicoes-v1']);
+  assert.equal(ctx.persistenciaBloqueiaSync(), true);
+  // Com copia no localStorage: recupera, avisa a recuperacao E o marcador
+  // ilegivel (nada reescrito em silencio) e o marcador volta integro.
+  const idb2 = criarIdbFake({dados: new Map([
+    ['hub-midias-novos-v1', novosRaw], ['hub-persistencia-meta-v1', meta]])});
+  const ctx2 = await criarContextoPersistencia({
+    lsInicial: {'hub-persistencia-idb-v1': 'lixo{', 'hub-midias-edicoes-v1': edicoesRaw},
+    idb: idb2});
+  assert.equal(ctx2.__info.modo, 'indexeddb', 'copia do LS repovoa a chave que a meta listava');
+  assert.equal(idb2.dados.get('hub-midias-edicoes-v1'), edicoesRaw);
+  const divs = ctx2.HubPersistencia.info().divergencias.map(d => d.msg).join(' | ');
+  assert.match(divs, /recuperada/i, 'recuperacao avisada');
+  assert.match(divs, /marcador.*ileg|ileg.*marcador/i, 'marcador ilegivel avisado, nao reescrito em silencio: ' + divs);
+  const marcador = JSON.parse(ctx2.__ls.store.get('hub-persistencia-idb-v1'));
+  assert.ok(marcador.chaves.includes('hub-midias-edicoes-v1'), 'marcador reescrito integro');
+});
+
+teste('AUD10-7d: usuario novo vazio legitimo (sem marcador) abre normal', async () => {
+  const idb = criarIdbFake();
+  const ctx = await criarContextoPersistencia({lsInicial: {}, idb});
+  assert.equal(ctx.__info.modo, 'indexeddb', 'primeira abertura vazia nao e divergencia');
+  assert.equal(ctx.__info.erro, null);
+  assert.equal(ctx.persistenciaBloqueiaSync(), false, 'sync livre pro usuario novo');
+  assert.equal(ctx.gravarJSON('hub-midias-novos-v1',
+    [{key: 'm1', id: 'm1', c: 'jogo', t: 'Hades'}]), true, 'primeira edicao grava');
+  await ctx.persistenciaConfirmar();
+  assert.ok(idb.dados.get('hub-midias-novos-v1').includes('Hades'));
 });
 
 rodarTestes();
