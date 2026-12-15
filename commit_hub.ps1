@@ -2,7 +2,9 @@
   [string]$Message = 'Atualiza Hub de Mídias',
   [string]$File = '',
   [string[]]$Files = @(),
-  [switch]$All
+  [string[]]$Delete = @(),
+  [switch]$All,
+  [switch]$SkipTests
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,13 +21,14 @@ if (-not $token) {
 
 $targetList = New-Object System.Collections.Generic.List[string]
 if ($All) {
-  foreach ($rel in @('index.html', 'psn-worker.js', 'commit_hub.ps1', 'sw.js', 'README.md', 'testes/smoke.mjs')) {
+  foreach ($rel in @('index.html', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', '.well-known/assetlinks.json', 'psn-worker.js', 'commit_hub.ps1', 'sw.js', 'README.md', 'testes/smoke.mjs')) {
     if (Test-Path -LiteralPath (Join-Path $PSScriptRoot $rel)) { $targetList.Add($rel) }
   }
-  foreach ($dir in @('css', 'js')) {
+  foreach ($pair in @(@('css', '*.css'), @('js', '*.js'))) {
+    $dir = $pair[0]; $flt = $pair[1]
     $dirPath = Join-Path $PSScriptRoot $dir
     if (Test-Path -LiteralPath $dirPath) {
-      Get-ChildItem -LiteralPath $dirPath -File | Sort-Object Name | ForEach-Object {
+      Get-ChildItem -LiteralPath $dirPath -File -Filter $flt | Sort-Object Name | ForEach-Object {
         $targetList.Add("$dir/$($_.Name)")
       }
     }
@@ -34,12 +37,14 @@ if ($All) {
   foreach ($f in $Files) { if ($f) { $targetList.Add(($f -replace '\\', '/').TrimStart('/')) } }
 } elseif ($File) {
   $targetList.Add(($File -replace '\\', '/').TrimStart('/'))
-} else {
-  $targetList.Add('index.html')
+} elseif ($Delete.Count -eq 0) {
+  Write-Error 'Informe -All, -File, -Files ou -Delete.'
+  exit 1
 }
 
-$uniqueFiles = $targetList | Select-Object -Unique
-if (-not $uniqueFiles -or $uniqueFiles.Count -eq 0) {
+$uniqueFiles = @($targetList | Select-Object -Unique)
+$deleteList = @($Delete | Where-Object { $_ } | ForEach-Object { ($_ -replace '\\', '/').TrimStart('/') } | Select-Object -Unique)
+if ($uniqueFiles.Count -eq 0 -and $deleteList.Count -eq 0) {
   Write-Error 'Nenhum arquivo selecionado para commit.'
   exit 1
 }
@@ -51,19 +56,22 @@ foreach ($rel in $uniqueFiles) {
   }
 }
 
-# Testes de fumaça antes de publicar (se o Node estiver instalado)
+# Testes de fumaça antes de publicar (obrigatório salvo -SkipTests)
 $smoke = Join-Path $PSScriptRoot 'testes/smoke.mjs'
-if (Test-Path -LiteralPath $smoke) {
-  if (Get-Command node -ErrorAction SilentlyContinue) {
-    Write-Host 'Rodando testes de fumaca...' -ForegroundColor Cyan
-    & node $smoke
-    if ($LASTEXITCODE -ne 0) {
-      Write-Error 'Testes de fumaca falharam. Corrija antes de publicar.'
-      exit 1
-    }
-  } else {
-    Write-Host 'AVISO: Node nao encontrado - testes de fumaca foram PULADOS.' -ForegroundColor Yellow
-    Write-Host 'Instale em https://nodejs.org (versao LTS) pra eles rodarem antes de publicar.' -ForegroundColor Yellow
+if (-not $SkipTests) {
+  if (-not (Test-Path -LiteralPath $smoke)) {
+    Write-Error "Suite de testes não encontrada: $smoke"
+    exit 1
+  }
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Error 'Node.js não encontrado; instale Node LTS ou passe -SkipTests explicitamente.'
+    exit 1
+  }
+  Write-Host 'Rodando testes de fumaca...' -ForegroundColor Cyan
+  & node $smoke
+  if ($LASTEXITCODE -ne 0) {
+    Write-Error 'Testes de fumaca falharam. Corrija antes de publicar.'
+    exit 1
   }
 }
 Write-Host 'Publicando no GitHub...' -ForegroundColor Cyan
@@ -100,7 +108,22 @@ foreach ($rel in $uniqueFiles) {
   }
 }
 
-$treeBody = [System.Text.Encoding]::UTF8.GetBytes((@{ base_tree = $baseTreeSha; tree = $treeItems } | ConvertTo-Json -Depth 4 -Compress))
+if ($deleteList.Count -gt 0) {
+  $curTree = Invoke-RestMethod -Uri "$baseUrl/git/trees/$baseTreeSha`?recursive=1" -Method Get -Headers $headers
+  foreach ($node in $curTree.tree) {
+    if ($node.type -eq 'blob' -and ($deleteList -notcontains $node.path) -and ($uniqueFiles -notcontains $node.path)) {
+      $treeItems += @{
+        path = $node.path
+        mode = $node.mode
+        type = 'blob'
+        sha = $node.sha
+      }
+    }
+  }
+  $treeBody = [System.Text.Encoding]::UTF8.GetBytes((@{ tree = $treeItems } | ConvertTo-Json -Depth 4 -Compress))
+} else {
+  $treeBody = [System.Text.Encoding]::UTF8.GetBytes((@{ base_tree = $baseTreeSha; tree = $treeItems } | ConvertTo-Json -Depth 4 -Compress))
+}
 $treeRes = Invoke-RestMethod -Uri "$baseUrl/git/trees" -Method Post -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $treeBody
 
 $commitBody = [System.Text.Encoding]::UTF8.GetBytes((@{ message = $Message; tree = $treeRes.sha; parents = @($headSha) } | ConvertTo-Json -Compress))
@@ -111,4 +134,4 @@ Invoke-RestMethod -Uri "$baseUrl/git/refs/heads/$branch" -Method Patch -Headers 
 
 $shortSha = $newCommit.sha.Substring(0, 7)
 $commitUrl = "https://github.com/$repo/commit/$($newCommit.sha)"
-Write-Output "COMMIT_OK=$shortSha URL=$commitUrl FILES=$($uniqueFiles.Count)"
+Write-Output "COMMIT_OK=$shortSha URL=$commitUrl FILES=$($uniqueFiles.Count) DELETED=$($deleteList.Count)"

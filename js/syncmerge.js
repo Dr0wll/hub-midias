@@ -290,7 +290,7 @@ function nuvemPrecisaReparoConquista(local, remoto){
       if (Array.isArray(aL) && Array.isArray(aR)) {
         const dL = aL.filter(a => a && a[5]).length;
         const dR = aR.filter(a => a && a[5]).length;
-        if (dL > dR) return true;
+        if (dL > dR || aL.length > aR.length) return true;
       }
     } catch {}
   }

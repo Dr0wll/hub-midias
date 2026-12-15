@@ -1,14 +1,21 @@
 /* Service worker do Hub: abre offline e atualiza sozinho.
-   Estratégia: rede primeiro para a página (versão nova chega rápido),
-   cache como reserva offline; arquivos do app em cache com atualização
-   em segundo plano. Ao publicar uma versão, suba o número do CACHE. */
-const CACHE = 'hub-v14';
+   Estratégia: rede primeiro para a página; pré-cache exato com ?v= dos
+   CSS/JS para abrir offline na primeira visita. */
+const CACHE = 'hub-v15';
 const ARQUIVOS = [
-  './', 'index.html', 'manifest.json?v=2', 'icon-192.png', 'icon-512.png'
+  './', 'index.html', 'manifest.json?v=2', 'icon-192.png', 'icon-512.png',
+  'css/base.css?v=53', 'css/conquistas.css?v=9', 'css/extras.css?v=1',
+  'js/core.js?v=24', 'js/catalogo.js?v=46', 'js/midias.js?v=20', 'js/firebase.js?v=26',
+  'js/concluidas.js?v=10', 'js/conquistas.js?v=17', 'js/ids.js?v=1', 'js/syncmerge.js?v=8',
+  'js/extras.js?v=12', 'js/app.js?v=8'
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => Promise.allSettled(ARQUIVOS.map(u => c.add(u))))
+      .then(() => self.skipWaiting())
+  );
 });
 self.addEventListener('activate', e => {
   e.waitUntil(
@@ -24,9 +31,12 @@ self.addEventListener('fetch', e => {
     e.respondWith(
       fetch(e.request)
         .then(resp => {
-          const copia = resp.clone();
-          caches.open(CACHE).then(c => c.put('index.html', copia));
-          return resp;
+          if (resp.ok) {
+            const copia = resp.clone();
+            e.waitUntil(caches.open(CACHE).then(c => c.put('index.html', copia)));
+            return resp;
+          }
+          return caches.match('index.html', {ignoreSearch: true}).then(cached => cached || resp);
         })
         .catch(() => caches.match('index.html', {ignoreSearch: true}))
     );
@@ -39,13 +49,14 @@ self.addEventListener('fetch', e => {
         return fetch(e.request).then(resp => {
           if (resp.ok) {
             const copia = resp.clone();
-            caches.open(CACHE).then(async c => {
+            e.waitUntil(caches.open(CACHE).then(async c => {
               const keys = await c.keys();
               await Promise.all(keys.filter(k => new URL(k.url).pathname === url.pathname).map(k => c.delete(k)));
               await c.put(e.request, copia);
-            });
+            }));
+            return resp;
           }
-          return resp;
+          return caches.match(e.request, {ignoreSearch: true}).then(cached => cached || resp);
         }).catch(() => caches.match(e.request, {ignoreSearch: true}));
       })
     );
@@ -56,7 +67,7 @@ self.addEventListener('fetch', e => {
       const rede = fetch(e.request).then(resp => {
         if (resp.ok) {
           const copia = resp.clone();
-          caches.open(CACHE).then(c => c.put(e.request, copia));
+          e.waitUntil(caches.open(CACHE).then(c => c.put(e.request, copia)));
         }
         return resp;
       }).catch(() => cacheado);

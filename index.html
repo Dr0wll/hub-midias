@@ -6,7 +6,7 @@
 <title>Hub</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%230b0c0f'/%3E%3Crect x='16' y='17' width='32' height='6' fill='%23e6e8ee'/%3E%3Crect x='16' y='29' width='32' height='6' fill='%23e6e8ee'/%3E%3Crect x='16' y='41' width='20' height='6' fill='%23e6e8ee'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#000000">
-<script>(function(){try{document.documentElement.dataset.tema='oled';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content='#000000';var p=JSON.parse(localStorage.getItem('hub-midias-prefs-v1')||'{}');if(p&&p.ocultarNomes)document.documentElement.dataset.semNomes='1';var pf=JSON.parse(localStorage.getItem('hub-midias-perfil-v1')||'{}');var ca=(pf&&pf.coresAbas)||(p&&p.coresAbas)||{};var ks=['jogo','av','livro','col','plat','social'];for(var i=0;i<ks.length;i++){var v=ca[ks[i]];if(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))document.documentElement.style.setProperty('--'+ks[i],v);}}catch(e){document.documentElement.dataset.tema='oled';}})();</script>
+<script>(function(){try{document.documentElement.dataset.tema='oled';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content='#000000';var p=JSON.parse(localStorage.getItem('hub-midias-prefs-v1')||'{}');if(p&&p.ocultarNomes)document.documentElement.dataset.semNomes='1';var pf=JSON.parse(localStorage.getItem('hub-midias-perfil-v1')||'{}');var ca=(pf&&pf.coresAbas)||(p&&p.coresAbas)||{};var ks=['jogo','av','livro','col','plat'];for(var i=0;i<ks.length;i++){var v=ca[ks[i]];if(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))document.documentElement.style.setProperty('--'+ks[i],v);}}catch(e){document.documentElement.dataset.tema='oled';}})();</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.json?v=2">
@@ -14,9 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=52">
-<link rel="stylesheet" href="css/social.css?v=2">
-<link rel="stylesheet" href="css/temas.css?v=6">
+<link rel="stylesheet" href="css/base.css?v=53">
 <link rel="stylesheet" href="css/conquistas.css?v=9">
 <link rel="stylesheet" href="css/extras.css?v=1">
 </head>
@@ -37,7 +35,6 @@
       <button id="novoBtn" class="btn quadrado" type="button" aria-label="Adicionar mídia" title="Adicionar mídia"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
     <div class="acoes">
-      <button id="socialBtn" class="btn quadrado social-btn" type="button" aria-label="Social e perfil" title="Social e perfil" aria-pressed="false" hidden><span class="social-btn-av" id="socialBtnAv"></span><span class="sino-n social-n" id="socialN" hidden></span></button>
       <button id="sino" class="btn quadrado" type="button" aria-label="Notificações" title="Notificações"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
       <span class="extras-wrap">
         <button id="extrasBtn" class="btn quadrado" type="button" aria-label="Páginas extras" title="Páginas extras" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button>
@@ -345,7 +342,7 @@
                 <span style="font-size:.82rem;color:var(--ink-2)">Renovar NPSSO direto pelo Hub</span>
                 <a class="conq-sub-link" href="https://ca.account.sony.com/api/v1/ssocookie" target="_blank" rel="noopener">Pegar novo NPSSO na Sony ↗</a>
               </div>
-              <div class="soc-add-row" style="margin-top:8px">
+              <div class="inline-add-row" style="margin-top:8px">
                 <input id="psn-npsso-inp" class="field chave" type="password" autocomplete="off" placeholder="Cole os 64 caracteres ou o JSON do NPSSO">
                 <button class="btn" id="psn-npsso-btn" type="button">Atualizar NPSSO</button>
               </div>
@@ -378,7 +375,7 @@
         </button>
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
           <p class="hint" id="fb-status" style="margin-top:0">Carregando…</p>
-          <p class="hint" id="hub-versao" style="margin-top:2px">Versão do Hub: 2026.12.14-11</p>
+          <p class="hint" id="hub-versao" style="margin-top:2px">Versão do Hub: 2026.12.14-12</p>
           <div class="keys-actions" style="margin-top:12px"><div class="group">
             <button class="btn" id="fb-entrar" type="button">Entrar com Google</button>
             <button class="link" id="fb-sair" type="button">Sair</button>
@@ -392,7 +389,7 @@
               <button class="link" id="acesso-regras-btn" type="button" hidden>Copiar regras do Firestore</button>
             </div></div>
             <div id="acesso-admin-wrap" hidden>
-              <div class="soc-add-row" style="margin-top:10px">
+              <div class="inline-add-row" style="margin-top:10px">
                 <input id="acesso-email-inp" class="field" type="email" autocomplete="off" placeholder="email.do.amigo@gmail.com">
                 <button class="btn" id="acesso-add-btn" type="button">Liberar</button>
               </div>
@@ -405,7 +402,6 @@
   </div>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="msgAlert" class="msg-alert" role="status" aria-live="polite" hidden></div>
 <div id="cardMenu" class="card-menu" role="menu" hidden></div>
 <button id="voltarTopo" class="btn redondo to-top" type="button" aria-label="Voltar ao topo" title="Voltar ao topo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></button>
 <button id="fabNovo" class="btn redondo to-top fab-add" type="button" aria-label="Adicionar mídia" title="Adicionar mídia"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -424,128 +420,18 @@
     </div></div>
   </div>
 </dialog>
-
-<dialog id="codigoDlg" aria-labelledby="codigo-title">
-  <form id="codigoForm" class="sheet" method="dialog">
-    <div class="head">
-      <h2 id="codigo-title">Código</h2>
-      <button class="x" type="button" data-fechar-codigo aria-label="Fechar">✕</button>
-    </div>
-    <div class="cod-form">
-      <input id="codigoInp" class="field" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Digite o código…">
-      <p class="erro" id="codigoErro" role="alert" style="margin:0"></p>
-      <div class="keys-actions" style="margin-top:4px"><button class="btn" type="submit">Confirmar</button></div>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="perfilDlg" aria-labelledby="perfil-title">
-  <form id="perfilForm" class="sheet" method="dialog">
-    <div class="head">
-      <h2 id="perfil-title">Seu perfil</h2>
-      <button class="x" type="button" data-fechar-perfil aria-label="Fechar">✕</button>
-    </div>
-    <div class="novo-grid">
-      <label class="full">Nome exibido<input id="pf-nome" class="field" maxlength="40" required placeholder="Seu nome"></label>
-      <label class="full">@apelido único (opcional, sem espaços)<input id="pf-handle" class="field" maxlength="24" placeholder="ex.: pedro"></label>
-      <label class="full">Bio curta<textarea id="pf-bio" class="field" rows="2" maxlength="160" placeholder="O que você curte jogar, assistir ou ler…"></textarea></label>
-      <label class="full">URL da foto de perfil (opcional)<input id="pf-foto" class="field" type="url" placeholder="https://…"></label>
-      <div class="full" style="display:grid;gap:6px">
-        <label style="font-size:.83rem;color:var(--ink-2)">Capa de fundo do perfil (opcional)</label>
-        <div class="pf-banner-row">
-          <input id="pf-banner" class="field" type="url" placeholder="URL de imagem (https://…)">
-          <button class="btn" type="button" data-pf-banner-pick>Do catálogo</button>
-        </div>
-        <div id="pf-banner-box" class="pf-pick-box" hidden>
-          <input id="pf-banner-q" class="field" type="search" placeholder="Filtrar capa do catálogo…">
-          <div id="pf-banner-grid" class="pf-pick-grid"></div>
-        </div>
-      </div>
-      <div class="full" style="display:grid;gap:6px">
-        <label style="font-size:.83rem;color:var(--ink-2)">Top 5 Favoritos (por mídia ou geral)</label>
-        <div id="pf-top5-cats" class="soc-top5-pills" role="group" aria-label="Categoria do Top 5">
-          <button class="soc-top5-pill" type="button" data-pf-top5-cat="todos" aria-pressed="true">Geral</button>
-          <button class="soc-top5-pill" type="button" data-pf-top5-cat="jogo" aria-pressed="false">Jogos</button>
-          <button class="soc-top5-pill" type="button" data-pf-top5-cat="audiovisual" aria-pressed="false">Audiovisual</button>
-          <button class="soc-top5-pill" type="button" data-pf-top5-cat="livro" aria-pressed="false">Leitura</button>
-        </div>
-        <div id="pf-top5-sel" class="pf-top5-sel"></div>
-        <input id="pf-top5-q" class="field" type="search" placeholder="Buscar mídia do seu catálogo para adicionar ao Top 5…">
-        <div id="pf-top5-res" class="pf-pick-box" hidden></div>
-      </div>
-      <label class="switch full" style="margin-top:4px"><input type="checkbox" role="switch" id="pf-visivel"> Compartilhar o que estou jogando/assistindo/lendo com amigos</label>
-    </div>
-    <p class="erro" id="pf-erro" role="alert"></p>
-    <div class="keys-actions" style="margin-top:14px">
-      <span></span>
-      <div class="group">
-        <button class="btn" type="button" data-fechar-perfil>Cancelar</button>
-        <button class="btn" id="pf-salvar" type="submit" style="border-color:color-mix(in srgb,var(--social) 55%,transparent)">Salvar perfil</button>
-      </div>
-    </div>
-  </form>
-</dialog>
-
-<dialog id="amigoDlg" aria-labelledby="amigo-title">
-  <div class="sheet">
-    <div class="head">
-      <h2 id="amigo-title">Perfil do amigo</h2>
-      <button class="x" type="button" data-fechar-amigo aria-label="Fechar">✕</button>
-    </div>
-    <div id="amigo-body"></div>
-  </div>
-</dialog>
-
-<dialog id="recDlg" aria-labelledby="rec-title">
-  <div class="sheet">
-    <div class="head">
-      <h2 id="rec-title">Recomendar para amigos</h2>
-      <button class="x" type="button" data-fechar-rec aria-label="Fechar">✕</button>
-    </div>
-    <div id="rec-midia"></div>
-    <label class="full" style="display:grid;gap:6px;margin-top:12px;font-size:.83rem;color:var(--ink-2)">Comentário (opcional)<textarea id="rec-msg" class="field" rows="2" maxlength="240" placeholder="Por que você recomenda esta mídia?"></textarea></label>
-    <p class="soc-req-title" style="margin-top:14px">Enviar para</p>
-    <div id="rec-amigos"></div>
-  </div>
-</dialog>
-
-<dialog id="analiseDlg" aria-labelledby="an-title">
-  <form id="analiseForm" class="sheet" method="dialog">
-    <div class="head">
-      <h2 id="an-title">Publicar review</h2>
-      <button class="x" type="button" data-fechar-analise aria-label="Fechar">✕</button>
-    </div>
-    <div id="an-midia" style="margin-top:12px"></div>
-    <div class="novo-grid" style="margin-top:12px">
-      <label class="full">Sua opinião sobre esta mídia<textarea id="an-texto" class="field" rows="4" maxlength="600" required placeholder="O que achou da história, gameplay, ritmo, final…"></textarea><span id="an-cnt" class="an-cnt">0/600</span></label>
-      <label class="switch an-spoiler-box full">
-        <span class="an-spoiler-txt"><b>⚠️ Contém spoilers</b><small>O texto fica borrado até ativarem o switch para ler</small></span>
-        <input type="checkbox" role="switch" id="an-spoiler">
-      </label>
-    </div>
-    <p class="erro" id="an-erro" role="alert"></p>
-    <div class="keys-actions" style="margin-top:12px">
-      <button class="link link-danger" id="an-apagar" type="button" hidden>Remover review</button>
-      <div class="group">
-        <button class="btn" type="button" data-fechar-analise>Cancelar</button>
-        <button class="btn" id="an-salvar" type="submit" style="border-color:color-mix(in srgb,var(--jogo) 55%,transparent)">Publicar review</button>
-      </div>
-    </div>
-  </form>
-</dialog>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js?v=23"></script>
-<script src="js/catalogo.js?v=45"></script>
+<script src="js/core.js?v=24"></script>
+<script src="js/catalogo.js?v=46"></script>
 <script src="js/midias.js?v=20"></script>
-<script src="js/firebase.js?v=25"></script>
-<script src="js/concluidas.js?v=9"></script>
-<script src="js/social.js?v=5"></script>
-<script src="js/conquistas.js?v=16"></script>
+<script src="js/firebase.js?v=26"></script>
+<script src="js/concluidas.js?v=10"></script>
+<script src="js/conquistas.js?v=17"></script>
 <script src="js/ids.js?v=1"></script>
-<script src="js/syncmerge.js?v=7"></script>
+<script src="js/syncmerge.js?v=8"></script>
 <script src="js/extras.js?v=12"></script>
-<script src="js/app.js?v=7"></script>
+<script src="js/app.js?v=8"></script>
 </body>
 </html>

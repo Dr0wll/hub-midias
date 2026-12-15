@@ -352,14 +352,6 @@ function renderStats(){
     pct = totTot ? Math.round(doneTot / totTot * 100) : 0;
     ringSub = totTot ? `<span class="ring-conq">${trofeuSVG(11)}<span>${doneTot.toLocaleString('pt-BR')}</span></span>` : '';
     ringTitle = totTot ? `${doneTot.toLocaleString('pt-BR')} de ${totTot.toLocaleString('pt-BR')} conquistas` : '';
-  } else if (st.cat === 'social') {
-    const total = ITEMS.length;
-    const concl = ITEMS.filter(i => grupo(i) === 'concluido').length;
-    const notas = ITEMS.map(i => i.n).filter(n => n != null);
-    titulo = 'Social';
-    corCat = 'var(--social)';
-    pct = total ? Math.round(concl / total * 100) : 0;
-    media = notas.length ? (notas.reduce((a, b) => a + b, 0) / notas.length).toFixed(1).replace('.', ',') : '—';
   } else {
     const base = ITEMS.filter(i => doCat(i) && (!st.tipo || st.tipo === 'todos' || tipoOf(i) === st.tipo) && !ocultarNaGrade(i) && casaBusca(i));
     const total = base.length;
@@ -397,9 +389,8 @@ function renderControles(){
     const nh = b.querySelector('.n-h');
     if (nh) nh.textContent = cnt;
   });
-  if (typeof atualizarBotaoSocial === 'function') atualizarBotaoSocial();
   const catItens = ITEMS.filter(doCat);
-  const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'social' || st.cat === 'conquistas' || st.cat === 'diagnostico';
+  const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'conquistas' || st.cat === 'diagnostico';
   const stSel = document.getElementById('statusSel');
   const stWrap = stSel.closest('.csel') || stSel;
   stWrap.style.display = ocultaStatus ? 'none' : '';
@@ -446,16 +437,13 @@ function animarVista(vistaId){
 }
 
 function render(){
-  if (st.cat === 'social' && !socialAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   if (st.cat === 'conquistas' && !conquistasAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   salvarVista();
-  if (typeof atualizarBotaoSocial === 'function') atualizarBotaoSocial();
   const conclOn = st.cat === 'concluidas';
   const diagOn = st.cat === 'diagnostico';
   const saudeOn = st.cat === 'saude';
-  const socialOn = st.cat === 'social';
   const conqOn = st.cat === 'conquistas';
-  if (!socialOn && !conqOn && st.cat !== 'saude' && st.cat !== 'concluidas' && !diagOn) ultimaCatCatalogo = st.cat;
+  if (!conqOn && st.cat !== 'saude' && st.cat !== 'concluidas' && !diagOn) ultimaCatCatalogo = st.cat;
   if (!conclOn) ultimoGraficoId = '';
   const vistaId = st.cat + '|';
   document.getElementById('hero').style.display = '';
@@ -472,13 +460,13 @@ function render(){
   const tnWrap = document.getElementById('toggleNomesWrap');
   const conqAddBtn = document.getElementById('conqAddBtn');
   const conqSyncBtn = document.getElementById('conqSyncBtn');
-  catTools.hidden = conclOn || socialOn || conqOn || diagOn || saudeOn;
+  catTools.hidden = conclOn || conqOn || diagOn || saudeOn;
   if (conqTools) conqTools.hidden = !conqOn;
   const barTopEl = document.querySelector('#barra .bar-top');
   if (barTopEl) barTopEl.classList.toggle('is-conq-bar', conqOn);
   const tipoBarEl = document.getElementById('tipoBar');
   if (tipoBarEl) tipoBarEl.hidden = !(st.cat === 'audiovisual' || st.cat === 'livro');
-  if (sep) sep.style.display = (conclOn || socialOn || diagOn || saudeOn) ? 'none' : '';
+  if (sep) sep.style.display = (conclOn || diagOn || saudeOn) ? 'none' : '';
   if (conqOn) {
     const ehMob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     stWrap.style.display = 'none';
@@ -501,20 +489,6 @@ function render(){
   if (conqFiltroWrap) conqFiltroWrap.style.display = 'none';
   if (conqAddBtn) conqAddBtn.hidden = true;
   if (conqSyncBtn) conqSyncBtn.hidden = true;
-  if (socialOn) {
-    stWrap.style.display = 'none';
-    ad.hidden = true;
-    if (dlBtn) dlBtn.hidden = true;
-    if (tnWrap) tnWrap.hidden = true;
-    document.getElementById('massa').hidden = true;
-    document.getElementById('count').style.display = 'none';
-    renderControles();
-    renderStats();
-    renderSocial();
-    requestAnimationFrame(atualizarIndicadores);
-    animarVista(vistaId);
-    return;
-  }
   if (conclOn) {
     stWrap.style.display = 'none';
     ad.hidden = true;
@@ -1550,8 +1524,6 @@ function preencherSheet(key){
   const actsBtns = [];
   const videoUrlHero = urlSegura(i.video);
   if (videoUrlHero) actsBtns.push(`<a class="btn" href="${esc(videoUrlHero)}" target="_blank" rel="noopener">Ver gameplay</a>`);
-  if (socialAtivo() && grupo(i) === 'concluido') actsBtns.push(`<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>`);
-  if (socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) actsBtns.push('<button class="btn" type="button" data-recomendar>Recomendar</button>');
 
   const conqHtml = (() => {
     if (i.c !== 'jogo') return '';
@@ -1981,10 +1953,6 @@ function preencherSheet(key){
       preencherSheet(relKey);
     });
   });
-  const anBtn = document.querySelector('[data-analise]');
-  if (anBtn) anBtn.addEventListener('click', () => abrirAnaliseDlg(key));
-  const recBtn = document.querySelector('[data-recomendar]');
-  if (recBtn) recBtn.addEventListener('click', () => abrirRecDlg(key));
 }
 
 function abrir(key, origemEl){
@@ -2377,11 +2345,106 @@ gridEl.addEventListener('click', e => {
   }
   if (Date.now() < cardPeekSuppressClick) { e.preventDefault(); e.stopPropagation(); return; }
   limparCardPeek();
-  if (st.cat === 'social' && socialClique(e)) return;
   if (st.cat === 'conquistas' && typeof conquistasClique === 'function' && conquistasClique(e)) return;
   if (st.cat === 'concluidas' && conclClique(e)) return;
   if (st.sel) { const o2 = e.target.closest('[data-key]'); if (o2) alternarSel(o2.dataset.key); return; }
   const o = e.target.closest('[data-key]');
   if (o) abrir(o.dataset.key, o.querySelector('.cover') || o.closest('.card'));
 });
+
+function iniciarVoltarTopo(){
+  const btn = document.getElementById('voltarTopo');
+  const fab = document.getElementById('fabNovo');
+  if (!btn && !fab) return;
+  let raf = 0;
+  const atualizar = () => {
+    raf = 0;
+    const on = window.scrollY > 420;
+    if (btn) btn.classList.toggle('on', on);
+    if (fab) fab.classList.toggle('on', on);
+  };
+  window.addEventListener('scroll', () => {
+    if (!raf) raf = requestAnimationFrame(atualizar);
+  }, {passive: true});
+  if (btn) btn.addEventListener('click', () => window.scrollTo({top: 0, behavior: 'smooth'}));
+  if (fab) fab.addEventListener('click', abrirNovo);
+  atualizar();
+}
+
+function listaNavegacaoModal(){
+  if (typeof keysNavegacaoModal === 'function') return keysNavegacaoModal();
+  const vis = [...new Set([...document.querySelectorAll('#grid .card[data-k]')].map(el => el.dataset.k).filter(Boolean))];
+  if (vis.length) return vis;
+  return lista().map(x => x.key);
+}
+function iniciarGestosModal(){
+  const dlg = document.getElementById('modal');
+  const sheet = document.getElementById('sheet');
+  if (!dlg || !sheet) return;
+  let sx = 0, sy = 0, dx = 0, dy = 0, modo = '', ativo = false;
+  const resetar = anim => {
+    ativo = false; modo = ''; dx = 0; dy = 0;
+    sheet.style.transition = anim ? 'transform 180ms cubic-bezier(.22,1,.36,1), opacity 180ms ease' : '';
+    sheet.style.transform = '';
+    sheet.style.opacity = '';
+    if (anim) setTimeout(() => { if (!ativo) sheet.style.transition = ''; }, 190);
+  };
+  sheet.addEventListener('touchstart', e => {
+    if (!dlg.open || e.touches.length !== 1 || sheet.querySelector('.det-hero.is-repositioning')) { ativo = false; return; }
+    if (e.target.closest('#det-flip, textarea, input, select, button, a, .csel-drop, .peek-rating, .prio-chips')) {
+      ativo = false; return;
+    }
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+    dx = 0; dy = 0; modo = ''; ativo = true;
+    sheet.style.transition = 'none';
+  }, {passive: true});
+  sheet.addEventListener('touchmove', e => {
+    if (!ativo || e.touches.length !== 1) return;
+    dx = e.touches[0].clientX - sx;
+    dy = e.touches[0].clientY - sy;
+    if (!modo) {
+      if (Math.hypot(dx, dy) < 12) return;
+      if (sheet.scrollTop <= 0 && dy > 0 && dy > Math.abs(dx) * 1.25) modo = 'y';
+      else if (Math.abs(dx) > Math.abs(dy) * 1.35) modo = 'x';
+      else { ativo = false; sheet.style.transition = ''; return; }
+    }
+    if (modo === 'y') {
+      const y = Math.max(0, Math.min(dy * 0.72, 240));
+      sheet.style.transform = `translate3d(0, ${y}px, 0)`;
+      sheet.style.opacity = String(Math.max(0.45, 1 - y / 340));
+    } else if (modo === 'x') {
+      const x = Math.max(-72, Math.min(72, dx * 0.42));
+      sheet.style.transform = `translate3d(${x}px, 0, 0)`;
+    }
+  }, {passive: true});
+  const finalizar = () => {
+    if (!ativo) return;
+    if (modo === 'y' && dy > 95) {
+      resetar(false);
+      fecharDialogo(dlg);
+      return;
+    }
+    if (modo === 'x' && Math.abs(dx) > 72) {
+      const dir = dx < 0 ? 1 : -1;
+      const keys = listaNavegacaoModal();
+      const idx = keys.indexOf(modalKey);
+      if (keys.length > 1 && idx >= 0) {
+        resetar(false);
+        if (typeof navegarModal === 'function') {
+          navegarModal(dir);
+        } else {
+          const prox = keys[(idx + dir + keys.length) % keys.length];
+          modalKey = prox;
+          preencherSheet(prox);
+          sheet.scrollTop = 0;
+        }
+        return;
+      }
+    }
+    resetar(true);
+  };
+  sheet.addEventListener('touchend', finalizar, {passive: true});
+  sheet.addEventListener('touchcancel', () => resetar(true), {passive: true});
+}
 

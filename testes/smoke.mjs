@@ -8,9 +8,14 @@ import assert from 'node:assert/strict';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 let passaram = 0;
-function teste(nome, fn){
-  try { fn(); passaram++; console.log('  ok  ' + nome); }
-  catch (e) { console.error('FALHOU  ' + nome + '\n  ' + e.message); process.exitCode = 1; }
+const filaTestes = [];
+function teste(nome, fn){ filaTestes.push([nome, fn]); }
+async function rodarTestes(){
+  for (const [nome, fn] of filaTestes) {
+    try { await fn(); passaram++; console.log('  ok  ' + nome); }
+    catch (e) { console.error('FALHOU  ' + nome + '\n  ' + (e?.stack || e?.message || e)); process.exitCode = 1; }
+  }
+  console.log(`\n${passaram} testes passaram${process.exitCode ? ' (com falhas acima)' : ''}.`);
 }
 
 /* 1. Sintaxe de todos os JS e referências do index.html */
@@ -219,23 +224,240 @@ teste('diagnostico exclui conquistas separadas do documento principal e inclui s
   assert.ok(diag.documento.bytes < secConq.bytes, 'conquistas separadas nao entram no total do doc principal');
 });
 
-teste('sw.js nao pre-cacheia js/ ou css/ sem ?v=', () => {
-  let arquivos = [];
+teste('index.html e sw.js: todos os JS/CSS com ?v= exatos no pre-cache offline', () => {
+  const html = readFileSync(join(raiz, 'index.html'), 'utf8');
+  const refsHtml = [...html.matchAll(/(?:src|href)="((?:js\/[^"]+\.js|css\/[^"]+\.css|manifest\.json)\?v=[^"]+)"/g)].map(m => m[1]);
+  assert.ok(refsHtml.length >= 12, 'esperado conjunto completo de assets versionados');
   const ctx = {
     self: {addEventListener: () => {}, skipWaiting: () => {}, clients: {claim: () => {}}},
     caches: {}, fetch: () => {}
   };
   vm.createContext(ctx);
   vm.runInContext(readFileSync(join(raiz, 'sw.js'), 'utf8') + '\nthis.__ARQ = ARQUIVOS;', ctx);
-  arquivos = ctx.__ARQ;
-  assert.ok(Array.isArray(arquivos) && arquivos.length > 0);
-  assert.equal(arquivos.some(a => /^(js|css)\//.test(a) && !a.includes('?v=')), false);
+  const arquivosSw = ctx.__ARQ;
+  assert.ok(Array.isArray(arquivosSw));
+  for (const ref of refsHtml) {
+    assert.ok(arquivosSw.includes(ref), `sw.js ARQUIVOS nao inclui ${ref}`);
+  }
+  const ativosSw = arquivosSw.filter(a => /^(js|css)\//.test(a));
+  for (const swItem of ativosSw) {
+    assert.ok(refsHtml.includes(swItem), `sw.js contem versao sobrando/divergente: ${swItem}`);
+  }
 });
 
-teste('firebase.js trava enviarAgora com fbDocPronto e sem setTimeout cego de 2500ms', () => {
-  const src = readFileSync(join(raiz, 'js/firebase.js'), 'utf8');
-  assert.ok(src.includes('if (!fbDocRef || !fbDocPronto) return;'));
-  assert.equal(/setTimeout\s*\([^)]*enviarAgora\(\)\s*,\s*2500\s*\)/.test(src), false);
+teste('modulo Social completamente removido do disco e dos scripts', () => {
+  assert.equal(existsSync(join(raiz, 'js/social.js')), false);
+  assert.equal(existsSync(join(raiz, 'css/social.css')), false);
+  assert.equal(existsSync(join(raiz, 'css/temas.css')), false);
+  const jsFiles = readdirSync(join(raiz, 'js')).filter(f => f.endsWith('.js'));
+  for (const f of jsFiles) {
+    const src = readFileSync(join(raiz, 'js', f), 'utf8');
+    assert.equal(/\b(iniciarSocial|ligarSocial|renderSocial|socialAtivo)\b/.test(src), false, `${f} ainda referencia Social`);
+  }
+});
+
+function criarContextoConquistas(extra = {}){
+  const store = new Map(Object.entries(extra.ls || {}));
+  const ctx = {
+    console, TextEncoder, navigator: {onLine: true}, AbortController, setTimeout, clearTimeout,
+    document: {getElementById: () => null, addEventListener: () => {}},
+    localStorage: {
+      length: 0,
+      key: () => null,
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: k => { store.delete(k); }
+    },
+    lerJSON: (k, d) => { try { return store.has(k) ? JSON.parse(store.get(k)) : d; } catch { return d; } },
+    gravarJSON: (k, v) => { store.set(k, JSON.stringify(v)); },
+    esc: s => String(s ?? ''),
+    cmpOrd: (a, b) => String(a).localeCompare(String(b)),
+    normBusca: s => String(s || '').toLowerCase(),
+    render: () => {},
+    toast: () => {},
+    ITEMS: [], edicoes: {}, novas: [], novos: [], capas: {}, colecoes: [], perfil: {},
+    configFontes: {}, SYNC_KEYS_LIST: [],
+    EDICOES_KEY: 'ed', NOVOS_KEY: 'nv', CAPAS_KEY: 'cp', FONTES_KEY: 'ft',
+    PERFIL_KEY: 'pf', COLECOES_KEY: 'cl', NOTIF_KEY: 'nt', PREFS_KEY: 'pr',
+    prefs: {conquistasAtivo: true, autoPlatina: false},
+    st: {cat: 'jogo'},
+    PALETA_BASE: {jogo:'#7ab8a3', av:'#c9a66b', livro:'#9e96c9', col:'#74afc9', plat:'#b9d5ff'},
+    ABAS_COR: [['jogo','Jogos'],['av','Audiovisual'],['livro','Leitura'],['col','Sequências'],['plat','Conquistas']],
+    getComputedStyle: () => ({getPropertyValue: () => '#7ab8a3'}),
+    tituloHubAtual: () => 'Hub',
+    migrarNotasObjeto: () => false,
+    normalizarFontes: () => {},
+    gravarFontes: () => {},
+    montarFontes: () => {},
+    normalizarCoresAbas: x => x || {},
+    aplicarCoresAbas: () => {},
+    modalKey: null, modalAberto: () => false,
+    conquistasAtivo: () => true,
+    atual: () => 'Na fila',
+    hojeISO: () => '2026-12-14',
+    gravarEdicoes: () => {},
+    recarregarItens: () => {},
+    agendarEnvio: () => {},
+    ...extra
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/syncmerge.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/firebase.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/conquistas.js'), 'utf8'), ctx);
+  ctx.__set = obj => {
+    ctx.__tmp = obj;
+    vm.runInContext(Object.keys(obj).map(k => `${k} = __tmp.${k};`).join(' '), ctx);
+  };
+  ctx.__get = name => vm.runInContext(name, ctx);
+  return ctx;
+}
+
+teste('R3: conquistasMapaRaw une desbloqueios e anexa conquistas unicas da lista menor', () => {
+  const ctx = criarContextoConquistas();
+  ctx.__set({
+    conquistasSync: {
+      '100': {
+        n: 'Jogo', tot: 3, done: 2, ult: 200,
+        achsStr: JSON.stringify([['A','','','',0,1,10], ['B','','','',0,1,20], ['C','','','',0,0,0]])
+      }
+    },
+    steamLocal: {
+      '100': {
+        n: 'Jogo', tot: 2, done: 2, ult: 100,
+        achs: [['A','','','',0,0,0], ['UnicaLocal','','','',0,1,50]]
+      }
+    }
+  });
+  const raw = ctx.conquistasMapaRaw();
+  const ent = raw['100'];
+  assert.ok(ent && Array.isArray(ent.achs));
+  assert.ok(ent.achs.some(a => a[0] === 'UnicaLocal' && a[5] === 1), 'conquista unica da menor preservada');
+  assert.equal(ent.achs.find(a => a[0] === 'A')[5], 1);
+  assert.equal(ent.achs.find(a => a[0] === 'B')[5], 1);
+  assert.equal(ent.tot, 4);
+});
+
+teste('CONQ-1/CONQ-2: sincronizarPSN e buscarTrofeusPsnPorId nao rebaixam lista salva em steamLocal', async () => {
+  const achs54 = Array.from({length: 54}, (_, idx) => [`T${idx}`, '', '', '', 0, idx < 49 ? 1 : 0, idx < 49 ? 100 : 0]);
+  const ctx = criarContextoConquistas({
+    fetch: async url => {
+      if (String(url).includes('/titles')) {
+        return {ok: true, status: 200, json: async () => ({ok: true, titles: [{id: 'NPWR1', name: 'BG3', tot: 54, done: 10, ult: 999}]})};
+      }
+      if (String(url).includes('/trophies')) {
+        return {ok: true, status: 200, json: async () => ({ok: true, tot: 54, done: 10, ult: 999, achs: achs54.slice(0, 5).map(a => [a[0],'','','',0,0,0])})};
+      }
+      return {ok: false, status: 404, json: async () => ({ok: false})};
+    }
+  });
+  ctx.__set({
+    conquistasCfg: {...ctx.__get('conquistasCfg'), psnWorker: 'https://worker.example', removidos: {}},
+    idbGravarSteam: async () => {},
+    conquistasSync: {'psn:NPWR1': {n: 'BG3', tot: 54, done: 49, ult: 500, psn: 1, plat: 'PS5', svc: 'trophy2'}},
+    steamLocal: {'psn:NPWR1': {n: 'BG3', tot: 54, done: 49, ult: 500, psn: 1, plat: 'PS5', svc: 'trophy2', achs: achs54}}
+  });
+
+  await ctx.sincronizarPSN(true);
+  assert.equal(ctx.__get('conquistasSync')['psn:NPWR1'].done, 49);
+  assert.equal(ctx.__get('steamLocal')['psn:NPWR1'].achs.length, 54);
+
+  const res = await ctx.buscarTrofeusPsnPorId('psn:NPWR1');
+  assert.equal(res.ok, true);
+  assert.equal(res.novo.done, 49);
+  assert.equal(res.achs.length, 54);
+  assert.equal(res.achs.filter(a => a[5]).length, 49);
+});
+
+teste('CONQ-6: importarConquistasSteamOnline mescla sem zerar progresso em outro idioma', async () => {
+  const achsPT = Array.from({length: 54}, (_, idx) => [`ConqPT_${idx}`, '', '', '', 0, idx < 49 ? 1 : 0, 100]);
+  const ssrPayload = JSON.stringify({
+    renderContext: {
+      queryData: JSON.stringify({
+        queries: [
+          {queryKey: ['default_info'], state: {data: {name: 'Game EN'}}},
+          {queryKey: ['schema_v2'], state: {data: {groups: [{achievements: Array.from({length: 60}, (_, idx) => ({name: `AchEN_${idx}`, description: 'd'}))}]}}}
+        ]
+      })
+    }
+  });
+  const htmlFake = `<script id="valve-ssr-data">${ssrPayload}</script>`;
+  const ctx = criarContextoConquistas({
+    fetch: async () => ({ok: true, status: 200, text: async () => htmlFake})
+  });
+  ctx.__set({
+    idbGravarSteam: async () => {},
+    steamLocal: {'555': {n: 'Game PT', tot: 54, done: 49, ult: 100, achs: achsPT}},
+    conquistasSync: {'555': {n: 'Game PT', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(achsPT)}}
+  });
+
+  const res = await ctx.importarConquistasSteamOnline('555', '', null, true);
+  assert.equal(res.ok, true);
+  assert.ok(res.done >= 49, 'importacao online nao pode zerar 49 conquistas');
+  assert.equal(ctx.__get('steamLocal')['555'].done >= 49, true);
+});
+
+teste('G5: limparMapaSeguro preserva capas=null, filtra edicoes invalidas e bloqueia __proto__', () => {
+  const ctx = carregar('js/concluidas.js');
+  const capasLimpas = ctx.limparMapaSeguro({a: null, b: {u: 'https://x'}}, {preservarNulos: true});
+  assert.equal(capasLimpas.a, null);
+  assert.equal(capasLimpas.b.u, 'https://x');
+
+  const edObj = JSON.parse('{"m1":{"t":123,"n":"9","tags":["ok",42]},"__proto__":{"poll":1}}');
+  const edLimpas = ctx.limparMapaSeguro(edObj, {validarEdicao: true});
+  assert.equal(edLimpas.m1.t, undefined);
+  assert.equal(edLimpas.m1.n, 9);
+  assert.deepEqual([...edLimpas.m1.tags], ['ok']);
+  assert.equal(Object.prototype.hasOwnProperty.call(edLimpas, '__proto__'), false);
+  assert.equal(({}).poll, undefined);
+});
+
+teste('G2: firebase.js bloqueia envio com snapshot de cache, limita relogioOffset e protege contra local zerado', () => {
+  const ctx = criarContextoConquistas();
+  let setCalls = 0;
+  let onDocSnap = null;
+  let onConqSnap = null;
+  const fakeDocRef = {
+    set: async () => { setCalls++; },
+    onSnapshot: cb => { onDocSnap = cb; return () => {}; },
+    collection: () => ({
+      onSnapshot: cb => { onConqSnap = cb; return () => {}; },
+      doc: () => ({set: async () => {}, delete: async () => {}})
+    })
+  };
+  ctx.__set({fbDb: {collection: () => ({doc: () => fakeDocRef})}});
+  ctx.ligarSync('uid_teste');
+  try {
+    // 1) Snapshot de cache online NAO libera fbDocPronto nem envia
+    const remoteBase = {
+      escalaNotas: 10,
+      edicoes: {m1: {s: 'Jogando', n: 10}},
+      novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'BG3'}],
+      capas: {}, colecoes: [], perfil: {nome: 'Pedro'}, fontes: {},
+      atualizado: {toMillis: () => Date.now() - 2 * 86400 * 1000} // 2 dias atras!
+    };
+    onDocSnap({exists: true, metadata: {fromCache: true, hasPendingWrites: false}, data: () => remoteBase});
+    ctx.enviarAgora();
+    assert.equal(setCalls, 0, 'fromCache online nao pode liberar enviarAgora');
+
+    // 2) Relogio de 2 dias atras e ignorado (relogioOffset == 0)
+    assert.equal(ctx.__get('relogioOffset'), 0, 'relogioOffset nao aprende offset de dias');
+
+    // 3) Mesmo com syncBase grande (15 itens), local totalmente zerado nao apaga remoto
+    ctx.__set({
+      syncBase: {
+        edicoes: {}, capas: {}, colecoes: [], perfil: {}, fontes: {},
+        novos: Array.from({length: 15}, (_, i) => ({key: `k${i}`, id: `k${i}`, c: 'jogo', t: `J${i}`}))
+      },
+      novos: [],
+      edicoes: {}
+    });
+    onDocSnap({exists: true, metadata: {fromCache: false, hasPendingWrites: false}, data: () => remoteBase});
+    assert.equal(ctx.__get('novos').length, 1, 'local corrompido vazio nao apaga biblioteca remota');
+    assert.equal(typeof onConqSnap, 'function');
+  } finally {
+    ctx.desligarSync();
+  }
 });
 
 teste('SYNC-1: primeiro login sem base preserva nuvem inteira e une item novo local', () => {
@@ -274,7 +496,6 @@ teste('SYNC-4: mesclarConqCfg preserva edicoes simultaneas e nunca copia psnKey 
   assert.equal(m.banners['50'], 'https://b');
   assert.equal(m.psnKey, 'SEGREDO_LOCAL');
   assert.equal(m.prioridade, 'psn');
-  // Desocultar intencionalmente num aparelho quando estava na base deve desocultar
   const mUnhide = ctx.mesclarConqCfg(b, {...b, ocultos: []}, b);
   assert.equal(mUnhide.ocultos.includes('10'), false);
 });
@@ -291,6 +512,8 @@ teste('CAT-1/CAT-4: fmtNota escapa HTML e urlSegura bloqueia javascript:', () =>
   assert.equal(ctx.__fmtNota(9.5), '9,5');
   assert.equal(ctx.__fmtNota('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;');
   assert.equal(ctx.__urlSegura('javascript:alert(1)'), '');
+  assert.equal(ctx.__urlSegura('vbscript:msgbox(1)'), '');
+  assert.equal(ctx.__urlSegura('data:text/html,<script>'), '');
   assert.equal(ctx.__urlSegura('https://youtu.be/abc'), 'https://youtu.be/abc');
 });
 
@@ -311,10 +534,4 @@ teste('CAT-3: validarItensBackup descarta itens invalidos e chaves perigosas', (
   assert.equal(({}).polluted, undefined);
 });
 
-teste('SYNC-3: firebase.js limita relogioOffset com MAX_RELOGIO_OFFSET e usa syncBase || null', () => {
-  const src = readFileSync(join(raiz, 'js/firebase.js'), 'utf8');
-  assert.ok(src.includes('MAX_RELOGIO_OFFSET'));
-  assert.ok(src.includes('const base = syncBase || null;'));
-});
-
-console.log(`\n${passaram} testes passaram${process.exitCode ? ' (com falhas acima)' : ''}.`);
+rodarTestes();

@@ -78,22 +78,20 @@ const PREFS_KEY = 'hub-midias-prefs-v1';
 const FILTRO_PADRAO = {grp:'todos', tipo:'todos', ord:'titulo', dir:'asc', q:'', tag:'', onde:'', ondeExact:false, notaFiltro:''};
 const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','prioridade','adicao'];
 const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, socialAtivo: false, ...lerJSON(PREFS_KEY, {})};
-const socialAtivo = () => !!prefs.socialAtivo;
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, ...lerJSON(PREFS_KEY, {})};
 const conquistasAtivo = () => !!prefs.conquistasAtivo;
 const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Hub';
 const tituloOrd = i => (i && i.tOrd && i.tOrd.trim()) || (i ? i.t : '');
 const COLLATOR_ORD = new Intl.Collator('pt-BR', {numeric: true});
 const normOrd = s => String(s == null ? '' : s).replace(/\s*&\s*/g, ' e ').replace(/\s+/g, ' ').trim();
 const cmpOrd = (a, b) => COLLATOR_ORD.compare(normOrd(a), normOrd(b));
-const PALETA_BASE = {jogo:'#7ab8a3', av:'#c9a66b', livro:'#9e96c9', col:'#74afc9', plat:'#b9d5ff', social:'#c985a4'};
+const PALETA_BASE = {jogo:'#7ab8a3', av:'#c9a66b', livro:'#9e96c9', col:'#74afc9', plat:'#b9d5ff'};
 const ABAS_COR = [
   ['jogo', 'Jogos'],
   ['av', 'Audiovisual'],
   ['livro', 'Leitura'],
   ['col', 'Sequências'],
-  ['plat', 'Conquistas'],
-  ['social', 'Social']
+  ['plat', 'Conquistas']
 ];
 function normalizarCoresAbas(obj){
   const out = {};
@@ -205,14 +203,10 @@ function aplicarOrdemStatus(cat, grp){
   sincronizarCamposToolbar();
 }
 function aplicarVistaCat(cat){
-  const catsValidas = ['jogo','audiovisual','livro','conquistas','social','concluidas','saude','diagnostico'];
+  const catsValidas = ['jogo','audiovisual','livro','conquistas','concluidas','saude','diagnostico'];
   let alvo = catsValidas.includes(cat) ? cat : 'jogo';
-  if (alvo === 'social' && !socialAtivo()) alvo = 'jogo';
   if (alvo === 'conquistas' && !conquistasAtivo()) alvo = 'jogo';
   st.cat = alvo;
-  if (alvo !== 'social' && !document.getElementById('amigoDlg')?.open) {
-    if (typeof desligarChatAmigo === 'function') desligarChatAmigo();
-  }
   const v = (vistas.porCat && vistas.porCat[alvo]) || FILTRO_PADRAO;
   const grpsValidos = ['todos', ...(FILTROS_POR_CAT[alvo] || []).map(x => x[0])];
   const grp = grpsValidos.includes(v.grp) ? v.grp : 'todos';

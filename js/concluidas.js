@@ -350,21 +350,43 @@ function exportarBackup(){
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast('Backup exportado, sem nenhuma chave.');
 }
-function limparMapaSeguro(obj){
+function limparMapaSeguro(obj, {preservarNulos = false, validarEdicao = false} = {}){
   const out = {};
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
   const proibidas = new Set(['__proto__', 'constructor', 'prototype']);
   for (const [k, v] of Object.entries(obj)) {
-    if (proibidas.has(k) || v == null) continue;
+    if (proibidas.has(k)) continue;
+    if (v == null) {
+      if (preservarNulos) out[k] = null;
+      continue;
+    }
     if (typeof v === 'object' && !Array.isArray(v)) {
       const sub = {};
       for (const [sk, sv] of Object.entries(v)) {
         if (proibidas.has(sk)) continue;
-        if (sk === 'n' && sv != null) {
-          const num = Number(sv);
-          sub[sk] = Number.isFinite(num) ? num : null;
+        if (validarEdicao) {
+          if (sk === 'n') {
+            if (sv == null) sub[sk] = null;
+            else {
+              const num = Number(sv);
+              sub[sk] = Number.isFinite(num) ? num : null;
+            }
+          } else if (sk === 't') {
+            if (typeof sv === 'string' && sv.trim()) sub[sk] = sv.trim();
+          } else if (sk === 's' || sk === 'k' || sk === 'ini' || sk === 'l' || sk === 'tipo' || sk === 'onde' || sk === 'prio' || sk === 'tOrd' || sk === 'video' || sk === 'base' || sk === 'nota') {
+            if (sv == null || typeof sv === 'string') sub[sk] = sv;
+          } else if (sk === 'tags') {
+            if (Array.isArray(sv)) sub[sk] = sv.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim());
+          } else {
+            sub[sk] = sv;
+          }
         } else {
-          sub[sk] = sv;
+          if (sk === 'n' && sv != null) {
+            const num = Number(sv);
+            sub[sk] = Number.isFinite(num) ? num : null;
+          } else {
+            sub[sk] = sv;
+          }
         }
       }
       out[k] = sub;
@@ -380,6 +402,7 @@ function validarItensBackup(novosArr){
   if (!Array.isArray(novosArr)) return {validos, descartados};
   const catsOk = new Set(['jogo', 'audiovisual', 'livro']);
   const proibidas = new Set(['__proto__', 'constructor', 'prototype']);
+  const chavesVistas = new Set();
   for (const raw of novosArr) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.t !== 'string' || !raw.t.trim() || !catsOk.has(raw.c)) {
       descartados++;
@@ -390,7 +413,13 @@ function validarItensBackup(novosArr){
       if (!proibidas.has(k)) item[k] = v;
     }
     item.t = item.t.trim();
-    item.key = item.key || (item.c + '|' + item.t);
+    const kRaw = typeof item.key === 'string' && item.key && !proibidas.has(item.key) ? item.key : (item.c + '|' + item.t);
+    if (proibidas.has(kRaw) || chavesVistas.has(kRaw)) {
+      descartados++;
+      continue;
+    }
+    chavesVistas.add(kRaw);
+    item.key = kRaw;
     if (item.n != null) {
       const num = Number(item.n);
       item.n = Number.isFinite(num) ? num : null;
@@ -411,14 +440,23 @@ function importarBackup(file){
     if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = true;
     try {
       const codigoAntigo = perfil?.codigo || null;
-      edicoes = limparMapaSeguro(d.edicoes);
+      edicoes = limparMapaSeguro(d.edicoes, {validarEdicao: true});
       const valNovos = validarItensBackup(d.novos);
       novos = valNovos.validos;
       descartados = valNovos.descartados;
-      capas = limparMapaSeguro(d.capas);
+      capas = limparMapaSeguro(d.capas, {preservarNulos: true});
       if (d.escalaNotas !== 10) migrarNotasObjeto(edicoes, novos);
       if (d.chaves && typeof d.chaves === 'object' && !Array.isArray(d.chaves)) {
-        chaves = typeof normalizarChaves === 'function' ? normalizarChaves(d.chaves) : d.chaves;
+        const novasChaves = typeof normalizarChaves === 'function' ? normalizarChaves(d.chaves) : limparMapaSeguro(d.chaves);
+        const proxyAtual = String((chaves && chaves.proxyIgdb) || '').trim();
+        const proxyNovo = String(novasChaves.proxyIgdb || '').trim();
+        if (proxyNovo && proxyNovo !== proxyAtual) {
+          if (!confirm(`Este backup define o Proxy da IGDB para:\n${proxyNovo}\n\nAceitar este endereço?`)) {
+            if (proxyAtual) novasChaves.proxyIgdb = proxyAtual;
+            else delete novasChaves.proxyIgdb;
+          }
+        }
+        chaves = novasChaves;
         gravarJSON(KEYS_KEY, chaves);
       }
       if (d.fontes) { configFontes = {...configFontes, ...limparMapaSeguro(d.fontes)}; normalizarFontes(); }
@@ -426,28 +464,46 @@ function importarBackup(file){
         perfil = limparMapaSeguro(d.perfil);
         if (!perfil.codigo && codigoAntigo) perfil.codigo = codigoAntigo;
       }
-      if (Array.isArray(d.colecoes)) { colecoes = d.colecoes; gravarJSON(COLECOES_KEY, colecoes); }
+      if (Array.isArray(d.colecoes)) {
+        colecoes = d.colecoes.filter(c => c && typeof c === 'object' && !Array.isArray(c) && (typeof c.nome === 'string' || typeof c.id === 'string'));
+        gravarJSON(COLECOES_KEY, colecoes);
+      }
       if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
-        conquistasSync = sanitizarConquistasParaSync(d.conquistas);
+        const imp = sanitizarConquistasParaSync(d.conquistas);
+        const alterados = [];
+        Object.entries(imp).forEach(([id, ent]) => {
+          const antesStr = JSON.stringify(conquistasSync[id] || null);
+          const mesclada = typeof mesclarEntradaConquista === 'function'
+            ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
+          conquistasSync[id] = mesclada;
+          if (JSON.stringify(mesclada) !== antesStr) alterados.push(id);
+        });
         gravarJSON(CONQUISTAS_KEY, conquistasSync);
-        try { localStorage.removeItem('hub-conq-enviadas-v1'); } catch {}
+        if (alterados.length) {
+          try {
+            const env = lerJSON('hub-conq-enviadas-v1', {});
+            alterados.forEach(id => { delete env[id]; });
+            localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(env));
+          } catch {}
+        }
       }
       if (d.conquistasCfg) {
         const psnWorkerLocal = conquistasCfg.psnWorker || '';
         const psnKeyLocal = conquistasCfg.psnKey || '';
         const proxCfg = normalizarConqCfg(d.conquistasCfg);
+        proxCfg.psnKey = '';
         if (proxCfg.psnWorker && proxCfg.psnWorker !== psnWorkerLocal) {
           const aceitarWorker = confirm(`Este backup aponta o Worker PlayStation para:\n${proxCfg.psnWorker}\n\nAceitar este endereço? (A chave atual do Worker será limpa por segurança.)`);
-          if (aceitarWorker) {
-            proxCfg.psnKey = '';
-          } else {
+          if (!aceitarWorker) {
             proxCfg.psnWorker = psnWorkerLocal;
-            proxCfg.psnKey = psnKeyLocal;
           }
-        } else if (!proxCfg.psnKey && psnKeyLocal) {
-          proxCfg.psnKey = psnKeyLocal;
         }
-        conquistasCfg = proxCfg;
+        const cfgMesclada = typeof mesclarConqCfg === 'function'
+          ? mesclarConqCfg(null, conquistasCfg, proxCfg)
+          : proxCfg;
+        if (cfgMesclada.psnWorker === psnWorkerLocal && psnKeyLocal) cfgMesclada.psnKey = psnKeyLocal;
+        else cfgMesclada.psnKey = '';
+        conquistasCfg = cfgMesclada;
         try {
           if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
           else localStorage.removeItem('hub-psn-key-v1');

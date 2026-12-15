@@ -246,6 +246,10 @@ function conquistasMapaRaw(){
           for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
           return copia;
         });
+        if (!usarFallbackIndice) {
+          const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
+          menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
+        }
         const merged = (Number(ent.done || 0) > Number(cur.done || 0)) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
         merged.achs = uniao;
@@ -403,7 +407,7 @@ async function removerJogoSteam(appId){
   const sid = String(appId);
   const ent = conquistasMapa(true)[sid];
   const nome = ent?.n || `App ${sid}`;
-  if (!confirm(`Remover “${nome}” da lista de conquistas? (Volta apenas se existir na pasta Steam quando você sincronizar de novo.)`)) return;
+  if (!confirm(`Remover “${nome}” da lista de conquistas? (Você pode adicionar de novo buscando pelo nome/AppID na Steam ou recarregando os troféus PSN.)`)) return;
   if (steamLocal && steamLocal[sid]) {
     delete steamLocal[sid];
     await idbGravarSteam('localData', steamLocal);
@@ -1084,23 +1088,39 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
     return a;
   });
   const nomeFinal = parsed.nome || anterior?.n || `App ${sid}`;
-  // A página pública da Steam só traz a lista de conquistas, sem dizer quais
-  // você já desbloqueou. Se a sincronização já sabe que há progresso, mas a
-  // lista completa ainda não chegou neste aparelho, importar agora zeraria o
-  // jogo (e sincronizaria o zero de volta). Nesse caso, não sobrescreve nada.
+  const bruto = {
+    n: nomeFinal,
+    tot: achs.length,
+    done,
+    ult: ult || Math.floor(Date.now() / 1000),
+    online: 1,
+    achsStr: JSON.stringify(achs)
+  };
+  let mesclado = bruto;
+  if (anterior) {
+    const antSync = {...anterior};
+    if (Array.isArray(anterior.achs) && anterior.achs.length) antSync.achsStr = JSON.stringify(anterior.achs);
+    delete antSync.achs;
+    mesclado = typeof mesclarEntradaConquista === 'function'
+      ? mesclarEntradaConquista(antSync, bruto)
+      : bruto;
+  }
+  const achsFinais = (typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null) || achs;
+  const doneFinal = Math.max(Number(mesclado.done || 0), achsFinais.filter(a => a && a[5]).length);
   const doneAnterior = Number(anterior?.done || 0);
   const desbloqAnterior = prevAchs.filter(a => a && a[5]).length;
-  if (doneAnterior > 0 && done < doneAnterior && desbloqAnterior < doneAnterior) {
+  if (doneAnterior > 0 && doneFinal < doneAnterior && desbloqAnterior < doneAnterior) {
     return {ok: false, msg: `Você já tem ${doneAnterior}/${anterior.tot} em “${nomeFinal}”, mas a lista completa ainda não sincronizou neste aparelho. Abra o Hub no PC uma vez pra ele enviar a lista — não sobrescrevi seu progresso.`};
   }
   if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
-  steamLocal[sid] = {n: nomeFinal, tot: achs.length, done, ult: ult || Math.floor(Date.now() / 1000), online: 1, achs};
+  steamLocal[sid] = {...mesclado, n: mesclado.n || nomeFinal, tot: Math.max(Number(mesclado.tot || 0), achsFinais.length), done: doneFinal, online: 1, achs: achsFinais};
+  delete steamLocal[sid].achsStr;
   if (silenciosoLote) {
     if ((conquistasCfg.ocultos || []).includes(sid)) {
       conquistasCfg.ocultos = conquistasCfg.ocultos.filter(x => x !== sid);
       salvarConqCfg(false);
     }
-    return {ok: true, appId: sid, nome: nomeFinal, tot: achs.length, done};
+    return {ok: true, appId: sid, nome: steamLocal[sid].n, tot: steamLocal[sid].tot, done: steamLocal[sid].done};
   }
   await idbGravarSteam('localData', steamLocal);
   let mudouCfg = false;
@@ -1121,7 +1141,7 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
   atualizarStatusSteamUI();
   atualizarStatusPsnUI();
   if (modalKey && modalAberto()) preencherSheet(modalKey);
-  return {ok: true, appId: sid, nome: nomeFinal, tot: achs.length, done};
+  return {ok: true, appId: sid, nome: steamLocal[sid].n, tot: steamLocal[sid].tot, done: steamLocal[sid].done};
 }
 
 const PSN_KEY_STORAGE = 'hub-psn-key-v1';
@@ -1304,11 +1324,13 @@ async function sincronizarPSN(silencioso = false){
     }
     const titles = Array.isArray(data.titles) ? data.titles : [];
     const antes = conquistasMapaRaw();
+    const removidosPsn = (conquistasCfg && conquistasCfg.removidos) || {};
     let alterouSteamLocal = false;
     if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
     for (const t of titles) {
       if (!t || !t.id) continue;
       const key = `psn:${t.id}`;
+      if (removidosPsn[key]) continue;
       const prev = antes[key];
       const item = {
         n: String(t.name || t.id),
@@ -1447,7 +1469,7 @@ async function buscarTrofeusPsnPorId(psnKey){
       return {ok: false, sid, erro: msg, authErro: resp.status === 401 || /NPSSO/i.test(msg)};
     }
     const achs = Array.isArray(data.achs) ? data.achs : [];
-    const cur = conquistasSync[sid] || ent || {};
+    const cur = ent || conquistasSync[sid] || {};
     if (!achs.length && Number(cur.tot || 0) > 0) {
       return {ok: false, sid, erro: 'Resposta vazia da PSN; lista atual preservada.', authErro: false};
     }
@@ -1520,8 +1542,9 @@ function pendentesListaConquistas(){
   const fila = [];
   for (const [appId, ent] of Object.entries(mapa)) {
     if (removidos[appId] || !ent || !Number(ent.tot || 0)) continue;
-    if (Array.isArray(ent.achs) && ent.achs.length > 0) continue;
     const psn = ehJogoPsn(appId);
+    const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
+    if (temLista && (!psn || ent.achs.length >= Number(ent.tot || 0))) continue;
     if (psn && !temWorkerPsn) continue;
     if (!psn && Number(ent.done || 0) > 0) continue;
     const jogo = jogoPorSteamId(appId);

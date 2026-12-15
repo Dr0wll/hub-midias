@@ -4,8 +4,6 @@ iniciarAccordions();
 iniciarSelects();
 iniciarChaves();
 iniciarNotif();
-iniciarSocial();
-iniciarCodigoSecreto();
 iniciarSync();
 iniciarConcluidas();
 iniciarBackup();

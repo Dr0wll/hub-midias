@@ -19,34 +19,8 @@ function atualizarSino(){
   }
   ultimoSinoN = n;
 }
-let msgAlertTimer = null;
 function atualizarTituloAba(){
-  const socPend = (socialAtivo() && typeof socialState !== 'undefined' && fbUser)
-    ? (socialState.pedidosRecebidos.length + totalChatsNaoLidos())
-    : 0;
-  document.title = socPend > 0 ? `(${socPend > 9 ? '9+' : socPend}) ${tituloHubAtual()}` : tituloHubAtual();
-}
-function tocarSomNotif(){
-  try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = window.__hubAudioCtx || (window.__hubAudioCtx = new Ctx());
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    const agora = ctx.currentTime;
-    [[587.33, 0], [880, 0.085]].forEach(([freq, delay]) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, agora + delay);
-      gain.gain.setValueAtTime(0.0001, agora + delay);
-      gain.gain.exponentialRampToValueAtTime(0.045, agora + delay + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, agora + delay + 0.19);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(agora + delay);
-      osc.stop(agora + delay + 0.21);
-    });
-  } catch(e){}
+  document.title = tituloHubAtual();
 }
 function feedbackUI(tipo = 'tap'){
   if (!prefs.feedbackSensorial) return;
@@ -90,53 +64,8 @@ function feedbackUI(tipo = 'tap'){
 }
 function abrirAcaoNotif(key){
   if (!key) return;
-  if (key.startsWith('chat:')) {
-    if (!socialAtivo()) return;
-    const uid = key.slice(5);
-    if (!fbUser) return toast('Entre com Google para abrir o chat.');
-    abrirChatInline(uid);
-    return;
-  }
-  if (key === 'social:pedidos') {
-    if (!socialAtivo()) return;
-    socialState.aba = 'amigos';
-    salvarVista();
-    aplicarVistaCat('social');
-    render();
-    return;
-  }
   if (!ITEMS.some(i => i.key === key)) return toast('Esse item não existe mais.');
   abrir(key);
-}
-function fecharMsgAlert(){
-  clearTimeout(msgAlertTimer);
-  const el = document.getElementById('msgAlert');
-  if (!el) return;
-  el.classList.remove('on');
-  setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 240);
-}
-function mostrarAlertaMensagem({nome = 'Nova mensagem', foto = '', texto = '', key = '', btnTexto = 'Responder'} = {}){
-  if (!socialAtivo()) return;
-  const el = document.getElementById('msgAlert');
-  if (el) {
-    el.innerHTML = `${avatarHTML(nome, foto, 'sm')}<div class="msg-alert-info"><b>${esc(nome)}</b><small>${esc(texto)}</small></div><div class="msg-alert-acts">${key ? `<button class="btn" type="button" data-ma-abrir="${esc(key)}">${esc(btnTexto)}</button>` : ''}<button class="msg-alert-close" type="button" data-ma-fechar aria-label="Fechar">✕</button></div>`;
-    el.hidden = false;
-    void el.offsetWidth;
-    el.classList.add('on');
-    clearTimeout(msgAlertTimer);
-    msgAlertTimer = setTimeout(fecharMsgAlert, 5500);
-  }
-  if (navigator.vibrate) try { navigator.vibrate([35, 30, 35]); } catch(e){}
-  if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-    try {
-      const nat = new Notification(nome, {body: texto, tag: key || 'hub-social'});
-      nat.onclick = () => {
-        try { window.focus(); } catch(e){}
-        if (key) abrirAcaoNotif(key);
-        nat.close();
-      };
-    } catch(e){}
-  }
 }
 function renderNotifs(){
   const ul = document.getElementById('notif-lista');
@@ -156,7 +85,6 @@ function solicitarPermissaoNotif(){
   if (typeof Notification === 'undefined') return toast('Seu navegador não suporta alertas no aparelho.');
   Notification.requestPermission().then(res => {
     atualizarBotaoPush();
-    if (st.cat === 'social') renderSocial();
     if (res === 'granted') toast('Alertas no aparelho ativados!');
     else if (res === 'denied') toast('Permissão bloqueada nas configurações do navegador.');
   }).catch(() => {});
@@ -178,15 +106,6 @@ function iniciarNotif(){
     if (obj && !obj.lida) { obj.lida = true; gravarJSON(NOTIF_KEY, notifs); atualizarSino(); }
     dlg.close();
     abrirAcaoNotif(b.dataset.abrir);
-  });
-  document.getElementById('msgAlert')?.addEventListener('click', e => {
-    if (e.target.closest('[data-ma-fechar]')) { fecharMsgAlert(); return; }
-    const ab = e.target.closest('[data-ma-abrir]');
-    if (ab) {
-      const k = ab.dataset.maAbrir;
-      fecharMsgAlert();
-      abrirAcaoNotif(k);
-    }
   });
   atualizarSino();
   atualizarBotaoPush();
@@ -329,9 +248,7 @@ function registrarCarimbosLocais(){
   gravarSyncLocal();
 }
 function syncImportacaoConcluida(){
-  syncBase = null;
-  syncBaseConqCfg = null;
-  syncCarimbos = typeof syncCarimbar === 'function' ? syncCarimbar({}, dadosLocaisSync(), agoraSync(), {}) : {};
+  syncCarimbos = typeof syncCarimbar === 'function' ? syncCarimbar(syncBase || {}, dadosLocaisSync(), agoraSync(), {}) : {};
   gravarSyncLocal();
   agendarEnvio();
 }
@@ -345,11 +262,17 @@ const FIREBASE_CONFIG_PADRAO = {
 };
 const fbCfg = FIREBASE_CONFIG_PADRAO;
 let fbAuth = null, fbDb = null, fbDocRef = null, fbUnsub = null, fbTimer = null;
-let fbConqCol = null, fbConqUnsub = null, conqSeparadas = false, conqMigracaoTentada = false, fbConqPronto = false, fbDocPronto = false;
+let fbConqCol = null, fbConqUnsub = null, conqSeparadas = false, conqMigracaoTentada = false, fbConqPronto = false, fbDocPronto = false, fbProntoTimer = null;
 try { conqSeparadas = localStorage.getItem('hub-conq-separadas-v1') === '1'; } catch {}
 function marcarConqSeparadas(v){
   conqSeparadas = !!v;
   try { localStorage.setItem('hub-conq-separadas-v1', v ? '1' : '0'); } catch {}
+}
+function hashConqDoc(ent){
+  const texto = JSON.stringify(ent);
+  let h = 5381;
+  for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
+  return h.toString(36) + ':' + texto.length;
 }
 /* Um documento por jogo em usuarios/{uid}/conquistas/{jogo}: nenhum jogo
    disputa espaço com outro, e o documento principal fica leve pra sempre.
@@ -358,21 +281,21 @@ async function enviarConquistasSeparadas(colRef = fbConqCol){
   if (!colRef) return false;
   if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
   const enviadas = lerJSON('hub-conq-enviadas-v1', {});
+  const delEnviados = lerJSON('hub-conq-del-enviados-v1', {});
   const atuais = sanitizarConquistasParaSync(conquistasSync);
   const ops = [];
-  const hashCurto = texto => {
-    let h = 5381;
-    for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
-    return h.toString(36) + ':' + texto.length;
-  };
   const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
   Object.entries(atuais).forEach(([id, entBruta]) => {
     if (removidos[id]) return;
     const ent = JSON.parse(JSON.stringify(entBruta)); // tira undefined, que o Firestore recusa
-    const hash = hashCurto(JSON.stringify(ent));
+    const hash = hashConqDoc(ent);
     if (enviadas[id] !== hash) ops.push({tipo: 'set', id, ent, hash});
   });
-  Object.keys(enviadas).forEach(id => { if (removidos[id]) ops.push({tipo: 'del', id}); });
+  const idsDeletar = new Set([
+    ...Object.keys(enviadas).filter(id => removidos[id]),
+    ...Object.keys(removidos).filter(id => !delEnviados[id])
+  ]);
+  idsDeletar.forEach(id => ops.push({tipo: 'del', id}));
   const falhas = [];
   for (const op of ops) {
     try {
@@ -385,15 +308,21 @@ async function enviarConquistasSeparadas(colRef = fbConqCol){
   }
   if (falhas.length) syncUltimoErro = 'Conquistas não enviadas (' + falhas.length + '): ' + falhas.slice(0, 3).join(' · ');
   const novoRegistro = {...enviadas};
+  const novoDel = {...delEnviados};
+  Object.keys(novoDel).forEach(id => { if (!removidos[id]) delete novoDel[id]; });
   ops.forEach(op => {
     if (falhas.some(f => f.startsWith(op.id + ':'))) return;
-    if (op.tipo === 'set') novoRegistro[op.id] = op.hash; else delete novoRegistro[op.id];
+    if (op.tipo === 'set') { novoRegistro[op.id] = op.hash; delete novoDel[op.id]; }
+    else { delete novoRegistro[op.id]; novoDel[op.id] = 1; }
   });
-  try { localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(novoRegistro)); } catch {}
+  try {
+    localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(novoRegistro));
+    localStorage.setItem('hub-conq-del-enviados-v1', JSON.stringify(novoDel));
+  } catch {}
   return true;
 }
 let fbAplicandoRemoto = false, fbPendente = false, fbEmVoo = 0, fbSeq = 0;
-let fbUidAtual = null, fbEnvioAtivo = false, fbReenviarApos = false;
+let fbUidAtual = null, fbEnvioAtivo = false, fbReenviarApos = false, fbSessaoId = 0;
 let syncUltimoErro = '';
 const fbClientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let fbUser = null;
@@ -430,9 +359,11 @@ function enviarAgora(){
   fbPendente = false;
   fbReenviarApos = false;
   fbEnvioAtivo = true;
+  const sessaoEnvio = fbSessaoId;
   const uidEnvio = fbUidAtual;
   const docRefEnvio = fbDocRef;
   const conqColEnvio = fbConqCol;
+  const mesmoDono = () => sessaoEnvio === fbSessaoId && uidEnvio === fbUidAtual && docRefEnvio === fbDocRef;
   const meuSeq = ++fbSeq;
   fbEmVoo++;
   setSyncEstado('syncing', 'Sincronizando…');
@@ -460,6 +391,7 @@ function enviarAgora(){
         })
       : Promise.resolve();
     const finalizarEnvio = () => {
+      if (sessaoEnvio !== fbSessaoId) return true;
       fbEmVoo = Math.max(0, fbEmVoo - 1);
       fbEnvioAtivo = false;
       if (fbReenviarApos && fbDocRef && fbDocPronto && fbUidAtual === uidEnvio) {
@@ -473,11 +405,11 @@ function enviarAgora(){
     // mudado mesmo sem edição no resto); só o documento principal é
     // pulado quando nada mudou desde o último envio.
     envioConq.then(() => {
-      if (uidEnvio !== fbUidAtual || docRefEnvio !== fbDocRef) return null;
+      if (!mesmoDono()) return null;
       return assinatura === enviarAgora._ultimaAssinatura ? null : docRefEnvio.set(dados);
     })
       .then(() => {
-        if (uidEnvio !== fbUidAtual || docRefEnvio !== fbDocRef) { finalizarEnvio(); return; }
+        if (!mesmoDono()) { finalizarEnvio(); return; }
         enviarAgora._ultimaAssinatura = assinatura;
         syncUltimoErro = syncUltimoErro.startsWith('Conquistas não enviadas') ? syncUltimoErro : '';
         syncBase = enviados;
@@ -488,9 +420,9 @@ function enviarAgora(){
         const hora = new Date().toLocaleTimeString('pt-BR', {timeStyle:'short'});
         setStatusFb('Sincronizado às ' + hora);
         setSyncEstado('ok', 'Sincronizado às ' + hora);
-        agendarPublicacaoSocial();
       })
       .catch(err => {
+        if (!mesmoDono()) return;
         syncUltimoErro = (err.code || '') + ' ' + (err.message || err);
         setStatusFb('Erro ao sincronizar: ' + err.message);
         setSyncEstado('err', 'Erro ao sincronizar');
@@ -534,18 +466,20 @@ function aplicarRemoto(d){
     }
   } catch {}
   if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
+  const limparObj = typeof limparMapaSeguro === 'function' ? limparMapaSeguro : (x => x || {});
   let remoto = {
-    edicoes: d.edicoes || {},
-    novos: (d.novos || []).map(n => ({...n, key: n.key || (n.c + '|' + n.t)})),
-    capas: d.capas || {},
+    edicoes: limparObj(d.edicoes, {validarEdicao: true}),
+    novos: (Array.isArray(d.novos) ? d.novos : []).filter(n => n && typeof n === 'object').map(n => ({...n, key: n.key || (n.c + '|' + n.t)})),
+    capas: limparObj(d.capas, {preservarNulos: true}),
     colecoes: Array.isArray(d.colecoes) ? d.colecoes : [],
-    perfil: d.perfil ? {...d.perfil} : {},
-    fontes: d.fontes ? {...configFontes, ...d.fontes} : {...configFontes}
+    perfil: limparObj(d.perfil),
+    fontes: d.fontes ? {...configFontes, ...limparObj(d.fontes)} : {...configFontes}
   };
   if (d.escalaNotas !== 10) migrarNotasObjeto(remoto.edicoes, remoto.novos);
   if (typeof migrarIdsDados === 'function') remoto = {...remoto, ...migrarIdsDados(remoto).dados, fontes: remoto.fontes};
   const local = dadosLocaisSync();
-  const base = syncBase || null;
+  const localApagadoSuspeito = !!(syncBase && Array.isArray(syncBase.novos) && syncBase.novos.length >= 10 && !local.novos.length && !Object.keys(local.edicoes).length);
+  const base = localApagadoSuspeito ? null : (syncBase || null);
   const mescla = typeof syncMesclar === 'function'
     ? syncMesclar(base, local, remoto, syncCarimbos, d.syncMeta?.carimbos || {})
     : {dados: remoto, conflitos: [], carimbos: {}};
@@ -616,7 +550,6 @@ function aplicarRemoto(d){
   if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();
   if (typeof atualizarStatusSteamUI === 'function') atualizarStatusSteamUI();
   render();
-  agendarPublicacaoSocial();
   // Se a mescla guardou algo deste aparelho que a nuvem ainda não tem, envia.
   const achatadoLocal = typeof syncAchatar === 'function' ? syncAchatar(dadosLocaisSync()) : null;
   const achatadoRemoto = typeof syncAchatar === 'function' ? syncAchatar(remoto) : null;
@@ -642,6 +575,8 @@ function tentarMigrarConquistasSeparadas(){
 }
 function ligarSync(uid){
   desligarSync();
+  fbSessaoId++;
+  const sessaoAtual = fbSessaoId;
   let uidSalvo = '';
   try { uidSalvo = localStorage.getItem(SYNC_UID_KEY) || ''; } catch {}
   if (uidSalvo && uidSalvo !== uid) {
@@ -651,16 +586,23 @@ function ligarSync(uid){
     syncConflitos = [];
     gravarSyncLocal();
     marcarConqSeparadas(false);
-    try { localStorage.removeItem('hub-conq-enviadas-v1'); } catch {}
+    try { localStorage.removeItem('hub-conq-enviadas-v1'); localStorage.removeItem('hub-conq-del-enviados-v1'); } catch {}
   }
   try { localStorage.setItem(SYNC_UID_KEY, uid); } catch {}
   fbUidAtual = uid;
   fbDocRef = fbDb.collection('usuarios').doc(uid);
   fbConqCol = fbDocRef.collection('conquistas');
+  fbProntoTimer = setTimeout(() => {
+    if (!fbDocPronto && fbDocRef && sessaoAtual === fbSessaoId && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+      setStatusFb('Sem resposta inicial do servidor — verifique conexão ou permissões do Firestore.');
+      setSyncEstado('err', 'Sem resposta do servidor');
+    }
+  }, 12000);
   let fbConqPrimeiroSnap = true;
   fbConqUnsub = fbConqCol.onSnapshot(snap => {
-    fbConqPronto = true;
+    if (sessaoAtual !== fbSessaoId) return;
     if (snap.metadata.hasPendingWrites) return;
+    const doServidor = !snap.metadata.fromCache;
     let mudou = false;
     const recebidas = {};
     const removidosCfg = (conquistasCfg && conquistasCfg.removidos) || {};
@@ -695,16 +637,14 @@ function ligarSync(uid){
     } else if (typeof reconstruirConquistasSync === 'function') {
       reconstruirConquistasSync(false);
     }
-    // Reparo da nuvem: se o que ficou aqui (mescla + camada local da Steam)
-    // é melhor/diferente do documento que está na nuvem — ex.: outro
-    // aparelho gravou a lista zerada ou apagou sem estar em removidos —
-    // reenvia a versão boa.
+    if (!doServidor && (typeof navigator === 'undefined' || navigator.onLine !== false)) return;
+    fbConqPronto = true;
     const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
     const idsNaNuvem = new Set(snap.docs.map(doc => decodeURIComponent(doc.id)));
-    const faltandoNaNuvem = fbConqPrimeiroSnap
+    const faltandoNaNuvem = (doServidor && fbConqPrimeiroSnap)
       ? Object.keys(conquistasSync || {}).filter(id => !removidos[id] && !idsNaNuvem.has(id))
       : [];
-    fbConqPrimeiroSnap = false;
+    if (doServidor) fbConqPrimeiroSnap = false;
     const reparar = [...new Set([
       ...Object.keys(recebidas).filter(id =>
         !removidos[id] &&
@@ -714,18 +654,37 @@ function ligarSync(uid){
       ...faltandoNaNuvem,
       ...removidosIndevidos
     ])];
-    if (reparar.length) {
+    if (doServidor && Object.keys(recebidas).length) {
+      try {
+        const repSet = new Set(reparar);
+        const enviadas = lerJSON('hub-conq-enviadas-v1', {});
+        Object.entries(recebidas).forEach(([id, ent]) => {
+          if (!repSet.has(id) && !enviadas[id]) enviadas[id] = hashConqDoc(JSON.parse(JSON.stringify(ent)));
+        });
+        reparar.forEach(id => { delete enviadas[id]; });
+        localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(enviadas));
+      } catch {}
+    } else if (reparar.length) {
       try {
         const enviadas = lerJSON('hub-conq-enviadas-v1', {});
         reparar.forEach(id => { delete enviadas[id]; });
         localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(enviadas));
       } catch {}
-      agendarEnvio();
     }
-  }, () => { /* sem permissão ainda: segue no modo antigo até atualizar as regras */ });
+    if (reparar.length) agendarEnvio();
+  }, err => {
+    if (sessaoAtual !== fbSessaoId) return;
+    if (err && err.code === 'permission-denied') {
+      marcarConqSeparadas(false);
+      fbConqPronto = true;
+      setStatusFb('Conquistas separadas sem permissão nas regras do Firestore; usando modo inline.');
+    }
+  });
   fbUnsub = fbDocRef.onSnapshot(snap => {
+    if (sessaoAtual !== fbSessaoId) return;
     if (!snap.exists) {
       if (!snap.metadata.fromCache) {
+        clearTimeout(fbProntoTimer); fbProntoTimer = null;
         fbDocPronto = true;
         tentarMigrarConquistasSeparadas();
         enviarAgora();
@@ -734,32 +693,39 @@ function ligarSync(uid){
       }
       return;
     }
-    fbDocPronto = true;
+    const prontoAgora = !snap.metadata.fromCache || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    if (prontoAgora) {
+      clearTimeout(fbProntoTimer); fbProntoTimer = null;
+      fbDocPronto = true;
+    }
     const d = snap.data();
     const ehEcoProprio = !!(d && d.rev && d.rev.cli === fbClientId);
     if (ehEcoProprio) {
       if (!snap.metadata.hasPendingWrites) setSyncEstado('ok', 'Sincronizado');
-      tentarMigrarConquistasSeparadas();
-      if (fbPendente && !fbTimer) agendarEnvio();
+      if (prontoAgora) tentarMigrarConquistasSeparadas();
+      if (prontoAgora && fbPendente && !fbTimer) agendarEnvio();
       return;
     }
     aplicarRemoto(d);
-    tentarMigrarConquistasSeparadas();
-    if (fbPendente && !fbTimer) agendarEnvio();
+    if (prontoAgora) tentarMigrarConquistasSeparadas();
+    if (prontoAgora && fbPendente && !fbTimer) agendarEnvio();
     if (snap.metadata.fromCache && !navigator.onLine) {
       setStatusFb('Offline · usando cache local');
       setSyncEstado('off', 'Offline (cache local)');
-    } else {
+    } else if (!snap.metadata.fromCache) {
       setStatusFb('Sincronizado · conectado');
       setSyncEstado('ok', 'Sincronizado');
     }
   }, err => {
+    clearTimeout(fbProntoTimer); fbProntoTimer = null;
     setStatusFb('Erro na sincronização: ' + err.message);
     setSyncEstado('err', 'Erro na sincronização');
   });
 }
 function desligarSync(){
+  fbSessaoId++;
   clearTimeout(fbTimer); fbTimer = null;
+  clearTimeout(fbProntoTimer); fbProntoTimer = null;
   fbPendente = false; fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false;
   fbUidAtual = null; fbEnvioAtivo = false; fbReenviarApos = false;
   enviarAgora._ultimaAssinatura = null;
@@ -806,50 +772,6 @@ service cloud.firestore {
       allow read, write: if acessoPermitido() && request.auth.uid == uid;
       match /conquistas/{jogo} {
         allow read, write: if acessoPermitido() && request.auth.uid == uid;
-      }
-    }
-    match /perfis/{uid} {
-      allow read: if acessoPermitido();
-      allow write: if acessoPermitido() && request.auth.uid == uid;
-    }
-    match /pedidos/{id} {
-      allow get: if acessoPermitido()
-        && (resource == null || resource.data.de == request.auth.uid || resource.data.para == request.auth.uid);
-      allow list: if acessoPermitido()
-        && (resource.data.de == request.auth.uid || resource.data.para == request.auth.uid);
-      allow create: if acessoPermitido()
-        && request.resource.data.de == request.auth.uid
-        && request.resource.data.para is string
-        && request.resource.data.para != request.auth.uid
-        && request.resource.data.status == 'pendente';
-      allow update: if acessoPermitido()
-        && resource.data.para == request.auth.uid
-        && request.resource.data.de == resource.data.de
-        && request.resource.data.para == resource.data.para
-        && request.resource.data.status == 'aceito';
-      allow delete: if acessoPermitido()
-        && (resource.data.de == request.auth.uid || resource.data.para == request.auth.uid);
-    }
-    match /chats/{chatId} {
-      allow get: if acessoPermitido()
-        && chatId.split('_').size() == 2
-        && request.auth.uid in chatId.split('_');
-      allow list: if acessoPermitido()
-        && request.auth.uid in resource.data.participantes;
-      allow create, update: if acessoPermitido()
-        && chatId.split('_').size() == 2
-        && request.auth.uid in chatId.split('_')
-        && request.resource.data.participantes is list
-        && request.resource.data.participantes.size() == 2
-        && request.auth.uid in request.resource.data.participantes;
-      match /mensagens/{msgId} {
-        allow read: if acessoPermitido()
-          && chatId.split('_').size() == 2
-          && request.auth.uid in chatId.split('_');
-        allow create: if acessoPermitido()
-          && chatId.split('_').size() == 2
-          && request.auth.uid in chatId.split('_')
-          && request.resource.data.de == request.auth.uid;
       }
     }
   }
@@ -1021,14 +943,11 @@ async function verificarAcessoEIniciar(user){
 
   if (!user) {
     desligarSync();
-    desligarSocial();
     acessoCfg = null;
     setSyncEstado('off', 'Não conectado (local)');
     setStatusFb('Não conectado. O site continua funcionando só neste aparelho.');
-    if (st.cat === 'social') renderSocial();
     atualizarAuthGate(modoRestrito ? 'login' : 'livre');
     renderAcessoUI();
-    atualizarBotaoSocial();
     return;
   }
 
@@ -1054,7 +973,6 @@ async function verificarAcessoEIniciar(user){
       const permitido = !acessoCfg.ativo || ehAdmin || (emailUser && acessoCfg.permitidos.includes(emailUser));
       if (!permitido) {
         desligarSync();
-        desligarSocial();
         atualizarAuthGate('negado', user.email || '');
         renderAcessoUI();
         setSyncEstado('err', 'Acesso não autorizado');
@@ -1071,7 +989,6 @@ async function verificarAcessoEIniciar(user){
     if (err && err.code === 'permission-denied' && modoConfirmado && modoRestrito && emailUser !== ADMIN_EMAIL_PADRAO) {
       acessoCfg = {ativo: true, adminUid: '', adminEmail: '', permitidos: []};
       desligarSync();
-      desligarSocial();
       atualizarAuthGate('negado', user.email || '');
       renderAcessoUI();
       setSyncEstado('err', 'Acesso restrito');
@@ -1089,9 +1006,7 @@ async function verificarAcessoEIniciar(user){
   setSyncEstado('syncing', 'Sincronizando…');
   setStatusFb('Conectado como ' + (user.email || 'conta Google') + '. Sincronizando…');
   ligarSync(user.uid);
-  ligarSocial(user.uid);
   renderAcessoUI();
-  atualizarBotaoSocial();
 }
 
 function iniciarFirebase(){
