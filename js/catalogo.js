@@ -257,6 +257,7 @@ function card(i){
    demanda; trocar busca/filtro/ordem volta pro primeiro lote. */
 const GRID_LOTE = 240;
 let gridLimite = GRID_LOTE, gridAssinatura = '';
+typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('grade', () => { gridLimite += GRID_LOTE; renderGrid(); });
 /* Saude tambem em lote (240 por secao): sem isto, 3.200 sem capa montava
    3.200 cards a cada tecla da busca. Limite por secao, reset na busca. */
 let saudeLimites = {}, saudeAssinatura = '';
@@ -266,9 +267,15 @@ function renderGrid(){
   if (st.cat === 'saude') {
     if (saudeAssinatura !== st.q) { saudeAssinatura = st.q; saudeLimites = {}; }
     const limiteSecao = titulo => saudeLimites[titulo] || SAUDE_LOTE;
-    const maisHtml = (titulo, restantes) => restantes > 0
-      ? `<div style="text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-saude-mais="${esc(titulo)}">Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>`
-      : '';
+    const maisHtml = (titulo, restantes) => {
+      if (restantes <= 0) return '';
+      typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('saude:' + titulo, () => {
+        saudeLimites[titulo] = (saudeLimites[titulo] || SAUDE_LOTE) + SAUDE_LOTE;
+        renderGrid();
+      });
+      return (typeof sentinelaLoteHtml === 'function' ? sentinelaLoteHtml('saude:' + titulo) : '')
+        + `<div style="text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-saude-mais="${esc(titulo)}">Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>`;
+    };
     const base = ITEMS.filter(i => i && i.t && CATS[i.c] && casaBusca(i));
     const marcasDup = (typeof perfil !== 'undefined' && perfil) ? perfil.naoDuplicados : undefined;
     /* Normaliza as marcas uma vez pro render inteiro (grupos + poda). */
@@ -340,6 +347,7 @@ function renderGrid(){
         : (itens.length ? secaoCardsHtml(titulo, itens) : '<p class="saude-vazio">Nada aqui.</p>'))).join('')
       + (marcasValidas.length ? accHtml('Marcados como não duplicados', marcasValidas.length, marcasCorpo) : '');
     prepararFadeCapas(el);
+    if (typeof ativarSentinelasLote === 'function') ativarSentinelasLote(el);
     return;
   }
   const L = lista();
@@ -351,11 +359,12 @@ function renderGrid(){
   const restantes = L.length - visiveis.length;
   el.innerHTML = L.length
     ? visiveis.map(i => { try { return card(i); } catch (e) { if (typeof registrarErroApp === 'function') registrarErroApp('card', e); return ''; } }).join('')
-      + (restantes > 0 ? `<div style="grid-column:1/-1;text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-grid-mais>Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>` : '')
+      + (restantes > 0 ? (typeof sentinelaLoteHtml === 'function' ? sentinelaLoteHtml('grade', 'grid-column:1/-1;') : '') + `<div style="grid-column:1/-1;text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-grid-mais>Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>` : '')
     : (!ITEMS.length
         ? `<div class="empty glass"><b>Seu catálogo está vazio</b>Comece adicionando sua primeira mídia ou entre com sua conta Google para sincronizar entre dispositivos.<div class="keys-actions" style="justify-content:center;margin-top:16px"><div class="group"><button class="btn primary" type="button" data-empty-novo>+ Adicionar mídia</button><button class="btn" type="button" data-empty-login>${fbCfg ? 'Entrar com Google' : 'Sincronização'}</button></div></div></div>`
         : `<div class="empty glass"><b>Nada por aqui</b>Ajuste a busca ou troque os filtros.</div>`);
   prepararFadeCapas(el);
+  if (typeof ativarSentinelasLote === 'function') ativarSentinelasLote(el);
 }
 
 /* ---------- painéis ---------- */

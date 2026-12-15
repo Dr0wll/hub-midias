@@ -1100,3 +1100,47 @@ function definirStatus(key, valor){
   feedbackUI(grp === 'concluido' ? 'concluir' : 'tap');
 }
 
+/* ---------- rolagem infinita (lotes) ----------
+   Cada lista em lote (grade, Saude, Concluidas, Conquistas, dialogo de
+   conquistas) registra um callback por chave e poe um sentinela no fim
+   do lote visivel, antes do botao "Mostrar mais" (que fica como
+   fallback: acessibilidade e navegador sem IntersectionObserver).
+   Ao aproximar do fim da tela (rootMargin 600px), o observer dispara
+   UMA vez, se desconecta e o callback cresce o limite e re-renderiza;
+   o novo render cria o proximo sentinela. Fim da lista = sem sentinela,
+   sem observer, sem loop. Trocar busca/filtro reseta o limite (como ja
+   fazia) e o render troca os sentinelas: observer de elemento que saiu
+   do DOM e desconectado aqui, sem duplicar. */
+const _loteCallbacks = new Map();
+const _loteObservers = new Map();
+function registrarLoteInfinito(chave, fn){ _loteCallbacks.set(chave, fn); }
+function sentinelaLoteHtml(chave, estiloExtra){
+  return `<div data-lote-sentinela="${esc(chave)}" aria-hidden="true" style="height:1px;${estiloExtra || ''}"></div>`;
+}
+function ativarSentinelasLote(raiz){
+  for (const [chave, reg] of [..._loteObservers]) {
+    if (!reg.el.isConnected) { reg.obs.disconnect(); _loteObservers.delete(chave); }
+  }
+  if (!raiz || typeof IntersectionObserver === 'undefined') return 0;
+  let ativados = 0;
+  raiz.querySelectorAll('[data-lote-sentinela]').forEach(el => {
+    const chave = el.dataset.loteSentinela;
+    const fn = _loteCallbacks.get(chave);
+    if (!fn) return;
+    const antigo = _loteObservers.get(chave);
+    if (antigo && antigo.el === el) return;
+    if (antigo) antigo.obs.disconnect();
+    let disparou = false;
+    const obs = new IntersectionObserver(entradas => {
+      if (disparou || !entradas.some(e => e.isIntersecting)) return;
+      disparou = true;
+      obs.disconnect();
+      if (_loteObservers.get(chave)?.obs === obs) _loteObservers.delete(chave);
+      fn();
+    }, {rootMargin: '600px 0px'});
+    _loteObservers.set(chave, {obs, el});
+    obs.observe(el);
+    ativados++;
+  });
+  return ativados;
+}

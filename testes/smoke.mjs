@@ -4520,11 +4520,11 @@ teste('B4-WORKER-DUP: trophyId duplicado no Worker tem earned = OR e linha unica
   assert.equal(dados.achs[1][5], 1);
 });
 
-teste('B4-VERSAO: Hub -33 visivel, ?v= de todos os arquivos alterados vs -29 e cache novo sincronizados', () => {
+teste('B4-VERSAO: Hub -34 visivel, ?v= de todos os arquivos alterados vs -29 e cache novo sincronizados', () => {
   const html = readFileSync(join(raiz, 'index.html'), 'utf8');
   const sw = readFileSync(join(raiz, 'sw.js'), 'utf8');
-  assert.match(html, /Versão do Hub: 2026\.12\.14-33/, 'versao -33 no index (Diagnostico le daqui)');
-  assert.doesNotMatch(html, /2026\.12\.14-32/);
+  assert.match(html, /Versão do Hub: 2026\.12\.14-34/, 'versao -34 no index (Diagnostico le daqui)');
+  assert.doesNotMatch(html, /2026\.12\.14-33/);
   const base28 = {'js/syncmerge.js': 23};
   const refs = {};
   for (const m of html.matchAll(/['"](js\/[^"'?]+|css\/[^"'?]+)\?v=(\d+)['"]/g)) refs[m[1]] = Number(m[2]);
@@ -4532,7 +4532,7 @@ teste('B4-VERSAO: Hub -33 visivel, ?v= de todos os arquivos alterados vs -29 e c
     assert.ok(refs[arquivo] > v28, `${arquivo} ?v= subiu vs -31 (${refs[arquivo]} > ${v28})`);
     assert.ok(sw.includes(`${arquivo}?v=${refs[arquivo]}`), `sw.js pre-cache sincronizado: ${arquivo}`);
   }
-  assert.match(sw, /hub-v40/, 'cache do SW novo vs -32');
+  assert.match(sw, /hub-v41/, 'cache do SW novo vs -33');
   assert.doesNotMatch(sw, /hub-v39/, 'cache antigo nao volta');
 });
 
@@ -5489,6 +5489,73 @@ teste('R7-CONQ-1: renomeio de id minoria + reordenacao/DLC adota lista nova sem 
   assert.equal(m2.lista.length, 21);
   assert.equal(m2.lista.filter(a => a[5]).length, 10);
   assert.equal(m2.lista.find(a => a[8] === 'DLC_0')[5], 0, 'DLC nao herda desbloqueio');
+});
+
+
+teste('ROLAGEM-1: sentinela carrega proximo lote, fim para, reset troca observer sem duplicar', () => {
+  const observers = [];
+  class IO {
+    constructor(cb, opts){ this.cb = cb; this.opts = opts; this.els = []; this.desconectado = false; observers.push(this); }
+    observe(el){ this.els.push(el); }
+    disconnect(){ this.desconectado = true; }
+    disparar(isIntersecting = true){ this.cb(this.els.map(el => ({target: el, isIntersecting}))); }
+  }
+  const ctx = {
+    console, Intl, IntersectionObserver: IO,
+    document: {documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}}, querySelector: () => null},
+    localStorage: {getItem: () => null, setItem: () => {}, removeItem: () => {}}
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8'), ctx);
+  assert.match(ctx.sentinelaLoteHtml('grade'), /data-lote-sentinela="grade"/);
+
+  /* Simula uma lista em lote: 500 itens, lote de 240, re-render troca
+     o sentinela a cada crescimento (como renderGrid faz). */
+  let limite = 240, renders = 0;
+  const raizFake = sentinelas => ({querySelectorAll: () => sentinelas});
+  const novoSentinela = chave => ({dataset: {loteSentinela: chave}, isConnected: true});
+  ctx.registrarLoteInfinito('grade', () => { limite += 240; renders++; });
+
+  let sent = novoSentinela('grade');
+  assert.equal(ctx.ativarSentinelasLote(raizFake([sent])), 1);
+  assert.equal(observers.at(-1).opts.rootMargin, '600px 0px', 'antecipa antes do fundo');
+  observers.at(-1).disparar(false);
+  assert.equal(limite, 240, 'fora da tela nao carrega');
+  observers.at(-1).disparar(true);
+  assert.equal(limite, 480, 'encostou no fim: proximo lote');
+  observers.at(-1).disparar(true);
+  assert.equal(limite, 480, 'observer desconectado nao dispara de novo');
+
+  /* Re-render: sentinela novo substitui o velho sem duplicar observer. */
+  const velho = observers.at(-1);
+  sent.isConnected = false;
+  sent = novoSentinela('grade');
+  assert.equal(ctx.ativarSentinelasLote(raizFake([sent])), 1);
+  assert.equal(velho.desconectado, true);
+  observers.at(-1).disparar(true);
+  assert.equal(limite, 720, 'segundo lote encadeia');
+
+  /* Fim da lista: sem sentinela, nada ativa e nada dispara (sem loop). */
+  sent.isConnected = false;
+  assert.equal(ctx.ativarSentinelasLote(raizFake([])), 0);
+  assert.equal(limite, 720);
+
+  /* Reset de busca: chave nova/assinatura nova observa do zero, e
+     reativar o MESMO sentinela nao cria observer duplicado. */
+  let limiteBusca = 240;
+  ctx.registrarLoteInfinito('saude:Sem capa', () => { limiteBusca += 120; });
+  const sentBusca = novoSentinela('saude:Sem capa');
+  const antes = observers.length;
+  assert.equal(ctx.ativarSentinelasLote(raizFake([sentBusca])), 1);
+  assert.equal(ctx.ativarSentinelasLote(raizFake([sentBusca])), 0, 'mesmo sentinela nao duplica');
+  assert.equal(observers.length, antes + 1);
+  observers.at(-1).disparar(true);
+  assert.equal(limiteBusca, 360);
+
+  /* Sem IntersectionObserver: nao quebra, botao segue como fallback. */
+  delete ctx.IntersectionObserver;
+  assert.equal(ctx.ativarSentinelasLote(raizFake([novoSentinela('grade')])), 0);
 });
 
 rodarTestes();

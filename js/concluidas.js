@@ -31,6 +31,7 @@ const MESES_CURTO = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out'
 let conclUI = {ano: null, cat: 'todos', mes: null};
 /* Cards do mes em lote (240): mes com milhares nao monta tudo de uma vez. */
 let conclLimite = 240, conclAssinatura = '';
+typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('concluidas', () => { conclLimite += 240; render(); });
 let ultimoGraficoId = '';
 function curvaSuaveSVG(pts, minY, maxY){
   if (!pts.length) return '';
@@ -322,12 +323,13 @@ function renderConcluidas(){
             const visiveis = mesItens.slice(0, conclLimite);
             const restantes = mesItens.length - visiveis.length;
             return `<div class="grid">${visiveis.map(card).join('')}</div>`
-              + (restantes > 0 ? `<div style="text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-concl-mais>Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>` : '');
+              + (restantes > 0 ? (typeof sentinelaLoteHtml === 'function' ? sentinelaLoteHtml('concluidas') : '') + `<div style="text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-concl-mais>Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>` : '');
           })() : '<p class="saude-vazio">Nada concluído neste mês.</p>'}
         </div>
       ` : ''}
     </div>`;
   melhorarSelects(document.getElementById('grid'));
+  if (typeof ativarSentinelasLote === 'function') ativarSentinelasLote(document.getElementById('grid'));
   iniciarGraficoConcl(meses, pts, animar);
 }
 function iniciarConcluidas(){

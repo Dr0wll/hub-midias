@@ -3035,6 +3035,11 @@ function linkIndSVG(vinculado){
 
 const CONQ_LOTE = 120;
 let conqLimite = CONQ_LOTE, conqAssinatura = '';
+typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('conquistas', () => { conqLimite += CONQ_LOTE; renderConquistas(); });
+typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('conquistas-dlg', () => {
+  conqDlgUI.limite = (conqDlgUI.limite || 240) + 240;
+  renderConquistasDlg();
+});
 function renderConquistas(){
   const grid = document.getElementById('grid');
   if (!grid) return;
@@ -3182,10 +3187,11 @@ function renderConquistas(){
       </div>
       <button class="conq-row-menu" type="button" data-conq-menu="${esc(appId)}" aria-label="Opções de ${esc(nome)}" title="Opções">⋯</button>
     </article>`;
-  }).join('')}</div>${restantesConq > 0 ? `<div style="text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-conq-mais>Mostrar mais (${restantesConq} ${restantesConq === 1 ? 'restante' : 'restantes'})</button></div>` : ''}` : (!bannerHtml ? `<p class="saude-vazio" style="grid-column:1/-1">${entries.length ? 'Nenhum jogo corresponde ao filtro atual.' : 'Nenhuma conquista carregada ainda.'}</p>` : '');
+  }).join('')}</div>${restantesConq > 0 ? (typeof sentinelaLoteHtml === 'function' ? sentinelaLoteHtml('conquistas') : '') + `<div style="text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-conq-mais>Mostrar mais (${restantesConq} ${restantesConq === 1 ? 'restante' : 'restantes'})</button></div>` : ''}` : (!bannerHtml ? `<p class="saude-vazio" style="grid-column:1/-1">${entries.length ? 'Nenhum jogo corresponde ao filtro atual.' : 'Nenhuma conquista carregada ainda.'}</p>` : '');
 
   grid.innerHTML = `${bannerHtml}${cardsHtml}`;
   prepararFadeCapas(grid);
+  if (typeof ativarSentinelasLote === 'function') ativarSentinelasLote(grid);
 }
 
 function conquistasClique(e){
@@ -3383,11 +3389,12 @@ function renderConquistasDlg(){
             ${dtStr ? `<div class="ach-right"><span class="ach-date">${esc(dtStr)}</span></div>` : ''}
           </div>`;
         }).join('') + (listaTotalDlg > listaVisivelDlg.length
-          ? `<div style="text-align:center;padding:14px 0 4px"><button class="btn" type="button" data-conq-dlg-mais>Mostrar mais (${listaTotalDlg - listaVisivelDlg.length} restantes)</button></div>`
+          ? (typeof sentinelaLoteHtml === 'function' ? sentinelaLoteHtml('conquistas-dlg') : '') + `<div style="text-align:center;padding:14px 0 4px"><button class="btn" type="button" data-conq-dlg-mais>Mostrar mais (${listaTotalDlg - listaVisivelDlg.length} restantes)</button></div>`
           : '') : '<p class="saude-vazio">Nenhuma conquista neste filtro.</p>'}
       </div>
     </div>`;
 
+  if (typeof ativarSentinelasLote === 'function') ativarSentinelasLote(sheet);
   const qInp = document.getElementById('conqDlgBusca');
   if (qInp) qInp.addEventListener('input', e => {
     const pos = e.target.selectionStart;
