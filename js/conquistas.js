@@ -297,12 +297,33 @@ function conquistasMapaRaw(){
         });
         const unmatchedMenor = menor.length - matches;
         const ehSubconjuntoReal = temApiAmbos
-          ? (apiMatches >= 1)
-          : (menor.length > 0 && (matches === menor.length || (matches >= 1 && (matches / menor.length >= 0.9 || (menor.length <= 3 && unmatchedMenor <= 1)))));
+          ? (menor.length > 0 && apiMatches === menor.length)
+          : (menor.length > 0 && (matches === menor.length || (menor.length <= 3 && matches >= 1 && unmatchedMenor === 1)));
         const usarFallbackIndice = !temApiAmbos && matches === 0 && maior.length === menor.length;
         let uniao;
+        let baseEscolhida = null;
         if (!ehSubconjuntoReal && !usarFallbackIndice) {
-          uniao = dEnt > dCur ? achsEnt : (dCur > dEnt ? cur.achs : maior);
+          const escolhida = dEnt > dCur ? achsEnt : (dCur > dEnt ? cur.achs : maior);
+          baseEscolhida = escolhida;
+          const outraLista = escolhida === achsEnt ? cur.achs : achsEnt;
+          const porApiOutra = new Map(), porNomeOutra = new Map();
+          outraLista.forEach(a => {
+            const ak = chaveApi(a), nk = chaveNome(a);
+            if (ak && !porApiOutra.has(ak)) porApiOutra.set(ak, a);
+            if (nk && !porNomeOutra.has(nk)) porNomeOutra.set(nk, a);
+          });
+          uniao = escolhida.map(a => {
+            if (!Array.isArray(a)) return a;
+            const ak = chaveApi(a), nk = chaveNome(a);
+            const b = (temApiAmbos && ak ? porApiOutra.get(ak) : null)
+              || (!temApiAmbos && nk ? porNomeOutra.get(nk) : null);
+            if (!Array.isArray(b)) return a;
+            const copia = [...a];
+            if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
+            else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
+            for (let i = 0; i < Math.max(copia.length, b.length); i++) if (!copia[i] && b[i]) copia[i] = b[i];
+            return copia;
+          });
         } else {
           const porApiMaior = new Set(maior.map(chaveApi).filter(Boolean));
           const nomesMaior = new Set(maior.map(chaveNome).filter(Boolean));
@@ -336,7 +357,8 @@ function conquistasMapaRaw(){
         delete merged.achsStr;
         merged.achs = uniao;
         merged.done = Math.max(toInt(cur.done), doneEnt, qtdDesbloq(uniao));
-        merged.tot = Math.max(uniao.length, uniao === cur.achs ? toInt(cur.tot) : (uniao === achsEnt ? totEnt : Math.max(toInt(cur.tot), totEnt)));
+        const refEsc = baseEscolhida === cur.achs ? cur : (baseEscolhida === achsEnt ? ent : null);
+        merged.tot = Math.max(uniao.length, refEsc ? toInt(refEsc.tot) : Math.max(toInt(cur.tot), totEnt));
         if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
         merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
@@ -1399,10 +1421,14 @@ function autoVincularConquistasExatas(){
 
 function headersPsnWorker(urlAlvo){
   const alvo = urlAlvo || conquistasCfg.psnWorker || '';
-  const origAlvo = typeof origemWorkerLocal === 'function' ? origemWorkerLocal(alvo)
-    : (typeof origemWorkerSegura === 'function' ? origemWorkerSegura(alvo) : '');
-  const origConf = typeof obterOrigemConfirmadaWorker === 'function' ? obterOrigemConfirmadaWorker() : '';
-  if (!origAlvo || !origConf || origAlvo !== origConf) return {};
+  if (typeof workerConfirmadoParaChaves === 'function') {
+    if (!workerConfirmadoParaChaves(alvo)) return {};
+  } else {
+    const origAlvo = typeof origemWorkerLocal === 'function' ? origemWorkerLocal(alvo)
+      : (typeof origemWorkerSegura === 'function' ? origemWorkerSegura(alvo) : '');
+    const origConf = typeof obterOrigemConfirmadaWorker === 'function' ? obterOrigemConfirmadaWorker() : '';
+    if (!origAlvo || !origConf || origAlvo !== origConf) return {};
+  }
   let k = String(conquistasCfg.psnKey || '').trim();
   if (!k) { try { k = (localStorage.getItem(PSN_KEY_STORAGE) || '').trim(); } catch {} }
   return k ? {'X-Hub-Key': k} : {};
@@ -1564,6 +1590,11 @@ async function atualizarNpssoPSN(){
     return;
   }
   const kRaw = String(kInp?.value || '').trim();
+  const origNova = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(workerUrl) : workerUrl;
+  const origConf = typeof obterOrigemConfirmadaWorker === 'function' ? obterOrigemConfirmadaWorker() : '';
+  if (origConf && origNova !== origConf && (kRaw || (typeof chaves !== 'undefined' && chaves?.sgdb))) {
+    if (!confirm(`Você está trocando o Worker PSN para:\n${workerUrl}\n\nConfirmar envio das suas chaves locais (PSN/SGDB) para esta origem?`)) return;
+  }
   let mudouCfg = false;
   if (workerUrl !== conquistasCfg.psnWorker) { conquistasCfg.psnWorker = workerUrl; mudouCfg = true; }
   if (kRaw && kRaw !== conquistasCfg.psnKey) { conquistasCfg.psnKey = kRaw; mudouCfg = true; }
@@ -2887,6 +2918,11 @@ async function iniciarConquistasSteam(){
       toast('Informe a URL do Worker com https:// (ou http://localhost).');
       document.getElementById('psn-worker-url')?.focus();
       return;
+    }
+    const origNova = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(uSeg) : uSeg;
+    const origConf = typeof obterOrigemConfirmadaWorker === 'function' ? obterOrigemConfirmadaWorker() : '';
+    if (origConf && origNova !== origConf && (kRaw || (typeof chaves !== 'undefined' && chaves?.sgdb))) {
+      if (!confirm(`Confirmar envio das suas chaves locais (PSN/SGDB) para o novo Worker:\n${uSeg}?`)) return;
     }
     conquistasCfg.psnWorker = uSeg;
     conquistasCfg.psnKey = kRaw;

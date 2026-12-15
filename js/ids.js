@@ -37,8 +37,8 @@ function migrarIdsDados(dados){
   const colecoes = Array.isArray(dados.colecoes) ? dados.colecoes : [];
   const perfil = dados.perfil && typeof dados.perfil === 'object' ? dados.perfil : {};
   let mudou = false;
-  const mapa = {};
-  const idsUsados = new Set(novos.map(n => n.id).filter(Boolean));
+  const mapa = Object.create(null);
+  const idsUsados = new Set(novos.map(n => n && n.id).filter(Boolean));
 
   novos.forEach(n => {
     if (!n || typeof n !== 'object') return;
@@ -53,7 +53,7 @@ function migrarIdsDados(dados){
       mudou = true;
     }
     if (n.key !== n.id) {
-      if (!(chaveAntiga in mapa)) mapa[chaveAntiga] = n.id; // duplicado: o primeiro herda as referências
+      if (!Object.hasOwn(mapa, chaveAntiga)) mapa[chaveAntiga] = n.id; // duplicado: o primeiro herda as referências
       n.keyAntiga = chaveAntiga;
       n.key = n.id;
       mudou = true;
@@ -62,7 +62,7 @@ function migrarIdsDados(dados){
 
   const remapearMapa = obj => {
     Object.keys(mapa).forEach(antiga => {
-      if (antiga in obj && !(mapa[antiga] in obj)) {
+      if (Object.hasOwn(obj, antiga) && !Object.hasOwn(obj, mapa[antiga])) {
         obj[mapa[antiga]] = obj[antiga];
         delete obj[antiga];
         mudou = true;
@@ -74,19 +74,22 @@ function migrarIdsDados(dados){
   if (perfil.analises && typeof perfil.analises === 'object') remapearMapa(perfil.analises);
   // DLC aponta pro jogo base pela chave; top5 e curtidas de review também.
   const remapearBase = obj => {
-    if (obj && typeof obj === 'object' && mapa[obj.base]) { obj.base = mapa[obj.base]; mudou = true; }
+    if (obj && typeof obj === 'object' && typeof obj.base === 'string' && Object.hasOwn(mapa, obj.base)) {
+      obj.base = mapa[obj.base];
+      mudou = true;
+    }
   };
   novos.forEach(remapearBase);
   Object.values(edicoes).forEach(remapearBase);
   ['top5', 'top5PorCat'].forEach(campo => {
-    const v = perfil[campo];
+    const v = Object.hasOwn(perfil, campo) ? perfil[campo] : undefined;
     if (Array.isArray(v)) {
-      const novo = v.map(k => mapa[k] || k);
+      const novo = v.map(k => (typeof k === 'string' && Object.hasOwn(mapa, k)) ? mapa[k] : k);
       if (novo.some((k, i) => k !== v[i])) { perfil[campo] = novo; mudou = true; }
     } else if (v && typeof v === 'object') {
       Object.keys(v).forEach(cat => {
         if (!Array.isArray(v[cat])) return;
-        const novo = v[cat].map(k => mapa[k] || k);
+        const novo = v[cat].map(k => (typeof k === 'string' && Object.hasOwn(mapa, k)) ? mapa[k] : k);
         if (novo.some((k, i) => k !== v[cat][i])) { v[cat] = novo; mudou = true; }
       });
     }
@@ -96,13 +99,13 @@ function migrarIdsDados(dados){
       const corte = String(s).indexOf('|');
       if (corte < 0) return s;
       const resto = String(s).slice(corte + 1);
-      return mapa[resto] ? String(s).slice(0, corte + 1) + mapa[resto] : s;
+      return Object.hasOwn(mapa, resto) ? String(s).slice(0, corte + 1) + mapa[resto] : s;
     });
     if (novo.some((k, i) => k !== perfil.revLikes[i])) { perfil.revLikes = novo; mudou = true; }
   }
   colecoes.forEach(c => {
     if (!c || !Array.isArray(c.itens)) return;
-    const itens = c.itens.map(k => mapa[k] || k);
+    const itens = c.itens.map(k => (typeof k === 'string' && Object.hasOwn(mapa, k)) ? mapa[k] : k);
     if (itens.some((k, i) => k !== c.itens[i])) { c.itens = [...new Set(itens)]; mudou = true; }
   });
 

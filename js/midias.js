@@ -270,6 +270,8 @@ function hubWorkerBase(){
 }
 function hubWorkerHeaders(extra, urlAlvo){
   const url = urlAlvo || hubWorkerBase();
+  const confirmado = typeof workerConfirmadoParaChaves === 'function' ? workerConfirmadoParaChaves(url) : false;
+  if (!confirmado) return {};
   const base = typeof headersPsnWorker === 'function' ? headersPsnWorker(url) : {};
   return Object.assign({}, base, extra || {});
 }
@@ -300,15 +302,7 @@ async function buscarOpcoesFundo(i){
   const workerBase = hubWorkerBase();
   const steamAppIdInicial = sh ? sh.appId : '';
   const tarefas = [];
-  const workerOrigemOk = (() => {
-    if (!workerBase) return false;
-    if (typeof origemWorkerSegura === 'function' && typeof obterOrigemConfirmadaWorker === 'function') {
-      const orig = origemWorkerSegura(workerBase);
-      const conf = obterOrigemConfirmadaWorker();
-      return !!orig && (!conf || conf === orig);
-    }
-    return true;
-  })();
+  const workerOrigemOk = !!(workerBase && typeof workerConfirmadoParaChaves === 'function' && workerConfirmadoParaChaves(workerBase));
   if (i.c === 'jogo' && workerBase && workerOrigemOk && chaves.sgdb) {
     tarefas.push((async () => {
       const ctrl = new AbortController();

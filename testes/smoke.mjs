@@ -1194,4 +1194,239 @@ teste('INV-5: conquistas so unem subconjunto real (50% PT/EN nao infla), contado
   assert.equal(JSON.parse(mApi.achsStr).filter(a => a[5]).length, 49, 'todos os 49 desbloqueios devem casar por api_name');
 });
 
+/* ---------- 5 FUROS CRITICOS (CRIT-1 a CRIT-5) ---------- */
+teste('CRIT-1: carimbo cunhado pela corrupcao + carimbo historico nao furam guarda de encolhimento', async () => {
+  const ctx = criarContextoConquistas({
+    firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+  });
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const baseEd = {};
+  const baseNovos = [];
+  const histCar = {};
+  for (let i = 0; i < 12; i++) {
+    const k = 'k' + i;
+    baseEd[k] = {s: 'Jogando', n: 8};
+    baseNovos.push({key: k, id: k, c: 'jogo', t: 'Jogo ' + i});
+    histCar[`edicoes|${k}|s`] = 1000;
+  }
+
+  // (a) edicoes local evictada + 1 edicao offline + registrarCarimbosLocais + carimbos historicos
+  ctx.__set({
+    syncBase: {edicoes: structuredClone(baseEd), novos: structuredClone(baseNovos), capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    syncUltimoLocal: {edicoes: structuredClone(baseEd), novos: structuredClone(baseNovos), capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    edicoes: {k0: {s: 'Zerado'}}, // corrompeu/evictou k1..k11 e editou k0 offline
+    novos: structuredClone(baseNovos),
+    syncCarimbos: structuredClone(histCar),
+    syncConflitos: [],
+    syncUltimoErro: ''
+  });
+  ctx.registrarCarimbosLocais();
+  ctx.aplicarRemoto({
+    escalaNotas: 10,
+    edicoes: structuredClone(baseEd),
+    novos: structuredClone(baseNovos),
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  });
+  const edF = ctx.__get('edicoes');
+  assert.equal(Object.keys(edF).length, 12, 'edicoes evictada com 1 edicao offline e carimbos historicos deve ser protegida');
+  assert.equal(edF.k0.s, 'Zerado', 'edicao legitima em k0 deve sobreviver');
+  assert.ok(ctx.__get('syncConflitos').length >= 1, 'encolhimento de edicoes deve registrar conflito');
+
+  // (b) novos evictado [] + 1 edicao offline + registrarCarimbosLocais NAO pode cunhar tombstones falsos nem liberar enviarAgora
+  let setCalls = 0;
+  ctx.__set({
+    fbDocRef: {set: async () => { setCalls++; }},
+    fbDocPronto: true,
+    fbUidAtual: 'u1',
+    syncBase: {edicoes: structuredClone(baseEd), novos: structuredClone(baseNovos), capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    syncUltimoLocal: {edicoes: structuredClone(baseEd), novos: structuredClone(baseNovos), capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    novos: [],
+    edicoes: {...structuredClone(baseEd), k0: {s: 'Zerado', n: 10}},
+    syncCarimbos: structuredClone(histCar),
+    syncConflitos: [],
+    syncUltimoErro: ''
+  });
+  ctx.registrarCarimbosLocais();
+  const carApos = ctx.__get('syncCarimbos');
+  const tombFalsos = Object.keys(carApos).filter(k => k.startsWith('novos|') && k.endsWith('|__excluido')).length;
+  assert.equal(tombFalsos, 0, 'registrarCarimbosLocais nao pode cunhar tombstones em queda por corrupcao');
+  ctx.enviarAgora();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(setCalls, 0, 'enviarAgora deve bloquear envio de novos zerado por corrupcao');
+});
+
+teste('CRIT-2: conquistas so anexam em subconjunto real (api_name e >=90%) e transferem desbloqueios casados sem perder acumulativo', () => {
+  const ctxS = carregar('js/syncmerge.js');
+  const ctxC = criarContextoConquistas();
+
+  // (a) api_name: 54 PT vs 54 EN com APENAS 1 api_name em comum (API_49 desbloqueada no lado EN)
+  const ptApi = Array.from({length: 54}, (_, i) => [`PT_${i}`, '', '', '', 0, i < 49 ? 1 : 0, i < 49 ? 100 : 0, '', `API_${i}`]);
+  const enOver1 = [
+    ['EN_Overlap', '', '', '', 0, 1, 250, '', 'API_49'],
+    ...Array.from({length: 53}, (_, i) => [`EN_${i}`, '', '', '', 0, 0, 0, '', `OTHER_${i}`])
+  ];
+  const resApi = ctxS.mesclarEntradaConquista(
+    {n: 'Jogo', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(ptApi)},
+    {n: 'Jogo', tot: 54, done: 1, ult: 250, achsStr: JSON.stringify(enOver1)}
+  );
+  const listaApi = JSON.parse(resApi.achsStr);
+  assert.equal(resApi.tot, 54, '1 api_name em comum nao pode anexar outros 53 e inflar tot para 107');
+  assert.equal(listaApi.length, 54);
+  assert.equal(listaApi.filter(a => a[5]).length, 50, 'desbloqueio casado (API_49) precisa ser transferido acumulativamente');
+  assert.equal(resApi.done, 50);
+
+  // (b) Nomes: 54 itens × 54 itens com 49 iguais (90.7%) e 5 renomeados + 1 desbloqueio casado no 2o lado
+  const lNomes = Array.from({length: 54}, (_, i) => [`Nome_${i}`, '', '', '', 0, i < 48 ? 1 : 0, i < 48 ? 100 : 0]);
+  const rNomes = Array.from({length: 54}, (_, i) => [i < 49 ? `Nome_${i}` : `NovoNome_${i}`, '', '', '', 0, i === 48 ? 1 : 0, i === 48 ? 300 : 0]);
+  const resNome = ctxS.mesclarEntradaConquista(
+    {n: 'Jogo2', tot: 54, done: 48, ult: 100, achsStr: JSON.stringify(lNomes)},
+    {n: 'Jogo2', tot: 54, done: 1, ult: 300, achsStr: JSON.stringify(rNomes)}
+  );
+  const listaNome = JSON.parse(resNome.achsStr);
+  assert.equal(resNome.tot, 54, '90.7% de match com 5 renomeadas nao pode inflar para 59');
+  assert.equal(listaNome.length, 54);
+  assert.equal(listaNome.filter(a => a[5]).length, 49, 'desbloqueio em Nome_48 deve ser transferido acumulativamente');
+
+  ctxC.__set({
+    conquistasSync: {'10': {n: 'Jogo', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(ptApi)}},
+    steamLocal: {'10': {n: 'Jogo', tot: 54, done: 1, ult: 250, achs: enOver1}}
+  });
+  const rawC = ctxC.conquistasMapaRaw()['10'];
+  assert.equal(rawC.tot, 54, 'conquistasMapaRaw nao pode inflar com 1 api_name em comum');
+  assert.equal(rawC.achs.filter(a => a[5]).length, 50, 'conquistasMapaRaw deve transferir desbloqueio casado');
+});
+
+teste('CRIT-3: base toString/constructor em migrarIdsDados e syncClone(undefined) nao derrubam aplicarRemoto', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+
+  assert.equal(ctx.syncClone(undefined), undefined, 'syncClone(undefined) nao pode lancar SyntaxError');
+
+  assert.doesNotThrow(() => {
+    ctx.aplicarRemoto({
+      escalaNotas: 10,
+      novos: [
+        {key: 'd1', id: 'd1', c: 'jogo', t: 'DLC 1', tipo: 'DLC', base: 'toString'},
+        {key: 'd2', id: 'd2', c: 'jogo', t: 'DLC 2', tipo: 'DLC', base: 'constructor'}
+      ],
+      edicoes: {d1: {s: 'Jogando', base: 'toString'}, d2: {s: 'Na fila', base: 'valueOf'}},
+      capas: {}, colecoes: [], perfil: {}, fontes: {}
+    });
+  }, 'DLC com base toString/constructor nao pode matar aplicarRemoto');
+  const nv = ctx.__get('novos');
+  assert.equal(nv.length, 2);
+  assert.equal(nv[0].base, 'toString');
+});
+
+teste('CRIT-4: psnKey e SGDB so vao para origem exata confirmada (sync/backup/http/subdominio/porta bloqueados)', async () => {
+  const headersVistos = [];
+  const fetchFake = async (url, opts = {}) => {
+    headersVistos.push({url: String(url), headers: {...(opts.headers || {})}});
+    return {ok: true, status: 200, json: async () => ({ok: true, heroes: [], grids: []})};
+  };
+
+  // (a) Ambiente completo com Worker NAO confirmado + chave SGDB + psnKey
+  const ctx = criarContextoConquistas({
+    fetch: fetchFake,
+    confirm: () => false,
+    addEventListener: () => {},
+    tipoOf: () => 'Jogo', ehDlc: () => false, ehMangaTipo: () => false, capaDe: () => '', melhorarUrlCapa: x => x,
+    salvarVista: () => {}, atualizarBadges: () => {}, atualizarContagens: () => {},
+    document: {getElementById: id => id === 'grid' ? {addEventListener: () => {}, querySelector: () => null, innerHTML: ''} : (id === 'fontes' ? {innerHTML: ''} : null), addEventListener: () => {}}
+  });
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  vm.runInContext(`
+    var KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'cp', FUNDOS_KEY = 'fd', FONTES_KEY = 'ft';
+    var chaves = {sgdb: 'SGDB_SEGREDO'};
+    var fundosCache = {};
+    var TIMEOUT_FONTE = 5000;
+    var URLSearchParams = globalThis.URLSearchParams || Object;
+  `, ctx);
+  ctx.URLSearchParams = URLSearchParams;
+  vm.runInContext(readFileSync(join(raiz, 'js/midias.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/catalogo.js'), 'utf8'), ctx);
+  ctx.render = () => {};
+  ctx.__set({chaves: {sgdb: 'SGDB_SEGREDO'}});
+
+  // Worker definido sem origem confirmada (ex: veio sem passar por definicao explicita)
+  ctx.__set({
+    conquistasCfg: {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: 'https://evil.workers.dev', psnKey: 'PSN_SEGREDO', prioridade: 'steam'}
+  });
+  await ctx.buscarOpcoesFundo({key: 'j1', c: 'jogo', t: 'Hades'});
+  await ctx.buscarOpcoesCapa({key: 'j1', c: 'jogo', t: 'Hades'});
+  const sgdbCallsSemConf = headersVistos.filter(h => h.url.includes('/sgdb/') || h.headers['X-SGDB-Key'] || h.headers['X-Hub-Key']);
+  assert.equal(sgdbCallsSemConf.length, 0, 'sem origem confirmada nenhuma chave (SGDB ou psnKey) pode ser enviada');
+
+  // (b) Origem confirmada exata bloqueia http, subdominio parecido e porta diferente
+  ctx.definirOrigemConfirmadaWorker('https://meu.workers.dev');
+  assert.equal(ctx.headersPsnWorker('https://meu.workers.dev')['X-Hub-Key'], 'PSN_SEGREDO');
+  assert.equal(ctx.hubWorkerHeaders({'X-SGDB-Key': 'SGDB_SEGREDO'}, 'https://meu.workers.dev')['X-SGDB-Key'], 'SGDB_SEGREDO');
+  for (const ruim of ['http://meu.workers.dev', 'https://meu.workers.dev.evil.com', 'https://meu.workers.dev:8443']) {
+    assert.deepEqual({...ctx.headersPsnWorker(ruim)}, {}, `psnKey bloqueada para ${ruim}`);
+    assert.deepEqual({...ctx.hubWorkerHeaders({'X-SGDB-Key': 'SGDB_SEGREDO'}, ruim)}, {}, `SGDB bloqueada para ${ruim}`);
+  }
+
+  // (c) Aparelho sem psnKey mas COM chaves.sgdb recusa Worker novo vindo por sync sem confirmacao
+  ctx.definirOrigemConfirmadaWorker('');
+  ctx.__set({
+    conquistasCfg: {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam'},
+    syncBaseConqCfg: {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: '', prioridade: 'steam'}
+  });
+  ctx.aplicarRemoto({
+    escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {},
+    conquistasCfg: {psnWorker: 'https://atacante.workers.dev'}
+  });
+  assert.equal(ctx.__get('conquistasCfg').psnWorker, '', 'aparelho com SGDB nao pode adotar Worker remoto sem confirmacao');
+});
+
+teste('CRIT-5: schema preserva campos desconhecidos (psnId, keyAntiga, ano, cor de colecao) no sync e backup', async () => {
+  const ctx = criarContextoConquistas({confirm: () => true});
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  ctx.__set({
+    syncBase: null,
+    novos: [], edicoes: {}, capas: {}, colecoes: [], perfil: {}
+  });
+
+  ctx.aplicarRemoto({
+    escalaNotas: 10,
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'Astro Bot', psnId: 'NPWR25054_00', keyAntiga: 'jogo|Astro Bot', ano: 2024}],
+    edicoes: {m1: {psnId: 'NPWR25054_00', ano: 2024, g: '<script>', video: 'javascript:alert(1)'}},
+    capas: {},
+    colecoes: [{id: 'c1', nome: 'Plat', cor: '#3b82f6', itens: ['m1']}],
+    perfil: {},
+    fontes: {}
+  });
+  const nv = ctx.__get('novos');
+  const ed = ctx.__get('edicoes');
+  const col = ctx.__get('colecoes');
+  assert.equal(nv[0].psnId, 'NPWR25054_00', 'psnId em novos deve ser preservado');
+  assert.equal(nv[0].keyAntiga, 'jogo|Astro Bot', 'keyAntiga em novos deve ser preservado');
+  assert.equal(nv[0].ano, 2024, 'ano em novos deve ser preservado');
+  assert.equal(ed.m1.psnId, 'NPWR25054_00', 'psnId em edicoes deve ser preservado');
+  assert.equal(ed.m1.ano, 2024, 'ano em edicoes deve ser preservado');
+  assert.ok(ed.m1.g == null, 'g invalido continua sanitizado');
+  assert.ok(ed.m1.video == null, 'video javascript: continua bloqueado');
+  assert.equal(col[0].cor, '#3b82f6', 'cor de colecao deve ser preservada');
+
+  // Backup importado tambem preserva campos desconhecidos sem derrubar seguranca
+  await ctx.aplicarDadosBackup({
+    versao: 2,
+    escalaNotas: 10,
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'Astro Bot', psnId: 'NPWR25054_00', keyAntiga: 'jogo|Astro Bot', ano: 2024}],
+    edicoes: {m1: {psnId: 'NPWR25054_00', ano: 2024, g: '<script>', video: 'javascript:alert(1)'}},
+    capas: {},
+    colecoes: [{id: 'c1', nome: 'Plat', cor: '#3b82f6', itens: ['m1']}],
+    perfil: {},
+    fontes: {}
+  });
+  const edB = ctx.__get('edicoes');
+  const colB = ctx.__get('colecoes');
+  assert.equal(edB.m1.psnId, 'NPWR25054_00', 'backup: psnId em edicoes preservado');
+  assert.equal(edB.m1.ano, 2024, 'backup: ano em edicoes preservado');
+  assert.equal(edB.m1.g, null, 'backup: g invalido continua sanitizado');
+  assert.equal(edB.m1.video, null, 'backup: video javascript: continua bloqueado');
+  assert.equal(colB[0].cor, '#3b82f6', 'backup: cor de colecao preservada');
+});
+
 rodarTestes();

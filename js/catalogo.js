@@ -922,15 +922,7 @@ async function buscarOpcoesCapa(i){
     lista.push({u: url, thumb: th, fb: fb || '', fonte, grupo: grupo || fonte, titulo: titulo || i.t});
   };
   const workerBase = typeof hubWorkerBase === 'function' ? hubWorkerBase() : '';
-  const workerOrigemOk = (() => {
-    if (!workerBase) return false;
-    if (typeof origemWorkerSegura === 'function' && typeof obterOrigemConfirmadaWorker === 'function') {
-      const orig = origemWorkerSegura(workerBase);
-      const conf = obterOrigemConfirmadaWorker();
-      return !!orig && (!conf || conf === orig);
-    }
-    return true;
-  })();
+  const workerOrigemOk = !!(workerBase && typeof workerConfirmadoParaChaves === 'function' && workerConfirmadoParaChaves(workerBase));
   const sh = typeof steamHeroInfoDe === 'function' ? steamHeroInfoDe(i) : null;
   const steamAppIdInicial = sh ? sh.appId : '';
   const tarefas = [];

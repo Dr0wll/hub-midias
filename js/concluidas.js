@@ -373,6 +373,31 @@ function sanitizarFontes(raw, baseFontes = null){
   }
   return {ordem, on};
 }
+function clonarCampoSeguro(v, prof = 0){
+  if (v === null) return null;
+  const tp = typeof v;
+  if (tp === 'boolean') return v;
+  if (tp === 'number') return Number.isFinite(v) ? v : null;
+  if (tp === 'string') return v.slice(0, 20000);
+  if (prof >= 4 || tp !== 'object') return undefined;
+  if (Array.isArray(v)) {
+    const out = [];
+    for (let k = 0; k < Math.min(v.length, 2000); k++) {
+      const el = clonarCampoSeguro(v[k], prof + 1);
+      if (el !== undefined) out.push(el);
+    }
+    return out;
+  }
+  const out = {};
+  let n = 0;
+  for (const [ck, cv] of Object.entries(v)) {
+    if (PROIBIDAS_MAPA.has(ck) || typeof ck !== 'string' || ck.length > 160) continue;
+    if (++n > 200) break;
+    const cl = clonarCampoSeguro(cv, prof + 1);
+    if (cl !== undefined) out[ck] = cl;
+  }
+  return out;
+}
 function sanitizarColecoes(raw){
   if (!Array.isArray(raw)) return [];
   return raw
@@ -380,9 +405,16 @@ function sanitizarColecoes(raw){
     .slice(0, 500)
     .map(c => {
       const outC = {};
-      if (typeof c.id === 'string' && !PROIBIDAS_MAPA.has(c.id)) outC.id = c.id.slice(0, 80);
-      if (typeof c.nome === 'string') outC.nome = c.nome.slice(0, 120);
-      if (Array.isArray(c.itens)) outC.itens = c.itens.filter(x => typeof x === 'string' && x.length <= 160 && !PROIBIDAS_MAPA.has(x)).slice(0, 2000);
+      for (const [ck, cv] of Object.entries(c)) {
+        if (PROIBIDAS_MAPA.has(ck)) continue;
+        if (ck === 'id' && typeof cv === 'string' && !PROIBIDAS_MAPA.has(cv)) outC.id = cv.slice(0, 80);
+        else if (ck === 'nome' && typeof cv === 'string') outC.nome = cv.slice(0, 120);
+        else if (ck === 'itens' && Array.isArray(cv)) outC.itens = cv.filter(x => typeof x === 'string' && x.length <= 160 && !PROIBIDAS_MAPA.has(x)).slice(0, 2000);
+        else {
+          const cl = clonarCampoSeguro(cv);
+          if (cl !== undefined) outC[ck] = cl;
+        }
+      }
       return outC;
     });
 }
@@ -453,9 +485,9 @@ function sanitizarCamposMidia(raw, sub = {}){
         const gi = parseInt(String(sv), 10);
         sub.g = Number.isFinite(gi) && gi > 0 ? gi : null;
       }
-    } else if (sk === 'steamId') {
-      if (sv == null) sub.steamId = null;
-      else if (typeof sv === 'string' || typeof sv === 'number') sub.steamId = String(sv).trim().slice(0, 64) || null;
+    } else if (sk === 'steamId' || sk === 'psnId') {
+      if (sv == null) sub[sk] = null;
+      else if (typeof sv === 'string' || typeof sv === 'number') sub[sk] = String(sv).trim().slice(0, 64) || null;
     } else if (sk === 'conqIds') {
       if (sv == null) sub.conqIds = null;
       else if (Array.isArray(sv)) {
@@ -482,6 +514,9 @@ function sanitizarCamposMidia(raw, sub = {}){
         const temp = numFin(sv.temp, 1, 1e4); if (temp !== null) p.temp = temp;
         sub.prog = Object.keys(p).length ? p : null;
       }
+    } else if (sk !== 'c' && sk !== 'key' && sk !== 'id') {
+      const cl = clonarCampoSeguro(sv);
+      if (cl !== undefined) sub[sk] = cl;
     }
   }
   return sub;
@@ -624,7 +659,7 @@ function aplicarDadosBackup(d, opts = {}){
         ? mesclarConqCfg(null, conquistasCfg, proxCfg)
         : proxCfg;
       const origFinal = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(cfgMesclada.psnWorker) : cfgMesclada.psnWorker;
-      if (origFinal && origFinal === origAntes && psnKeyLocal) {
+      if (origFinal && origFinal === origAntes) {
         cfgMesclada.psnKey = psnKeyLocal;
       } else {
         cfgMesclada.psnKey = '';

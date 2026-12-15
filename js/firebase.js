@@ -218,6 +218,11 @@ function definirOrigemConfirmadaWorker(url){
   } catch {}
   return orig;
 }
+function workerConfirmadoParaChaves(urlAlvo){
+  const origAlvo = origemWorkerLocal(urlAlvo || (typeof conquistasCfg !== 'undefined' && conquistasCfg?.psnWorker) || '');
+  const origConf = obterOrigemConfirmadaWorker();
+  return !!(origAlvo && origConf && origAlvo === origConf);
+}
 let conquistasCfg = normalizarConqCfg(lerJSON(CONQ_CFG_KEY, null));
 if (!conquistasCfg.psnKey) {
   try {
@@ -228,8 +233,10 @@ if (!conquistasCfg.psnKey) {
     }
   } catch {}
 }
-if (conquistasCfg.psnKey && conquistasCfg.psnWorker && !obterOrigemConfirmadaWorker()) {
-  definirOrigemConfirmadaWorker(conquistasCfg.psnWorker);
+if (conquistasCfg.psnWorker && !obterOrigemConfirmadaWorker()) {
+  let temSgdbSalvo = false;
+  try { temSgdbSalvo = !!String(lerJSON('hub-midias-chaves-v1', {})?.sgdb || '').trim(); } catch {}
+  if (conquistasCfg.psnKey || temSgdbSalvo) definirOrigemConfirmadaWorker(conquistasCfg.psnWorker);
 }
 SYNC_KEYS_LIST = [EDICOES_KEY, NOVOS_KEY, CAPAS_KEY, FONTES_KEY, PERFIL_KEY, COLECOES_KEY, CONQUISTAS_KEY, CONQ_CFG_KEY];
 /* Sincronização segura (js/syncmerge.js): base = última versão comum aos
@@ -317,7 +324,16 @@ function gravarSyncLocal(){
 function registrarCarimbosLocais(){
   if (typeof syncCarimbar !== 'function') return;
   const atualLocal = dadosLocaisSync();
-  syncCarimbos = syncCarimbar(syncBase || {}, atualLocal, agoraSync(), syncCarimbos, syncUltimoLocal);
+  let baseCarimbo = syncBase || {};
+  if (syncBase && typeof aplicarGuardaEncolhimento === 'function') {
+    const guardaCar = aplicarGuardaEncolhimento(syncBase, atualLocal, syncBase, {
+      carimbosLocal: syncCarimbos,
+      chavesCorrompidas: typeof window !== 'undefined' ? window.__chavesCorrompidas : null,
+      secaoKeys: {edicoes: EDICOES_KEY, novos: NOVOS_KEY, capas: CAPAS_KEY, colecoes: COLECOES_KEY, perfil: PERFIL_KEY, fontes: FONTES_KEY}
+    });
+    baseCarimbo = guardaCar.baseSeguro || {};
+  }
+  syncCarimbos = syncCarimbar(baseCarimbo, atualLocal, agoraSync(), syncCarimbos, syncUltimoLocal);
   syncUltimoLocal = atualLocal;
   gravarSyncLocal();
 }
@@ -702,18 +718,18 @@ function aplicarRemoto(d){
         : remCfg;
       conquistasCfg = normalizarConqCfg(mescladoCfg);
       const origDepois = origemWorkerLocal(conquistasCfg.psnWorker);
-      if (origDepois && origDepois !== origAntes && (psnKeyLocal || origAntes)) {
-        const aceitarNovoWorker = typeof confirm === 'function' && confirm(`A sincronização apontou o Worker PlayStation para outro endereço:\n${conquistasCfg.psnWorker}\n\nAceitar este novo Worker? Por segurança, a chave psnKey atual será removida.`);
+      if (origDepois && origDepois !== origAntes) {
+        const aceitarNovoWorker = typeof confirm === 'function' && confirm(`A sincronização apontou o Worker PlayStation para:\n${conquistasCfg.psnWorker}\n\nAceitar este Worker? Por segurança, nenhuma chave atual será vinculada ao novo endereço sem confirmação.`);
         if (!aceitarNovoWorker) {
           conquistasCfg.psnWorker = workerAntes;
           if (psnKeyLocal) conquistasCfg.psnKey = psnKeyLocal;
           syncUltimoErro = 'Troca automática de Worker PSN bloqueada sem sua confirmação.';
-          toast('Troca automática do Worker PSN cancelada; chave preservada.');
+          toast('Troca automática do Worker PSN cancelada; chaves protegidas.');
         } else {
           conquistasCfg.psnKey = '';
           definirOrigemConfirmadaWorker('');
           try { localStorage.removeItem('hub-psn-key-v1'); } catch {}
-          toast('Worker PSN alterado — informe a chave novamente se este endereço exigir HUB_KEY.');
+          toast('Worker PSN alterado — confirme suas chaves nas configurações para este novo endereço.');
         }
       } else if (psnKeyLocal) {
         conquistasCfg.psnKey = psnKeyLocal;

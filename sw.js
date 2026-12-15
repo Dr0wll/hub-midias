@@ -1,12 +1,12 @@
 /* Service worker do Hub: abre offline e atualiza sozinho.
    Estratégia: rede primeiro para a página; pré-cache exato com ?v= dos
    CSS/JS para abrir offline na primeira visita. */
-const CACHE = 'hub-v19';
+const CACHE = 'hub-v20';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.json?v=2',
   'css/base.css?v=54', 'css/conquistas.css?v=9', 'css/extras.css?v=1',
-  'js/core.js?v=26', 'js/catalogo.js?v=48', 'js/midias.js?v=22', 'js/firebase.js?v=30',
-  'js/concluidas.js?v=13', 'js/conquistas.js?v=20', 'js/ids.js?v=1', 'js/syncmerge.js?v=11',
+  'js/core.js?v=26', 'js/catalogo.js?v=49', 'js/midias.js?v=23', 'js/firebase.js?v=31',
+  'js/concluidas.js?v=14', 'js/conquistas.js?v=21', 'js/ids.js?v=2', 'js/syncmerge.js?v=12',
   'js/extras.js?v=15', 'js/app.js?v=9'
 ];
 const ICONES = ['icon-192.png', 'icon-512.png'];
