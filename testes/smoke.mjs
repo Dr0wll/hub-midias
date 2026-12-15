@@ -2026,4 +2026,29 @@ teste('ITEM-8: diagnóstico conta coleções separadas fora do principal', () =>
     'carimbos do principal excluem os de item');
 });
 
+teste('conflitos: expira >30 dias/sem data na carga, registrar poda, limpar e dispensar persistem', () => {
+  const agora = Date.now();
+  const dia = 24 * 60 * 60 * 1000;
+  const ctx = criarContextoConquistas({ls: {'hub-sync-conflitos-v1': JSON.stringify([
+    {caminho: 'edicoes|m1|prog', vencedor: 'local', em: agora - 31 * dia},
+    {caminho: 'novos|m2|prog', vencedor: 'local'},
+    {caminho: 'edicoes|m3|prog', vencedor: 'remoto', em: 'nunca'},
+    {caminho: 'edicoes|m4|prog', vencedor: 'local', em: agora - dia}
+  ])}});
+  assert.equal(ctx.__get('syncConflitos').length, 1, 'só o conflito recente sobrevive à carga');
+  assert.equal(JSON.parse(ctx.__store.get('hub-sync-conflitos-v1')).length, 1, 'poda persiste na carga');
+  ctx.registrarConflitos([{caminho: 'perfil||coresAbas', vencedor: 'local', em: agora}]);
+  assert.equal(ctx.__get('syncConflitos').length, 2, 'registrar novo mantém os recentes');
+  vm.runInContext(readFileSync(join(raiz, 'js/extras.js'), 'utf8'), ctx);
+  ctx.__set({ITEMS: [{key: 'm4', t: 'Hades'}]});
+  assert.equal(ctx.rotuloConflito({caminho: 'edicoes|m4|prog'}), 'Hades · progresso');
+  assert.equal(ctx.rotuloConflito({caminho: 'perfil||coresAbas'}), 'Perfil · cores das abas');
+  ctx.dispensarConflito(0);
+  assert.equal(ctx.__get('syncConflitos').length, 1, 'dispensar remove só o aviso clicado');
+  assert.equal(JSON.parse(ctx.__store.get('hub-sync-conflitos-v1')).length, 1, 'dispensar persiste');
+  ctx.limparHistoricoConflitos();
+  assert.equal(ctx.__get('syncConflitos').length, 0, 'limpar histórico esvazia');
+  assert.equal(JSON.parse(ctx.__store.get('hub-sync-conflitos-v1')).length, 0, 'limpar persiste');
+});
+
 rodarTestes();

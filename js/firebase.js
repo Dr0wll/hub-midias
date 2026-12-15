@@ -269,10 +269,23 @@ const SYNC_UID_KEY = 'hub-sync-uid-v1';
 const CONFLITOS_KEY = 'hub-sync-conflitos-v1';
 const RELOGIO_KEY = 'hub-sync-relogio-v1';
 const MAX_RELOGIO_OFFSET = 10 * 60 * 1000;
+/* Histórico de conflitos: só os últimos 30 dias (e no máximo 50).
+   Registro sem data válida expira na hora — aviso velho não fica pra sempre. */
+const CONFLITOS_MAX_IDADE_MS = 30 * 24 * 60 * 60 * 1000;
+function podarConflitos(lista, agora){
+  const corte = (Number.isFinite(agora) ? agora : Date.now()) - CONFLITOS_MAX_IDADE_MS;
+  return (Array.isArray(lista) ? lista : [])
+    .filter(c => c && Number.isFinite(Number(c.em)) && Number(c.em) > corte)
+    .slice(-50);
+}
+function registrarConflitos(novosConflitos){
+  syncConflitos = podarConflitos([...syncConflitos, ...(novosConflitos || [])], agoraSync());
+}
 let syncBase = lerJSON(SYNC_BASE_KEY, null);
 let syncBaseConqCfg = lerJSON(SYNC_BASE_CFG_KEY, null);
 let syncCarimbos = lerJSON(SYNC_META_KEY, {});
-let syncConflitos = lerJSON(CONFLITOS_KEY, []);
+let syncConflitos = podarConflitos(lerJSON(CONFLITOS_KEY, []));
+try { localStorage.setItem(CONFLITOS_KEY, JSON.stringify(syncConflitos)); } catch {}
 let relogioOffset = Number(lerJSON(RELOGIO_KEY, 0)) || 0;
 if (Math.abs(relogioOffset) > MAX_RELOGIO_OFFSET) {
   relogioOffset = 0;
@@ -332,7 +345,8 @@ function gravarSyncLocal(){
     localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(syncBase));
     localStorage.setItem(SYNC_BASE_CFG_KEY, JSON.stringify(syncBaseConqCfg));
     localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncCarimbos));
-    localStorage.setItem(CONFLITOS_KEY, JSON.stringify(syncConflitos.slice(-50)));
+    syncConflitos = podarConflitos(syncConflitos, agoraSync());
+    localStorage.setItem(CONFLITOS_KEY, JSON.stringify(syncConflitos));
     return true;
   } catch (err) {
     for (const [k, oldV] of antes) {
@@ -692,7 +706,7 @@ function enviarAgora(){
           gravarSyncLocal();
         } else {
           guardaEnv.alertas.forEach(a => {
-            syncConflitos = [...syncConflitos, {caminho: `guarda|${a.secao}|envio`, local: a.qtdLocal, remoto: a.qtdRemoto, vencedor: 'bloqueado', em: agora}].slice(-50);
+            registrarConflitos([{caminho: `guarda|${a.secao}|envio`, local: a.qtdLocal, remoto: a.qtdRemoto, vencedor: 'bloqueado', em: agora}]);
           });
           syncUltimoErro = `Envio bloqueado pela guarda de encolhimento (${guardaEnv.alertas.map(a => a.secao).join(', ')}).`;
           setStatusFb(syncUltimoErro);
@@ -902,13 +916,13 @@ function aplicarRemoto(d){
     if (guarda.alertas.length) {
       const agoraA = agoraSync();
       guarda.alertas.forEach(a => {
-        syncConflitos = [...syncConflitos, {
+        registrarConflitos([{
           caminho: `guarda|${a.secao}|encolhimento`,
           local: a.qtdLocal,
           remoto: a.qtdRemoto,
           vencedor: 'protegido',
           em: agoraA
-        }].slice(-50);
+        }]);
       });
       syncUltimoErro = `Guarda de proteção acionada (${guarda.alertas.map(a => a.secao).join(', ')}): dados preservados por união segura.`;
       toast('Proteção de sincronização acionada: perda brusca bloqueada (detalhes no Diagnóstico).');
@@ -919,7 +933,7 @@ function aplicarRemoto(d){
     : {dados: remoto, conflitos: [], carimbos: {}};
   const dados = mescla.dados;
   if (mescla.conflitos.length) {
-    syncConflitos = [...syncConflitos, ...mescla.conflitos].slice(-50);
+    registrarConflitos(mescla.conflitos);
     toast(mescla.conflitos.length === 1
       ? 'Um conflito de sincronização foi resolvido pela edição mais recente. Detalhes no Diagnóstico.'
       : `${mescla.conflitos.length} conflitos de sincronização resolvidos pela edição mais recente. Detalhes no Diagnóstico.`);

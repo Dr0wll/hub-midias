@@ -69,6 +69,9 @@ function iniciarExtras(){
     const acao = e.target.closest('[data-diag-acao]')?.dataset.diagAcao;
     if (acao === 'atualizar') renderDiagnostico();
     if (acao === 'exportar') exportarDiagnostico();
+    if (acao === 'limpar-conflitos') limparHistoricoConflitos();
+    const disp = e.target.closest('[data-diag-dispensar]');
+    if (disp) dispensarConflito(Number(disp.dataset.diagDispensar));
     const conf = e.target.closest('[data-diag-conflito]');
     if (conf) restaurarConflito(Number(conf.dataset.diagConflito));
   });
@@ -90,6 +93,68 @@ function diagData(ts){
   if (!ts) return 'nunca';
   const d = new Date(ts);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'});
+}
+
+/* Conflitos expirados (>30 dias ou sem data) somem sozinhos, inclusive
+   com a página aberta há tempos. */
+function podarConflitosDiag(){
+  if (typeof syncConflitos === 'undefined' || !Array.isArray(syncConflitos)) return [];
+  const podados = typeof podarConflitos === 'function'
+    ? podarConflitos(syncConflitos)
+    : syncConflitos.filter(c => c && Number.isFinite(Number(c.em)) && Number(c.em) > Date.now() - 30 * 24 * 60 * 60 * 1000).slice(-50);
+  if (podados.length !== syncConflitos.length) {
+    syncConflitos.splice(0, syncConflitos.length, ...podados);
+    if (typeof gravarSyncLocal === 'function') gravarSyncLocal();
+  }
+  return syncConflitos;
+}
+function persistirConflitos(){
+  if (typeof gravarSyncLocal === 'function') gravarSyncLocal();
+  else try { localStorage.setItem('hub-sync-conflitos-v1', JSON.stringify(syncConflitos)); } catch {}
+}
+function limparHistoricoConflitos(){
+  if (typeof syncConflitos === 'undefined' || !Array.isArray(syncConflitos)) return;
+  syncConflitos.length = 0;
+  persistirConflitos();
+  toast('Histórico de conflitos limpo.');
+  renderDiagnostico();
+}
+function dispensarConflito(indice){
+  const lista = podarConflitosDiag().slice(-10);
+  const c = lista[indice];
+  if (!c) return;
+  const idxReal = syncConflitos.indexOf(c);
+  if (idxReal >= 0) syncConflitos.splice(idxReal, 1);
+  persistirConflitos();
+  renderDiagnostico();
+}
+/* Rótulo legível: "Baldur's Gate 3 · progresso" em vez do caminho cru. */
+function rotuloConflito(c){
+  const caminho = String(c?.caminho || '');
+  const [secao, entidade, campo] = typeof syncSplitCaminho === 'function'
+    ? syncSplitCaminho(caminho)
+    : (() => {
+        const p1 = caminho.indexOf('|'), p2 = caminho.lastIndexOf('|');
+        return (p1 < 0 || p2 <= p1) ? [caminho, '', ''] : [caminho.slice(0, p1), caminho.slice(p1 + 1, p2), caminho.slice(p2 + 1)];
+      })();
+  const campos = {prog: 'progresso', n: 'nota', s: 'status', status: 'status', plat: 'platinado',
+    prio: 'prioridade', ano: 'ano', tags: 'tags', t: 'título', coresAbas: 'cores das abas',
+    __excluido: 'exclusão', encolhimento: 'encolhimento bloqueado', envio: 'envio bloqueado'};
+  const rotuloCampo = campos[campo] || campo;
+  if (secao === 'guarda') return `Proteção de sincronização · ${entidade}${rotuloCampo ? ' · ' + rotuloCampo : ''}`;
+  if (secao === 'perfil') return `Perfil${rotuloCampo ? ' · ' + rotuloCampo : ''}`;
+  if (secao === 'fontes') return `Fontes${rotuloCampo ? ' · ' + rotuloCampo : ''}`;
+  if (secao === 'colecoes') {
+    const col = (typeof colecoes !== 'undefined' && Array.isArray(colecoes))
+      ? colecoes.find(x => (x.key || x.id) === entidade) : null;
+    return col?.nome ? `Coleção ${col.nome}${rotuloCampo ? ' · ' + rotuloCampo : ''}` : caminho;
+  }
+  const item = (typeof ITEMS !== 'undefined' && Array.isArray(ITEMS))
+    ? ITEMS.find(x => x.key === entidade)
+    : (typeof novos !== 'undefined' && Array.isArray(novos))
+      ? novos.find(x => (x.key || x.id) === entidade) : null;
+  if (item?.t) return `${item.t}${rotuloCampo ? ' · ' + rotuloCampo : secao === 'capas' ? ' · capa' : ''}`;
+  return caminho;
 }
 
 function coletarDiagnostico(){
@@ -222,7 +287,7 @@ function coletarDiagnostico(){
           desbloq: Array.isArray(e?.achs) ? e.achs.filter(a => a && a[5]).length : 0
         }))
       : [],
-    conflitos: typeof syncConflitos !== 'undefined' && Array.isArray(syncConflitos) ? syncConflitos.slice(-10) : [],
+    conflitos: podarConflitosDiag().slice(-10),
     avisos
   };
 }
@@ -260,8 +325,8 @@ function renderDiagnostico(){
         ${diagLinha('Estado', statusSync)}
         ${(typeof syncUltimoErro !== 'undefined' && syncUltimoErro) ? diagLinha('Último erro', syncUltimoErro) : ''}
         ${diagLinha('Documento principal', `${diagFmtBytes(d.documento.bytes)} de 1 MB (${d.documento.pct}%)`)}
-        ${diagLinha('Itens da biblioteca', d.documento.itensSeparados ? `Documentos próprios, um por item (${d.documento.colecoes.itens.documentos} docs, ${diagFmtBytes(d.documento.colecoes.itens.bytes)} no total)` : 'Ainda dentro do documento principal')}
-        ${diagLinha('Conquistas', d.documento.conquistasSeparadas ? `Documentos próprios, um por jogo (${d.documento.colecoes.conquistas.documentos} docs, ${diagFmtBytes(d.documento.colecoes.conquistas.bytes)} no total)` : 'Ainda dentro do documento principal')}
+        ${diagLinha('Itens da biblioteca', d.documento.itensSeparados ? `${d.documento.colecoes.itens.documentos.toLocaleString('pt-BR')} docs próprios · ${diagFmtBytes(d.documento.colecoes.itens.bytes)}` : 'No documento principal')}
+        ${diagLinha('Conquistas', d.documento.conquistasSeparadas ? `${d.documento.colecoes.conquistas.documentos.toLocaleString('pt-BR')} docs próprios · ${diagFmtBytes(d.documento.colecoes.conquistas.bytes)}` : 'No documento principal')}
         <div class="diag-trilho diag-trilho-grande"><span style="width:${Math.min(100, d.documento.pct)}%"></span></div>
         ${secoesHtml}
       </article>
@@ -299,8 +364,12 @@ function renderDiagnostico(){
         ${avisosHtml}
       </article>
       ${d.conflitos.length ? `<article class="diag-card diag-card-largo">
-        <h2>Conflitos de sincronização resolvidos</h2>
-        <ul class="diag-avisos">${d.conflitos.map((c, i) => `<li>${esc(c.caminho)} — venceu ${c.vencedor === 'local' ? 'este aparelho' : c.vencedor === 'remoto' ? 'o outro aparelho' : c.vencedor} em ${esc(diagData(c.em))}. ${c.vencedor === 'local' || c.vencedor === 'remoto' ? `<button class="link" type="button" data-diag-conflito="${i}">Restaurar o valor que perdeu</button>` : ''}</li>`).join('')}</ul>
+        <div class="diag-card-topo">
+          <h2>Conflitos de sincronização resolvidos</h2>
+          <button class="link" type="button" data-diag-acao="limpar-conflitos">Limpar histórico</button>
+        </div>
+        <ul class="diag-avisos">${d.conflitos.map((c, i) => `<li>${esc(rotuloConflito(c))} — venceu ${c.vencedor === 'local' ? 'este aparelho' : c.vencedor === 'remoto' ? 'o outro aparelho' : esc(String(c.vencedor || ''))} em ${esc(diagData(c.em))}. ${c.vencedor === 'local' || c.vencedor === 'remoto' ? `<button class="link" type="button" data-diag-conflito="${i}">Restaurar o valor que perdeu</button>` : ''} <button class="link diag-dispensar" type="button" data-diag-dispensar="${i}" aria-label="Dispensar este aviso" title="Dispensar este aviso">×</button></li>`).join('')}</ul>
+        <p class="diag-ok" style="margin-top:10px">Avisos com mais de 30 dias somem sozinhos.</p>
       </article>` : ''}
     </div>
   </section>`;
@@ -327,7 +396,7 @@ function exportarDiagnostico(){
 
 /* Restaura o valor perdedor de um conflito registrado. */
 function restaurarConflito(indice){
-  const lista = typeof syncConflitos !== 'undefined' ? syncConflitos.slice(-10) : [];
+  const lista = podarConflitosDiag().slice(-10);
   const c = lista[indice];
   if (!c) return;
   const [secao, entidade, campo] = typeof syncSplitCaminho === 'function'
