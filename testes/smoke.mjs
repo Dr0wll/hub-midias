@@ -259,7 +259,7 @@ teste('modulo Social completamente removido do disco e dos scripts', () => {
 function criarContextoConquistas(extra = {}){
   const store = new Map(Object.entries(extra.ls || {}));
   const ctx = {
-    console, TextEncoder, navigator: {onLine: true}, AbortController, setTimeout, clearTimeout,
+    console, TextEncoder, TextDecoder, navigator: {onLine: true}, AbortController, setTimeout, clearTimeout,
     document: {getElementById: () => null, addEventListener: () => {}},
     localStorage: {
       length: 0,
@@ -841,6 +841,357 @@ teste('I5/I6: indice de DLCs O(1), memoizacao de conquistas, negativo de capa so
   ctxCq.invalidarCacheConquistas();
   const m3 = ctxCq.conquistasMapaRaw();
   assert.notEqual(m1, m3, 'invalidarCacheConquistas renova cache');
+});
+
+/* ---------- PACOTE DE INVARIANTES (INV-1 a INV-5) ---------- */
+teste('INV-1: guarda de encolhimento universal protege conquistasCfg e queda drastica em qualquer secao', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const cfgCheia = {
+    ocultos: ['10', '20'],
+    destravados: {'100': {'0': 1000, '1': 1001}},
+    travados: {'200': {'2': 1}},
+    removidos: {'300': 500},
+    banners: {'100': 'https://b.example/x.jpg'},
+    psnWorker: '', psnKey: '', prioridade: 'steam'
+  };
+  const cfgVazia = {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam'};
+
+  // (a) conquistasCfg local corrompida/zerada NAO pode apagar marcas remotas na base
+  ctx.__set({
+    syncBase: {edicoes: {m1: {s: 'Jogando'}}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}], capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    syncBaseConqCfg: structuredClone(cfgCheia),
+    conquistasCfg: structuredClone(cfgVazia),
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}],
+    edicoes: {m1: {s: 'Jogando'}},
+    syncConflitos: [],
+    syncUltimoErro: ''
+  });
+  ctx.aplicarRemoto({
+    escalaNotas: 10,
+    edicoes: {m1: {s: 'Jogando'}},
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}],
+    capas: {}, colecoes: [], perfil: {}, fontes: {},
+    conquistasCfg: structuredClone(cfgCheia)
+  });
+  const aposLocalZero = ctx.__get('conquistasCfg');
+  assert.deepEqual([...aposLocalZero.ocultos], ['10', '20'], 'ocultos devem sobreviver a cfg local zerada');
+  assert.equal(aposLocalZero.destravados['100']?.['0'], 1000, 'destravados devem sobreviver');
+  assert.equal(aposLocalZero.travados['200']?.['2'], 1, 'travados devem sobreviver');
+  assert.equal(aposLocalZero.removidos['300'], 500, 'removidos devem sobreviver');
+  assert.equal(aposLocalZero.banners['100'], 'https://b.example/x.jpg', 'banners devem sobreviver');
+  assert.ok(ctx.__get('syncConflitos').length >= 1, 'encolhimento de conquistasCfg deve registrar conflito');
+  assert.ok(ctx.__get('syncUltimoErro').length > 0, 'encolhimento de conquistasCfg deve registrar aviso');
+
+  // (b) conquistasCfg remota zerada NAO pode apagar marcas locais
+  ctx.__set({
+    syncBaseConqCfg: structuredClone(cfgCheia),
+    conquistasCfg: structuredClone(cfgCheia),
+    syncConflitos: [],
+    syncUltimoErro: ''
+  });
+  ctx.aplicarRemoto({
+    escalaNotas: 10,
+    edicoes: {m1: {s: 'Jogando'}},
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}],
+    capas: {}, colecoes: [], perfil: {}, fontes: {},
+    conquistasCfg: structuredClone(cfgVazia)
+  });
+  const aposRemZero = ctx.__get('conquistasCfg');
+  assert.equal(aposRemZero.destravados['100']?.['0'], 1000, 'remoto zerado nao pode apagar destravados locais');
+  assert.equal(aposRemZero.travados['200']?.['2'], 1, 'remoto zerado nao pode apagar travados locais');
+  assert.ok(ctx.__get('syncConflitos').length >= 1, 'remoto zerado em cfg deve registrar conflito');
+
+  // (c) Queda drastica parcial (edicoes 12 -> 1 sem carimbos de exclusao) bloqueia propagacao
+  const ed12 = {};
+  const novos12 = [];
+  for (let i = 0; i < 12; i++) {
+    const k = 'k' + i;
+    ed12[k] = {s: 'Jogando', n: 9};
+    novos12.push({key: k, id: k, c: 'jogo', t: 'J' + i});
+  }
+  ctx.__set({
+    syncBase: {edicoes: structuredClone(ed12), novos: structuredClone(novos12), capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    syncBaseConqCfg: structuredClone(cfgVazia),
+    conquistasCfg: structuredClone(cfgVazia),
+    novos: structuredClone(novos12),
+    edicoes: {k0: {s: 'Jogando', n: 9}}, // queda de 12 -> 1 sem carimbo local
+    syncCarimbos: {},
+    syncConflitos: [],
+    syncUltimoErro: ''
+  });
+  ctx.aplicarRemoto({
+    escalaNotas: 10,
+    edicoes: structuredClone(ed12),
+    novos: structuredClone(novos12),
+    capas: {}, colecoes: [], perfil: {}, fontes: {}
+  });
+  assert.equal(Object.keys(ctx.__get('edicoes')).length, 12, 'queda drastica 12->1 em edicoes deve ser protegida');
+  assert.ok(ctx.__get('syncConflitos').length >= 1, 'queda drastica em edicoes deve registrar conflito');
+});
+
+teste('INV-2: persistencia antes da base impede reversao em quota cheia e mantem aviso no Diagnostico', async () => {
+  const store = new Map();
+  let bloquearEdicoes = false;
+  const dotEl = {dataset: {state: 'off'}};
+  const btnEl = {title: '', setAttribute: () => {}};
+  const toastEl = {textContent: '', classList: {add: () => {}, remove: () => {}}};
+  const lsMock = {
+    get length(){ return store.size; },
+    key: idx => [...store.keys()][idx] || null,
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => {
+      if (bloquearEdicoes && k === 'hub-midias-edicoes-v1') throw new Error('QuotaExceededError');
+      store.set(k, String(v));
+    },
+    removeItem: k => { store.delete(k); }
+  };
+  const ctx = {
+    console, Intl, TextEncoder, Date, AbortController, setTimeout, clearTimeout,
+    navigator: {onLine: true},
+    document: {
+      documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}},
+      querySelector: () => null,
+      getElementById: id => id === 'syncDot' ? dotEl : (id === 'abrirConfig' ? btnEl : (id === 'toast' ? toastEl : null)),
+      addEventListener: () => {}
+    },
+    localStorage: lsMock,
+    getComputedStyle: () => ({getPropertyValue: () => '#7ab8a3'}),
+    normalizarFontes: () => {}, gravarFontes: () => true, montarFontes: () => {},
+    CAPAS_KEY: 'hub-midias-capas-v1', FONTES_KEY: 'hub-midias-fontes-v1', capas: {},
+    tituloHubAtual: () => 'Hub', render: () => {}, modalAberto: () => false, modalKey: null,
+    configFontes: {}, conquistasAtivo: () => false, pendentesListaConquistas: () => [], conquistasMapa: () => ({}),
+    firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/syncmerge.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/firebase.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/conquistas.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/extras.js'), 'utf8'), ctx);
+
+  const baseInicial = {edicoes: {m1: {s: 'Jogando'}}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}], capas: {}, colecoes: [], perfil: {}, fontes: {}};
+  const setCalls = [];
+  const fakeDocRef = {set: async dados => { setCalls.push(dados); }};
+  ctx.eval?.('');
+  vm.runInContext(`
+    fbDocRef = __tmpDocRef;
+    fbDocPronto = true;
+    fbUidAtual = 'u1';
+    edicoes = {m1: {s: 'Jogando'}};
+    novos = [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}];
+    syncBase = JSON.parse(__tmpBaseStr);
+  `, Object.assign(ctx, {__tmpDocRef: fakeDocRef, __tmpBaseStr: JSON.stringify(baseInicial)}));
+
+  // LocalStorage cheio somente ao gravar edicoes, mas permite gravar syncBase!
+  bloquearEdicoes = true;
+  vm.runInContext(`edicoes.m1 = {s: 'Zerado', n: 10};`, ctx);
+  const okGrav = ctx.gravarJSON('hub-midias-edicoes-v1', vm.runInContext('edicoes', ctx));
+  assert.equal(okGrav, false);
+
+  // Tenta enviar mesmo assim (ex: via visibilidade/timer): enviarAgora nao pode consolidar syncBase nem marcar ok
+  ctx.enviarAgora();
+  await new Promise(r => setTimeout(r, 20));
+  const baseApos = JSON.parse(store.get('hub-sync-base-v1') || JSON.stringify(vm.runInContext('syncBase', ctx)));
+  assert.notEqual(baseApos?.edicoes?.m1?.s, 'Zerado', 'syncBase nao pode avancar quando edicoes falhou ao persistir');
+  assert.notEqual(dotEl.dataset.state, 'ok', 'syncDot nao pode ficar verde com falha de persistencia local');
+  const diag = ctx.coletarDiagnostico();
+  assert.ok(diag.avisos.some(a => /cheio|persist|armazenamento/i.test(a)), 'Diagnostico deve manter erro de persistencia visivel');
+});
+
+teste('INV-3: schema unico bloqueia toString em fontes.ordem, usa exportado real do montarBackup e preserva travados/removidos em aparelho novo', () => {
+  // (a) fontes.ordem contendo 'toString'/'constructor' nao pode quebrar montarFontes nem sobreviver em normalizarFontes / aplicarRemoto
+  const fontListEl = {innerHTML: ''};
+  const ctxM = {
+    console, Intl, setTimeout: () => 0, clearTimeout: () => {},
+    document: {documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}}, querySelector: () => null, getElementById: id => id === 'fontes' ? fontListEl : null},
+    localStorage: {getItem: k => k === 'hub-midias-fontes-v1' ? JSON.stringify({ordem: ['toString', 'constructor', 'tmdb'], on: {toString: true, tmdb: true}}) : null, setItem: () => {}, removeItem: () => {}},
+    lerJSON: (k, d) => k === 'hub-midias-fontes-v1' ? {ordem: ['toString', 'constructor', 'tmdb'], on: {toString: true, tmdb: true}} : d,
+    gravarJSON: () => true, toast: () => {}, tipoOf: () => 'Jogo', normBusca: s => String(s || '').toLowerCase(),
+    esc: s => String(s ?? ''), ITEMS: []
+  };
+  vm.createContext(ctxM);
+  vm.runInContext(readFileSync(join(raiz, 'js/midias.js'), 'utf8'), ctxM);
+  ctxM.montarFontes();
+  const cf = vm.runInContext('configFontes', ctxM);
+  assert.equal(cf.ordem.includes('toString'), false, 'toString deve ser filtrado de configFontes.ordem');
+  assert.equal(cf.ordem.includes('constructor'), false, 'constructor deve ser filtrado de configFontes.ordem');
+
+  const ctxSyncFb = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctxSyncFb);
+  ctxSyncFb.__set({configFontes: {ordem: ['tmdb'], on: {tmdb: true}}});
+  ctxSyncFb.aplicarRemoto({
+    escalaNotas: 10,
+    edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {},
+    fontes: {ordem: ['toString', 'valueOf', 'omdb'], on: {toString: true, omdb: false}}
+  });
+  const cfRem = ctxSyncFb.__get('configFontes');
+  assert.equal(cfRem.ordem.includes('toString'), false, 'sync aplicarRemoto deve filtrar toString de fontes.ordem');
+  assert.equal(cfRem.ordem.includes('valueOf'), false, 'sync aplicarRemoto deve filtrar valueOf de fontes.ordem');
+
+  // (b) exportado gerado por montarBackup() deve ser lido corretamente na importacao
+  const ctxB = carregar('js/concluidas.js');
+  ctxB.novos = []; ctxB.edicoes = {}; ctxB.capas = {}; ctxB.colecoes = []; ctxB.perfil = {};
+  ctxB.chaves = {}; ctxB.configFontes = {ordem: [], on: {}};
+  ctxB.conquistasSync = {};
+  ctxB.conquistasCfg = {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam'};
+  ctxB.migrarNotasObjeto = () => false;
+  ctxB.normalizarFontes = () => {};
+  ctxB.normalizarConqCfg = x => ({ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam', ...(x || {})});
+  ctxB.gravarEdicoes = () => {}; ctxB.gravarFontes = () => {}; ctxB.gravarJSON = () => true;
+  ctxB.sanitizarConquistasParaSync = x => x;
+  ctxB.KEYS_KEY = 'k'; ctxB.NOVOS_KEY = 'nv'; ctxB.CAPAS_KEY = 'cp'; ctxB.COLECOES_KEY = 'cl'; ctxB.PERFIL_KEY = 'pf'; ctxB.CONQUISTAS_KEY = 'cq'; ctxB.CONQ_CFG_KEY = 'cc';
+
+  const backupReal = ctxB.montarBackup({
+    edicoes: {m1: {s: 'Zerado', n: 9}},
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'Hades'}],
+    capas: {}, fontes: {}, perfil: {}, colecoes: [],
+    conquistas: {'100': {n: 'Hades', tot: 2, done: 1, ult: 100}},
+    conquistasCfg: {ocultos: [], destravados: {}, travados: {'100': {'0': 1}}, removidos: {'999': 12345}, banners: {}, psnWorker: '', prioridade: 'steam'}
+  });
+  assert.ok(typeof backupReal.exportado === 'string' && !('exportadoEm' in backupReal), 'montarBackup produz exportado');
+  backupReal.exportado = '2026-11-01T12:00:00.000Z';
+  const agoraMs = Date.parse('2026-12-14T12:00:00.000Z');
+  const resImp = ctxB.aplicarDadosBackup(backupReal, {confirmar: () => true, agoraMs});
+  assert.equal(resImp.tsBackup, Date.parse('2026-11-01T12:00:00.000Z'), 'import deve usar a data real exportado do backup');
+
+  // (c) aparelho novo (conquistasSync inicialmente vazio) preserva travados e removidos do backup
+  assert.equal(ctxB.conquistasCfg.travados['100']?.['0'], 1, 'travados do backup devem sobreviver em aparelho novo');
+  assert.equal(ctxB.conquistasCfg.removidos['999'], 12345, 'removidos do backup devem sobreviver em aparelho novo');
+});
+
+teste('INV-4: psnKey vinculada a origem confirmada nao vaza em troca de Worker via sync nem para http puro', () => {
+  const ctx = criarContextoConquistas({
+    confirm: () => false,
+    ls: {'hub-psn-key-v1': 'SEGREDO_REAL', 'hub-psn-key-origin-v1': 'https://meu-worker.workers.dev'}
+  });
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const baseCfg = {
+    ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {},
+    psnWorker: 'https://meu-worker.workers.dev', psnKey: 'SEGREDO_REAL', prioridade: 'steam'
+  };
+  ctx.__set({
+    conquistasCfg: structuredClone(baseCfg),
+    syncBaseConqCfg: {...baseCfg, psnKey: undefined}
+  });
+
+  // 1) Sync remoto tentando trocar para http:// puro deve ser recusado
+  ctx.aplicarRemoto({
+    escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {},
+    conquistasCfg: {...baseCfg, psnKey: undefined, psnWorker: 'http://evil.example'}
+  });
+  assert.equal(ctx.__get('conquistasCfg').psnWorker, 'https://meu-worker.workers.dev', 'sync nao pode aceitar worker http puro');
+  assert.deepEqual({...ctx.headersPsnWorker('http://evil.example')}, {}, 'headersPsnWorker nao envia chave para origem diferente/http');
+
+  // 2) Sync remoto tentando trocar para outro https:// sem confirmacao mantem o Worker local e nao vaza psnKey
+  ctx.aplicarRemoto({
+    escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {},
+    conquistasCfg: {...baseCfg, psnKey: undefined, psnWorker: 'https://atacante.workers.dev'}
+  });
+  assert.equal(ctx.__get('conquistasCfg').psnWorker, 'https://meu-worker.workers.dev', 'sem confirmacao nao troca Worker via sync');
+  assert.deepEqual({...ctx.headersPsnWorker('https://atacante.workers.dev')}, {}, 'nunca envia X-Hub-Key para outro Worker');
+
+  // 3) Mesmo com Worker trocado para outro endereco apos confirmacao, psnKey antiga e limpa e nao vai no header
+  ctx.__set({confirm: () => true});
+  ctx.aplicarRemoto({
+    escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {},
+    conquistasCfg: {...baseCfg, psnKey: undefined, psnWorker: 'https://novo-worker.workers.dev'}
+  });
+  assert.equal(ctx.__get('conquistasCfg').psnWorker, 'https://novo-worker.workers.dev');
+  assert.equal(ctx.__get('conquistasCfg').psnKey, '', 'psnKey anterior deve ser limpa ao aceitar outro Worker');
+  assert.deepEqual({...ctx.headersPsnWorker('https://novo-worker.workers.dev')}, {}, 'X-Hub-Key nao pode ser enviada sem confirmacao da nova chave na origem');
+});
+
+teste('INV-5: conquistas so unem subconjunto real (50% PT/EN nao infla), contador a frente nao esconde lista boa nem trava pasta Steam, e api_name une idiomas', async () => {
+  const ctxSyncM = carregar('js/syncmerge.js');
+
+  // (a) 49/54 PT + 0/54 EN com 50% dos nomes iguais (27/54) NAO pode inflar para 81
+  const pt54 = Array.from({length: 54}, (_, i) => [i < 27 ? `Shared_${i}` : `PT_Only_${i}`, '', '', '', 0, i < 49 ? 1 : 0, i < 49 ? 100 : 0]);
+  const en54 = Array.from({length: 54}, (_, i) => [i < 27 ? `Shared_${i}` : `EN_Only_${i}`, '', '', '', 0, 0, 0]);
+  const mLang = ctxSyncM.mesclarEntradaConquista(
+    {n: 'BG3', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(pt54)},
+    {n: 'BG3', tot: 54, done: 0, ult: 200, achsStr: JSON.stringify(en54)}
+  );
+  assert.equal(mLang.tot, 54, '50% match entre idiomas diferentes nao pode inflar tot para 81');
+  assert.equal(JSON.parse(mLang.achsStr).length, 54);
+
+  const ctxCq = criarContextoConquistas();
+  ctxCq.__set({
+    conquistasSync: {'555': {n: 'BG3', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(pt54)}},
+    steamLocal: {'555': {n: 'BG3', tot: 54, done: 0, ult: 200, achs: en54}}
+  });
+  const rawLang = ctxCq.conquistasMapaRaw()['555'];
+  assert.equal(rawLang.tot, 54, 'conquistasMapaRaw tambem nao pode inflar 54+54 com 50% match');
+  assert.equal(rawLang.achs.length, 54);
+
+  // (b) Contador a frente da lista (resumo 50/54 vs lista boa 49/54) NAO esconde a lista boa
+  const mAdiante = ctxSyncM.mesclarEntradaConquista(
+    {n: 'BG3', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(pt54)},
+    {n: 'BG3', tot: 54, done: 50, ult: 200}
+  );
+  assert.equal(mAdiante.done, 50);
+  assert.ok(typeof mAdiante.achsStr === 'string' && JSON.parse(mAdiante.achsStr).length === 54, 'contador a frente nao pode apagar a lista boa em mesclarEntradaConquista');
+
+  ctxCq.__set({
+    conquistasSync: {'556': {n: 'BG3', tot: 54, done: 50, ult: 200}},
+    steamLocal: {'556': {n: 'BG3', tot: 54, done: 49, ult: 100, achs: pt54}}
+  });
+  const rawAdiante = ctxCq.conquistasMapaRaw()['556'];
+  assert.equal(rawAdiante.done, 50);
+  assert.ok(Array.isArray(rawAdiante.achs) && rawAdiante.achs.length === 54, 'contador a frente nao pode esconder lista boa em conquistasMapaRaw');
+
+  // Pasta Steam com arquivo de usuario deve atualizar steamLocal mesmo quando resumo esta a frente (done 50 > 1 na pasta)
+  const encBVDF = obj => {
+    const chunks = [];
+    const pushStr = s => { chunks.push(Buffer.from(String(s), 'utf8'), Buffer.from([0])); };
+    const walk = o => {
+      for (const [k, v] of Object.entries(o)) {
+        if (v && typeof v === 'object') {
+          chunks.push(Buffer.from([0])); pushStr(k); walk(v);
+        } else if (typeof v === 'number') {
+          chunks.push(Buffer.from([2])); pushStr(k);
+          const b = Buffer.alloc(4); b.writeInt32LE(v, 0); chunks.push(b);
+        } else {
+          chunks.push(Buffer.from([1])); pushStr(k); pushStr(v);
+        }
+      }
+      chunks.push(Buffer.from([8]));
+    };
+    walk(obj);
+    return Buffer.concat(chunks);
+  };
+  const schemaBuf = encBVDF({'557': {gamename: 'Jogo Pasta', stats: {st1: {type: 4, bits: {'0': {name: 'ACH_0', display: {name: {english: 'First'}, desc: {english: 'D'}}}, '1': {name: 'ACH_1', display: {name: {english: 'Second'}, desc: {english: 'D2'}}}}}}}});
+  const userBuf = encBVDF({cache: {st1: {data: 1, AchievementTimes: {'0': 1700000000}}}});
+  ctxCq.__set({
+    idbGravarSteam: async () => {},
+    conquistasSync: {'557': {n: 'Jogo Pasta', tot: 2, done: 2, ult: 2000}},
+    steamLocal: {}
+  });
+  await ctxCq.processarArquivosSteam([
+    {name: 'UserGameStatsSchema_557.bin', lastModified: 1000, arrayBuffer: async () => schemaBuf.buffer.slice(schemaBuf.byteOffset, schemaBuf.byteOffset + schemaBuf.byteLength)},
+    {name: 'UserGameStats_1_557.bin', lastModified: 2000, arrayBuffer: async () => userBuf.buffer.slice(userBuf.byteOffset, userBuf.byteOffset + userBuf.byteLength)}
+  ], true);
+  const pastaAtualizada = ctxCq.__get('steamLocal')['557'];
+  assert.ok(pastaAtualizada && Array.isArray(pastaAtualizada.achs) && pastaAtualizada.achs.length === 2, 'pasta Steam com desbloqueios deve atualizar steamLocal mesmo com resumo a frente');
+
+  // (c) api_name estavel une PT 54 e EN+DLC 60 mesmo com todos os nomes traduzidos diferentes
+  const ssrHtml = `<script id="valve-ssr-data">${JSON.stringify({renderContext: {queryData: JSON.stringify({queries: [
+    {queryKey: ['default_info'], state: {data: {name: 'BG3'}}},
+    {queryKey: ['schema_v2'], state: {data: {groups: [{achievements: [{api_name: 'ACT1_START', name: 'Começo', description: 'D'}]}]}}}
+  ]})}})}</script>`;
+  const parsedSsr = ctxCq.extrairConquistasDeHTMLSteam(ssrHtml, '888', 'BG3');
+  assert.equal(parsedSsr.achs[0][8], 'ACT1_START', 'extrairConquistasDeHTMLSteam deve preservar api_name em a[8]');
+
+  const ptApi = Array.from({length: 54}, (_, i) => [`NomePT_${i}`, '', '', '', 0, i < 49 ? 1 : 0, i < 49 ? 100 : 0, '', `API_${i}`]);
+  const enDlcApi = Array.from({length: 60}, (_, i) => [`TitleEN_${i}`, '', '', '', 0, 0, 0, '', `API_${i}`]);
+  const mApi = ctxSyncM.mesclarEntradaConquista(
+    {n: 'BG3', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(ptApi)},
+    {n: 'BG3', tot: 60, done: 0, ult: 200, achsStr: JSON.stringify(enDlcApi)}
+  );
+  assert.equal(mApi.tot, 60, 'com api_name deve unir PT 54 + EN+DLC 60 para 60 sem duplicar');
+  assert.equal(mApi.done, 49);
+  assert.equal(JSON.parse(mApi.achsStr).filter(a => a[5]).length, 49, 'todos os 49 desbloqueios devem casar por api_name');
 });
 
 rodarTestes();

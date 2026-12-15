@@ -200,7 +200,7 @@ const trofeuSVG = TROFEU_SVG;
 const platinaSVG = (sz = 26) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.6 14.8 7 21.5l5-2.3 5 2.3-1.6-6.7" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" opacity=".82"/><circle cx="12" cy="9.5" r="6.5" fill="color-mix(in srgb,currentColor 16%,transparent)" stroke="currentColor" stroke-width="1.65"/><circle cx="12" cy="9.5" r="4.3" stroke="currentColor" stroke-width=".9" opacity=".35"/><path d="M12 6.5l.88 1.78 1.96.29-1.42 1.38.34 1.95L12 10.98l-1.76.92.34-1.95-1.42-1.38 1.96-.29L12 6.5z" fill="currentColor"/></svg>`;
 
 function card(i){
-  if (!i || typeof i !== 'object' || !CATS[i.c] || typeof i.t !== 'string' || !i.t.trim()) return '';
+  if (!i || typeof i !== 'object' || !Object.hasOwn(CATS, i.c) || i.c === 'todos' || typeof i.t !== 'string' || !i.t.trim()) return '';
   const c = CATS[i.c], s2 = atual(i);
   const capa = capaDe(i);
   const cadeado = i.travado ? '<span class="lock" title="Bloqueado contra atualizações automáticas">🔒</span>' : '';
@@ -719,7 +719,7 @@ async function atualizarDatas(){
   const mudancas = []; let semFonte = 0, n = 0;
   for (const i of alvos){
     n++; document.getElementById('count').textContent = `Atualizando datas: ${n} de ${alvos.length}…`;
-    const ids = fontesAplicaveis(i).filter(id => FONTES[id].data);
+    const ids = fontesAplicaveis(i).filter(id => Object.hasOwn(FONTES, id) && FONTES[id].data);
     if (!ids.length) { semFonte++; continue; }
     const nova = (await buscarEmFontes(i, ids, 'data'))?.url || '';
     const atualData = i.l || '';
@@ -922,10 +922,19 @@ async function buscarOpcoesCapa(i){
     lista.push({u: url, thumb: th, fb: fb || '', fonte, grupo: grupo || fonte, titulo: titulo || i.t});
   };
   const workerBase = typeof hubWorkerBase === 'function' ? hubWorkerBase() : '';
+  const workerOrigemOk = (() => {
+    if (!workerBase) return false;
+    if (typeof origemWorkerSegura === 'function' && typeof obterOrigemConfirmadaWorker === 'function') {
+      const orig = origemWorkerSegura(workerBase);
+      const conf = obterOrigemConfirmadaWorker();
+      return !!orig && (!conf || conf === orig);
+    }
+    return true;
+  })();
   const sh = typeof steamHeroInfoDe === 'function' ? steamHeroInfoDe(i) : null;
   const steamAppIdInicial = sh ? sh.appId : '';
   const tarefas = [];
-  if (i.c === 'jogo' && workerBase && chaves.sgdb) {
+  if (i.c === 'jogo' && workerBase && workerOrigemOk && chaves.sgdb) {
     tarefas.push((async () => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
@@ -933,7 +942,7 @@ async function buscarOpcoesCapa(i){
         const qs = new URLSearchParams({limit: '12', q: i.t || ''});
         if (steamAppIdInicial) qs.set('steamId', steamAppIdInicial);
         const r = await fetch(`${workerBase}/sgdb/grids?${qs.toString()}`, {
-          headers: typeof hubWorkerHeaders === 'function' ? hubWorkerHeaders({'X-SGDB-Key': chaves.sgdb}) : {'X-SGDB-Key': chaves.sgdb},
+          headers: typeof hubWorkerHeaders === 'function' ? hubWorkerHeaders({'X-SGDB-Key': chaves.sgdb}, workerBase) : {'X-SGDB-Key': chaves.sgdb},
           signal: ctrl.signal
         });
         if (r.status === 404) {
@@ -968,7 +977,7 @@ async function buscarOpcoesCapa(i){
         try {
           const qs = new URLSearchParams({q: i.t || ''});
           const r = await fetch(`${workerBase}/steam/media?${qs.toString()}`, {
-            headers: typeof hubWorkerHeaders === 'function' ? hubWorkerHeaders() : {},
+            headers: typeof hubWorkerHeaders === 'function' ? hubWorkerHeaders(null, workerBase) : {},
             signal: ctrl.signal
           });
           if (r.status === 404) return;
@@ -1003,7 +1012,7 @@ async function buscarOpcoesCapa(i){
       } finally { clearTimeout(timer); }
     })());
   }
-  ids.filter(id => FONTES[id].sugerir).forEach(id => {
+  ids.filter(id => Object.hasOwn(FONTES, id) && FONTES[id].sugerir).forEach(id => {
     tarefas.push((async () => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);

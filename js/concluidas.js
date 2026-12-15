@@ -351,6 +351,74 @@ function exportarBackup(){
   toast('Backup exportado, sem nenhuma chave.');
 }
 const PROIBIDAS_MAPA = new Set(['__proto__', 'constructor', 'prototype']);
+const FONTES_CONHECIDAS = new Set(['tmdb', 'omdb', 'igdb', 'jikan', 'anilist', 'mangadex', 'openlibrary', 'googlebooks']);
+function sanitizarFontes(raw, baseFontes = null){
+  const baseOrdem = Array.isArray(baseFontes?.ordem) ? baseFontes.ordem.filter(x => typeof x === 'string' && FONTES_CONHECIDAS.has(x)) : [];
+  const baseOn = (baseFontes?.on && typeof baseFontes.on === 'object' && !Array.isArray(baseFontes.on)) ? baseFontes.on : {};
+  const on = {};
+  FONTES_CONHECIDAS.forEach(id => {
+    if (Object.hasOwn(baseOn, id)) on[id] = !!baseOn[id];
+  });
+  let ordem = [...new Set(baseOrdem)];
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    if (Array.isArray(raw.ordem)) {
+      const filtrada = [...new Set(raw.ordem.filter(x => typeof x === 'string' && FONTES_CONHECIDAS.has(x)))];
+      ordem = [...filtrada, ...[...FONTES_CONHECIDAS].filter(id => !filtrada.includes(id))];
+    }
+    if (raw.on && typeof raw.on === 'object' && !Array.isArray(raw.on)) {
+      for (const [fk, fv] of Object.entries(raw.on)) {
+        if (FONTES_CONHECIDAS.has(fk)) on[fk] = !!fv;
+      }
+    }
+  }
+  return {ordem, on};
+}
+function sanitizarColecoes(raw){
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(c => c && typeof c === 'object' && !Array.isArray(c) && (typeof c.nome === 'string' || typeof c.id === 'string'))
+    .slice(0, 500)
+    .map(c => {
+      const outC = {};
+      if (typeof c.id === 'string' && !PROIBIDAS_MAPA.has(c.id)) outC.id = c.id.slice(0, 80);
+      if (typeof c.nome === 'string') outC.nome = c.nome.slice(0, 120);
+      if (Array.isArray(c.itens)) outC.itens = c.itens.filter(x => typeof x === 'string' && x.length <= 160 && !PROIBIDAS_MAPA.has(x)).slice(0, 2000);
+      return outC;
+    });
+}
+function sanitizarDadosEntrada(d, opts = {}){
+  const o = (d && typeof d === 'object' && !Array.isArray(d)) ? d : {};
+  const limparPerfil = typeof limparPerfilMinimo === 'function'
+    ? limparPerfilMinimo
+    : (p => {
+        if (!p || typeof p !== 'object' || Array.isArray(p)) return {};
+        const ca = p.coresAbas && typeof p.coresAbas === 'object' && !Array.isArray(p.coresAbas)
+          ? limparMapaSeguro(p.coresAbas)
+          : {};
+        return Object.keys(ca).length ? {coresAbas: ca} : {};
+      });
+  const edicoesLimpas = limparMapaSeguro(o.edicoes, {validarEdicao: true});
+  const valNovos = validarItensBackup(o.novos);
+  const capasLimpas = limparMapaSeguro(o.capas, {preservarNulos: true});
+  const colecoesLimpas = sanitizarColecoes(o.colecoes);
+  const perfilLimpo = limparPerfil(o.perfil);
+  const fontesLimpas = sanitizarFontes(o.fontes, opts.fontesBase || null);
+  let dados = {
+    edicoes: edicoesLimpas,
+    novos: valNovos.validos,
+    capas: capasLimpas,
+    colecoes: colecoesLimpas,
+    perfil: perfilLimpo,
+    fontes: fontesLimpas
+  };
+  if (o.escalaNotas !== 10 && typeof migrarNotasObjeto === 'function') {
+    migrarNotasObjeto(dados.edicoes, dados.novos);
+  }
+  if (opts.migrarIds && typeof migrarIdsDados === 'function') {
+    dados = {...dados, ...migrarIdsDados(dados).dados, fontes: dados.fontes};
+  }
+  return {dados, descartados: valNovos.descartados};
+}
 function sanitizarCamposMidia(raw, sub = {}){
   const strLim = (v, max = 300) => (v == null ? null : (typeof v === 'string' ? v.slice(0, max) : undefined));
   const urlLim = v => {
@@ -484,47 +552,29 @@ function aplicarDadosBackup(d, opts = {}){
   const {confirmar = (msg => confirm(msg)), agoraMs = Date.now()} = opts;
   let descartados = 0;
   let chavesIgnoradas = false;
+  const tinhaConqAntes = Object.keys(conquistasSync || {}).length > 0;
   const prevAntigo = typeof fbAplicandoRemoto !== 'undefined' ? fbAplicandoRemoto : false;
   if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = true;
   try {
-    edicoes = limparMapaSeguro(d.edicoes, {validarEdicao: true});
+    const {dados: limpos, descartados: desc} = sanitizarDadosEntrada(d, {fontesBase: typeof configFontes !== 'undefined' ? configFontes : null});
+    edicoes = limpos.edicoes;
     if (Array.isArray(d.novos)) {
-      const valNovos = validarItensBackup(d.novos);
-      novos = valNovos.validos;
-      descartados = valNovos.descartados;
+      novos = limpos.novos;
+      descartados = desc;
     }
     if (d.capas && typeof d.capas === 'object' && !Array.isArray(d.capas)) {
-      capas = limparMapaSeguro(d.capas, {preservarNulos: true});
+      capas = limpos.capas;
     }
-    if (d.escalaNotas !== 10) migrarNotasObjeto(edicoes, novos);
     if (d.chaves && typeof d.chaves === 'object') chavesIgnoradas = true;
     if (d.fontes && typeof d.fontes === 'object' && !Array.isArray(d.fontes)) {
-      const f = {};
-      if (Array.isArray(d.fontes.ordem)) f.ordem = d.fontes.ordem.filter(x => typeof x === 'string').slice(0, 30);
-      if (d.fontes.on && typeof d.fontes.on === 'object' && !Array.isArray(d.fontes.on)) {
-        f.on = {};
-        for (const [fk, fv] of Object.entries(d.fontes.on)) {
-          if (!PROIBIDAS_MAPA.has(fk) && typeof fk === 'string') f.on[fk] = !!fv;
-        }
-      }
-      configFontes = {...configFontes, ...f};
+      configFontes = limpos.fontes;
       normalizarFontes();
     }
     if (d.perfil && typeof d.perfil === 'object' && !Array.isArray(d.perfil)) {
-      const cleaned = typeof limparPerfilMinimo === 'function' ? limparPerfilMinimo(d.perfil) : limparMapaSeguro(d.perfil);
-      perfil = cleaned.coresAbas ? {coresAbas: cleaned.coresAbas} : {};
+      perfil = limpos.perfil;
     }
     if (Array.isArray(d.colecoes)) {
-      colecoes = d.colecoes
-        .filter(c => c && typeof c === 'object' && !Array.isArray(c) && (typeof c.nome === 'string' || typeof c.id === 'string'))
-        .slice(0, 500)
-        .map(c => {
-          const outC = {};
-          if (typeof c.id === 'string') outC.id = c.id.slice(0, 80);
-          if (typeof c.nome === 'string') outC.nome = c.nome.slice(0, 120);
-          if (Array.isArray(c.itens)) outC.itens = c.itens.filter(x => typeof x === 'string' && !PROIBIDAS_MAPA.has(x)).slice(0, 2000);
-          return outC;
-        });
+      colecoes = limpos.colecoes;
       gravarJSON(COLECOES_KEY, colecoes);
     }
     if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
@@ -553,23 +603,34 @@ function aplicarDadosBackup(d, opts = {}){
       const travLocal = {...(conquistasCfg.travados || {})};
       const proxCfg = normalizarConqCfg(d.conquistasCfg);
       proxCfg.psnKey = '';
-      if (proxCfg.psnWorker && !/^https:\/\//i.test(proxCfg.psnWorker) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(proxCfg.psnWorker)) {
-        proxCfg.psnWorker = psnWorkerLocal;
-      }
-      // Não ressuscita remoções ou travamentos antigos de backup sobre estado local ativo
-      if (Object.keys(conquistasSync || {}).length > 0) {
+      const workerSeguroFn = typeof urlWorkerSegura === 'function'
+        ? urlWorkerSegura
+        : (u => (/^https:\/\//i.test(String(u || '')) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(String(u || ''))) ? String(u).trim().replace(/\/+$/, '') : '');
+      proxCfg.psnWorker = workerSeguroFn(proxCfg.psnWorker);
+      if (proxCfg.psnWorker && !workerSeguroFn(proxCfg.psnWorker)) proxCfg.psnWorker = psnWorkerLocal;
+      // Não ressuscita remoções ou travamentos antigos sobre aparelho já ativo;
+      // mas em aparelho novo (!tinhaConqAntes), preserva travados/removidos do backup.
+      if (tinhaConqAntes) {
         proxCfg.removidos = remLocal;
         proxCfg.travados = travLocal;
       }
-      if (proxCfg.psnWorker && proxCfg.psnWorker !== psnWorkerLocal) {
+      const origAntes = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(psnWorkerLocal) : psnWorkerLocal;
+      const origNova = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(proxCfg.psnWorker) : proxCfg.psnWorker;
+      if (origNova && origNova !== origAntes) {
         const aceitarWorker = confirmar(`Este backup aponta o Worker PlayStation para:\n${proxCfg.psnWorker}\n\nEle sincroniza com outros aparelhos e recebe solicitações da PSN/SGDB. Aceitar este endereço? (A chave atual do Worker será limpa por segurança.)`);
         if (!aceitarWorker) proxCfg.psnWorker = psnWorkerLocal;
       }
       const cfgMesclada = typeof mesclarConqCfg === 'function'
         ? mesclarConqCfg(null, conquistasCfg, proxCfg)
         : proxCfg;
-      if (cfgMesclada.psnWorker === psnWorkerLocal && psnKeyLocal) cfgMesclada.psnKey = psnKeyLocal;
-      else cfgMesclada.psnKey = '';
+      const origFinal = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(cfgMesclada.psnWorker) : cfgMesclada.psnWorker;
+      if (origFinal && origFinal === origAntes && psnKeyLocal) {
+        cfgMesclada.psnKey = psnKeyLocal;
+      } else {
+        cfgMesclada.psnKey = '';
+        if (typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker('');
+        else { try { localStorage.removeItem('hub-psn-key-origin-v1'); } catch {} }
+      }
       conquistasCfg = cfgMesclada;
       try {
         if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
@@ -584,7 +645,8 @@ function aplicarDadosBackup(d, opts = {}){
     if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = prevAntigo;
   }
   if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();
-  const parsedTs = (d.exportadoEm || d.geradoEm) ? Date.parse(d.exportadoEm || d.geradoEm) : NaN;
+  const dataRaw = d.exportado || d.exportadoEm || d.geradoEm;
+  const parsedTs = dataRaw ? Date.parse(dataRaw) : NaN;
   const tsBackup = (Number.isFinite(parsedTs) && parsedTs > 0) ? Math.min(parsedTs, agoraMs) : agoraMs;
   if (typeof syncImportacaoConcluida === 'function') syncImportacaoConcluida(tsBackup);
   return {descartados, chavesIgnoradas, tsBackup};

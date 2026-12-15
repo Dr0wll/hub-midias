@@ -156,7 +156,15 @@ function coletarDiagnostico(){
     if (typeof steamPermEstado !== 'undefined' && steamPermEstado === 'prompt') avisos.push('A pasta da Steam está conectada, mas aguardando permissão de leitura neste aparelho.');
   }
   if (typeof navigator !== 'undefined' && navigator.onLine === false) avisos.push('Você está offline agora: edições ficam neste aparelho até a conexão voltar.');
-  if (typeof window !== 'undefined' && window.__erroArmazenamento) avisos.push(window.__erroArmazenamento);
+  const pendentesArm = typeof chavesNaoPersistidas === 'function' ? chavesNaoPersistidas() : [];
+  if (pendentesArm.length) {
+    avisos.push(`Armazenamento local cheio: falha ao persistir (${pendentesArm.join(', ')}). Exporte um backup e libere espaço.`);
+  } else if (typeof window !== 'undefined' && window.__erroArmazenamento) {
+    avisos.push(window.__erroArmazenamento);
+  }
+  if (typeof syncUltimoErro !== 'undefined' && syncUltimoErro && !avisos.some(a => a.includes(syncUltimoErro))) {
+    avisos.push(`Sincronização: ${syncUltimoErro}`);
+  }
   if (typeof window !== 'undefined' && Array.isArray(window.__errosApp) && window.__errosApp.length) {
     avisos.push(`Erros recentes no app (${window.__errosApp.length}): ${window.__errosApp[window.__errosApp.length - 1].msg}`);
   }
@@ -302,10 +310,12 @@ function restaurarConflito(indice){
       })();
   if (campo === '__excluido') return toast('Conflitos de exclusão devem ser ajustados editando ou removendo o item manualmente.');
   const perdedor = c.vencedor === 'local' ? c.remoto : c.local;
+  if (secao === 'guarda') return toast('Registro da guarda de proteção — verifique o estado da biblioteca antes de sobrescrever.');
+  if (['__proto__', 'constructor', 'prototype'].includes(entidade) || ['__proto__', 'constructor', 'prototype'].includes(campo)) return;
   if (secao === 'edicoes') { (edicoes[entidade] ||= {})[campo] = perdedor; gravarEdicoes(); }
   else if (secao === 'capas') { capas[entidade] = perdedor; gravarJSON(CAPAS_KEY, capas); }
   else if (secao === 'perfil') { perfil[campo] = perdedor; gravarJSON(PERFIL_KEY, perfil); }
-  else if (secao === 'fontes') { configFontes[campo] = perdedor; gravarFontes(); }
+  else if (secao === 'fontes') { configFontes[campo] = perdedor; if (typeof normalizarFontes === 'function') normalizarFontes(); gravarFontes(); }
   else if (secao === 'novos' || secao === 'colecoes') {
     const listaItens = secao === 'novos' ? novos : colecoes;
     const item = listaItens.find(x => (x.key || x.id) === entidade);

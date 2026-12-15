@@ -234,6 +234,145 @@ function parseAchsSeguro(raw){
   return limpo.length ? limpo : null;
 }
 
+function urlWorkerSegura(raw){
+  const s = typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : '';
+  if (!s) return '';
+  if (/^https:\/\//i.test(s)) return s;
+  if (/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(s)) return s;
+  return '';
+}
+
+function origemWorkerSegura(raw){
+  const u = urlWorkerSegura(raw);
+  if (!u) return '';
+  try { return new URL(u).origin.toLowerCase(); } catch {
+    const m = /^(https?:\/\/[^/?#]+)/i.exec(u);
+    return m ? m[1].toLowerCase() : '';
+  }
+}
+
+function contarChavesAninhadasCfg(mapa){
+  if (!mapa || typeof mapa !== 'object' || Array.isArray(mapa)) return 0;
+  let total = 0;
+  for (const sub of Object.values(mapa)) {
+    if (sub && typeof sub === 'object' && !Array.isArray(sub)) total += Object.keys(sub).length;
+  }
+  return total;
+}
+
+function contarSubCfg(cfg){
+  const o = (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) ? cfg : {};
+  return {
+    ocultos: Array.isArray(o.ocultos) ? o.ocultos.length : 0,
+    destravados: contarChavesAninhadasCfg(o.destravados),
+    travados: contarChavesAninhadasCfg(o.travados),
+    removidos: (o.removidos && typeof o.removidos === 'object' && !Array.isArray(o.removidos)) ? Object.keys(o.removidos).length : 0,
+    banners: (o.banners && typeof o.banners === 'object' && !Array.isArray(o.banners)) ? Object.keys(o.banners).length : 0
+  };
+}
+
+function contarSecoesDados(d){
+  const o = (d && typeof d === 'object') ? d : {};
+  const objLen = v => (v && typeof v === 'object' && !Array.isArray(v)) ? Object.keys(v).length : 0;
+  const f = (o.fontes && typeof o.fontes === 'object') ? o.fontes : {};
+  return {
+    edicoes: objLen(o.edicoes),
+    novos: Array.isArray(o.novos) ? o.novos.length : 0,
+    capas: objLen(o.capas),
+    colecoes: Array.isArray(o.colecoes) ? o.colecoes.length : 0,
+    perfil: objLen(o.perfil?.coresAbas) || objLen(o.perfil),
+    fontes: (Array.isArray(f.ordem) ? f.ordem.length : 0) + objLen(f.on)
+  };
+}
+
+/* Guarda de encolhimento universal: nenhuma secao sincronizada (nem
+   conquistasCfg) pode zerar ou encolher drasticamente por corrupcao local,
+   remoto zerado ou storage parcial sem ser convertida em uniao segura. */
+function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
+  const carL = opts.carimbosLocal || {};
+  const carR = opts.carimbosRemoto || {};
+  const corrompidas = opts.chavesCorrompidas || new Set();
+  const cfgEditado = !!opts.cfgEditadoLocalmente;
+  const alertas = [];
+  let baseSeguro = base ? syncClone(base) : null;
+  let baseCfgSeguro = opts.baseCfg ? syncClone(opts.baseCfg) : null;
+
+  const temCarimboSecao = (car, secao, qtdPerdida) => {
+    const ks = Object.keys(car || {});
+    if (!ks.length) return false;
+    if (secao === 'novos' || secao === 'colecoes') {
+      const tomb = ks.filter(k => k.startsWith(secao + '|') && k.endsWith('|__excluido')).length;
+      return tomb >= Math.max(1, Math.floor(qtdPerdida * 0.5));
+    }
+    return ks.filter(k => k.startsWith(secao + '|')).length >= Math.max(1, Math.floor(qtdPerdida * 0.3));
+  };
+  const ehQueda = (qtdBase, qtdAlvo, qtdOutro, temCar, forceZero = false) => {
+    if (qtdOutro <= 0 || qtdBase <= 0) return false;
+    if (forceZero && qtdAlvo === 0) return true;
+    if (temCar) return false;
+    if (qtdBase >= 10 && qtdOutro >= 5) return qtdAlvo === 0 || qtdAlvo <= Math.floor(qtdBase * 0.2);
+    if (qtdBase >= 2 && qtdOutro >= 1) return qtdAlvo === 0;
+    return false;
+  };
+
+  const cLoc = contarSecoesDados(local);
+  const cRem = contarSecoesDados(remoto);
+  const cBase = baseSeguro ? contarSecoesDados(baseSeguro) : null;
+  const keyMap = opts.secaoKeys || {};
+
+  for (const secao of ['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes']) {
+    const qL = cLoc[secao], qR = cRem[secao], qB = cBase ? cBase[secao] : 0;
+    const chaveSec = keyMap[secao];
+    const locCorrupt = !!(chaveSec && corrompidas.has && corrompidas.has(chaveSec));
+    if (cBase && ehQueda(qB, qL, qR, locCorrupt ? false : temCarimboSecao(carL, secao, qB - qL), locCorrupt)) {
+      alertas.push({secao, lado: 'local', qtdBase: qB, qtdLocal: qL, qtdRemoto: qR});
+      if (secao === 'novos') baseSeguro = null;
+      else if (baseSeguro) baseSeguro[secao] = (secao === 'colecoes') ? [] : {};
+      continue;
+    }
+    if (cBase && ehQueda(qB, qR, qL, temCarimboSecao(carR, secao, qB - qR))) {
+      alertas.push({secao, lado: 'remoto', qtdBase: qB, qtdLocal: qL, qtdRemoto: qR});
+      if (secao === 'novos') baseSeguro = null;
+      else if (baseSeguro) baseSeguro[secao] = (secao === 'colecoes') ? [] : {};
+      continue;
+    }
+    if (!cBase && ((qL >= 2 && qR === 0 && cRem.novos === 0 && cRem.edicoes === 0))) {
+      alertas.push({secao, lado: 'remoto', qtdBase: 0, qtdLocal: qL, qtdRemoto: qR});
+    }
+  }
+  if (!baseSeguro && cLoc.novos >= 10 && cRem.novos === 0 && cRem.edicoes === 0) {
+    alertas.push({secao: 'biblioteca', lado: 'remoto', qtdBase: 0, qtdLocal: cLoc.novos, qtdRemoto: 0});
+  }
+
+  if (opts.localCfg || opts.remotoCfg || baseCfgSeguro) {
+    const sB = baseCfgSeguro ? contarSubCfg(baseCfgSeguro) : null;
+    const sL = contarSubCfg(opts.localCfg);
+    const sR = contarSubCfg(opts.remotoCfg);
+    const totB = sB ? (sB.ocultos + sB.destravados + sB.travados + sB.removidos + sB.banners) : 0;
+    const totL = sL.ocultos + sL.destravados + sL.travados + sL.removidos + sL.banners;
+    const totR = sR.ocultos + sR.destravados + sR.travados + sR.removidos + sR.banners;
+    const cfgCorrupt = !!(keyMap.conquistasCfg && corrompidas.has && corrompidas.has(keyMap.conquistasCfg));
+
+    if ((totB >= 1 && totR >= 1 && totL === 0 && (!cfgEditado || totB >= 2 || cfgCorrupt))
+        || (totB >= 1 && totL >= 1 && totR === 0)) {
+      alertas.push({secao: 'conquistasCfg', lado: totL === 0 ? 'local' : 'remoto', qtdBase: totB, qtdLocal: totL, qtdRemoto: totR});
+      baseCfgSeguro = null;
+    } else if (baseCfgSeguro && sB) {
+      for (const sub of ['ocultos', 'destravados', 'travados', 'removidos', 'banners']) {
+        const qB = sB[sub], qL = sL[sub], qR = sR[sub];
+        const quedaLoc = qR >= 1 && qB >= 2 && (qL === 0 ? (!cfgEditado || qB >= 2 || cfgCorrupt) : (qB >= 10 && qR >= 5 && qL <= Math.floor(qB * 0.2)));
+        const quedaRem = qL >= 1 && qB >= 2 && (qR === 0 || (qB >= 10 && qL >= 5 && qR <= Math.floor(qB * 0.2)));
+        if (quedaLoc || quedaRem) {
+          alertas.push({secao: 'conquistasCfg.' + sub, lado: quedaLoc ? 'local' : 'remoto', qtdBase: qB, qtdLocal: qL, qtdRemoto: qR});
+          baseCfgSeguro[sub] = sub === 'ocultos' ? [] : {};
+        }
+      }
+    }
+  }
+
+  return {baseSeguro, baseCfgSeguro, alertas};
+}
+
 function canonizarEntradaConquista(ent){
   if (!ent || typeof ent !== 'object') return ent;
   const out = {
@@ -283,11 +422,15 @@ function mesclarEntradaConquista(local, remoto){
   out.tot = Math.max(totL, totR);
   if (local.platina || remoto.platina) out.platina = 1;
   const desbloqDe = arr => arr.filter(a => a && a[5]).length;
+  const chaveApi = a => (Array.isArray(a) && typeof a[8] === 'string' && a[8].trim()) ? a[8].trim().toLowerCase() : '';
+  const chaveNome = a => (Array.isArray(a) && a[0]) ? String(a[0]).toLowerCase() : '';
   if (!aR && aL) {
-    if (!remCorrupto && doneR > 0 && desbloqDe(aL) < doneR) delete out.achsStr;
+    // Só recusa lista totalmente zerada sobre resumo com progresso; lista com
+    // desbloqueios reais (mesmo que o resumo esteja à frente) é preservada.
+    if (!remCorrupto && doneR > 0 && desbloqDe(aL) === 0) delete out.achsStr;
     else out.achsStr = typeof local.achsStr === 'string' && aL ? local.achsStr : JSON.stringify(aL);
   } else if (!aL && aR) {
-    if (!locCorrupto && doneL > 0 && desbloqDe(aR) < doneL) delete out.achsStr;
+    if (!locCorrupto && doneL > 0 && desbloqDe(aR) === 0) delete out.achsStr;
     else out.achsStr = typeof remoto.achsStr === 'string' && aR ? remoto.achsStr : JSON.stringify(aR);
   } else if (!aL && !aR) {
     delete out.achsStr;
@@ -299,34 +442,64 @@ function mesclarEntradaConquista(local, remoto){
     const dR = desbloqDe(aR);
     const maior = aL.length >= aR.length ? aL : aR;
     const menor = maior === aL ? aR : aL;
-    const porNome = new Map(menor.filter(a => a && a[0]).map(a => [String(a[0]).toLowerCase(), a]));
-    let matches = 0;
-    maior.forEach(a => { if (a && a[0] && porNome.has(String(a[0]).toLowerCase())) matches++; });
-    const matchMajoritario = menor.length > 0 && (matches / menor.length) >= 0.5;
-    const usarFallbackIndice = matches === 0 && maior.length === menor.length;
-    if (!matchMajoritario && !usarFallbackIndice) {
-      // Listas em idiomas diferentes e tamanhos diferentes (ou falso positivo
-      // de 1 nome em comum): nunca concatenar (inflaria tot). Mantém a que
-      // tem mais desbloqueios (ou maior).
+    const porApiMenor = new Map(), porNomeMenor = new Map();
+    menor.forEach(a => {
+      const ak = chaveApi(a), nk = chaveNome(a);
+      if (ak && !porApiMenor.has(ak)) porApiMenor.set(ak, a);
+      if (nk && !porNomeMenor.has(nk)) porNomeMenor.set(nk, a);
+    });
+    const maiorApiCount = maior.filter(a => chaveApi(a)).length;
+    const menorApiCount = menor.filter(a => chaveApi(a)).length;
+    const temApiAmbos = maior.length > 0 && menor.length > 0 && maiorApiCount >= maior.length * 0.5 && menorApiCount >= menor.length * 0.5;
+    let apiMatches = 0, matches = 0;
+    const casadosMenor = new Set();
+    maior.forEach(a => {
+      const ak = chaveApi(a), nk = chaveNome(a);
+      let b = null;
+      if (temApiAmbos && ak && porApiMenor.has(ak)) { b = porApiMenor.get(ak); apiMatches++; }
+      else if (!temApiAmbos && nk && porNomeMenor.has(nk)) { b = porNomeMenor.get(nk); }
+      if (b && !casadosMenor.has(b)) { casadosMenor.add(b); matches++; }
+    });
+    const unmatchedMenor = menor.length - matches;
+    const ehSubconjuntoReal = temApiAmbos
+      ? (apiMatches >= 1)
+      : (menor.length > 0 && (matches === menor.length || (matches >= 1 && (matches / menor.length >= 0.9 || (menor.length <= 3 && unmatchedMenor <= 1)))));
+    const usarFallbackIndice = !temApiAmbos && matches === 0 && maior.length === menor.length;
+    if (!ehSubconjuntoReal && !usarFallbackIndice) {
+      // Listas em idiomas diferentes (mesmo com nomes parcialmente iguais):
+      // nunca concatenar/anexar únicas — preserva a lista com mais desbloqueios.
       const escolhida = dL > dR ? aL : (dR > dL ? aR : maior);
       const fonteEsc = escolhida === aL ? local : remoto;
       out.achsStr = JSON.stringify(escolhida);
       out.done = Math.max(out.done, desbloqDe(escolhida));
       out.tot = Math.max(escolhida.length, numConq(fonteEsc.tot));
     } else {
+      const porApiMaior = new Set(maior.map(chaveApi).filter(Boolean));
+      const nomesMaior = new Set(maior.map(chaveNome).filter(Boolean));
       const uniao = maior.map((a, idx) => {
         if (!Array.isArray(a)) return a;
-        const b = porNome.get(String(a[0] || '').toLowerCase()) || (usarFallbackIndice ? menor[idx] : null);
+        const ak = chaveApi(a), nk = chaveNome(a);
+        const b = (temApiAmbos && ak ? porApiMenor.get(ak) : null)
+          || (!temApiAmbos && nk ? porNomeMenor.get(nk) : null)
+          || (usarFallbackIndice ? menor[idx] : null);
         if (!Array.isArray(b)) return a;
         const copia = [...a];
         if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
         else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
-        for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
+        for (let i = 0; i < Math.max(copia.length, b.length); i++) if (!copia[i] && b[i]) copia[i] = b[i];
         return copia;
       });
-      if (matchMajoritario) {
-        const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
-        menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
+      if (ehSubconjuntoReal) {
+        menor.forEach(a => {
+          if (!a) return;
+          if (temApiAmbos) {
+            const ak = chaveApi(a);
+            if (ak && !porApiMaior.has(ak)) uniao.push(a);
+          } else {
+            const nk = chaveNome(a);
+            if (nk && !nomesMaior.has(nk)) uniao.push(a);
+          }
+        });
       }
       out.achsStr = JSON.stringify(uniao);
       out.done = Math.max(out.done, desbloqDe(uniao));
@@ -428,14 +601,15 @@ function mesclarConqCfg(base, local, remoto){
   };
 
   const prioRaw = String(escalar('prioridade', 'steam'));
-  const psnRaw = String(escalar('psnWorker', '')).trim().replace(/\/+$/, '');
+  const psnEsc = String(escalar('psnWorker', '')).trim().replace(/\/+$/, '');
+  const psnWorker = urlWorkerSegura(psnEsc) || (psnEsc ? urlWorkerSegura(l.psnWorker) : '');
   return {
     ocultos: [...ocultosSet].sort(),
     destravados: mesclarAninhado('destravados'),
     travados: mesclarAninhado('travados'),
     removidos: mesclarMapa('removidos', (vl, vr) => (vl && vr) ? Math.max(Number(vl), Number(vr)) : (vr || vl)),
     banners: mesclarMapa('banners', (vl, vr) => vr ?? vl),
-    psnWorker: /^https?:\/\//i.test(psnRaw) ? psnRaw : '',
+    psnWorker,
     psnKey: String(l.psnKey || ''),
     prioridade: (prioRaw === 'psn' || prioRaw === 'melhor') ? prioRaw : 'steam'
   };

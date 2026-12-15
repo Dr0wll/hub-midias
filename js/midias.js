@@ -263,10 +263,14 @@ function fundoDe(i){
 }
 
 function hubWorkerBase(){
-  return String((typeof conquistasCfg !== 'undefined' && conquistasCfg?.psnWorker) || '').trim().replace(/\/+$/, '');
+  const raw = String((typeof conquistasCfg !== 'undefined' && conquistasCfg?.psnWorker) || '').trim().replace(/\/+$/, '');
+  if (typeof urlWorkerSegura === 'function') return urlWorkerSegura(raw);
+  if (/^https:\/\//i.test(raw) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(raw)) return raw;
+  return '';
 }
-function hubWorkerHeaders(extra){
-  const base = typeof headersPsnWorker === 'function' ? headersPsnWorker() : {};
+function hubWorkerHeaders(extra, urlAlvo){
+  const url = urlAlvo || hubWorkerBase();
+  const base = typeof headersPsnWorker === 'function' ? headersPsnWorker(url) : {};
   return Object.assign({}, base, extra || {});
 }
 
@@ -296,7 +300,16 @@ async function buscarOpcoesFundo(i){
   const workerBase = hubWorkerBase();
   const steamAppIdInicial = sh ? sh.appId : '';
   const tarefas = [];
-  if (i.c === 'jogo' && workerBase && chaves.sgdb) {
+  const workerOrigemOk = (() => {
+    if (!workerBase) return false;
+    if (typeof origemWorkerSegura === 'function' && typeof obterOrigemConfirmadaWorker === 'function') {
+      const orig = origemWorkerSegura(workerBase);
+      const conf = obterOrigemConfirmadaWorker();
+      return !!orig && (!conf || conf === orig);
+    }
+    return true;
+  })();
+  if (i.c === 'jogo' && workerBase && workerOrigemOk && chaves.sgdb) {
     tarefas.push((async () => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
@@ -304,7 +317,7 @@ async function buscarOpcoesFundo(i){
         const qs = new URLSearchParams({limit: '12', q: i.t || ''});
         if (steamAppIdInicial) qs.set('steamId', steamAppIdInicial);
         const r = await fetch(`${workerBase}/sgdb/heroes?${qs.toString()}`, {
-          headers: hubWorkerHeaders({'X-SGDB-Key': chaves.sgdb}),
+          headers: hubWorkerHeaders({'X-SGDB-Key': chaves.sgdb}, workerBase),
           signal: ctrl.signal
         });
         if (r.status === 404) {
@@ -329,7 +342,7 @@ async function buscarOpcoesFundo(i){
         const qs = new URLSearchParams({q: i.t || ''});
         if (steamAppIdInicial) qs.set('steamId', steamAppIdInicial);
         const r = await fetch(`${workerBase}/steam/media?${qs.toString()}`, {
-          headers: hubWorkerHeaders(),
+          headers: hubWorkerHeaders(null, workerBase),
           signal: ctrl.signal
         });
         if (r.status === 404) {
@@ -484,14 +497,20 @@ const FONTES_PADRAO = ['tmdb','omdb','igdb','jikan','anilist','mangadex','openli
 
 let configFontes = lerJSON(FONTES_KEY, {});
 function normalizarFontes(){
-  configFontes.on = configFontes.on || {};
-  const salvas = (configFontes.ordem || []).filter(id => FONTES[id]);
+  if (!configFontes || typeof configFontes !== 'object' || Array.isArray(configFontes)) configFontes = {};
+  const rawOn = (configFontes.on && typeof configFontes.on === 'object' && !Array.isArray(configFontes.on)) ? configFontes.on : {};
+  const cleanOn = {};
+  for (const id of FONTES_PADRAO) {
+    if (Object.hasOwn(rawOn, id)) cleanOn[id] = !!rawOn[id];
+  }
+  configFontes.on = cleanOn;
+  const salvas = [...new Set((Array.isArray(configFontes.ordem) ? configFontes.ordem : []).filter(id => typeof id === 'string' && Object.hasOwn(FONTES, id)))];
   configFontes.ordem = [...salvas, ...FONTES_PADRAO.filter(id => !salvas.includes(id))];
 }
 normalizarFontes();
 const gravarFontes = () => gravarJSON(FONTES_KEY, configFontes);
 const fontesAplicaveis = i => configFontes.ordem.filter(id =>
-  FONTES[id].tipos.includes(tipoOf(i)) && configFontes.on[id] !== false && FONTES[id].ok());
+  Object.hasOwn(FONTES, id) && FONTES[id].tipos.includes(tipoOf(i)) && configFontes.on[id] !== false && FONTES[id].ok());
 
 let ultimoErroFonte = '';
 let ultimoBuscaTeveErro = false;
@@ -515,7 +534,7 @@ async function buscarEmFontes(i, ids, metodo = 'busca'){
 
 async function sugerirMidias(termo, cat, tipo){
   const tipoAtual = cat === 'jogo' ? 'Jogo' : tipo;
-  const ids = configFontes.ordem.filter(id => FONTES[id].sugerir && FONTES[id].tipos.includes(tipoAtual) && configFontes.on[id] !== false && FONTES[id].ok());
+  const ids = configFontes.ordem.filter(id => Object.hasOwn(FONTES, id) && FONTES[id].sugerir && FONTES[id].tipos.includes(tipoAtual) && configFontes.on[id] !== false && FONTES[id].ok());
   const falhas = [];
   const porFonte = await Promise.all(ids.map(async id => {
     const tentar = async (ultima) => {
@@ -568,6 +587,7 @@ async function buscarCapasPendentes(){
 
 /* ----- lista de fontes arrastável (to-do reorder FLIP + checkbox check) ----- */
 function linhaFonte(id){
+  if (!Object.hasOwn(FONTES, id)) return '';
   const f = FONTES[id], on = configFontes.on[id] !== false;
   const status = f.ok() ? 'pronta' : (f.precisa ? 'falta ' + f.precisa : 'sem chave');
   return `<li class="fonte" data-id="${id}">

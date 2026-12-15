@@ -222,6 +222,7 @@ function invalidarCacheConquistas(){
 }
 function salvarConqCfg(dispararSync = true){
   conquistasCfg = normalizarConqCfg(conquistasCfg);
+  if (typeof conqCfgEditadoLocalmente !== 'undefined') conqCfgEditadoLocalmente = true;
   invalidarCacheConquistas();
   gravarJSON(CONQ_CFG_KEY, conquistasCfg);
   if (dispararSync) agendarEnvio();
@@ -245,6 +246,8 @@ function conquistasMapaRaw(){
   }
   const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
   const filtrarAchs = arr => Array.isArray(arr) ? arr.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null) : null;
+  const chaveApi = a => (Array.isArray(a) && typeof a[8] === 'string' && a[8].trim()) ? a[8].trim().toLowerCase() : '';
+  const chaveNome = a => (Array.isArray(a) && a[0]) ? String(a[0]).toLowerCase() : '';
   const out = {};
   const srcs = [syncRef, localRef];
   const qtdDesbloq = achs => (Array.isArray(achs) ? achs.filter(a => a && a[5]).length : 0);
@@ -261,7 +264,7 @@ function conquistasMapaRaw(){
       if (!cur) {
         const cloned = {...ent, done: doneEnt, tot: totEnt, ult: ultEnt};
         delete cloned.achsStr;
-        if (temAchsEnt && !(doneEnt > 0 && qtdDesbloq(achsEnt) < doneEnt)) {
+        if (temAchsEnt && !(doneEnt > 0 && qtdDesbloq(achsEnt) === 0)) {
           cloned.achs = achsEnt;
           cloned.tot = Math.max(cloned.tot, achsEnt.length);
         } else {
@@ -274,28 +277,59 @@ function conquistasMapaRaw(){
         const dEnt = qtdDesbloq(achsEnt);
         const maior = achsEnt.length > cur.achs.length || (achsEnt.length === cur.achs.length && dEnt > dCur) ? achsEnt : cur.achs;
         const menor = maior === achsEnt ? cur.achs : achsEnt;
-        const porNome = new Map(menor.filter(a => a && a[0]).map(a => [String(a[0]).toLowerCase(), a]));
-        let matches = 0;
-        maior.forEach(a => { if (a && a[0] && porNome.has(String(a[0]).toLowerCase())) matches++; });
-        const matchMajoritario = menor.length > 0 && (matches / menor.length) >= 0.5;
-        const usarFallbackIndice = matches === 0 && maior.length === menor.length;
+        const porApiMenor = new Map(), porNomeMenor = new Map();
+        menor.forEach(a => {
+          const ak = chaveApi(a), nk = chaveNome(a);
+          if (ak && !porApiMenor.has(ak)) porApiMenor.set(ak, a);
+          if (nk && !porNomeMenor.has(nk)) porNomeMenor.set(nk, a);
+        });
+        const temApiAmbos = maior.length > 0 && menor.length > 0
+          && maior.filter(a => chaveApi(a)).length >= maior.length * 0.5
+          && menor.filter(a => chaveApi(a)).length >= menor.length * 0.5;
+        let apiMatches = 0, matches = 0;
+        const casadosMenor = new Set();
+        maior.forEach(a => {
+          const ak = chaveApi(a), nk = chaveNome(a);
+          let b = null;
+          if (temApiAmbos && ak && porApiMenor.has(ak)) { b = porApiMenor.get(ak); apiMatches++; }
+          else if (!temApiAmbos && nk && porNomeMenor.has(nk)) { b = porNomeMenor.get(nk); }
+          if (b && !casadosMenor.has(b)) { casadosMenor.add(b); matches++; }
+        });
+        const unmatchedMenor = menor.length - matches;
+        const ehSubconjuntoReal = temApiAmbos
+          ? (apiMatches >= 1)
+          : (menor.length > 0 && (matches === menor.length || (matches >= 1 && (matches / menor.length >= 0.9 || (menor.length <= 3 && unmatchedMenor <= 1)))));
+        const usarFallbackIndice = !temApiAmbos && matches === 0 && maior.length === menor.length;
         let uniao;
-        if (!matchMajoritario && !usarFallbackIndice) {
+        if (!ehSubconjuntoReal && !usarFallbackIndice) {
           uniao = dEnt > dCur ? achsEnt : (dCur > dEnt ? cur.achs : maior);
         } else {
+          const porApiMaior = new Set(maior.map(chaveApi).filter(Boolean));
+          const nomesMaior = new Set(maior.map(chaveNome).filter(Boolean));
           uniao = maior.map((a, idx) => {
             if (!Array.isArray(a)) return a;
-            const b = porNome.get(String(a[0] || '').toLowerCase()) || (usarFallbackIndice ? menor[idx] : null);
+            const ak = chaveApi(a), nk = chaveNome(a);
+            const b = (temApiAmbos && ak ? porApiMenor.get(ak) : null)
+              || (!temApiAmbos && nk ? porNomeMenor.get(nk) : null)
+              || (usarFallbackIndice ? menor[idx] : null);
             if (!Array.isArray(b)) return a;
             const copia = [...a];
             if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
             else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
-            for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
+            for (let i = 0; i < Math.max(copia.length, b.length); i++) if (!copia[i] && b[i]) copia[i] = b[i];
             return copia;
           });
-          if (matchMajoritario) {
-            const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
-            menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
+          if (ehSubconjuntoReal) {
+            menor.forEach(a => {
+              if (!a) return;
+              if (temApiAmbos) {
+                const ak = chaveApi(a);
+                if (ak && !porApiMaior.has(ak)) uniao.push(a);
+              } else {
+                const nk = chaveNome(a);
+                if (nk && !nomesMaior.has(nk)) uniao.push(a);
+              }
+            });
           }
         }
         const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
@@ -310,7 +344,9 @@ function conquistasMapaRaw(){
       } else if (temAchsEnt && !temAchsCur) {
         const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
-        const aceitaLista = !(toInt(cur.done) > 0 && qtdDesbloq(achsEnt) < toInt(cur.done));
+        // Só recusa lista totalmente zerada sobre resumo com progresso; lista
+        // com desbloqueios reais permanece visível mesmo se done está à frente.
+        const aceitaLista = !(toInt(cur.done) > 0 && qtdDesbloq(achsEnt) === 0);
         if (aceitaLista) merged.achs = achsEnt;
         else delete merged.achs;
         merged.done = Math.max(toInt(cur.done), doneEnt, aceitaLista ? qtdDesbloq(achsEnt) : 0);
@@ -690,8 +726,12 @@ async function processarArquivosSteam(arquivos, silencioso = false){
         }
         const prevEnt = anterior[appId];
         const prevAchs = (prevEnt && Array.isArray(prevEnt.achs)) ? prevEnt.achs : [];
+        const prevByApi = new Map();
         const prevByNome = new Map();
-        prevAchs.forEach(a => { if (a && a[0]) prevByNome.set(String(a[0]).toLowerCase(), a); });
+        prevAchs.forEach(a => {
+          if (a && typeof a[8] === 'string' && a[8].trim()) prevByApi.set(a[8].trim().toLowerCase(), a);
+          if (a && a[0]) prevByNome.set(String(a[0]).toLowerCase(), a);
+        });
         const achs = [];
         let done = 0, ult = 0;
         let totalBits = 0;
@@ -715,15 +755,17 @@ async function processarArquivosSteam(arquivos, silencioso = false){
               let ts = temTime ? Number(times[bk] || 0) : 0;
               let earned = (bit >= 0 && bit < 32 && ((mask >>> bit) & 1) === 1) || temTime;
               const disp = bitObj.display && typeof bitObj.display === 'object' ? bitObj.display : {};
-              const nome = extrairTextoSteam(disp.name) || String(bitObj.name || `Conquista ${bit}`);
+              const apiName = typeof bitObj.name === 'string' ? bitObj.name.trim() : '';
+              const nome = extrairTextoSteam(disp.name) || apiName || `Conquista ${bit}`;
               const desc = extrairTextoSteam(disp.desc);
               const icon = typeof disp.icon === 'string' ? disp.icon.trim() : '';
               const iconGray = typeof disp.icon_gray === 'string' ? disp.icon_gray.trim() : '';
               const hidden = Number(disp.hidden || 0) ? 1 : 0;
               const antIdx = achs.length;
-              const ant = (prevAchs[antIdx] && String(prevAchs[antIdx][0] || '').toLowerCase() === nome.toLowerCase())
-                ? prevAchs[antIdx]
-                : (prevByNome.get(nome.toLowerCase()) || (prevAchs.length === totalBits ? prevAchs[antIdx] : null));
+              const ant = (apiName && prevByApi.get(apiName.toLowerCase()))
+                || (prevAchs[antIdx] && String(prevAchs[antIdx][0] || '').toLowerCase() === nome.toLowerCase() ? prevAchs[antIdx] : null)
+                || prevByNome.get(nome.toLowerCase())
+                || (prevAchs.length === totalBits ? prevAchs[antIdx] : null);
               if (!earned && ant && ant[5]) {
                 earned = true;
                 ts = Number(ant[6] || 0);
@@ -734,7 +776,9 @@ async function processarArquivosSteam(arquivos, silencioso = false){
                 done++;
                 if (ts > ult) ult = ts;
               }
-              achs.push([nome, desc, icon, iconGray, hidden, earned ? 1 : 0, ts]);
+              const row = [nome, desc, icon, iconGray, hidden, earned ? 1 : 0, ts];
+              if (apiName) { row.push('', apiName); }
+              achs.push(row);
             }
           }
         }
@@ -1115,15 +1159,18 @@ function extrairConquistasDeHTMLSteam(html, appId, nomeFallback = ''){
     if (!g || g.archived || !Array.isArray(g.achievements)) continue;
     for (const a of g.achievements) {
       if (!a || a.archived) continue;
-      achs.push([
-        String(a.name || a.api_name || 'Conquista').trim(),
+      const apiName = typeof a.api_name === 'string' ? a.api_name.trim() : '';
+      const row = [
+        String(a.name || apiName || 'Conquista').trim(),
         String(a.description || '').trim(),
         String(a.icon_achieved || '').trim(),
         String(a.icon_unachieved || '').trim(),
         a.hidden ? 1 : 0,
         0,
         0
-      ]);
+      ];
+      if (apiName) row.push('', apiName);
+      achs.push(row);
     }
   }
   return {nome: nome || `App ${appId}`, achs};
@@ -1145,13 +1192,19 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
   }
   const anterior = conquistasMapaRaw()[sid];
   const prevAchs = (anterior && Array.isArray(anterior.achs)) ? anterior.achs : [];
+  const prevByApi = new Map();
   const prevByNome = new Map();
-  prevAchs.forEach(a => { if (a && a[0]) prevByNome.set(String(a[0]).toLowerCase(), a); });
+  prevAchs.forEach(a => {
+    if (a && typeof a[8] === 'string' && a[8].trim()) prevByApi.set(a[8].trim().toLowerCase(), a);
+    if (a && a[0]) prevByNome.set(String(a[0]).toLowerCase(), a);
+  });
   let done = 0, ult = Number(anterior?.ult || 0);
   const achs = parsed.achs.map((a, idx) => {
-    const ant = (prevAchs[idx] && String(prevAchs[idx][0] || '').toLowerCase() === a[0].toLowerCase())
-      ? prevAchs[idx]
-      : (prevByNome.get(a[0].toLowerCase()) || (prevAchs.length === parsed.achs.length ? prevAchs[idx] : null));
+    const ak = typeof a[8] === 'string' && a[8].trim() ? a[8].trim().toLowerCase() : '';
+    const ant = (ak && prevByApi.get(ak))
+      || (prevAchs[idx] && String(prevAchs[idx][0] || '').toLowerCase() === a[0].toLowerCase() ? prevAchs[idx] : null)
+      || prevByNome.get(a[0].toLowerCase())
+      || (prevAchs.length === parsed.achs.length ? prevAchs[idx] : null);
     if (ant && ant[5]) {
       a[5] = 1;
       a[6] = Number(ant[6] || 0);
@@ -1182,7 +1235,7 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
   const desbloqFinal = achsFinais.filter(a => a && a[5]).length;
   const doneFinal = Math.max(Number(mesclado.done || 0), desbloqFinal);
   const doneAnterior = Number(anterior?.done || 0);
-  if (doneAnterior > 0 && desbloqFinal < doneAnterior) {
+  if (doneAnterior > 0 && desbloqFinal === 0) {
     return {ok: false, msg: `Você já tem ${doneAnterior}/${anterior.tot} em “${nomeFinal}”, mas a lista completa ainda não sincronizou neste aparelho. Abra o Hub no PC uma vez pra ele enviar a lista — não sobrescrevi seu progresso.`};
   }
   if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
@@ -1344,7 +1397,12 @@ function autoVincularConquistasExatas(){
   return cands.length;
 }
 
-function headersPsnWorker(){
+function headersPsnWorker(urlAlvo){
+  const alvo = urlAlvo || conquistasCfg.psnWorker || '';
+  const origAlvo = typeof origemWorkerLocal === 'function' ? origemWorkerLocal(alvo)
+    : (typeof origemWorkerSegura === 'function' ? origemWorkerSegura(alvo) : '');
+  const origConf = typeof obterOrigemConfirmadaWorker === 'function' ? obterOrigemConfirmadaWorker() : '';
+  if (!origAlvo || !origConf || origAlvo !== origConf) return {};
   let k = String(conquistasCfg.psnKey || '').trim();
   if (!k) { try { k = (localStorage.getItem(PSN_KEY_STORAGE) || '').trim(); } catch {} }
   return k ? {'X-Hub-Key': k} : {};
@@ -1387,9 +1445,10 @@ function atualizarStatusPsnUI(){
 }
 
 async function sincronizarPSN(silencioso = false){
-  const workerUrl = String(conquistasCfg.psnWorker || '').trim().replace(/\/+$/, '');
+  const rawWorker = String(conquistasCfg.psnWorker || '').trim().replace(/\/+$/, '');
+  const workerUrl = typeof urlWorkerSegura === 'function' ? urlWorkerSegura(rawWorker) : rawWorker;
   if (!workerUrl) {
-    if (!silencioso) toast('Informe o endereço do Worker Cloudflare nas configurações.');
+    if (!silencioso) toast(rawWorker ? 'O endereço do Worker PlayStation precisa usar https:// (ou localhost).' : 'Informe o endereço do Worker Cloudflare nas configurações.');
     return false;
   }
   if (psnScanInfo.lendo) return false;
@@ -1402,7 +1461,7 @@ async function sincronizarPSN(silencioso = false){
       method: 'GET',
       mode: 'cors',
       cache: 'no-store',
-      headers: headersPsnWorker()
+      headers: headersPsnWorker(workerUrl)
     }, 20000);
     if (!resp.ok || !data || !data.ok) {
       throw new Error(data?.error || `HTTP ${resp.status}`);
@@ -1497,9 +1556,10 @@ async function atualizarNpssoPSN(){
   const nInp = document.getElementById('psn-npsso-inp');
   const btn = document.getElementById('psn-npsso-btn');
   const hint = document.getElementById('psn-npsso-hint');
-  const workerUrl = String(uInp?.value || conquistasCfg.psnWorker || '').trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//i.test(workerUrl)) {
-    toast('Informe a URL do Worker PSN acima primeiro.');
+  const rawWorker = String(uInp?.value || conquistasCfg.psnWorker || '').trim().replace(/\/+$/, '');
+  const workerUrl = typeof urlWorkerSegura === 'function' ? urlWorkerSegura(rawWorker) : rawWorker;
+  if (!workerUrl) {
+    toast(rawWorker ? 'O Worker PSN precisa usar https:// (ou localhost).' : 'Informe a URL do Worker PSN acima primeiro.');
     uInp?.focus();
     return;
   }
@@ -1507,6 +1567,7 @@ async function atualizarNpssoPSN(){
   let mudouCfg = false;
   if (workerUrl !== conquistasCfg.psnWorker) { conquistasCfg.psnWorker = workerUrl; mudouCfg = true; }
   if (kRaw && kRaw !== conquistasCfg.psnKey) { conquistasCfg.psnKey = kRaw; mudouCfg = true; }
+  if (typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker(workerUrl);
   try {
     if (kRaw) localStorage.setItem(PSN_KEY_STORAGE, kRaw);
   } catch {}
@@ -1532,7 +1593,7 @@ async function atualizarNpssoPSN(){
       method: 'POST',
       mode: 'cors',
       cache: 'no-store',
-      headers: {'Content-Type': 'application/json', ...headersPsnWorker()},
+      headers: {'Content-Type': 'application/json', ...headersPsnWorker(workerUrl)},
       body: JSON.stringify({npsso})
     }, 15000);
     const data = await resp.json().catch(() => null);
@@ -1554,9 +1615,10 @@ async function atualizarNpssoPSN(){
 
 async function buscarTrofeusPsnPorId(psnKey){
   const sid = String(psnKey || '');
-  const workerUrl = String(conquistasCfg.psnWorker || '').trim().replace(/\/+$/, '');
+  const rawWorker = String(conquistasCfg.psnWorker || '').trim().replace(/\/+$/, '');
+  const workerUrl = typeof urlWorkerSegura === 'function' ? urlWorkerSegura(rawWorker) : rawWorker;
   if (!workerUrl) {
-    return {ok: false, sid, erro: 'Configure o Worker PlayStation nas configurações.', authErro: false};
+    return {ok: false, sid, erro: rawWorker ? 'O Worker PSN precisa usar https:// (ou localhost).' : 'Configure o Worker PlayStation nas configurações.', authErro: false};
   }
   const ent = conquistasMapaRaw()[sid];
   const nome = ent?.n || idPsnLimpo(sid);
@@ -1566,7 +1628,7 @@ async function buscarTrofeusPsnPorId(psnKey){
       method: 'GET',
       mode: 'cors',
       cache: 'no-store',
-      headers: headersPsnWorker()
+      headers: headersPsnWorker(workerUrl)
     }, 15000);
     if (!resp.ok || !data || !data.ok) {
       const msg = data?.error || `HTTP ${resp.status}`;
@@ -1605,8 +1667,8 @@ async function buscarTrofeusPsnPorId(psnKey){
     const achsFinais = (typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null) || achs;
     const doneCur = toInt(cur.done);
     const desbloqFinais = Array.isArray(achsFinais) ? achsFinais.filter(a => a && a[5]).length : 0;
-    if (doneCur > 0 && (!Array.isArray(achsFinais) || !achsFinais.length || desbloqFinais < doneCur)) {
-      return {ok: false, sid, erro: 'Lista parcial da PSN não substituiu progresso existente.', authErro: false};
+    if (doneCur > 0 && (!Array.isArray(achsFinais) || !achsFinais.length || desbloqFinais === 0)) {
+      return {ok: false, sid, erro: 'Lista zerada da PSN não substituiu progresso existente.', authErro: false};
     }
     return {ok: true, sid, novo: mesclado, achs: achsFinais};
   } catch (err) {
@@ -1668,7 +1730,8 @@ function pendentesListaConquistas(){
     if (removidos[appId] || !ent || !Number(ent.tot || 0)) continue;
     const psn = ehJogoPsn(appId);
     const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
-    if (temLista && (!psn || ent.achs.length >= Number(ent.tot || 0))) continue;
+    const desbloqLista = temLista ? ent.achs.filter(a => a && a[5]).length : 0;
+    if (temLista && (!psn || (ent.achs.length >= Number(ent.tot || 0) && desbloqLista >= Number(ent.done || 0)))) continue;
     if (psn && !temWorkerPsn) continue;
     if (!psn && Number(ent.done || 0) > 0) continue;
     const jogo = jogoPorSteamId(appId);
@@ -1889,9 +1952,11 @@ async function sincronizacaoUniversalConquistas(){
 function desconectarPSN(){
   conquistasCfg.psnWorker = '';
   conquistasCfg.psnKey = '';
+  if (typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker('');
   try {
     localStorage.removeItem(PSN_KEY_STORAGE);
     localStorage.removeItem(PSN_LAST_SYNC_KEY);
+    localStorage.removeItem('hub-psn-key-origin-v1');
   } catch {}
   const uInp = document.getElementById('psn-worker-url');
   const kInp = document.getElementById('psn-worker-key');
@@ -2816,14 +2881,16 @@ async function iniciarConquistasSteam(){
   }
   document.getElementById('psn-sync-btn')?.addEventListener('click', () => {
     const uRaw = (document.getElementById('psn-worker-url')?.value || '').trim().replace(/\/+$/, '');
+    const uSeg = typeof urlWorkerSegura === 'function' ? urlWorkerSegura(uRaw) : uRaw;
     const kRaw = (document.getElementById('psn-worker-key')?.value || '').trim();
-    if (!/^https?:\/\//i.test(uRaw)) {
-      toast('Informe a URL completa do Worker (https://…).');
+    if (!uSeg) {
+      toast('Informe a URL do Worker com https:// (ou http://localhost).');
       document.getElementById('psn-worker-url')?.focus();
       return;
     }
-    conquistasCfg.psnWorker = uRaw;
+    conquistasCfg.psnWorker = uSeg;
     conquistasCfg.psnKey = kRaw;
+    if (typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker(uSeg);
     try {
       if (kRaw) localStorage.setItem(PSN_KEY_STORAGE, kRaw);
       else localStorage.removeItem(PSN_KEY_STORAGE);

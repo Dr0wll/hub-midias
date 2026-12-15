@@ -178,8 +178,9 @@ function normalizarConqCfg(v){
       if (/^https?:\/\//i.test(val)) banners[String(k)] = val;
     }
   }
-  const psnRaw = typeof o.psnWorker === 'string' ? o.psnWorker.trim().replace(/\/+$/, '') : '';
-  const psnWorker = /^https?:\/\//i.test(psnRaw) ? psnRaw : '';
+  const psnWorker = typeof urlWorkerSegura === 'function'
+    ? urlWorkerSegura(o.psnWorker)
+    : ((typeof o.psnWorker === 'string' && (/^https:\/\//i.test(o.psnWorker.trim()) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(o.psnWorker.trim()))) ? o.psnWorker.trim().replace(/\/+$/, '') : '');
   const psnKey = typeof o.psnKey === 'string' ? o.psnKey.trim() : '';
   const prioRaw = String(o.prioridade || 'steam');
   const prioridade = (prioRaw === 'psn' || prioRaw === 'melhor') ? prioRaw : 'steam';
@@ -194,6 +195,29 @@ function normalizarConqCfg(v){
     prioridade
   };
 }
+const PSN_ORIGIN_KEY = 'hub-psn-key-origin-v1';
+function origemWorkerLocal(raw){
+  if (typeof origemWorkerSegura === 'function') return origemWorkerSegura(raw);
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (!/^https:\/\//i.test(s) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(s)) return '';
+  try { return new URL(s).origin.toLowerCase(); } catch { return ''; }
+}
+let psnKeyOrigemConfirmada = '';
+try { psnKeyOrigemConfirmada = (localStorage.getItem(PSN_ORIGIN_KEY) || '').trim().toLowerCase(); } catch {}
+function obterOrigemConfirmadaWorker(){
+  let orig = '';
+  try { orig = (localStorage.getItem(PSN_ORIGIN_KEY) || '').trim().toLowerCase(); } catch {}
+  return orig || psnKeyOrigemConfirmada || '';
+}
+function definirOrigemConfirmadaWorker(url){
+  const orig = url ? origemWorkerLocal(url) : '';
+  psnKeyOrigemConfirmada = orig;
+  try {
+    if (orig) localStorage.setItem(PSN_ORIGIN_KEY, orig);
+    else localStorage.removeItem(PSN_ORIGIN_KEY);
+  } catch {}
+  return orig;
+}
 let conquistasCfg = normalizarConqCfg(lerJSON(CONQ_CFG_KEY, null));
 if (!conquistasCfg.psnKey) {
   try {
@@ -203,6 +227,9 @@ if (!conquistasCfg.psnKey) {
       gravarJSON(CONQ_CFG_KEY, conquistasCfg);
     }
   } catch {}
+}
+if (conquistasCfg.psnKey && conquistasCfg.psnWorker && !obterOrigemConfirmadaWorker()) {
+  definirOrigemConfirmadaWorker(conquistasCfg.psnWorker);
 }
 SYNC_KEYS_LIST = [EDICOES_KEY, NOVOS_KEY, CAPAS_KEY, FONTES_KEY, PERFIL_KEY, COLECOES_KEY, CONQUISTAS_KEY, CONQ_CFG_KEY];
 /* Sincronização segura (js/syncmerge.js): base = última versão comum aos
@@ -238,7 +265,36 @@ function dadosLocaisSync(){
   return JSON.parse(JSON.stringify({edicoes, novos, capas, colecoes, perfil, fontes: configFontes}));
 }
 let syncUltimoLocal = dadosLocaisSync();
+let conqCfgEditadoLocalmente = false;
+function confirmarPersistenciaDadosLocais(){
+  if (typeof chavesNaoPersistidas !== 'function') return true;
+  const pendentes = chavesNaoPersistidas();
+  if (!pendentes.length) return true;
+  const mapaValores = {
+    [EDICOES_KEY]: () => edicoes,
+    [NOVOS_KEY]: () => novos,
+    [CAPAS_KEY]: () => capas,
+    [FONTES_KEY]: () => configFontes,
+    [PERFIL_KEY]: () => perfil,
+    [COLECOES_KEY]: () => colecoes,
+    [CONQUISTAS_KEY]: () => conquistasSync,
+    [CONQ_CFG_KEY]: () => conquistasCfg
+  };
+  for (const k of pendentes) {
+    if (Object.hasOwn(mapaValores, k)) {
+      const val = mapaValores[k]();
+      if (gravarJSON(k, val) === false) return false;
+    } else {
+      return false;
+    }
+  }
+  return chavesNaoPersistidas().length === 0;
+}
 function gravarSyncLocal(){
+  const chavesSync = [SYNC_BASE_KEY, SYNC_BASE_CFG_KEY, SYNC_META_KEY, CONFLITOS_KEY];
+  const antes = chavesSync.map(k => {
+    try { return [k, localStorage.getItem(k)]; } catch { return [k, null]; }
+  });
   try {
     localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(syncBase));
     localStorage.setItem(SYNC_BASE_CFG_KEY, JSON.stringify(syncBaseConqCfg));
@@ -246,7 +302,14 @@ function gravarSyncLocal(){
     localStorage.setItem(CONFLITOS_KEY, JSON.stringify(syncConflitos.slice(-50)));
     return true;
   } catch (err) {
+    for (const [k, oldV] of antes) {
+      try {
+        if (oldV === null) localStorage.removeItem(k);
+        else localStorage.setItem(k, oldV);
+      } catch {}
+    }
     if (typeof registrarErroApp === 'function') registrarErroApp('sync-storage', err);
+    if (typeof window !== 'undefined') window.__erroArmazenamento = 'Armazenamento local cheio (localStorage). Estado de sincronização não salvo.';
     if (typeof syncUltimoErro !== 'undefined') syncUltimoErro = 'Armazenamento local cheio ao salvar estado de sincronização.';
     return false;
   }
@@ -397,6 +460,29 @@ function enviarAgora(){
     );
     const dados = JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
     const enviados = dadosLocaisSync();
+    if (typeof aplicarGuardaEncolhimento === 'function' && syncBase) {
+      const guardaEnv = aplicarGuardaEncolhimento(syncBase, enviados, syncBase, {
+        baseCfg: syncBaseConqCfg,
+        localCfg: cfgSemSegredo,
+        remotoCfg: syncBaseConqCfg || cfgSemSegredo,
+        carimbosLocal: syncCarimbos,
+        chavesCorrompidas: typeof window !== 'undefined' ? window.__chavesCorrompidas : null,
+        cfgEditadoLocalmente: conqCfgEditadoLocalmente,
+        secaoKeys: {edicoes: EDICOES_KEY, novos: NOVOS_KEY, capas: CAPAS_KEY, colecoes: COLECOES_KEY, perfil: PERFIL_KEY, fontes: FONTES_KEY, conquistasCfg: CONQ_CFG_KEY}
+      });
+      if (guardaEnv.alertas.some(a => a.lado === 'local')) {
+        guardaEnv.alertas.forEach(a => {
+          syncConflitos = [...syncConflitos, {caminho: `guarda|${a.secao}|envio`, local: a.qtdLocal, remoto: a.qtdRemoto, vencedor: 'bloqueado', em: agora}].slice(-50);
+        });
+        syncUltimoErro = `Envio bloqueado pela guarda de encolhimento (${guardaEnv.alertas.map(a => a.secao).join(', ')}).`;
+        setStatusFb(syncUltimoErro);
+        setSyncEstado('err', 'Envio bloqueado por segurança');
+        toast('Envio bloqueado: queda brusca de dados detectada. Veja o Diagnóstico.');
+        fbEmVoo = Math.max(0, fbEmVoo - 1);
+        fbEnvioAtivo = false;
+        return;
+      }
+    }
     let assinatura = JSON.stringify({...dados, rev: null});
     dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
     const envioConq = (conqSeparadas && fbConqPronto)
@@ -432,16 +518,30 @@ function enviarAgora(){
       .then(() => {
         if (!mesmoDono()) { finalizarEnvio(); return; }
         enviarAgora._ultimaAssinatura = assinatura;
-        syncUltimoErro = syncUltimoErro.startsWith('Conquistas não enviadas') ? syncUltimoErro : '';
+        if (!confirmarPersistenciaDadosLocais()) {
+          syncUltimoErro = 'Armazenamento local cheio: alteração não persistiu neste aparelho; base de sync não avançada.';
+          setStatusFb(syncUltimoErro);
+          setSyncEstado('err', 'Armazenamento local cheio');
+          finalizarEnvio();
+          return;
+        }
         const prevBase = syncBase;
         const prevBaseCfg = syncBaseConqCfg;
+        const prevUltLocal = syncUltimoLocal;
         syncBase = enviados;
         syncBaseConqCfg = cfgEnviado;
         syncUltimoLocal = enviados;
         if (!gravarSyncLocal()) {
           syncBase = prevBase;
           syncBaseConqCfg = prevBaseCfg;
-          setStatusFb('Aviso: armazenamento local cheio; estado de sync não salvo.');
+          syncUltimoLocal = prevUltLocal;
+          setStatusFb('Armazenamento local cheio: base de sync não avançada.');
+          setSyncEstado('err', 'Armazenamento local cheio');
+          finalizarEnvio();
+          return;
+        }
+        if (!(typeof temErroPersistenciaLocal === 'function' && temErroPersistenciaLocal())) {
+          syncUltimoErro = syncUltimoErro.startsWith('Conquistas não enviadas') ? syncUltimoErro : '';
         }
         if (finalizarEnvio()) return;
         if (fbPendente || fbEmVoo > 0) return;
@@ -499,38 +599,53 @@ function aplicarRemoto(d){
     }
   } catch {}
   if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
-  const limparObj = typeof limparMapaSeguro === 'function' ? limparMapaSeguro : (x => x || {});
-  let remoto = {
-    edicoes: limparObj(d.edicoes, {validarEdicao: true}),
-    novos: (Array.isArray(d.novos) ? d.novos : []).filter(n => n && typeof n === 'object').map(n => ({...n, key: n.key || (n.c + '|' + n.t)})),
-    capas: limparObj(d.capas, {preservarNulos: true}),
-    colecoes: Array.isArray(d.colecoes) ? d.colecoes : [],
-    perfil: limparPerfilMinimo(d.perfil),
-    fontes: d.fontes ? {...configFontes, ...limparObj(d.fontes)} : {...configFontes}
-  };
-  if (d.escalaNotas !== 10) migrarNotasObjeto(remoto.edicoes, remoto.novos);
-  if (typeof migrarIdsDados === 'function') remoto = {...remoto, ...migrarIdsDados(remoto).dados, fontes: remoto.fontes};
-  const local = dadosLocaisSync();
-  const novosSumiu = !!(syncBase && Array.isArray(syncBase.novos) && syncBase.novos.length >= 10 && !local.novos.length && remoto.novos.length > 0);
-  const edicoesSumiu = !!(syncBase && Object.keys(syncBase.edicoes || {}).length >= 10 && !Object.keys(local.edicoes).length && Object.keys(remoto.edicoes).length > 0);
-  const capasSumiu = !!(syncBase && Object.keys(syncBase.capas || {}).length >= 10 && !Object.keys(local.capas).length && Object.keys(remoto.capas).length > 0);
-  const remotoZeradoSuspeito = !!(local.novos.length >= 10 && remoto.novos.length === 0 && Object.keys(remoto.edicoes || {}).length === 0);
-  let base = syncBase || null;
-  if (novosSumiu || remotoZeradoSuspeito) {
-    base = null;
-    if (remotoZeradoSuspeito) {
-      syncUltimoErro = 'Documento remoto veio vazio; biblioteca local preservada.';
-      toast('Documento remoto veio vazio — biblioteca local preservada.');
-    } else {
-      syncUltimoErro = 'Dados locais pareciam vazios em relação à base; união aplicada para evitar perda.';
-    }
-  } else if (base && (edicoesSumiu || capasSumiu)) {
-    base = {
-      ...base,
-      edicoes: edicoesSumiu ? {} : base.edicoes,
-      capas: capasSumiu ? {} : base.capas
+  let remoto;
+  if (typeof sanitizarDadosEntrada === 'function') {
+    remoto = sanitizarDadosEntrada(d, {fontesBase: configFontes, migrarIds: true}).dados;
+  } else {
+    const limparObj = typeof limparMapaSeguro === 'function' ? limparMapaSeguro : (x => x || {});
+    remoto = {
+      edicoes: limparObj(d.edicoes, {validarEdicao: true}),
+      novos: (Array.isArray(d.novos) ? d.novos : []).filter(n => n && typeof n === 'object').map(n => ({...n, key: n.key || (n.c + '|' + n.t)})),
+      capas: limparObj(d.capas, {preservarNulos: true}),
+      colecoes: Array.isArray(d.colecoes) ? d.colecoes : [],
+      perfil: limparPerfilMinimo(d.perfil),
+      fontes: d.fontes ? {...configFontes, ...limparObj(d.fontes)} : {...configFontes}
     };
-    syncUltimoErro = 'Chave local sumiu/corrompeu; união aplicada na seção afetada.';
+    if (d.escalaNotas !== 10) migrarNotasObjeto(remoto.edicoes, remoto.novos);
+    if (typeof migrarIdsDados === 'function') remoto = {...remoto, ...migrarIdsDados(remoto).dados, fontes: remoto.fontes};
+  }
+  const local = dadosLocaisSync();
+  const remCfgPrelim = d.conquistasCfg ? normalizarConqCfg(d.conquistasCfg) : null;
+  let base = syncBase || null;
+  let baseCfg = syncBaseConqCfg || null;
+  if (typeof aplicarGuardaEncolhimento === 'function') {
+    const guarda = aplicarGuardaEncolhimento(base, local, remoto, {
+      baseCfg,
+      localCfg: conquistasCfg,
+      remotoCfg: remCfgPrelim,
+      carimbosLocal: syncCarimbos,
+      carimbosRemoto: d.syncMeta?.carimbos || {},
+      chavesCorrompidas: typeof window !== 'undefined' ? window.__chavesCorrompidas : null,
+      cfgEditadoLocalmente: conqCfgEditadoLocalmente,
+      secaoKeys: {edicoes: EDICOES_KEY, novos: NOVOS_KEY, capas: CAPAS_KEY, colecoes: COLECOES_KEY, perfil: PERFIL_KEY, fontes: FONTES_KEY, conquistasCfg: CONQ_CFG_KEY}
+    });
+    base = guarda.baseSeguro;
+    baseCfg = guarda.baseCfgSeguro;
+    if (guarda.alertas.length) {
+      const agoraA = agoraSync();
+      guarda.alertas.forEach(a => {
+        syncConflitos = [...syncConflitos, {
+          caminho: `guarda|${a.secao}|encolhimento`,
+          local: a.qtdLocal,
+          remoto: a.qtdRemoto,
+          vencedor: 'protegido',
+          em: agoraA
+        }].slice(-50);
+      });
+      syncUltimoErro = `Guarda de proteção acionada (${guarda.alertas.map(a => a.secao).join(', ')}): dados preservados por união segura.`;
+      toast('Proteção de sincronização acionada: perda brusca bloqueada (detalhes no Diagnóstico).');
+    }
   }
   const mescla = typeof syncMesclar === 'function'
     ? syncMesclar(base, local, remoto, syncCarimbos, d.syncMeta?.carimbos || {}, agoraSync())
@@ -551,7 +666,7 @@ function aplicarRemoto(d){
     capas = dados.capas;
     colecoes = dados.colecoes;
     perfil = limparPerfilMinimo(dados.perfil);
-    configFontes = {...configFontes, ...dados.fontes};
+    configFontes = typeof sanitizarFontes === 'function' ? sanitizarFontes(dados.fontes, configFontes) : {...configFontes, ...dados.fontes};
     normalizarFontes();
     okPersist = [
       gravarJSON(EDICOES_KEY, edicoes),
@@ -572,30 +687,64 @@ function aplicarRemoto(d){
       try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
     }
     if (d.conquistasCfg) {
+      const workerAntes = conquistasCfg.psnWorker || '';
+      const origAntes = origemWorkerLocal(workerAntes);
+      const rawWorkerRem = typeof d.conquistasCfg.psnWorker === 'string' ? d.conquistasCfg.psnWorker.trim().replace(/\/+$/, '') : '';
+      const remWorkerInseguro = !!(rawWorkerRem && !origemWorkerLocal(rawWorkerRem));
       const psnKeyLocal = conquistasCfg.psnKey || (() => { try { return (localStorage.getItem('hub-psn-key-v1') || '').trim(); } catch { return ''; } })();
-      const remCfg = normalizarConqCfg(d.conquistasCfg);
+      const remCfg = remCfgPrelim || normalizarConqCfg(d.conquistasCfg);
+      if (remWorkerInseguro) {
+        remCfg.psnWorker = workerAntes;
+        syncUltimoErro = 'Endereço Worker PSN inválido recusado (exige https://).';
+      }
       const mescladoCfg = typeof mesclarConqCfg === 'function'
-        ? mesclarConqCfg(syncBaseConqCfg, conquistasCfg, remCfg)
+        ? mesclarConqCfg(baseCfg, conquistasCfg, remCfg)
         : remCfg;
       conquistasCfg = normalizarConqCfg(mescladoCfg);
-      if (psnKeyLocal) conquistasCfg.psnKey = psnKeyLocal;
+      const origDepois = origemWorkerLocal(conquistasCfg.psnWorker);
+      if (origDepois && origDepois !== origAntes && (psnKeyLocal || origAntes)) {
+        const aceitarNovoWorker = typeof confirm === 'function' && confirm(`A sincronização apontou o Worker PlayStation para outro endereço:\n${conquistasCfg.psnWorker}\n\nAceitar este novo Worker? Por segurança, a chave psnKey atual será removida.`);
+        if (!aceitarNovoWorker) {
+          conquistasCfg.psnWorker = workerAntes;
+          if (psnKeyLocal) conquistasCfg.psnKey = psnKeyLocal;
+          syncUltimoErro = 'Troca automática de Worker PSN bloqueada sem sua confirmação.';
+          toast('Troca automática do Worker PSN cancelada; chave preservada.');
+        } else {
+          conquistasCfg.psnKey = '';
+          definirOrigemConfirmadaWorker('');
+          try { localStorage.removeItem('hub-psn-key-v1'); } catch {}
+          toast('Worker PSN alterado — informe a chave novamente se este endereço exigir HUB_KEY.');
+        }
+      } else if (psnKeyLocal) {
+        conquistasCfg.psnKey = psnKeyLocal;
+        if (!obterOrigemConfirmadaWorker() && conquistasCfg.psnWorker) {
+          definirOrigemConfirmadaWorker(conquistasCfg.psnWorker);
+        }
+      }
       if (gravarJSON(CONQ_CFG_KEY, conquistasCfg) === false) okPersist = false;
       const remSem = {...remCfg}; delete remSem.psnKey;
       const atuSem = {...conquistasCfg}; delete atuSem.psnKey;
-      syncBaseConqCfg = remSem;
+      if (okPersist && (!baseCfg || !syncBaseConqCfg || JSON.stringify(baseCfg) === JSON.stringify(syncBaseConqCfg))) {
+        syncBaseConqCfg = remSem;
+      }
       cfgDifere = typeof syncIgual === 'function'
         ? !syncIgual(atuSem, remSem)
         : JSON.stringify(atuSem) !== JSON.stringify(remSem);
     }
   } finally { fbAplicandoRemoto = false; }
   if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();
-  if (okPersist) {
+  const basePersistida = okPersist && confirmarPersistenciaDadosLocais();
+  if (basePersistida) {
     syncBase = remoto;
     syncCarimbos = mescla.carimbos;
     syncUltimoLocal = dadosLocaisSync();
-    gravarSyncLocal();
+    if (!gravarSyncLocal()) {
+      setSyncEstado('err', 'Armazenamento local cheio');
+      return;
+    }
   } else {
     syncUltimoErro = 'Armazenamento local cheio: base de sync mantida para não reverter dados.';
+    setSyncEstado('err', 'Armazenamento local cheio');
   }
   recarregarItens();
   // Se este aparelho guarda listas completas com desbloqueios (o PC que lê a
@@ -616,7 +765,7 @@ function aplicarRemoto(d){
   const achatadoRemoto = typeof syncAchatar === 'function' ? syncAchatar(remoto) : null;
   const difere = !achatadoLocal || achatadoLocal.size !== achatadoRemoto.size ||
     [...achatadoLocal].some(([c, v]) => !syncIgual(v, achatadoRemoto.has(c) ? achatadoRemoto.get(c) : undefined));
-  if (difere || cfgDifere) agendarEnvio();
+  if (basePersistida && (difere || cfgDifere)) agendarEnvio();
 }
 function tentarMigrarConquistasSeparadas(){
   if (!fbDocRef || !fbDocPronto || conqSeparadas || conqMigracaoTentada) return;

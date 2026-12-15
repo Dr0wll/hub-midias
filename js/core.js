@@ -26,11 +26,34 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   window.addEventListener('unhandledrejection', e => registrarErroApp('promise', e?.reason || 'rejeição'));
 }
 const NOVOS_KEY = 'hub-midias-novos-v1', EDICOES_KEY = 'hub-midias-edicoes-v1', STATUS_ANTIGO_KEY = 'hub-midias-status-v1', NOTA_MIG_KEY = 'hub-midias-notas-10-v1';
-function lerJSON(k, d){ try { return JSON.parse(localStorage.getItem(k) || JSON.stringify(d)); } catch(e){ return d; } }
+const _chavesNaoPersistidas = new Set();
+const _chavesCorrompidas = (typeof window !== 'undefined' && window.__chavesCorrompidas instanceof Set)
+  ? window.__chavesCorrompidas
+  : (typeof window !== 'undefined' ? (window.__chavesCorrompidas = new Set()) : new Set());
+function chavesNaoPersistidas(){ return [..._chavesNaoPersistidas]; }
+function temErroPersistenciaLocal(){
+  return _chavesNaoPersistidas.size > 0 || !!(typeof window !== 'undefined' && window.__erroArmazenamento);
+}
+function lerJSON(k, d){
+  let raw = null;
+  try {
+    raw = localStorage.getItem(k);
+    return raw ? JSON.parse(raw) : d;
+  } catch(e) {
+    if (raw) {
+      _chavesCorrompidas.add(k);
+      registrarErroApp('corrompido:' + k, e);
+    }
+    return d;
+  }
+}
 function gravarJSON(k, v){
   try {
     localStorage.setItem(k, JSON.stringify(v));
+    _chavesNaoPersistidas.delete(k);
+    _chavesCorrompidas.delete(k);
   } catch(e) {
+    _chavesNaoPersistidas.add(k);
     registrarErroApp('storage:' + k, e);
     if (typeof window !== 'undefined') window.__erroArmazenamento = 'Armazenamento local cheio (localStorage). Exporte um backup e libere espaço.';
     const agora = Date.now();
@@ -88,11 +111,13 @@ function reconstruirIndiceDlcs(){
   _dlcsPorBaseItems = ITEMS;
 }
 function recarregarItens(){
+  const ed = edicoes && typeof edicoes === 'object' ? edicoes : {};
   ITEMS = (Array.isArray(novos) ? novos : [])
-    .filter(n => n && typeof n === 'object' && typeof n.t === 'string' && n.t.trim() && CATS[n.c])
+    .filter(n => n && typeof n === 'object' && typeof n.t === 'string' && n.t.trim() && Object.hasOwn(CATS, n.c) && n.c !== 'todos')
     .map(n => {
       const key = n.key || (n.c + '|' + n.t);
-      return {...n, ...(edicoes[key] || {}), key, novo: true};
+      const patch = Object.hasOwn(ed, key) && ed[key] && typeof ed[key] === 'object' ? ed[key] : {};
+      return {...n, ...patch, key, novo: true};
     })
     .filter(x => !x.removido);
   reconstruirIndiceDlcs();
@@ -311,7 +336,7 @@ function melhorarUrlCapa(u){
   return s;
 }
 const capaDe = i => melhorarUrlCapa(i.capa || (capas[i.key] && typeof capas[i.key] === 'object' ? capas[i.key].u : (typeof capas[i.key] === 'string' ? capas[i.key] : '')));
-const grupo = i => GRUPO_DE[atual(i)] || 'fila';
+const grupo = i => { const s = atual(i); return Object.hasOwn(GRUPO_DE, s) ? GRUPO_DE[s] : 'fila'; };
 const tipoOf = i => i.c === 'jogo' ? (i.tipo || 'Jogo') : i.tipo;
 const ehDlc = i => !!(i && i.c === 'jogo' && tipoOf(i) === 'DLC');
 const ehEa = i => !!(i && i.c === 'jogo' && atual(i) === 'No aguardo' && i.ea);
@@ -625,7 +650,7 @@ function sincronizarSelect(sel){
   const opts = [...sel.options];
   const idx = sel.selectedIndex >= 0 ? sel.selectedIndex : 0;
   const atualOpt = opts[idx];
-  const corDe = o => (o && o.dataset && o.dataset.cor) || (o ? STATUS_COR[o.textContent] : '');
+  const corDe = o => (o && o.dataset && o.dataset.cor) || (o && Object.hasOwn(STATUS_COR, o.textContent) ? STATUS_COR[o.textContent] : '');
   const cntDe = o => (o && o.dataset && o.dataset.cnt) ? `<span class="csel-cnt">${esc(o.dataset.cnt)}</span>` : '';
   const lblDe = o => (o && o.dataset && o.dataset.label) || (o ? o.textContent : '');
   const corAtual = corDe(atualOpt);
@@ -843,10 +868,11 @@ function definirStatus(key, valor){
   const patch = {s: valor};
   const it = ITEMS.find(x => x.key === key);
   if (!it || atual(it) !== valor) patch.statusEm = Date.now();
-  if (GRUPO_DE[valor] === 'andamento' && it && !it.ini) patch.ini = hojeISO();
-  edicoes[key] = {...(edicoes[key] || {}), ...patch};
+  const grp = Object.hasOwn(GRUPO_DE, valor) ? GRUPO_DE[valor] : '';
+  if (grp === 'andamento' && it && !it.ini) patch.ini = hojeISO();
+  edicoes[key] = {...(Object.hasOwn(edicoes, key) ? edicoes[key] : {}), ...patch};
   gravarEdicoes();
   recarregarItens();
-  feedbackUI(GRUPO_DE[valor] === 'concluido' ? 'concluir' : 'tap');
+  feedbackUI(grp === 'concluido' ? 'concluir' : 'tap');
 }
 
