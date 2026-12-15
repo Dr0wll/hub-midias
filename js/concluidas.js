@@ -351,13 +351,16 @@ function conclClique(e){
    keyAntiga, psnWorker...). Vale pro schema, pro backup e pro envio. */
 const SEGREDO_PERMITIDOS_ENTRADA = new Set(['keyantiga', 'chaveantiga', 'author', 'authors',
   'autor', 'autores', 'psnworker', 'psnid', 'steamid', 'monkey', 'donkey', 'hockey', 'turkey', 'keyboard',
-  'secretaria']);
-/* Rodada 2: allowlist EXATA (authorToken/secretariaToken nao passam),
+  'secretaria', 'ultimoacesso', 'lastaccess', 'accesscount', 'accesslevel', 'nivelacesso', 'temacesso',
+  'refreshrate', 'refreshinterval', 'codename', 'zipcode', 'countrycode', 'codigopostal', 'cookieconsent',
+  'playsession', 'sessionduration', 'isprivate', 'privateprofile', 'secretending', 'palavrachave',
+  'authprovider', 'worldseed', 'publickey', 'shortcutkey', 'tokencount', 'tmdbid', 'gamepass',
+  'seasonpass', 'battlepass']);
+/* Rodada 2/3: allowlist EXATA (authorToken/secretariaToken nao passam),
    acentos normalizados e casamento por segmento camel/snake
-   (sessionId, igdbTok, userPin, otpCode) alem das variantes coladas
-   (authorization, cookie, jwt, psnCookie, tmdb...). As tres copias
-   (concluidas/firebase/syncmerge) sao identicas e testadas na mesma
-   tabela. */
+   (sessionId, igdbTok, userPin, otpCode) alem das variantes coladas e
+   familias cred/sess/login. As tres copias (concluidas/firebase/syncmerge)
+   sao identicas e testadas na mesma tabela. */
 function nomeSegredoEntrada(k){
   if (typeof k !== 'string') return false;
   const semAcento = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -368,15 +371,16 @@ function nomeSegredoEntrada(k){
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
     .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   const segSecretos = new Set(['token', 'secret', 'segredo', 'senha', 'password', 'passwd', 'pwd',
-    'apikey', 'bearer', 'credential', 'credentials', 'credencial', 'credenciais', 'npsso', 'sgdb', 'psnkey',
-    'chave', 'oauth', 'private', 'auth', 'authentication', 'authorization', 'autenticacao', 'autorizacao',
-    'cookie', 'session', 'sessao', 'sessid', 'phpsessid', 'jwt', 'otp', 'pin', 'tok', 'igdb', 'tmdb',
-    'omdb', 'rawg', 'signature', 'sig', 'hmac', 'code', 'verification', 'steamgriddb', 'keyvalue',
-    'passcode', 'passphrase', 'authcode', 'otpcode', 'pincode', 'codigo', 'assinatura', 'totp',
-    'mfa', 'backupcodes', 'recoverycodes', 'seed', 'mnemonic', 'csrf', 'xsrf', 'dsn', 'psk',
-    'cvv', 'iban', 'cpf', 'connectionstring', 'databaseurl', 'redisurl', 'mongouri', 'dbpass',
-    'authenticator', 'autenticador', 'refresh', 'access', 'acesso']);
-  /* Segmento com sufixo numerico (tok2, auth2, jwt2, otp2, key2) conta
+    'apikey', 'bearer', 'credential', 'credentials', 'credencial', 'credenciais', 'cred', 'creds',
+    'npsso', 'sgdb', 'psnkey', 'chave', 'oauth', 'private', 'auth', 'authentication', 'authorization',
+    'autenticacao', 'autorizacao', 'cookie', 'session', 'sessao', 'sessid', 'phpsessid', 'sess', 'login',
+    'pass', 'jwt', 'otp', 'pin', 'tok', 'igdb', 'tmdb', 'omdb', 'rawg', 'signature', 'sig', 'hmac',
+    'code', 'verification', 'steamgriddb', 'keyvalue', 'passcode', 'passphrase', 'authcode', 'otpcode',
+    'pincode', 'codigo', 'assinatura', 'totp', 'mfa', 'backupcodes', 'recoverycodes', 'seed', 'mnemonic',
+    'csrf', 'xsrf', 'dsn', 'psk', 'cvv', 'cvc', 'iban', 'cpf', 'ssn', 'passport', 'passaporte',
+    'certificado', 'certificate', 'cartao', 'keypair', 'connectionstring', 'databaseurl', 'redisurl',
+    'mongouri', 'dbpass', 'authenticator', 'autenticador', 'refresh', 'access', 'acesso']);
+  /* Segmento com sufixo numerico (tok2, auth2, jwt2, otp2, key2, pass1, cred1, login123) conta
      pela base. */
   const baseSeg = s => s.replace(/\d+$/, '');
   if (segmentos.some(s => segSecretos.has(s) || segSecretos.has(baseSeg(s)))) return true;
@@ -389,17 +393,33 @@ function nomeSegredoEntrada(k){
     'accesskey', 'masterkey', 'encryptionkey', 'signingkey', 'authkey', 'workerkey', 'codigoacesso',
     'assinatura', 'backupcodes', 'recoverycodes', 'mnemonic', 'walletseed', 'connectionstring',
     'databaseurl', 'redisurl', 'mongouri', 'codigo', 'semente', 'autenticador', 'verificacao',
-    'webhook', 'palavrapasse', 'linkmagico', 'magiclink', 'resetlink', 'dadosbancarios',
-    'cartaocredito', 'numerocartao', 'authenticator', 'loginsecure'].some(x => norm.includes(x))) return true;
-  if (['auth', 'private', 'jwt', 'otp', 'pwd', 'pin', 'sig', 'code', 'hmac',
-    'auth2', 'jwt2', 'otp2', 'tok2', 'key2', 'codigo', 'totp', 'mfa', '2fa', 'seed',
-    'csrf', 'xsrf', 'dsn', 'psk', 'cvv', 'iban', 'cpf', 'acesso', 'pass', 'key', 'secure',
-    'refresh', 'access'].includes(norm)) return true;
-  /* Colado sem separador: radical curto + value/code/id, sufixo key. */
-  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pass|key|acesso|access|refresh|login|senha|chave|codigo)(value|valor|code|id)$/.test(norm)) return true;
+    'webhook', 'palavrapasse', 'palavradepasse', 'linkmagico', 'magiclink', 'resetlink', 'reseturl',
+    'recoveryurl', 'signedurl', 'presignedurl', 'steamguard', 'dadosbancarios', 'cartaocredito',
+    'creditcard', 'cardnumber', 'numerocartao', 'bankaccount', 'keypair', 'certificado', 'cartao',
+    'passaporte', 'passport', 'authenticator', 'loginsecure'].some(x => norm.includes(x))) return true;
+  if (/^(auth|private|jwt|otp|pwd|pin|sig|code|hmac|tok|key|pass|cred|sess|login|totp|mfa|seed|csrf|xsrf|dsn|psk|cvv|cvc|iban|cpf|ssn|acesso|access|refresh|codigo|secure)\d*$/.test(norm)) return true;
+  if (['2fa'].includes(norm)) return true;
+  /* Colado sem separador: radical curto + value/valor/code/id (ou inverso), sufixo key. */
+  if (/^(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)(value|valor|code|id)$/.test(norm)) return true;
+  if (/^(value|valor)(auth|jwt|otp|pin|sig|code|private|tok|hmac|secret|token|pwd|pass|key|acesso|access|refresh|login|senha|chave|codigo|cred|sess)$/.test(norm)) return true;
   if (norm.length > 3 && norm.endsWith('key')
       && !['hotkey', 'monkey', 'donkey', 'hockey', 'turkey'].includes(norm)) return true;
   return false;
+}
+function limparValoresSegredoEntrada(texto){
+  if (typeof texto !== 'string' || !texto) return texto;
+  return texto
+    .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[oculto]')
+    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[oculto]')
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[oculto]')
+    .replace(/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g, '[oculto]')
+    .replace(/\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}\b/g, '[oculto]')
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g, '[oculto]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, '[oculto]')
+    .replace(/\bAIza[0-9A-Za-z_-]{30,}\b/g, '[oculto]')
+    .replace(/\bAKIA[0-9A-Z]{16}\b/g, '[oculto]')
+    .replace(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, '[oculto]')
+    .replace(/\b(token|api_?key|secret|password|senha|npsso|psn_?key|sgdb_?key|access_?token|refresh_?token|auth_?token|session_?id|cred|login_?secure)\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{8,}["']?/gi, '$1=[oculto]');
 }
 /* URL conhecida (psnWorker/banner/capa/video) com userinfo ou parametro
    sensivel (?api_key=) nao vaza: limpa userinfo, parametros sensiveis e
@@ -407,16 +427,16 @@ function nomeSegredoEntrada(k){
 function limparUrlSegredoEntrada(v){
   if (typeof v !== 'string') return v;
   const limparUma = (s) => {
-    let out = s.replace(/^(https?:\/\/)[^\/@?#]*@/i, '$1');
+    let out = s.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^\/@?#]*@/i, '$1');
     const hashIdx = out.indexOf('#');
     let fragmento = '';
     if (hashIdx >= 0) { fragmento = out.slice(hashIdx); out = out.slice(0, hashIdx); }
     const qIdx = out.indexOf('?');
     let query = '';
     if (qIdx >= 0) { query = out.slice(qIdx + 1); out = out.slice(0, qIdx); }
-    /* Segmento de path com segredo (token=..., /auth/<valor longo>):
+    /* Segmento de path com segredo (token=..., /auth/<valor>, /otp/123456):
        remove o segmento sem mutilar o resto da URL. */
-    out = out.replace(/^(https?:\/\/[^/]+)(\/.*)?$/i, (m, origem, caminho) => {
+    out = out.replace(/^([a-z][a-z0-9+.-]*:\/\/[^/]+)(\/.*)?$/i, (m, origem, caminho) => {
       if (!caminho) return origem;
       const segs = caminho.split('/');
       const limpos = [];
@@ -426,7 +446,8 @@ function limparUrlSegredoEntrada(v){
         try { dec = decodeURIComponent(seg); } catch {}
         const eq = dec.indexOf('=');
         if (eq > 0 && nomeSegredoEntrada(dec.slice(0, eq))) continue;
-        if ((nomeSegredoEntrada(dec) || /^(reset|confirm|confirmar|redefinir|recuperar|magic|verify)$/i.test(dec)) && segs[i + 1] && segs[i + 1].length >= 8) { i++; continue; }
+        const minSeg = /^(otp|pin|token|auth|totp|mfa|code|codigo)$/i.test(dec) ? 6 : 8;
+        if ((nomeSegredoEntrada(dec) || /^(reset|confirm|confirmar|redefinir|recuperar|magic|verify|login|cred|sess|convite|invite)$/i.test(dec)) && segs[i + 1] && segs[i + 1].length >= minSeg) { i++; continue; }
         limpos.push(seg);
       }
       return origem + limpos.join('/');
@@ -445,24 +466,26 @@ function limparUrlSegredoEntrada(v){
       });
       if (params.length) out = out + '?' + params.join('&');
     }
-    if (fragmento && (/(?:token|secret|api_?key|auth|password|session|cookie|jwt|otp|pin|chave|credential|signature|sig|code|hmac|sess|senha|segredo|codigo|sessao|assinatura|credencial|acesso|verificacao|authenticator|refresh|access|loginsecure|steamloginsecure|(?:key|pass|acesso|access|auth|token|secret|senha|chave|codigo|refresh|login)(?:valor|value))=/i.test(fragmento)
-        || /^#\/?(?:reset|token|auth|senha|password|recovery|confirm|verify|magic|login|redefinir|confirmar|recuperar|segredo|codigo|refresh|access|authenticator)\/[A-Za-z0-9._~%+-]{8,}/i.test(fragmento))) {
+    if (fragmento && (/(?:token|secret|api_?key|auth|password|session|cookie|jwt|otp|pin|chave|credential|signature|sig|code|hmac|sess|cred|senha|segredo|codigo|sessao|assinatura|credencial|acesso|verificacao|authenticator|refresh|access|loginsecure|steamloginsecure|convite|invite|(?:key|pass|acesso|access|auth|token|secret|senha|chave|codigo|refresh|login|cred|sess)(?:valor|value))=/i.test(fragmento)
+        || /^#\/?(?:otp|pin|token|auth|totp|mfa|code|codigo)\/[A-Za-z0-9._~%+-]{6,}/i.test(fragmento)
+        || /^#\/?(?:reset|senha|password|recovery|confirm|verify|magic|login|cred|sess|convite|invite|redefinir|confirmar|recuperar|segredo|refresh|access|authenticator)\/[A-Za-z0-9._~%+-]{8,}/i.test(fragmento))) {
       fragmento = '';
     }
     return out + fragmento;
   };
   const s = v.trim();
-  if (/^https?:\/\//i.test(s) && !/\s/.test(s)) return limparUma(s);
+  if (/^[a-z][a-z0-9+.-]*:\/\/[^\s]+$/i.test(s)) return limparValoresSegredoEntrada(limparUma(s));
   /* URL embutida em texto livre (nota) ou protocol-relative: limpa so
      os parametros/segmentos sensiveis, sem mutilar a nota legitima. */
-  return v.replace(/(https?:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar)[=\/][^\s"'<>]*))/gi, m => {
+  const urlsLimpas = v.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+|\/\/[^\s"'<>]+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s"'<>]*)?(?:[?#][^\s"'<>]*|\/(?:auth|token|reset|senha|segredo|codigo|redefinir|confirmar|recuperar|login|cred|sess|convite|invite|otp|pin)[=\/][^\s"'<>]*))/gi, m => {
     const pont = /[.,;)\]]+$/.exec(m);
     const sufixo = pont ? pont[0] : '';
     const corpo = sufixo ? m.slice(0, -sufixo.length) : m;
     const limpa = corpo.startsWith('//') ? '//' + limparUma('https:' + corpo).slice(8)
-      : (/^https?:\/\//i.test(corpo) ? limparUma(corpo) : limparUma('https://' + corpo).slice(8));
+      : (/^[a-z][a-z0-9+.-]*:\/\//i.test(corpo) ? limparUma(corpo) : limparUma('https://' + corpo).slice(8));
     return limpa + sufixo;
   });
+  return limparValoresSegredoEntrada(urlsLimpas);
 }
 function corteBemFormadoEntrada(s){
   return typeof s.toWellFormed === 'function' ? s.toWellFormed()
@@ -623,7 +646,8 @@ function clonarCampoSeguro(v, prof = 0, orcamento = {restante: 8192}){
   if (prof >= 12 || typeof v !== 'object' || orcamento.restante <= 0) return undefined;
   if (Array.isArray(v)) {
     const out = [];
-    if (v.length > 200) return undefined;
+    if (v.length > 200 || orcamento.restante < 32) return undefined;
+    orcamento.restante -= 32;
     for (const el of v) {
       if (orcamento.restante <= 0) break;
       const cl = clonarCampoSeguro(el, prof + 1, orcamento);
@@ -631,6 +655,8 @@ function clonarCampoSeguro(v, prof = 0, orcamento = {restante: 8192}){
     }
     return out;
   }
+  if (orcamento.restante < 32) return undefined;
+  orcamento.restante -= 32;
   const out = {};
   let n = 0;
   for (const [ck, cv] of Object.entries(v)) {
