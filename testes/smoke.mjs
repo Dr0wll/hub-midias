@@ -18,6 +18,32 @@ async function rodarTestes(){
   console.log(`\n${passaram} testes passaram${process.exitCode ? ' (com falhas acima)' : ''}.`);
 }
 
+/* Validação igual à do Firestore real: set/batch com array aninhado
+   direto, undefined, NaN/Infinity ou função é RECUSADO pelo SDK
+   (invalid-argument) — foi assim que perfil.naoDuplicados [[...]]
+   travou o sync verde nos testes. Todo fake de escrita usa isto. */
+function validarFirestoreFake(v, caminho = 'documento'){
+  const invalido = detalhe => {
+    const e = new Error(`Function DocumentReference.set() called with invalid data. ${detalhe} (found in ${caminho})`);
+    e.code = 'invalid-argument';
+    throw e;
+  };
+  const andar = (x, dentroDeArray) => {
+    if (x === undefined) invalido('Unsupported field value: undefined');
+    if (typeof x === 'function' || typeof x === 'symbol') invalido('Unsupported field value: function');
+    if (typeof x === 'number' && !Number.isFinite(x)) invalido('Unsupported field value: NaN/Infinity');
+    if (x instanceof Date && !Number.isFinite(x.getTime())) invalido('Unsupported field value: invalid Date');
+    if (Array.isArray(x)) {
+      if (dentroDeArray) invalido('Nested arrays are not supported');
+      x.forEach(el => andar(el, true));
+    } else if (x && typeof x === 'object') {
+      Object.values(x).forEach(val => andar(val, false));
+    }
+  };
+  andar(v, false);
+  return v;
+}
+
 /* 1. Sintaxe de todos os JS e referências do index.html */
 teste('sintaxe de todos os arquivos JS', () => {
   const arquivos = [
@@ -446,7 +472,7 @@ teste('G2: firebase.js bloqueia envio com snapshot de cache, limita relogioOffse
   let conqOpts = null;
   let itensOpts = null;
   const fakeDocRef = {
-    set: async () => { setCalls++; },
+    set: async d => { validarFirestoreFake(d); setCalls++; },
     onSnapshot: (opts, cb) => {
       if (typeof opts === 'function') { onDocSnap = opts; docOpts = null; }
       else { docOpts = opts; onDocSnap = cb; }
@@ -460,7 +486,7 @@ teste('G2: firebase.js bloqueia envio com snapshot de cache, limita relogioOffse
         else { onConqSnap = fn; conqOpts = o; }
         return () => {};
       },
-      doc: () => ({set: async () => {}, delete: async () => {}})
+      doc: () => ({set: async d => { validarFirestoreFake(d); }, delete: async () => {}})
     })
   };
   ctx.__set({fbDb: {collection: () => ({doc: () => fakeDocRef})}});
@@ -985,7 +1011,7 @@ teste('INV-2: persistencia antes da base impede reversao em quota cheia e mantem
 
   const baseInicial = {edicoes: {m1: {s: 'Jogando'}}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}], capas: {}, colecoes: [], perfil: {}, fontes: {}};
   const setCalls = [];
-  const fakeDocRef = {set: async dados => { setCalls.push(dados); }};
+  const fakeDocRef = {set: async dados => { validarFirestoreFake(dados); setCalls.push(dados); }};
   ctx.eval?.('');
   vm.runInContext(`
     fbDocRef = __tmpDocRef;
@@ -1247,7 +1273,7 @@ teste('CRIT-1: carimbo cunhado pela corrupcao + carimbo historico nao furam guar
   // (b) novos evictado [] + 1 edicao offline + registrarCarimbosLocais NAO pode cunhar tombstones falsos nem liberar enviarAgora
   let setCalls = 0;
   ctx.__set({
-    fbDocRef: {set: async () => { setCalls++; }},
+    fbDocRef: {set: async d => { validarFirestoreFake(d); setCalls++; }},
     fbDocPronto: true,
     fbUidAtual: 'u1',
     syncBase: {edicoes: structuredClone(baseEd), novos: structuredClone(baseNovos), capas: {}, colecoes: [], perfil: {}, fontes: {}},
@@ -1496,7 +1522,7 @@ teste('CRIT-1b: exclusao legitima (incremental e em massa com destrave) sincroni
   let setCalls = 0;
   const ctx = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: msg => { throw new Error('nao devia pedir destrave: ' + msg); }});
   ctx.__set({
-    fbDocRef: {set: async () => { setCalls++; }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); setCalls++; }}, fbDocPronto: true, fbUidAtual: 'u1',
     syncBase: base(), syncUltimoLocal: base(),
     novos: structuredClone(baseNovos), edicoes: structuredClone(baseEd),
     colecoes: structuredClone(base().colecoes), perfil: structuredClone(base().perfil), configFontes: structuredClone(base().fontes),
@@ -1523,7 +1549,7 @@ teste('CRIT-1b: exclusao legitima (incremental e em massa com destrave) sincroni
     let prompts = 0, sets = 0;
     const ctx2 = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => { prompts++; return aceita; }});
     ctx2.__set({
-      fbDocRef: {set: async () => { sets++; }}, fbDocPronto: true, fbUidAtual: 'u1',
+      fbDocRef: {set: async d => { validarFirestoreFake(d); sets++; }}, fbDocPronto: true, fbUidAtual: 'u1',
       syncBase: base(), syncUltimoLocal: base(),
       novos: structuredClone(baseNovos), edicoes: structuredClone(baseEd),
       colecoes: structuredClone(base().colecoes), perfil: {}, configFontes: {},
@@ -1571,7 +1597,7 @@ teste('FINAL-1: destrave viaja no payload (dois aparelhos) e carimba so a secao 
   const localA = base(); localA.novos = structuredClone(baseNovos.slice(0, 2));
   localA.edicoes.k0 = {s: 'Jogando', n: 9}; // divergencia antiga em secao NAO alertada
   ctxA.__set({
-    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
     syncBase: base(), syncUltimoLocal: structuredClone(localA),
     novos: structuredClone(localA.novos), edicoes: structuredClone(localA.edicoes),
     colecoes: [], perfil: {}, configFontes: {},
@@ -1605,7 +1631,7 @@ teste('FINAL-2: conquistasCfg no destrave (brusco e incremental) nao trava nem r
   let payload = null, prompts = 0;
   const ctxA = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => { prompts++; return true; }});
   ctxA.__set({
-    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
     syncBase: dadosBase(), syncUltimoLocal: dadosBase(), syncBaseConqCfg: structuredClone(cfgCheia),
     syncUltimoCfg: structuredClone(cfgCheia), conquistasCfg: structuredClone(cfgVazia),
     novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}], edicoes: {m1: {s: 'Jogando'}},
@@ -1632,7 +1658,7 @@ teste('FINAL-2: conquistasCfg no destrave (brusco e incremental) nao trava nem r
   let sets = 0;
   const ctxC = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => { throw new Error('incremental nao pede destrave'); }});
   ctxC.__set({
-    fbDocRef: {set: async () => { sets++; }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); sets++; }}, fbDocPronto: true, fbUidAtual: 'u1',
     syncBase: dadosBase(), syncUltimoLocal: dadosBase(), syncBaseConqCfg: structuredClone(cfgCheia),
     syncUltimoCfg: structuredClone(cfgCheia), conquistasCfg: structuredClone(cfgCheia),
     novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}], edicoes: {m1: {s: 'Jogando'}},
@@ -1657,7 +1683,7 @@ teste('FINAL-3: assinatura do destrave e hash dos IDs perdidos e limpa apos envi
   const mk = prefixo => Array.from({length: 12}, (_, i) => ({key: prefixo + i, id: prefixo + i, c: 'jogo', t: 'J' + i}));
   const baseK = {edicoes: {}, novos: mk('k'), capas: {}, colecoes: [], perfil: {}, fontes: {}};
   ctx.__set({
-    fbDocRef: {set: async () => { sets++; }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); sets++; }}, fbDocPronto: true, fbUidAtual: 'u1',
     syncBase: structuredClone(baseK), syncUltimoLocal: {...structuredClone(baseK), novos: mk('k').slice(0, 2)},
     novos: mk('k').slice(0, 2), edicoes: {}, colecoes: [], perfil: {}, configFontes: {},
     syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
@@ -1740,6 +1766,7 @@ function fakeColItens(store, ops, negar){
   return {
     doc: docId => ({
       set: async d => {
+        validarFirestoreFake(d);
         if (negar) { const e = new Error('Missing or insufficient permissions'); e.code = 'permission-denied'; throw e; }
         ops.push(docId);
         store.set(docId, structuredClone(d));
@@ -1789,7 +1816,7 @@ teste('ITEM-2: migração legado->itens sem perda, principal leve e segundo envi
   let payload = null;
   const ctxA = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
   ctxA.__set({
-    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
     fbItensCol: fakeColItens(store, ops), fbItensPronto: true,
     ultimoPrincipalRemoto: {escalaNotas: 10, esquema: 2, ...estado(), conquistasCfg: {}, syncMeta: {carimbos: {}}},
     syncBase: estado(), syncUltimoLocal: estado(),
@@ -1830,7 +1857,7 @@ teste('ITEM-3: dois aparelhos — editar e excluir propagam, só mudados são es
   const ctxA = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
   const estA = mk();
   ctxA.__set({
-    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
     fbItensCol: fakeColItens(store, ops), fbItensPronto: true,
     ultimoPrincipalRemoto: {escalaNotas: 10, esquema: 2, ...mk(), conquistasCfg: {}, syncMeta: {carimbos: {}}},
     syncBase: mk(), syncUltimoLocal: mk(),
@@ -1856,7 +1883,7 @@ teste('ITEM-3: dois aparelhos — editar e excluir propagam, só mudados são es
   const ctxB = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
   const estB = mk();
   ctxB.__set({
-    fbDocRef: {set: async () => {}}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
     fbItensCol: fakeColItens(store, ops), fbItensPronto: true,
     ultimoPrincipalRemoto: payload,
     syncBase: mk(), syncUltimoLocal: mk(),
@@ -1882,7 +1909,7 @@ teste('ITEM-4: regras negadas = fallback legado íntegro (migração e já separ
   const ctx = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
   const est = estado();
   ctx.__set({
-    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
     fbItensCol: fakeColItens(store, ops, true), fbItensPronto: true,
     ultimoPrincipalRemoto: {escalaNotas: 10, esquema: 2, ...estado(), conquistasCfg: {}, syncMeta: {carimbos: {}}},
     syncBase: estado(), syncUltimoLocal: estado(),
@@ -1914,7 +1941,7 @@ teste('ITEM-5: biblioteca de 3.000 itens sem documento perto de 1 MiB, lotes <= 
   ctx.__set({fbDb: {batch: () => {
     const pendentes = [];
     return {
-      set: (ref, doc) => pendentes.push([ref, doc]),
+      set: (ref, doc) => { validarFirestoreFake(doc); pendentes.push([ref, doc]); },
       commit: async () => { lotes.push(pendentes.length); for (const [ref, doc] of pendentes) await ref.set(doc); }
     };
   }}});
@@ -1941,7 +1968,7 @@ teste('ITEM-6: guarda/destrave funcionam sobre o transporte por item', async () 
   let payload = null;
   const ctxA = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
   ctxA.__set({
-    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
     fbItensCol: fakeColItens(store, ops), fbItensPronto: true, itensSeparados: true,
     syncBase: base(), syncUltimoLocal: {...base(), novos: structuredClone(baseNovos.slice(0, 2)),
       edicoes: {k0: {s: 'Jogando', n: 8}, k1: {s: 'Jogando', n: 8}}},
@@ -1970,7 +1997,7 @@ teste('ITEM-6: guarda/destrave funcionam sobre o transporte por item', async () 
   let payload2 = null;
   const ctxC = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => false});
   ctxC.__set({
-    fbDocRef: {set: async d => { payload2 = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    fbDocRef: {set: async d => { validarFirestoreFake(d); payload2 = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
     fbItensCol: fakeColItens(store2, ops2), fbItensPronto: true, itensSeparados: true,
     syncBase: base(), syncUltimoLocal: {...base(), novos: structuredClone(baseNovos.slice(0, 2)),
       edicoes: {k0: {s: 'Jogando', n: 8}, k1: {s: 'Jogando', n: 8}}},
@@ -2064,7 +2091,7 @@ teste('NAODUP-1: marcar some da Saude, terceiro volta a apontar, desfazer volta,
   ];
   assert.equal(ctx.gruposPossiveisDuplicados(itens, undefined).length, 1, 'par mesmo nome+categoria apontado');
   let marcas = ctx.marcarNaoDuplicados(undefined, ['m2', 'm1']);
-  assert.deepEqual(JSON.parse(JSON.stringify(marcas)), [['m1', 'm2']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(marcas)), [{ids: ['m1', 'm2']}]);
   assert.equal(ctx.gruposPossiveisDuplicados(itens, marcas).length, 0, 'marcado some');
   const comTerceiro = [...itens, {key: 'm4', c: 'jogo', t: 'Hades'}];
   const grupos = ctx.gruposPossiveisDuplicados(comTerceiro, marcas);
@@ -2076,12 +2103,13 @@ teste('NAODUP-1: marcar some da Saude, terceiro volta a apontar, desfazer volta,
   // Trio marcado, um excluído: par restante continua coberto e órfão poda.
   const trio = ctx.marcarNaoDuplicados(undefined, ['m1', 'm2', 'm4']);
   assert.equal(ctx.gruposPossiveisDuplicados(itens, trio).length, 0, 'subconjunto do trio nao reaponta');
-  assert.deepEqual(JSON.parse(JSON.stringify(ctx.podarMarcasNaoDuplicados(trio, ['m1', 'm2']))), [['m1', 'm2']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.podarMarcasNaoDuplicados(trio, ['m1', 'm2']))), [{ids: ['m1', 'm2']}]);
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.podarMarcasNaoDuplicados(trio, ['m1']))), [], 'orfao total some');
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.desmarcarNaoDuplicados(trio, ['m1', 'm2']))), [], 'desfazer pelo conjunto podado remove a marca');
   // Entrada maliciosa/quebrada não quebra nem polui.
   assert.equal(ctx.normalizarNaoDuplicados('x'), undefined, 'ausente/invalido = undefined');
-  assert.deepEqual(JSON.parse(JSON.stringify(ctx.normalizarNaoDuplicados([['__proto__', 'm1'], ['m1'], 'lixo', ['m2', 'm1', 'm1']]))), [['m1', 'm2']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.normalizarNaoDuplicados([['__proto__', 'm1'], ['m1'], 'lixo', ['m2', 'm1', 'm1']]))), [{ids: ['m1', 'm2']}], 'legado array-de-arrays le e migra');
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.normalizarNaoDuplicados([{ids: ['m2', 'm1']}]))), [{ids: ['m1', 'm2']}], 'formato canonico {ids}');
   assert.equal({}.polluted, undefined);
 });
 
@@ -2089,7 +2117,7 @@ teste('NAODUP-2: marca sobrevive a sync (mescla), backup round-trip e aparelho a
   const ctx = criarContextoConquistas();
   vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
   vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
-  const marcas = [['m1', 'm2']];
+  const marcas = [{ids: ['m1', 'm2']}];
   // Perfil: presente preserva (mesmo vazio), ausente continua ausente.
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.limparPerfilMinimo({naoDuplicados: marcas}))), {naoDuplicados: marcas});
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.limparPerfilMinimo({naoDuplicados: []}))), {naoDuplicados: []});
@@ -2117,6 +2145,41 @@ teste('NAODUP-2: marca sobrevive a sync (mescla), backup round-trip e aparelho a
   });
   ctx.aplicarRemoto({escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}, syncMeta: {carimbos: {}}});
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.__get('perfil').naoDuplicados)), marcas, 'remoto antigo sem campo nao deleta a marca');
+});
+
+
+teste('NESTED-1: payload real com naoDuplicados legado nao quebra o Firestore (nested arrays)', async () => {
+  // O fake recusa igual ao SDK real.
+  assert.throws(() => validarFirestoreFake({perfil: {naoDuplicados: [['m1', 'm2']]}}), /Nested arrays/);
+  assert.throws(() => validarFirestoreFake({x: undefined}), /undefined/);
+  assert.throws(() => validarFirestoreFake({x: NaN}), /NaN/);
+  const ctx = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  // Estado local legado (formato que travou o sync do Pedro) + campo
+  // desconhecido aninhado: envio real tem que sair valido e sem perda.
+  const estado = () => ({
+    edicoes: {m1: {s: 'Jogando', futuro: [[1, 2]]}}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'Hades'}, {key: 'm2', id: 'm2', c: 'jogo', t: 'Hades'}],
+    capas: {}, colecoes: [{id: 'c1', nome: 'C', itens: ['m1'], futuro: [['x']]}],
+    perfil: {naoDuplicados: [['m2', 'm1']]}, fontes: {}
+  });
+  let payload = null;
+  const est = estado();
+  ctx.__set({
+    fbDocRef: {set: async d => { validarFirestoreFake(d); payload = structuredClone(d); }},
+    fbDocPronto: true, fbUidAtual: 'u1', itensSeparados: false,
+    syncBase: estado(), syncUltimoLocal: estado(),
+    novos: est.novos, edicoes: est.edicoes, capas: {}, colecoes: est.colecoes,
+    perfil: est.perfil, configFontes: {}, syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctx.enviarAgora();
+  await dormir(25);
+  assert.ok(payload, 'payload enviado');
+  assert.deepEqual(payload.perfil.naoDuplicados, [{ids: ['m1', 'm2']}], 'legado migra pro formato canonico no envio');
+  assert.deepEqual(payload.edicoes.m1.futuro, [{itens: [1, 2]}], 'desconhecido aninhado embrulhado, nao derruba o envio');
+  assert.equal(ctx.__get('syncUltimoErro'), '', 'sync volta sozinho, sem erro');
+  // E o formato novo volta lido igual (round-trip remoto -> local).
+  const lido = ctx.limparPerfilMinimo(payload.perfil);
+  assert.deepEqual(JSON.parse(JSON.stringify(lido.naoDuplicados)), [{ids: ['m1', 'm2']}]);
 });
 
 
@@ -2323,7 +2386,7 @@ teste('IDB-4: quota cheia no IDB agenda envio, base nao avanca, recuperacao limp
   assert.equal(ctx.__info.modo, 'indexeddb');
   const setCalls = [];
   ctx.__set({
-    fbDocRef: {set: async dados => { setCalls.push(dados); }},
+    fbDocRef: {set: async dados => { validarFirestoreFake(dados); setCalls.push(dados); }},
     fbDocPronto: false, fbUidAtual: 'u1', syncBase: JSON.parse(JSON.stringify(baseInicial))
   });
   bloquearEdicoes = true;
@@ -2398,7 +2461,7 @@ teste('IDB-7: quota cheia no localStorage agenda envio e erro limpa apos recuper
     idb: null
   });
   assert.equal(ctx.__info.modo, 'localStorage');
-  ctx.__set({fbDocRef: {set: async () => {}}, fbDocPronto: false, fbUidAtual: 'u1'});
+  ctx.__set({fbDocRef: {set: async d => { validarFirestoreFake(d); }}, fbDocPronto: false, fbUidAtual: 'u1'});
   bloquear = true;
   assert.equal(ctx.gravarJSON('hub-midias-edicoes-v1', {m1: {s: 'Zerado'}}), false, 'quota cheia retorna false');
   assert.equal(ctx.__get('fbPendente'), true, 'mesmo assim agenda o envio');
@@ -2693,7 +2756,7 @@ teste('ETAPA2-E: poda de orfaos so com prova (tombstone/registro)', async () => 
     steamLocal: {},
     conquistasCfg: {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam'}
   });
-  const colFake = {doc: () => ({set: async () => {}, delete: async () => {}})};
+  const colFake = {doc: () => ({set: async d => { validarFirestoreFake(d); }, delete: async () => {}})};
   await ctx.enviarConquistasSeparadas(colFake);
   const registro = JSON.parse(store.get('hub-conq-enviadas-v1'));
   assert.equal(Object.hasOwn(registro, 'velho'), false, 'registro orfao podado');
@@ -2707,7 +2770,7 @@ teste('ETAPA2-E: poda de orfaos so com prova (tombstone/registro)', async () => 
     syncBase: {edicoes: {}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'A'}], capas: {}, colecoes: [], perfil: {}, fontes: {}},
     novos: [], edicoes: {}, capas: {}
   });
-  const colItens = {doc: () => ({set: async () => {}, delete: async () => {}})};
+  const colItens = {doc: () => ({set: async d => { validarFirestoreFake(d); }, delete: async () => {}})};
   await ctx2.enviarItensSeparados(colItens,
     {edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}},
     {'novos|m1|__excluido': velho});

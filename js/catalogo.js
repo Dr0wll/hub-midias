@@ -296,7 +296,8 @@ function renderGrid(){
     const porId = new Map(ITEMS.map(i => [String(i.key || i.id), i]));
     const marcasValidas = typeof podarMarcasNaoDuplicados === 'function'
       ? podarMarcasNaoDuplicados(marcasDup, [...porId.keys()]) : [];
-    const marcasCorpo = marcasValidas.map(ids => {
+    const marcasCorpo = marcasValidas.map(marca => {
+      const ids = marca.ids;
       const primeiro = porId.get(ids[0]);
       return `<div class="saude-dup-marca"><span><b>${esc(primeiro?.t || ids[0])}</b><small>${ids.length} mídias marcadas como diferentes</small></span>
         <button type="button" class="btn" data-desfazer-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Desfazer</button></div>`;

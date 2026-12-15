@@ -107,10 +107,12 @@ function migrarIdsDados(dados){
     if (novo.some((k, i) => k !== perfil.revLikes[i])) { perfil.revLikes = novo; mudou = true; }
   }
   if (Array.isArray(perfil.naoDuplicados)) {
-    perfil.naoDuplicados = perfil.naoDuplicados.map(grupo =>
-      Array.isArray(grupo)
-        ? grupo.map(k => (typeof k === 'string' && Object.hasOwn(mapa, k)) ? mapa[k] : k)
-        : grupo);
+    const antes = JSON.stringify(perfil.naoDuplicados);
+    perfil.naoDuplicados = normalizarNaoDuplicados(perfil.naoDuplicados.map(grupo => {
+      const ids = Array.isArray(grupo) ? grupo : (grupo && Array.isArray(grupo.ids) ? grupo.ids : []);
+      return {ids: ids.map(k => (typeof k === 'string' && Object.hasOwn(mapa, k)) ? mapa[k] : k)};
+    })) || [];
+    if (JSON.stringify(perfil.naoDuplicados) !== antes) mudou = true;
   }
   colecoes.forEach(c => {
     if (!c || !Array.isArray(c.itens)) return;
@@ -153,6 +155,9 @@ function garantirIdsEstaveis(){
 /* ---------- "não são duplicados" (Saúde da biblioteca) ----------
    Marca em perfil.naoDuplicados: lista de conjuntos exatos de ids que o
    Pedro confirmou serem mídias diferentes com o mesmo nome+categoria.
+   Formato canônico [{ids: [...]}] — array de arrays ([[...]]) é recusado
+   pelo Firestore ("Nested arrays are not supported") e travava o sync;
+   o formato legado continua sendo LIDO e migra sozinho na normalização.
    Campo AUSENTE = aparelho/backup antigo que não conhece a marca (nunca
    apagar por ausência); lista vazia = desmarcou tudo (propaga). */
 function normalizarNaoDuplicados(v){
@@ -161,22 +166,24 @@ function normalizarNaoDuplicados(v){
   const vistos = new Set();
   const out = [];
   for (const grupo of v.slice(0, 500)) {
-    if (!Array.isArray(grupo)) continue;
-    const ids = [...new Set(grupo
+    const lista = Array.isArray(grupo) ? grupo
+      : (grupo && typeof grupo === 'object' && Array.isArray(grupo.ids) ? grupo.ids : null);
+    if (!lista) continue;
+    const ids = [...new Set(lista
       .filter(x => typeof x === 'string' && x && x.length <= 160 && !proib.has(x)))]
       .sort().slice(0, 50);
     if (ids.length < 2) continue;
     const chave = ids.join('\n');
     if (vistos.has(chave)) continue;
     vistos.add(chave);
-    out.push(ids);
+    out.push({ids});
   }
   return out;
 }
 function grupoCobertoNaoDuplicado(ids, marcas){
   const conjunto = new Set(ids);
   return (normalizarNaoDuplicados(marcas) || [])
-    .some(m => [...conjunto].every(id => m.includes(id)));
+    .some(m => [...conjunto].every(id => m.ids.includes(id)));
 }
 /* Grupos de mesmo nome+categoria ainda apontados: some o conjunto exato
    marcado (ou subconjunto dele, ex.: um do trio foi excluído); um terceiro
@@ -198,20 +205,20 @@ function marcarNaoDuplicados(marcas, ids){
   const atual = normalizarNaoDuplicados(marcas) || [];
   const novo = normalizarNaoDuplicados([ids]) || [];
   if (!novo.length) return atual;
-  if (grupoCobertoNaoDuplicado(novo[0], atual)) return atual;
+  if (grupoCobertoNaoDuplicado(novo[0].ids, atual)) return atual;
   return [...atual, novo[0]];
 }
 function desmarcarNaoDuplicados(marcas, ids){
   const alvo = new Set((Array.isArray(ids) ? ids : []).map(String));
   // Remove a marca que cobre o conjunto exibido (podado de órfãos incluso).
   return (normalizarNaoDuplicados(marcas) || [])
-    .filter(m => ![...alvo].every(id => m.includes(id)));
+    .filter(m => ![...alvo].every(id => m.ids.includes(id)));
 }
 /* Marcas podadas aos ids que ainda existem (órfãs somem da lista de
    desfazer; grupo que cai pra menos de 2 deixa de existir). */
 function podarMarcasNaoDuplicados(marcas, idsExistentes){
   const existem = new Set((idsExistentes || []).map(String));
   return (normalizarNaoDuplicados(marcas) || [])
-    .map(m => m.filter(id => existem.has(id)))
-    .filter(m => m.length >= 2);
+    .map(m => ({ids: m.ids.filter(id => existem.has(id))}))
+    .filter(m => m.ids.length >= 2);
 }

@@ -160,6 +160,35 @@ function preservarDesconhecidosFb(origem, destino, conhecidos, tetoBytes){
   }
   return destino;
 }
+/* Última trava antes de qualquer set/batch no Firestore: o SDK recusa
+   array dentro de array ("Nested arrays are not supported"), undefined,
+   função e NaN/Infinity — um único campo assim (ex.: naoDuplicados
+   legado [[...]] ou campo desconhecido de versão futura) derrubava o
+   envio inteiro pra sempre. Aqui: array aninhado direto vira {itens:[...]}
+   (preserva o dado), undefined/função saem do objeto (null no array),
+   número não-finito vira null, Date inválida vira null. */
+function prepararParaFirestore(v){
+  if (v === null || typeof v === 'boolean' || typeof v === 'string') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (v instanceof Date) return Number.isFinite(v.getTime()) ? v.toISOString() : null;
+  if (Array.isArray(v)) {
+    return v.map(el => {
+      if (Array.isArray(el)) return {itens: prepararParaFirestore(el)};
+      const cl = prepararParaFirestore(el);
+      return cl === undefined ? null : cl;
+    });
+  }
+  if (v && typeof v === 'object') {
+    const out = {};
+    for (const [k, val] of Object.entries(v)) {
+      if (k === '__proto__') continue;
+      const cl = prepararParaFirestore(val);
+      if (cl !== undefined) definirMapaFb(out, k, cl);
+    }
+    return out;
+  }
+  return undefined;
+}
 const CONQUISTAS_KEY = 'hub-midias-conquistas-v1';
 const _achsDecodeCache = new Map();
 function decodificarAchs(ent){
@@ -732,7 +761,7 @@ async function enviarConquistasSeparadas(colRef = fbConqCol){
   const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
   Object.entries(atuais).forEach(([id, entBruta]) => {
     if (lerMapaFb(removidos, id)) return;
-    const ent = JSON.parse(JSON.stringify(entBruta)); // tira undefined, que o Firestore recusa
+    const ent = prepararParaFirestore(JSON.parse(JSON.stringify(entBruta)));
     const hash = hashConqDoc(ent);
     if (lerMapaFb(enviadas, id) !== hash) ops.push({tipo: 'set', id, ent, hash});
   });
@@ -798,7 +827,7 @@ async function enviarItensSeparados(colRef, enviadosDados, carimbosEnvio){
   const {docs} = separarItensDados(enviadosDados, carimbosEnvio, excluidos);
   const ops = [];
   Object.entries(docs).forEach(([docId, doc]) => {
-    const limpo = JSON.parse(JSON.stringify(doc)); // tira undefined, que o Firestore recusa
+    const limpo = prepararParaFirestore(JSON.parse(JSON.stringify(doc)));
     const hash = hashItemDoc(limpo);
     if (lerMapaFb(registro, docId) !== hash) ops.push({docId, doc: {...limpo, rev: fbClientId}, hash});
   });
@@ -1040,9 +1069,9 @@ function enviarAgora(){
           const {carimbosPrincipal} = separarItensDados(enviados, carimbosEnvio, {});
           const carPrincipal = Object.fromEntries(
             Object.entries(carimbosPrincipal).sort((a, b) => b[1] - a[1]).slice(0, 2000));
-          return JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 3, itensSeparados: true, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carPrincipal}, rev: {cli: fbClientId, seq: meuSeq}}));
+          return prepararParaFirestore(JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 3, itensSeparados: true, fontes: configFontes, perfil: limparPerfilMinimo(perfil), colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carPrincipal}, rev: {cli: fbClientId, seq: meuSeq}})));
         }
-        return JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
+        return prepararParaFirestore(JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil: limparPerfilMinimo(perfil), colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}})));
       };
       let dados = montarDadosPrincipal();
       let assinatura = JSON.stringify({...dados, rev: null});
@@ -1071,7 +1100,7 @@ function enviarAgora(){
           syncUltimoErro = 'Conquistas separadas: ' + (err.code || '') + ' ' + (err.message || err);
           if (err.code === 'permission-denied') {
             marcarConqSeparadas(false);
-            dados.conquistas = sanitizarConquistasParaSync(conquistasSync);
+            dados.conquistas = prepararParaFirestore(sanitizarConquistasParaSync(conquistasSync));
             dados.conquistasSeparadas = false;
             assinatura = JSON.stringify({...dados, rev: null});
             setStatusFb('Conquistas separadas sem permissão nas regras do Firestore; voltei ao modo antigo. Atualize as regras (Configurações > Sincronização e acesso).');
@@ -1951,7 +1980,7 @@ function renderAcessoUI(){
 
 async function salvarAcessoDoc(novoCfg){
   if (!fbDb || !fbUser) return false;
-  await fbDb.collection('config').doc('acesso').set(novoCfg);
+  await fbDb.collection('config').doc('acesso').set(prepararParaFirestore(novoCfg));
   await fbDb.collection('config').doc('modo').set({restrito: !!novoCfg.ativo});
   acessoCfg = novoCfg;
   modoRestrito = !!novoCfg.ativo;
