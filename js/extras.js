@@ -125,9 +125,11 @@ function coletarDiagnostico(){
   const docLimite = 1024 * 1024;
 
   const mapa = typeof conquistasMapa === 'function' ? conquistasMapa(true) : {};
-  const entradas = Object.values(mapa);
-  const steam = entradas.filter(e => e.fonte !== 'psn');
-  const psn = entradas.filter(e => e.fonte === 'psn');
+  const pares = Object.entries(mapa);
+  const entradas = pares.map(([, e]) => e);
+  const ehPsnItem = ([id, e]) => !!(e?.psn || (typeof ehJogoPsn === 'function' ? ehJogoPsn(id) : String(id).startsWith('psn:')));
+  const steam = pares.filter(p => !ehPsnItem(p));
+  const psn = pares.filter(p => ehPsnItem(p));
   const comLista = entradas.filter(e => Array.isArray(e.achs) && e.achs.length);
   const soResumo = entradas.filter(e => !(Array.isArray(e.achs) && e.achs.length));
   const pendentes = typeof pendentesListaConquistas === 'function' ? pendentesListaConquistas().length : 0;

@@ -75,25 +75,10 @@ function renderNotifs(){
         <small>${new Date(n.t).toLocaleString('pt-BR', {dateStyle:'short', timeStyle:'short'})}</small>
       </button></li>`).join('') : '<li class="vazio">Nenhuma notificação ainda.</li>';
 }
-function atualizarBotaoPush(){
-  const btn = document.getElementById('notif-push-btn');
-  if (!btn) return;
-  const pode = typeof Notification !== 'undefined' && Notification.permission === 'default';
-  btn.hidden = !pode;
-}
-function solicitarPermissaoNotif(){
-  if (typeof Notification === 'undefined') return toast('Seu navegador não suporta alertas no aparelho.');
-  Notification.requestPermission().then(res => {
-    atualizarBotaoPush();
-    if (res === 'granted') toast('Alertas no aparelho ativados!');
-    else if (res === 'denied') toast('Permissão bloqueada nas configurações do navegador.');
-  }).catch(() => {});
-}
 function iniciarNotif(){
   const dlg = document.getElementById('notif');
-  document.getElementById('sino').addEventListener('click', () => { atualizarBotaoPush(); renderNotifs(); dlg.showModal(); });
+  document.getElementById('sino').addEventListener('click', () => { renderNotifs(); dlg.showModal(); });
   dlg.querySelector('[data-fechar-notif]').addEventListener('click', () => fecharDialogo(dlg));
-  document.getElementById('notif-push-btn')?.addEventListener('click', solicitarPermissaoNotif);
   document.getElementById('notif-lidas').addEventListener('click', () => {
     notifs.forEach(n => n.lida = true); gravarJSON(NOTIF_KEY, notifs); atualizarSino(); renderNotifs();
   });
@@ -108,7 +93,6 @@ function iniciarNotif(){
     abrirAcaoNotif(b.dataset.abrir);
   });
   atualizarSino();
-  atualizarBotaoPush();
 }
 
 /* ---------- sincronização com Firebase ---------- */
@@ -435,6 +419,11 @@ function enviarAgora(){
     setSyncEstado('err', 'Erro ao sincronizar');
   }
 }
+function limparPerfilMinimo(p){
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return {};
+  const norm = typeof normalizarCoresAbas === 'function' ? normalizarCoresAbas(p.coresAbas) : (p.coresAbas && typeof p.coresAbas === 'object' ? {...p.coresAbas} : {});
+  return Object.keys(norm).length ? {coresAbas: norm} : {};
+}
 let renderPrefsCoresAbasFn = null;
 function obterCoresAbasAtuais(){
   return normalizarCoresAbas((perfil && perfil.coresAbas) || (prefs && prefs.coresAbas) || {});
@@ -472,7 +461,7 @@ function aplicarRemoto(d){
     novos: (Array.isArray(d.novos) ? d.novos : []).filter(n => n && typeof n === 'object').map(n => ({...n, key: n.key || (n.c + '|' + n.t)})),
     capas: limparObj(d.capas, {preservarNulos: true}),
     colecoes: Array.isArray(d.colecoes) ? d.colecoes : [],
-    perfil: limparObj(d.perfil),
+    perfil: limparPerfilMinimo(d.perfil),
     fontes: d.fontes ? {...configFontes, ...limparObj(d.fontes)} : {...configFontes}
   };
   if (d.escalaNotas !== 10) migrarNotasObjeto(remoto.edicoes, remoto.novos);
@@ -497,7 +486,7 @@ function aplicarRemoto(d){
     novos = dados.novos;
     capas = dados.capas;
     colecoes = dados.colecoes;
-    perfil = dados.perfil;
+    perfil = limparPerfilMinimo(dados.perfil);
     configFontes = {...configFontes, ...dados.fontes};
     normalizarFontes();
     gravarJSON(EDICOES_KEY, edicoes);
@@ -560,9 +549,12 @@ function aplicarRemoto(d){
 function tentarMigrarConquistasSeparadas(){
   if (!fbDocRef || !fbDocPronto || conqSeparadas || conqMigracaoTentada) return;
   conqMigracaoTentada = true;
+  const sessaoMig = fbSessaoId;
+  const colMig = fbConqCol;
   const tinhaConq = Object.keys(conquistasSync || {}).length > 0;
-  enviarConquistasSeparadas()
+  enviarConquistasSeparadas(colMig)
     .then(() => {
+      if (sessaoMig !== fbSessaoId) return;
       fbConqPronto = true;
       marcarConqSeparadas(true);
       if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
@@ -570,6 +562,7 @@ function tentarMigrarConquistasSeparadas(){
       if (tinhaConq) toast('Conquistas movidas para documentos próprios: o documento principal ficou leve.');
     })
     .catch(() => {
+      if (sessaoMig !== fbSessaoId) return;
       setStatusFb('Para separar as conquistas e nunca encher o documento, atualize as regras do Firestore (Configurações > Sincronização e acesso > Copiar regras).');
     });
 }
@@ -600,6 +593,7 @@ function ligarSync(uid){
     }
   }, 12000);
   let fbConqPrimeiroSnap = true;
+  const reparosPendentes = new Set();
   fbConqUnsub = fbConqCol.onSnapshot({includeMetadataChanges: true}, snap => {
     if (sessaoAtual !== fbSessaoId) return;
     if (snap.metadata.hasPendingWrites) return;
@@ -653,6 +647,7 @@ function ligarSync(uid){
     } else if (typeof reconstruirConquistasSync === 'function') {
       reconstruirConquistasSync(false);
     }
+    removidosIndevidos.forEach(id => reparosPendentes.add(id));
     if (!doServidor && (typeof navigator === 'undefined' || navigator.onLine !== false)) return;
     fbConqPronto = true;
     const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
@@ -668,8 +663,9 @@ function ligarSync(uid){
           ? nuvemPrecisaReparoConquista(conquistasSync[id], recebidas[id])
           : JSON.stringify(conquistasSync[id]) !== JSON.stringify(recebidas[id]))),
       ...faltandoNaNuvem,
-      ...removidosIndevidos
+      ...reparosPendentes
     ])];
+    reparosPendentes.clear();
     if (doServidor && Object.keys(recebidas).length) {
       try {
         const repSet = new Set(reparar);
@@ -694,6 +690,10 @@ function ligarSync(uid){
       marcarConqSeparadas(false);
       fbConqPronto = true;
       setStatusFb('Conquistas separadas sem permissão nas regras do Firestore; usando modo inline.');
+    } else {
+      syncUltimoErro = 'Conquistas: ' + (err?.code || '') + ' ' + (err?.message || err);
+      setStatusFb('Erro ao sincronizar conquistas: ' + (err?.message || err));
+      setSyncEstado('err', 'Erro ao sincronizar conquistas');
     }
   });
   let ultimoDocRevChave = '';
@@ -712,17 +712,16 @@ function ligarSync(uid){
       return;
     }
     const prontoAgora = !snap.metadata.fromCache || (typeof navigator !== 'undefined' && navigator.onLine === false);
-    if (prontoAgora) {
-      clearTimeout(fbProntoTimer); fbProntoTimer = null;
-      fbDocPronto = true;
-      if (syncUltimoErro.startsWith('Sem resposta inicial')) syncUltimoErro = '';
-    }
+    if (!prontoAgora) return;
+    clearTimeout(fbProntoTimer); fbProntoTimer = null;
+    fbDocPronto = true;
+    if (syncUltimoErro.startsWith('Sem resposta inicial')) syncUltimoErro = '';
     const d = snap.data();
     const ehEcoProprio = !!(d && d.rev && d.rev.cli === fbClientId);
     if (ehEcoProprio) {
       if (!snap.metadata.hasPendingWrites) setSyncEstado('ok', 'Sincronizado');
-      if (prontoAgora) tentarMigrarConquistasSeparadas();
-      if (prontoAgora && fbPendente && !fbTimer) agendarEnvio();
+      tentarMigrarConquistasSeparadas();
+      if (fbPendente && !fbTimer) agendarEnvio();
       return;
     }
     const tsMs = (d && d.atualizado && typeof d.atualizado.toMillis === 'function') ? d.atualizado.toMillis() : 0;
@@ -731,8 +730,8 @@ function ligarSync(uid){
       ultimoDocRevChave = revChave;
       aplicarRemoto(d);
     }
-    if (prontoAgora) tentarMigrarConquistasSeparadas();
-    if (prontoAgora && fbPendente && !fbTimer) agendarEnvio();
+    tentarMigrarConquistasSeparadas();
+    if (fbPendente && !fbTimer) agendarEnvio();
     if (snap.metadata.fromCache && !navigator.onLine) {
       setStatusFb('Offline · usando cache local');
       setSyncEstado('off', 'Offline (cache local)');
@@ -750,7 +749,7 @@ function desligarSync(){
   fbSessaoId++;
   clearTimeout(fbTimer); fbTimer = null;
   clearTimeout(fbProntoTimer); fbProntoTimer = null;
-  fbPendente = false; fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false;
+  fbPendente = false; fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false; conqMigracaoTentada = false;
   fbUidAtual = null; fbEnvioAtivo = false; fbReenviarApos = false;
   enviarAgora._ultimaAssinatura = null;
   if (fbUnsub) fbUnsub();
@@ -1025,8 +1024,6 @@ async function verificarAcessoEIniciar(user){
   }
 
   atualizarAuthGate('livre');
-  if (!perfil.nome && user.displayName) { perfil.nome = user.displayName; gravarJSON(PERFIL_KEY, perfil); }
-  if (!perfil.foto && user.photoURL) { perfil.foto = user.photoURL; gravarJSON(PERFIL_KEY, perfil); }
   setSyncEstado('syncing', 'Sincronizando…');
   setStatusFb('Conectado como ' + (user.email || 'conta Google') + '. Sincronizando…');
   ligarSync(user.uid);
@@ -1034,6 +1031,11 @@ async function verificarAcessoEIniciar(user){
 }
 
 function iniciarFirebase(){
+  const perfilLimpo = limparPerfilMinimo(perfil);
+  if (JSON.stringify(perfilLimpo) !== JSON.stringify(perfil || {})) {
+    perfil = perfilLimpo;
+    try { localStorage.setItem(PERFIL_KEY, JSON.stringify(perfil)); } catch {}
+  }
   if (typeof firebase === 'undefined') { setSyncEstado('off', 'Offline (apenas local)'); return setStatusFb('Não foi possível carregar o Firebase. Verifique a conexão e abra pelo endereço publicado.'); }
   if (modoRestrito) atualizarAuthGate('verificando');
   if (!firebase.apps.length) firebase.initializeApp(fbCfg);

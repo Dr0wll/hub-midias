@@ -236,25 +236,30 @@ function conquistasMapaRaw(){
         const porNome = new Map(menor.filter(a => a && a[0]).map(a => [String(a[0]).toLowerCase(), a]));
         const temMatchPorNome = maior.some(a => a && a[0] && porNome.has(String(a[0]).toLowerCase()));
         const usarFallbackIndice = !temMatchPorNome && maior.length === menor.length;
-        const uniao = maior.map((a, idx) => {
-          if (!Array.isArray(a)) return a;
-          const b = porNome.get(String(a[0] || '').toLowerCase()) || (usarFallbackIndice ? menor[idx] : null);
-          if (!Array.isArray(b)) return a;
-          const copia = [...a];
-          if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
-          else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
-          for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
-          return copia;
-        });
-        if (!usarFallbackIndice) {
-          const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
-          menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
+        let uniao;
+        if (!temMatchPorNome && !usarFallbackIndice) {
+          uniao = dEnt > dCur ? achsEnt : (dCur > dEnt ? cur.achs : maior);
+        } else {
+          uniao = maior.map((a, idx) => {
+            if (!Array.isArray(a)) return a;
+            const b = porNome.get(String(a[0] || '').toLowerCase()) || (usarFallbackIndice ? menor[idx] : null);
+            if (!Array.isArray(b)) return a;
+            const copia = [...a];
+            if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
+            else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
+            for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
+            return copia;
+          });
+          if (temMatchPorNome) {
+            const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
+            menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
+          }
         }
         const merged = (Number(ent.done || 0) > Number(cur.done || 0)) ? {...cur, ...ent} : {...ent, ...cur};
         delete merged.achsStr;
         merged.achs = uniao;
         merged.done = Math.max(Number(cur.done || 0), Number(ent.done || 0), qtdDesbloq(uniao));
-        merged.tot = Math.max(Number(cur.tot || 0), Number(ent.tot || 0), uniao.length);
+        merged.tot = Math.max(uniao.length, uniao === cur.achs ? Number(cur.tot || 0) : (uniao === achsEnt ? Number(ent.tot || 0) : Math.max(Number(cur.tot || 0), Number(ent.tot || 0))));
         merged.ult = Math.max(Number(cur.ult || 0), Number(ent.ult || 0));
         if (cur.platina || ent.platina) merged.platina = 1;
         out[id] = merged;
@@ -1106,10 +1111,10 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
       : bruto;
   }
   const achsFinais = (typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null) || achs;
-  const doneFinal = Math.max(Number(mesclado.done || 0), achsFinais.filter(a => a && a[5]).length);
+  const desbloqFinal = achsFinais.filter(a => a && a[5]).length;
+  const doneFinal = Math.max(Number(mesclado.done || 0), desbloqFinal);
   const doneAnterior = Number(anterior?.done || 0);
-  const desbloqAnterior = prevAchs.filter(a => a && a[5]).length;
-  if (doneAnterior > 0 && doneFinal < doneAnterior && desbloqAnterior < doneAnterior) {
+  if (doneAnterior > 0 && desbloqFinal < doneAnterior) {
     return {ok: false, msg: `Você já tem ${doneAnterior}/${anterior.tot} em “${nomeFinal}”, mas a lista completa ainda não sincronizou neste aparelho. Abra o Hub no PC uma vez pra ele enviar a lista — não sobrescrevi seu progresso.`};
   }
   if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
@@ -1522,10 +1527,20 @@ async function puxarTrofeusPsnJogo(psnKey, abrirApos = false){
     salvarConqCfg(false);
   }
   if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
-  steamLocal[sid] = {...res.novo, achs: res.achs};
+  const vivo = conquistasMapaRaw()[sid];
+  let novoFinal = res.novo;
+  let achsFinais = res.achs;
+  if (vivo && typeof mesclarEntradaConquista === 'function') {
+    const vivoSync = {...vivo};
+    if (Array.isArray(vivo.achs) && vivo.achs.length) vivoSync.achsStr = JSON.stringify(vivo.achs);
+    delete vivoSync.achs;
+    novoFinal = mesclarEntradaConquista(vivoSync, res.novo);
+    achsFinais = (typeof decodificarAchs === 'function' ? decodificarAchs(novoFinal) : null) || res.achs;
+  }
+  steamLocal[sid] = {...novoFinal, achs: achsFinais};
   delete steamLocal[sid].achsStr;
   await idbGravarSteam('localData', steamLocal);
-  conquistasSync[sid] = res.novo;
+  conquistasSync[sid] = novoFinal;
   reconstruirConquistasSync(true);
   const platQtd = sincronizarPlatinadosConquistas(false);
   render();
@@ -1597,9 +1612,18 @@ async function carregarListasConquistasPendentes(silenciosoSeVazio = false, sile
       if (item.ehPsn) {
         const res = await buscarTrofeusPsnPorId(item.appId);
         if (res.ok) {
-          steamLocal[item.appId] = {...res.novo, achs: res.achs};
+          const vivo = conquistasMapaRaw()[item.appId];
+          let novoFinal = res.novo, achsFinais = res.achs;
+          if (vivo && typeof mesclarEntradaConquista === 'function') {
+            const vivoSync = {...vivo};
+            if (Array.isArray(vivo.achs) && vivo.achs.length) vivoSync.achsStr = JSON.stringify(vivo.achs);
+            delete vivoSync.achs;
+            novoFinal = mesclarEntradaConquista(vivoSync, res.novo);
+            achsFinais = (typeof decodificarAchs === 'function' ? decodificarAchs(novoFinal) : null) || res.achs;
+          }
+          steamLocal[item.appId] = {...novoFinal, achs: achsFinais};
           delete steamLocal[item.appId].achsStr;
-          conquistasSync[item.appId] = res.novo;
+          conquistasSync[item.appId] = novoFinal;
           conqLoteInfo.ok++;
         } else {
           conqLoteInfo.falhas++;

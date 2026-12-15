@@ -326,13 +326,13 @@ function conclClique(e){
   if (m) { const idx = parseInt(m.dataset.mes, 10); conclUI.mes = conclUI.mes === idx ? null : idx; render(); return true; }
   return false;
 }
-/* Backup SEM segredos: chaves de API, chave do Worker PSN e código social
-   ficam só neste aparelho. Função pura, testada em testes/smoke.mjs. */
+/* Backup SEM segredos: chaves de API e chave do Worker PSN ficam só neste aparelho.
+   Função pura, testada em testes/smoke.mjs. */
 function montarBackup(d){
   const cfg = {...(d.conquistasCfg || {})};
   delete cfg.psnKey;
-  const perfilLimpo = {...(d.perfil || {})};
-  delete perfilLimpo.codigo;
+  const perfilSrc = d.perfil && typeof d.perfil === 'object' ? d.perfil : {};
+  const perfilLimpo = perfilSrc.coresAbas ? {coresAbas: perfilSrc.coresAbas} : {};
   return {
     versao: 2, escalaNotas: 10, exportado: new Date().toISOString(),
     edicoes: d.edicoes, novos: d.novos, capas: d.capas, fontes: d.fontes,
@@ -461,8 +461,8 @@ function importarBackup(file){
       }
       if (d.fontes) { configFontes = {...configFontes, ...limparMapaSeguro(d.fontes)}; normalizarFontes(); }
       if (d.perfil) {
-        perfil = limparMapaSeguro(d.perfil);
-        if (!perfil.codigo && codigoAntigo) perfil.codigo = codigoAntigo;
+        const cleaned = typeof limparPerfilMinimo === 'function' ? limparPerfilMinimo(d.perfil) : limparMapaSeguro(d.perfil);
+        perfil = cleaned.coresAbas ? {coresAbas: cleaned.coresAbas} : {};
       }
       if (Array.isArray(d.colecoes)) {
         colecoes = d.colecoes.filter(c => c && typeof c === 'object' && !Array.isArray(c) && (typeof c.nome === 'string' || typeof c.id === 'string'));
@@ -490,8 +490,15 @@ function importarBackup(file){
       if (d.conquistasCfg) {
         const psnWorkerLocal = conquistasCfg.psnWorker || '';
         const psnKeyLocal = conquistasCfg.psnKey || '';
+        const remLocal = {...(conquistasCfg.removidos || {})};
+        const travLocal = {...(conquistasCfg.travados || {})};
         const proxCfg = normalizarConqCfg(d.conquistasCfg);
         proxCfg.psnKey = '';
+        // Não ressuscita remoções ou travamentos antigos de backup sobre estado local ativo
+        if (Object.keys(conquistasSync || {}).length > 0) {
+          proxCfg.removidos = remLocal;
+          if (Object.keys(travLocal).length > 0) proxCfg.travados = travLocal;
+        }
         if (proxCfg.psnWorker && proxCfg.psnWorker !== psnWorkerLocal) {
           const aceitarWorker = confirm(`Este backup aponta o Worker PlayStation para:\n${proxCfg.psnWorker}\n\nAceitar este endereço? (A chave atual do Worker será limpa por segurança.)`);
           if (!aceitarWorker) {

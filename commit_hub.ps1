@@ -110,6 +110,10 @@ foreach ($rel in $uniqueFiles) {
 
 if ($deleteList.Count -gt 0) {
   $curTree = Invoke-RestMethod -Uri "$baseUrl/git/trees/$baseTreeSha`?recursive=1" -Method Get -Headers $headers
+  if ($curTree.truncated) {
+    Write-Error 'Árvore remota truncada; abortando -Delete por segurança.'
+    exit 1
+  }
   foreach ($node in $curTree.tree) {
     if ($node.type -eq 'blob' -and ($deleteList -notcontains $node.path) -and ($uniqueFiles -notcontains $node.path)) {
       $treeItems += @{

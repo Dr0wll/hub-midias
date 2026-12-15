@@ -248,28 +248,40 @@ function mesclarEntradaConquista(local, remoto){
     try {
       const aL = JSON.parse(local.achsStr), aR = JSON.parse(remoto.achsStr);
       if (Array.isArray(aL) && Array.isArray(aR)) {
+        const dL = aL.filter(a => a && a[5]).length;
+        const dR = aR.filter(a => a && a[5]).length;
         const maior = aL.length >= aR.length ? aL : aR;
         const menor = maior === aL ? aR : aL;
         const porNome = new Map(menor.filter(a => a && a[0]).map(a => [String(a[0]).toLowerCase(), a]));
         const temMatchPorNome = maior.some(a => a && a[0] && porNome.has(String(a[0]).toLowerCase()));
         const usarFallbackIndice = !temMatchPorNome && maior.length === menor.length;
-        const uniao = maior.map((a, idx) => {
-          if (!Array.isArray(a)) return a;
-          const b = porNome.get(String(a[0] || '').toLowerCase()) || (usarFallbackIndice ? menor[idx] : null);
-          if (!Array.isArray(b)) return a;
-          const copia = [...a];
-          if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
-          else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
-          for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
-          return copia;
-        });
-        const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
-        if (!usarFallbackIndice) {
-          menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
+        if (!temMatchPorNome && !usarFallbackIndice) {
+          // Listas em idiomas diferentes e tamanhos diferentes: nunca concatenar
+          // (inflaria tot). Mantém a que tem mais desbloqueios (ou maior).
+          const escolhida = dL > dR ? aL : (dR > dL ? aR : maior);
+          const fonteEsc = escolhida === aL ? local : remoto;
+          out.achsStr = JSON.stringify(escolhida);
+          out.done = Math.max(out.done, escolhida.filter(a => a && a[5]).length);
+          out.tot = Math.max(escolhida.length, Number(fonteEsc.tot || 0));
+        } else {
+          const uniao = maior.map((a, idx) => {
+            if (!Array.isArray(a)) return a;
+            const b = porNome.get(String(a[0] || '').toLowerCase()) || (usarFallbackIndice ? menor[idx] : null);
+            if (!Array.isArray(b)) return a;
+            const copia = [...a];
+            if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
+            else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
+            for (let i = 0; i < copia.length; i++) if (!copia[i] && b[i]) copia[i] = b[i];
+            return copia;
+          });
+          if (temMatchPorNome) {
+            const nomesMaior = new Set(maior.filter(a => a && a[0]).map(a => String(a[0]).toLowerCase()));
+            menor.forEach(a => { if (a && a[0] && !nomesMaior.has(String(a[0]).toLowerCase())) uniao.push(a); });
+          }
+          out.achsStr = JSON.stringify(uniao);
+          out.done = Math.max(out.done, uniao.filter(a => a && a[5]).length);
+          out.tot = Math.max(out.tot, uniao.length);
         }
-        out.achsStr = JSON.stringify(uniao);
-        out.done = Math.max(out.done, uniao.filter(a => a && a[5]).length);
-        out.tot = Math.max(out.tot, uniao.length);
       }
     } catch {}
   }

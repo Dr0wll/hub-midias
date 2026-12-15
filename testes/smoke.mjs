@@ -336,6 +336,15 @@ teste('R3: conquistasMapaRaw une desbloqueios e anexa conquistas unicas da lista
   assert.equal(ent.achs.find(a => a[0] === 'A')[5], 1);
   assert.equal(ent.achs.find(a => a[0] === 'B')[5], 1);
   assert.equal(ent.tot, 4);
+
+  // Listas em idiomas distintos e tamanhos distintos (0 matches) NAO inflam tot
+  ctx.__set({
+    conquistasSync: {'200': {n: 'X', tot: 3, done: 2, ult: 200, achsStr: JSON.stringify([['PT1','','','',0,1,10], ['PT2','','','',0,1,20], ['PT3','','','',0,0,0]])}},
+    steamLocal: {'200': {n: 'X', tot: 2, done: 0, ult: 100, achs: [['EN1','','','',0,0,0], ['EN2','','','',0,0,0]]}}
+  });
+  const semMatch = ctx.conquistasMapaRaw()['200'];
+  assert.equal(semMatch.tot, 3, 'listas sem match nao podem somar para 5');
+  assert.equal(semMatch.done, 2);
 });
 
 teste('CONQ-1/CONQ-2: sincronizarPSN e buscarTrofeusPsnPorId nao rebaixam lista salva em steamLocal', async () => {
@@ -393,8 +402,18 @@ teste('CONQ-6: importarConquistasSteamOnline mescla sem zerar progresso em outro
 
   const res = await ctx.importarConquistasSteamOnline('555', '', null, true);
   assert.equal(res.ok, true);
-  assert.ok(res.done >= 49, 'importacao online nao pode zerar 49 conquistas');
-  assert.equal(ctx.__get('steamLocal')['555'].done >= 49, true);
+  assert.equal(res.done, 49);
+  assert.equal(res.tot, 54, 'lista em outro idioma nao pode inflar tot para 114');
+  assert.equal(ctx.__get('steamLocal')['555'].tot, 54);
+
+  // Resumo sem lista + pagina publica zerada NAO pode gravar lista zerada
+  ctx.__set({
+    steamLocal: {},
+    conquistasSync: {'777': {n: 'BG3', tot: 54, done: 49, ult: 100}}
+  });
+  const resResumo = await ctx.importarConquistasSteamOnline('777', '', null, true);
+  assert.equal(resResumo.ok, false, 'resumo sem lista deve recusar lista publica zerada');
+  assert.equal(ctx.__get('steamLocal')['777'], undefined);
 });
 
 teste('G5: limparMapaSeguro preserva capas=null, filtra edicoes invalidas e bloqueia __proto__', () => {
@@ -454,11 +473,14 @@ teste('G2: firebase.js bloqueia envio com snapshot de cache, limita relogioOffse
     ctx.enviarAgora();
     assert.equal(setCalls, 0, 'fromCache online nao pode liberar enviarAgora');
     assert.equal(ctx.__get('fbDocPronto'), false);
+    assert.equal(ctx.__get('novos').length, 0, 'fromCache online nao aplica remoto prematuramente');
 
-    // Confirmacao do servidor com mesmo doc (transicao fromCache: true -> false) libera fbDocPronto
+    // Confirmacao do servidor aplica remoto, limpa campos sociais do perfil e libera fbDocPronto
     ctx.__set({syncUltimoErro: 'Sem resposta inicial do servidor (timeout).'});
     onDocSnap({exists: true, metadata: {fromCache: false, hasPendingWrites: false}, data: () => remoteBase});
     assert.equal(ctx.__get('fbDocPronto'), true);
+    assert.equal(ctx.__get('novos').length, 1);
+    assert.equal(ctx.__get('perfil').nome, undefined);
     assert.equal(ctx.__get('syncUltimoErro'), '');
 
     // 2) Relogio de 2 dias atras e ignorado (relogioOffset == 0)
@@ -554,6 +576,25 @@ teste('CAT-3: validarItensBackup descarta itens invalidos e chaves perigosas', (
   assert.equal(validos.length, 2);
   assert.equal(validos[1].n, null);
   assert.equal(({}).polluted, undefined);
+});
+
+teste('diagnostico conta jogos PSN separadamente dos jogos Steam', () => {
+  const ctx = {console, TextEncoder, navigator: {onLine: true},
+    document: {getElementById: () => null, addEventListener: () => {}},
+    localStorage: {length: 0, key: () => null, getItem: () => null},
+    esc: s => String(s), ITEMS: [], edicoes: {}, novos: [], capas: {}, colecoes: [],
+    perfil: {}, conquistasSync: {}, conquistasCfg: {psnWorker: 'https://w'},
+    conquistasAtivo: () => true,
+    conquistasMapa: () => ({
+      '1091500': {n: 'CP2077', tot: 10, done: 5},
+      'psn:NPWR1': {n: 'Astro', tot: 20, done: 20, psn: 1}
+    }),
+    pendentesListaConquistas: () => []};
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/extras.js'), 'utf8'), ctx);
+  const d = ctx.coletarDiagnostico();
+  assert.equal(d.conquistas.steam, 1);
+  assert.equal(d.conquistas.psn, 1);
 });
 
 rodarTestes();
