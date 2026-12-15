@@ -1317,9 +1317,9 @@ function abrirAmigoDlg(uid, aba = socialState.amigoAba || 'perfil'){
       </div>
       ${tabsHTML}
       <div class="soc-dlg-stats">
-        <span class="col-stat-pill"><b>${est.total || 0}</b> na lista</span>
-        <span class="col-stat-pill"><b>${est.concl || 0}</b> concluídos</span>
-        <span class="col-stat-pill"><b>${est.and || 0}</b> em andamento</span>
+        <span class="col-stat-pill"><b>${Number(est.total) || 0}</b> na lista</span>
+        <span class="col-stat-pill"><b>${Number(est.concl) || 0}</b> concluídos</span>
+        <span class="col-stat-pill"><b>${Number(est.and) || 0}</b> em andamento</span>
         ${est.media && est.media !== '—' ? `<span class="col-stat-pill">Média <b>★ ${esc(est.media)}</b></span>` : ''}
       </div>
       ${privMsg || `
@@ -1555,7 +1555,7 @@ function renderSocial(){
       let itens = p.visivel === false ? [] : (Array.isArray(p.emAndamento) ? p.emAndamento : []);
       if (socialState.filtro !== 'todos') itens = itens.filter(it => it.c === socialState.filtro);
       const est = p.stats || {};
-      const subInfo = [p.handle ? '@' + p.handle : '', est.concl != null ? `${est.concl} concl.` : '', est.media && est.media !== '—' ? `★ ${est.media}` : ''].filter(Boolean).join(' · ');
+      const subInfo = [p.handle ? '@' + p.handle : '', est.concl != null ? `${Number(est.concl) || 0} concl.` : '', est.media && est.media !== '—' ? `★ ${est.media}` : ''].filter(Boolean).join(' · ');
       const corpo = p.visivel === false
         ? '<p class="soc-now-empty">Atividades privadas.</p>'
         : (itens.length

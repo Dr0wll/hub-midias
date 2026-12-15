@@ -291,10 +291,14 @@ SYNC_KEYS_LIST = [EDICOES_KEY, NOVOS_KEY, CAPAS_KEY, FONTES_KEY, PERFIL_KEY, COL
    aparelhos; carimbos = horário de cada edição por campo. Chaves de API e
    a chave do Worker PSN NÃO sincronizam: ficam só neste aparelho. */
 const SYNC_BASE_KEY = 'hub-sync-base-v1';
+const SYNC_BASE_CFG_KEY = 'hub-sync-base-conqcfg-v1';
 const SYNC_META_KEY = 'hub-sync-carimbos-v1';
+const SYNC_UID_KEY = 'hub-sync-uid-v1';
 const CONFLITOS_KEY = 'hub-sync-conflitos-v1';
 const RELOGIO_KEY = 'hub-sync-relogio-v1';
+const MAX_RELOGIO_OFFSET = 10 * 60 * 1000;
 let syncBase = lerJSON(SYNC_BASE_KEY, null);
+let syncBaseConqCfg = lerJSON(SYNC_BASE_CFG_KEY, null);
 let syncCarimbos = lerJSON(SYNC_META_KEY, {});
 { // poda: versões anteriores carimbaram todos os campos de todos os itens
   const entradas = Object.entries(syncCarimbos).filter(([c]) => !c.startsWith('novos|') || c.endsWith('__excluido'));
@@ -303,6 +307,10 @@ let syncCarimbos = lerJSON(SYNC_META_KEY, {});
 }
 let syncConflitos = lerJSON(CONFLITOS_KEY, []);
 let relogioOffset = Number(lerJSON(RELOGIO_KEY, 0)) || 0;
+if (Math.abs(relogioOffset) > MAX_RELOGIO_OFFSET) {
+  relogioOffset = 0;
+  try { localStorage.setItem(RELOGIO_KEY, '0'); } catch {}
+}
 const agoraSync = () => Date.now() + relogioOffset;
 function dadosLocaisSync(){
   return JSON.parse(JSON.stringify({edicoes, novos, capas, colecoes, perfil, fontes: configFontes}));
@@ -310,6 +318,7 @@ function dadosLocaisSync(){
 function gravarSyncLocal(){
   try {
     localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(syncBase));
+    localStorage.setItem(SYNC_BASE_CFG_KEY, JSON.stringify(syncBaseConqCfg));
     localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncCarimbos));
     localStorage.setItem(CONFLITOS_KEY, JSON.stringify(syncConflitos.slice(-50)));
   } catch {}
@@ -321,6 +330,7 @@ function registrarCarimbosLocais(){
 }
 function syncImportacaoConcluida(){
   syncBase = null;
+  syncBaseConqCfg = null;
   syncCarimbos = typeof syncCarimbar === 'function' ? syncCarimbar({}, dadosLocaisSync(), agoraSync(), {}) : {};
   gravarSyncLocal();
   agendarEnvio();
@@ -344,8 +354,8 @@ function marcarConqSeparadas(v){
 /* Um documento por jogo em usuarios/{uid}/conquistas/{jogo}: nenhum jogo
    disputa espaço com outro, e o documento principal fica leve pra sempre.
    Só grava os jogos que mudaram desde o último envio. */
-async function enviarConquistasSeparadas(){
-  if (!fbConqCol) return false;
+async function enviarConquistasSeparadas(colRef = fbConqCol){
+  if (!colRef) return false;
   if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
   const enviadas = lerJSON('hub-conq-enviadas-v1', {});
   const atuais = sanitizarConquistasParaSync(conquistasSync);
@@ -355,17 +365,18 @@ async function enviarConquistasSeparadas(){
     for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
     return h.toString(36) + ':' + texto.length;
   };
+  const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
   Object.entries(atuais).forEach(([id, entBruta]) => {
+    if (removidos[id]) return;
     const ent = JSON.parse(JSON.stringify(entBruta)); // tira undefined, que o Firestore recusa
     const hash = hashCurto(JSON.stringify(ent));
     if (enviadas[id] !== hash) ops.push({tipo: 'set', id, ent, hash});
   });
-  const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
   Object.keys(enviadas).forEach(id => { if (removidos[id]) ops.push({tipo: 'del', id}); });
   const falhas = [];
   for (const op of ops) {
     try {
-      const ref = fbConqCol.doc(encodeURIComponent(op.id));
+      const ref = colRef.doc(encodeURIComponent(op.id));
       if (op.tipo === 'set') await ref.set(op.ent); else await ref.delete();
     } catch (err) {
       falhas.push(op.id + ': ' + (err.code || err.message || err));
@@ -382,6 +393,7 @@ async function enviarConquistasSeparadas(){
   return true;
 }
 let fbAplicandoRemoto = false, fbPendente = false, fbEmVoo = 0, fbSeq = 0;
+let fbUidAtual = null, fbEnvioAtivo = false, fbReenviarApos = false;
 let syncUltimoErro = '';
 const fbClientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 let fbUser = null;
@@ -412,9 +424,15 @@ function agendarEnvio(){
 }
 function enviarAgora(){
   if (!fbDocRef || !fbDocPronto) return;
+  if (fbEnvioAtivo) { fbReenviarApos = true; fbPendente = true; return; }
   clearTimeout(fbTimer);
   fbTimer = null;
   fbPendente = false;
+  fbReenviarApos = false;
+  fbEnvioAtivo = true;
+  const uidEnvio = fbUidAtual;
+  const docRefEnvio = fbDocRef;
+  const conqColEnvio = fbConqCol;
   const meuSeq = ++fbSeq;
   fbEmVoo++;
   setSyncEstado('syncing', 'Sincronizando…');
@@ -422,6 +440,7 @@ function enviarAgora(){
     registrarCarimbosLocais();
     const cfgSemSegredo = {...conquistasCfg};
     delete cfgSemSegredo.psnKey;
+    const cfgEnviado = JSON.parse(JSON.stringify(cfgSemSegredo));
     const limiteCarimbo = agoraSync() - 90 * 24 * 3600 * 1000;
     const carimbosEnvio = Object.fromEntries(Object.entries(syncCarimbos).filter(([, ts]) => ts >= limiteCarimbo));
     const dados = JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
@@ -429,7 +448,7 @@ function enviarAgora(){
     let assinatura = JSON.stringify({...dados, rev: null});
     dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
     const envioConq = (conqSeparadas && fbConqPronto)
-      ? enviarConquistasSeparadas().catch(err => {
+      ? enviarConquistasSeparadas(conqColEnvio).catch(err => {
           syncUltimoErro = 'Conquistas separadas: ' + (err.code || '') + ' ' + (err.message || err);
           if (err.code === 'permission-denied') {
             marcarConqSeparadas(false);
@@ -440,16 +459,31 @@ function enviarAgora(){
           }
         })
       : Promise.resolve();
+    const finalizarEnvio = () => {
+      fbEmVoo = Math.max(0, fbEmVoo - 1);
+      fbEnvioAtivo = false;
+      if (fbReenviarApos && fbDocRef && fbDocPronto && fbUidAtual === uidEnvio) {
+        fbReenviarApos = false;
+        enviarAgora();
+        return true;
+      }
+      return false;
+    };
     // Conquistas vão sempre (elas têm documentos próprios e podem ter
     // mudado mesmo sem edição no resto); só o documento principal é
     // pulado quando nada mudou desde o último envio.
-    envioConq.then(() => assinatura === enviarAgora._ultimaAssinatura ? null : fbDocRef.set(dados))
+    envioConq.then(() => {
+      if (uidEnvio !== fbUidAtual || docRefEnvio !== fbDocRef) return null;
+      return assinatura === enviarAgora._ultimaAssinatura ? null : docRefEnvio.set(dados);
+    })
       .then(() => {
+        if (uidEnvio !== fbUidAtual || docRefEnvio !== fbDocRef) { finalizarEnvio(); return; }
         enviarAgora._ultimaAssinatura = assinatura;
         syncUltimoErro = syncUltimoErro.startsWith('Conquistas não enviadas') ? syncUltimoErro : '';
-        fbEmVoo = Math.max(0, fbEmVoo - 1);
         syncBase = enviados;
+        syncBaseConqCfg = cfgEnviado;
         gravarSyncLocal();
+        if (finalizarEnvio()) return;
         if (fbPendente || fbEmVoo > 0) return;
         const hora = new Date().toLocaleTimeString('pt-BR', {timeStyle:'short'});
         setStatusFb('Sincronizado às ' + hora);
@@ -457,13 +491,14 @@ function enviarAgora(){
         agendarPublicacaoSocial();
       })
       .catch(err => {
-        fbEmVoo = Math.max(0, fbEmVoo - 1);
         syncUltimoErro = (err.code || '') + ' ' + (err.message || err);
         setStatusFb('Erro ao sincronizar: ' + err.message);
         setSyncEstado('err', 'Erro ao sincronizar');
+        finalizarEnvio();
       });
   } catch (err) {
     fbEmVoo = Math.max(0, fbEmVoo - 1);
+    fbEnvioAtivo = false;
     setStatusFb('Erro ao sincronizar: ' + (err?.message || err));
     setSyncEstado('err', 'Erro ao sincronizar');
   }
@@ -486,12 +521,16 @@ function aplicarCoresConta(){
   if (typeof renderPrefsCoresAbasFn === 'function') renderPrefsCoresAbasFn();
 }
 function aplicarRemoto(d){
-  // Relógio: aprende a diferença pro servidor pra carimbo de edição ser justo.
+  // Relógio: só aplica diferença se d.atualizado estiver perto de agora (evita
+  // aprender um offset de dias quando o outro aparelho escreveu há muito tempo).
   try {
     const tsServidor = d.atualizado && typeof d.atualizado.toMillis === 'function' ? d.atualizado.toMillis() : null;
     if (tsServidor) {
-      relogioOffset = tsServidor - Date.now();
-      localStorage.setItem(RELOGIO_KEY, JSON.stringify(relogioOffset));
+      const diff = tsServidor - Date.now();
+      if (Math.abs(diff) <= MAX_RELOGIO_OFFSET) {
+        relogioOffset = diff;
+        localStorage.setItem(RELOGIO_KEY, JSON.stringify(relogioOffset));
+      }
     }
   } catch {}
   if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
@@ -506,8 +545,7 @@ function aplicarRemoto(d){
   if (d.escalaNotas !== 10) migrarNotasObjeto(remoto.edicoes, remoto.novos);
   if (typeof migrarIdsDados === 'function') remoto = {...remoto, ...migrarIdsDados(remoto).dados, fontes: remoto.fontes};
   const local = dadosLocaisSync();
-  const base = syncBase || remoto;
-  // Primeira vez sem base: não carimba tudo (inflaria o documento).
+  const base = syncBase || null;
   const mescla = typeof syncMesclar === 'function'
     ? syncMesclar(base, local, remoto, syncCarimbos, d.syncMeta?.carimbos || {})
     : {dados: remoto, conflitos: [], carimbos: {}};
@@ -518,6 +556,7 @@ function aplicarRemoto(d){
       ? 'Um conflito de sincronização foi resolvido pela edição mais recente. Detalhes no Diagnóstico.'
       : `${mescla.conflitos.length} conflitos de sincronização resolvidos pela edição mais recente. Detalhes no Diagnóstico.`);
   }
+  let cfgDifere = false;
   fbAplicandoRemoto = true;
   try {
     edicoes = dados.edicoes;
@@ -545,9 +584,19 @@ function aplicarRemoto(d){
     }
     if (d.conquistasCfg) {
       const psnKeyLocal = conquistasCfg.psnKey || (() => { try { return (localStorage.getItem('hub-psn-key-v1') || '').trim(); } catch { return ''; } })();
-      conquistasCfg = normalizarConqCfg(d.conquistasCfg);
+      const remCfg = normalizarConqCfg(d.conquistasCfg);
+      const mescladoCfg = typeof mesclarConqCfg === 'function'
+        ? mesclarConqCfg(syncBaseConqCfg, conquistasCfg, remCfg)
+        : remCfg;
+      conquistasCfg = normalizarConqCfg(mescladoCfg);
       if (psnKeyLocal) conquistasCfg.psnKey = psnKeyLocal;
       gravarJSON(CONQ_CFG_KEY, conquistasCfg);
+      const remSem = {...remCfg}; delete remSem.psnKey;
+      const atuSem = {...conquistasCfg}; delete atuSem.psnKey;
+      syncBaseConqCfg = remSem;
+      cfgDifere = typeof syncIgual === 'function'
+        ? !syncIgual(atuSem, remSem)
+        : JSON.stringify(atuSem) !== JSON.stringify(remSem);
     }
   } finally { fbAplicandoRemoto = false; }
   syncBase = remoto;
@@ -573,7 +622,7 @@ function aplicarRemoto(d){
   const achatadoRemoto = typeof syncAchatar === 'function' ? syncAchatar(remoto) : null;
   const difere = !achatadoLocal || achatadoLocal.size !== achatadoRemoto.size ||
     [...achatadoLocal].some(([c, v]) => !syncIgual(v, achatadoRemoto.has(c) ? achatadoRemoto.get(c) : undefined));
-  if (difere) agendarEnvio();
+  if (difere || cfgDifere) agendarEnvio();
 }
 function tentarMigrarConquistasSeparadas(){
   if (!fbDocRef || !fbDocPronto || conqSeparadas || conqMigracaoTentada) return;
@@ -593,6 +642,19 @@ function tentarMigrarConquistasSeparadas(){
 }
 function ligarSync(uid){
   desligarSync();
+  let uidSalvo = '';
+  try { uidSalvo = localStorage.getItem(SYNC_UID_KEY) || ''; } catch {}
+  if (uidSalvo && uidSalvo !== uid) {
+    syncBase = null;
+    syncBaseConqCfg = null;
+    syncCarimbos = {};
+    syncConflitos = [];
+    gravarSyncLocal();
+    marcarConqSeparadas(false);
+    try { localStorage.removeItem('hub-conq-enviadas-v1'); } catch {}
+  }
+  try { localStorage.setItem(SYNC_UID_KEY, uid); } catch {}
+  fbUidAtual = uid;
   fbDocRef = fbDb.collection('usuarios').doc(uid);
   fbConqCol = fbDocRef.collection('conquistas');
   let fbConqPrimeiroSnap = true;
@@ -601,10 +663,16 @@ function ligarSync(uid){
     if (snap.metadata.hasPendingWrites) return;
     let mudou = false;
     const recebidas = {};
+    const removidosCfg = (conquistasCfg && conquistasCfg.removidos) || {};
+    const removidosIndevidos = [];
     snap.docChanges().forEach(mudanca => {
       const id = decodeURIComponent(mudanca.doc.id);
       if (mudanca.type === 'removed') {
-        if (conquistasSync[id]) { delete conquistasSync[id]; mudou = true; }
+        if (removidosCfg[id]) {
+          if (conquistasSync[id]) { delete conquistasSync[id]; mudou = true; }
+        } else if (conquistasSync[id]) {
+          removidosIndevidos.push(id);
+        }
         return;
       }
       const ent = sanitizarConquistasParaSync({[id]: mudanca.doc.data()})[id];
@@ -629,9 +697,8 @@ function ligarSync(uid){
     }
     // Reparo da nuvem: se o que ficou aqui (mescla + camada local da Steam)
     // é melhor/diferente do documento que está na nuvem — ex.: outro
-    // aparelho gravou a lista zerada — reenvia a versão boa. O registro de
-    // "já enviado" é invalidado nesses jogos, senão ele bloquearia o reparo
-    // achando que a nuvem já tem a versão boa.
+    // aparelho gravou a lista zerada ou apagou sem estar em removidos —
+    // reenvia a versão boa.
     const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
     const idsNaNuvem = new Set(snap.docs.map(doc => decodeURIComponent(doc.id)));
     const faltandoNaNuvem = fbConqPrimeiroSnap
@@ -644,7 +711,8 @@ function ligarSync(uid){
         (typeof nuvemPrecisaReparoConquista === 'function'
           ? nuvemPrecisaReparoConquista(conquistasSync[id], recebidas[id])
           : JSON.stringify(conquistasSync[id]) !== JSON.stringify(recebidas[id]))),
-      ...faltandoNaNuvem
+      ...faltandoNaNuvem,
+      ...removidosIndevidos
     ])];
     if (reparar.length) {
       try {
@@ -693,6 +761,7 @@ function ligarSync(uid){
 function desligarSync(){
   clearTimeout(fbTimer); fbTimer = null;
   fbPendente = false; fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false;
+  fbUidAtual = null; fbEnvioAtivo = false; fbReenviarApos = false;
   enviarAgora._ultimaAssinatura = null;
   if (fbUnsub) fbUnsub();
   if (fbConqUnsub) fbConqUnsub();

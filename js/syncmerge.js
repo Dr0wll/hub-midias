@@ -104,7 +104,9 @@ function syncReconstruir(caminhos, ordemNovos, ordemColecoes){
 
 /* Mescla base/local/remoto. Retorna {dados, conflitos, carimbos}. */
 function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
-  const b = syncAchatar(base), l = syncAchatar(local), r = syncAchatar(remoto);
+  const semBase = base == null;
+  const b = semBase ? new Map() : syncAchatar(base);
+  const l = syncAchatar(local), r = syncAchatar(remoto);
   const carL = carimbosLocal || {}, carR = carimbosRemoto || {};
   const resultado = new Map();
   const conflitos = [];
@@ -112,9 +114,10 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
   const caminhos = new Set([...b.keys(), ...l.keys(), ...r.keys()]);
 
   // Exclusão de item inteiro (novos/colecoes): decide antes, por entidade.
+  // Sem base comum (ex.: primeiro login num aparelho novo), ausência local nunca é exclusão.
   const entidadesExcluidas = new Set();
   const entidadesMantidas = new Map(); // prefixo -> 'local' | 'remoto' (edição venceu a exclusão)
-  SYNC_SECOES_LISTA.forEach(secao => {
+  if (!semBase) SYNC_SECOES_LISTA.forEach(secao => {
     const idsBase = syncEntidades(base, secao);
     const idsLocal = syncEntidades(local, secao);
     const idsRemoto = syncEntidades(remoto, secao);
@@ -161,7 +164,22 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto){
     else if (localMudou && !remotoMudou) vencedor = vl;
     else if (!localMudou && remotoMudou) vencedor = vr;
     else if (syncIgual(vl, vr)) vencedor = vl;
-    else {
+    else if (semBase) {
+      const tsL = carL[c] || 0, tsR = carR[c] || 0;
+      if (tsL === 0) {
+        vencedor = vr;
+      } else {
+        const ganho = tsL > tsR ? 'local' : 'remoto';
+        vencedor = ganho === 'local' ? vl : vr;
+        conflitos.push({
+          caminho: c,
+          local: vl === undefined ? null : syncClone(vl),
+          remoto: vr === undefined ? null : syncClone(vr),
+          vencedor: ganho,
+          em: Math.max(tsL, tsR)
+        });
+      }
+    } else {
       const tsL = carL[c] || 0, tsR = carR[c] || 0;
       vencedor = tsL >= tsR ? vl : vr;
       conflitos.push({
@@ -277,4 +295,93 @@ function nuvemPrecisaReparoConquista(local, remoto){
     } catch {}
   }
   return false;
+}
+
+/* Mescla de três vias de conquistasCfg por chave para nunca perder
+   ocultos, travados, destravados, removidos nem banners entre aparelhos. */
+function mesclarConqCfg(base, local, remoto){
+  const semBase = base == null;
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const b = obj(base), l = obj(local), r = obj(remoto);
+
+  const sBaseOc = new Set((Array.isArray(b.ocultos) ? b.ocultos : []).map(String));
+  const sLocOc = new Set((Array.isArray(l.ocultos) ? l.ocultos : []).map(String));
+  const sRemOc = new Set((Array.isArray(r.ocultos) ? r.ocultos : []).map(String));
+  const ocultosSet = new Set();
+  new Set([...sBaseOc, ...sLocOc, ...sRemOc]).forEach(id => {
+    const inB = sBaseOc.has(id), inL = sLocOc.has(id), inR = sRemOc.has(id);
+    if (semBase ? (inL || inR) : ((inL && inR) || (inL && !inB) || (inR && !inB))) ocultosSet.add(id);
+  });
+
+  const mesclarMapa = (campo, combinarAmbos) => {
+    const mb = obj(b[campo]), ml = obj(l[campo]), mr = obj(r[campo]);
+    const out = {};
+    if (semBase) {
+      new Set([...Object.keys(ml), ...Object.keys(mr)]).forEach(k => {
+        const vl = ml[k], vr = mr[k];
+        if (vl !== undefined && vr !== undefined) out[k] = combinarAmbos(vl, vr);
+        else out[k] = syncClone(vr !== undefined ? vr : vl);
+      });
+      return out;
+    }
+    new Set([...Object.keys(mb), ...Object.keys(ml), ...Object.keys(mr)]).forEach(k => {
+      const vb = mb[k], vl = ml[k], vr = mr[k];
+      const lMudou = !syncIgual(vb, vl), rMudou = !syncIgual(vb, vr);
+      let v;
+      if (!lMudou && !rMudou) v = vb;
+      else if (lMudou && !rMudou) v = vl;
+      else if (!lMudou && rMudou) v = vr;
+      else if (syncIgual(vl, vr)) v = vl;
+      else v = combinarAmbos(vl, vr);
+      if (v !== undefined) out[k] = syncClone(v);
+    });
+    return out;
+  };
+
+  const mesclarAninhado = campo => {
+    const mb = obj(b[campo]), ml = obj(l[campo]), mr = obj(r[campo]);
+    const out = {};
+    new Set([...Object.keys(mb), ...Object.keys(ml), ...Object.keys(mr)]).forEach(appId => {
+      const ib = obj(mb[appId]), il = obj(ml[appId]), ir = obj(mr[appId]);
+      const sub = {};
+      new Set([...Object.keys(ib), ...Object.keys(il), ...Object.keys(ir)]).forEach(idx => {
+        const vb = ib[idx], vl = il[idx], vr = ir[idx];
+        if (semBase) {
+          const v = vr !== undefined ? vr : vl;
+          if (v !== undefined) sub[idx] = syncClone(v);
+          return;
+        }
+        const lMudou = !syncIgual(vb, vl), rMudou = !syncIgual(vb, vr);
+        let v;
+        if (!lMudou && !rMudou) v = vb;
+        else if (lMudou && !rMudou) v = vl;
+        else if (!lMudou && rMudou) v = vr;
+        else v = vr !== undefined ? vr : vl;
+        if (v !== undefined) sub[idx] = syncClone(v);
+      });
+      if (Object.keys(sub).length) out[appId] = sub;
+    });
+    return out;
+  };
+
+  const escalar = (k, def) => {
+    const vb = b[k], vl = l[k], vr = r[k];
+    if (semBase) return vr || vl || def;
+    const lMudou = !syncIgual(vb, vl), rMudou = !syncIgual(vb, vr);
+    if (lMudou && !rMudou) return vl ?? def;
+    return vr ?? vl ?? def;
+  };
+
+  const prioRaw = String(escalar('prioridade', 'steam'));
+  const psnRaw = String(escalar('psnWorker', '')).trim().replace(/\/+$/, '');
+  return {
+    ocultos: [...ocultosSet],
+    destravados: mesclarAninhado('destravados'),
+    travados: mesclarAninhado('travados'),
+    removidos: mesclarMapa('removidos', (vl, vr) => (vl && vr) ? Math.max(Number(vl), Number(vr)) : (vr || vl)),
+    banners: mesclarMapa('banners', (vl, vr) => vr ?? vl),
+    psnWorker: /^https?:\/\//i.test(psnRaw) ? psnRaw : '',
+    psnKey: String(l.psnKey || ''),
+    prioridade: (prioRaw === 'psn' || prioRaw === 'melhor') ? prioRaw : 'steam'
+  };
 }

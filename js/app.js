@@ -7,7 +7,6 @@ iniciarNotif();
 iniciarSocial();
 iniciarCodigoSecreto();
 iniciarSync();
-verificarLancamentos();
 iniciarConcluidas();
 iniciarBackup();
 iniciarMassa();
@@ -18,6 +17,7 @@ montarCategorias();
 montarBusca();
 melhorarSelects(document);
 restaurarEstadoInicial();
+verificarLancamentos();
 if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
 iniciarExtras();
 if ('serviceWorker' in navigator) {

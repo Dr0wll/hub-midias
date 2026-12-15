@@ -1470,7 +1470,8 @@ function abrirDetalhesDlg(key){
     rows.push(`<div class="det-meta-row"><span class="det-lbl">IDs</span><span class="det-val">${idBits.join(' · ')}</span></div>`);
   }
   if (i.travado) rows.push(`<div class="det-meta-row"><span class="det-lbl">Atualizações</span><span class="det-val">🔒 Bloqueadas automaticamente</span></div>`);
-  if (i.video) rows.push(`<div class="det-meta-row"><span class="det-lbl">Gameplay</span><span class="det-val"><a class="link" href="${esc(i.video)}" target="_blank" rel="noopener">Abrir vídeo →</a></span></div>`);
+  const videoUrl = urlSegura(i.video);
+  if (videoUrl) rows.push(`<div class="det-meta-row"><span class="det-lbl">Gameplay</span><span class="det-val"><a class="link" href="${esc(videoUrl)}" target="_blank" rel="noopener">Abrir vídeo →</a></span></div>`);
 
   box.innerHTML = `
     <div class="head">
@@ -1547,7 +1548,8 @@ function preencherSheet(key){
   if (i.n != null) titleSideChips.push(`<span class="det-chip det-chip-nota">★ ${fmtNota(i.n)}</span>`);
 
   const actsBtns = [];
-  if (i.video) actsBtns.push(`<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>`);
+  const videoUrlHero = urlSegura(i.video);
+  if (videoUrlHero) actsBtns.push(`<a class="btn" href="${esc(videoUrlHero)}" target="_blank" rel="noopener">Ver gameplay</a>`);
   if (socialAtivo() && grupo(i) === 'concluido') actsBtns.push(`<button class="btn" type="button" data-analise>${perfil.analises?.[key] ? 'Editar review' : 'Escrever review'}</button>`);
   if (socialAtivo() && fbUser && typeof socialState !== 'undefined' && socialState.amigosUids.length) actsBtns.push('<button class="btn" type="button" data-recomendar>Recomendar</button>');
 

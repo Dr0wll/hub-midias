@@ -238,4 +238,83 @@ teste('firebase.js trava enviarAgora com fbDocPronto e sem setTimeout cego de 25
   assert.equal(/setTimeout\s*\([^)]*enviarAgora\(\)\s*,\s*2500\s*\)/.test(src), false);
 });
 
+teste('SYNC-1: primeiro login sem base preserva nuvem inteira e une item novo local', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const rem = {
+    edicoes: {m1: {s: 'Jogando', n: 10}},
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'BG3'}],
+    capas: {m1: {u: 'https://x'}},
+    colecoes: [],
+    perfil: {nome: 'Pedro'},
+    fontes: {}
+  };
+  const localVazio = {edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}};
+  const r1 = ctx.syncMesclar(null, localVazio, rem, {}, {});
+  assert.equal(r1.dados.novos.length, 1);
+  assert.equal(r1.dados.edicoes.m1.n, 10);
+  assert.equal(r1.dados.capas.m1.u, 'https://x');
+  assert.equal(r1.conflitos.length, 0);
+
+  const localNovo = {edicoes: {}, novos: [{key: 'm2', id: 'm2', c: 'livro', t: 'Duna'}], capas: {}, colecoes: [], perfil: {}, fontes: {}};
+  const carL = ctx.syncCarimbar({}, localNovo, 1000, {});
+  const r2 = ctx.syncMesclar(null, localNovo, rem, carL, {});
+  assert.equal(r2.dados.novos.length, 2);
+});
+
+teste('SYNC-4: mesclarConqCfg preserva edicoes simultaneas e nunca copia psnKey remoto', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const b = {ocultos: ['10'], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: 'https://w', prioridade: 'steam'};
+  const l = {ocultos: ['10', '20'], destravados: {'30': {'1': 100}}, travados: {}, removidos: {}, banners: {}, psnWorker: 'https://w', psnKey: 'SEGREDO_LOCAL', prioridade: 'steam'};
+  const r = {ocultos: ['10'], destravados: {}, travados: {'40': {'2': 1}}, removidos: {'99': 123}, banners: {'50': 'https://b'}, psnWorker: 'https://w', psnKey: 'INVASOR', prioridade: 'psn'};
+  const m = ctx.mesclarConqCfg(b, l, r);
+  assert.equal(m.ocultos.includes('20'), true);
+  assert.equal(m.destravados['30']['1'], 100);
+  assert.equal(m.travados['40']['2'], 1);
+  assert.equal(m.removidos['99'], 123);
+  assert.equal(m.banners['50'], 'https://b');
+  assert.equal(m.psnKey, 'SEGREDO_LOCAL');
+  assert.equal(m.prioridade, 'psn');
+  // Desocultar intencionalmente num aparelho quando estava na base deve desocultar
+  const mUnhide = ctx.mesclarConqCfg(b, {...b, ocultos: []}, b);
+  assert.equal(mUnhide.ocultos.includes('10'), false);
+});
+
+teste('CAT-1/CAT-4: fmtNota escapa HTML e urlSegura bloqueia javascript:', () => {
+  const ctx = {
+    console,
+    Intl,
+    document: {documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}}, querySelector: () => null},
+    localStorage: {getItem: () => null, setItem: () => {}, removeItem: () => {}}
+  };
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8') + '\nthis.__fmtNota = fmtNota; this.__urlSegura = urlSegura;', ctx);
+  assert.equal(ctx.__fmtNota(9.5), '9,5');
+  assert.equal(ctx.__fmtNota('<img src=x onerror=alert(1)>'), '&lt;img src=x onerror=alert(1)&gt;');
+  assert.equal(ctx.__urlSegura('javascript:alert(1)'), '');
+  assert.equal(ctx.__urlSegura('https://youtu.be/abc'), 'https://youtu.be/abc');
+});
+
+teste('CAT-3: validarItensBackup descarta itens invalidos e chaves perigosas', () => {
+  const ctx = carregar('js/concluidas.js');
+  const raw = [
+    {c: 'jogo', t: 'Hollow Knight', n: 10},
+    {c: 'invalida', t: 'Bad'},
+    {c: 'livro', t: ''},
+    null
+  ];
+  const protoObj = JSON.parse('{"c":"jogo","t":"Teste","__proto__":{"polluted":1},"n":"oops"}');
+  raw.push(protoObj);
+  const {validos, descartados} = ctx.validarItensBackup(raw);
+  assert.equal(descartados, 3);
+  assert.equal(validos.length, 2);
+  assert.equal(validos[1].n, null);
+  assert.equal(({}).polluted, undefined);
+});
+
+teste('SYNC-3: firebase.js limita relogioOffset com MAX_RELOGIO_OFFSET e usa syncBase || null', () => {
+  const src = readFileSync(join(raiz, 'js/firebase.js'), 'utf8');
+  assert.ok(src.includes('MAX_RELOGIO_OFFSET'));
+  assert.ok(src.includes('const base = syncBase || null;'));
+});
+
 console.log(`\n${passaram} testes passaram${process.exitCode ? ' (com falhas acima)' : ''}.`);

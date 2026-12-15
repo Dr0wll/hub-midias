@@ -350,28 +350,80 @@ function exportarBackup(){
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast('Backup exportado, sem nenhuma chave.');
 }
+function limparMapaSeguro(obj){
+  const out = {};
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+  const proibidas = new Set(['__proto__', 'constructor', 'prototype']);
+  for (const [k, v] of Object.entries(obj)) {
+    if (proibidas.has(k) || v == null) continue;
+    if (typeof v === 'object' && !Array.isArray(v)) {
+      const sub = {};
+      for (const [sk, sv] of Object.entries(v)) {
+        if (proibidas.has(sk)) continue;
+        if (sk === 'n' && sv != null) {
+          const num = Number(sv);
+          sub[sk] = Number.isFinite(num) ? num : null;
+        } else {
+          sub[sk] = sv;
+        }
+      }
+      out[k] = sub;
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+function validarItensBackup(novosArr){
+  const validos = [];
+  let descartados = 0;
+  if (!Array.isArray(novosArr)) return {validos, descartados};
+  const catsOk = new Set(['jogo', 'audiovisual', 'livro']);
+  const proibidas = new Set(['__proto__', 'constructor', 'prototype']);
+  for (const raw of novosArr) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.t !== 'string' || !raw.t.trim() || !catsOk.has(raw.c)) {
+      descartados++;
+      continue;
+    }
+    const item = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (!proibidas.has(k)) item[k] = v;
+    }
+    item.t = item.t.trim();
+    item.key = item.key || (item.c + '|' + item.t);
+    if (item.n != null) {
+      const num = Number(item.n);
+      item.n = Number.isFinite(num) ? num : null;
+    }
+    validos.push(item);
+  }
+  return {validos, descartados};
+}
 function importarBackup(file){
   const r = new FileReader();
   r.onload = () => {
     let d;
     try { d = JSON.parse(r.result); } catch (err) { return toast('Arquivo inválido.'); }
-    if (!d || ![1, 2].includes(d.versao) || typeof d.edicoes !== 'object') return toast('Esse arquivo não é um backup deste site.');
+    if (!d || ![1, 2].includes(d.versao) || typeof d.edicoes !== 'object' || Array.isArray(d.edicoes) || !d.edicoes) return toast('Esse arquivo não é um backup deste site.');
     if (!confirm('Substituir os dados atuais pelo backup?')) return;
+    let descartados = 0;
     const prevAntigo = typeof fbAplicandoRemoto !== 'undefined' ? fbAplicandoRemoto : false;
     if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = true;
     try {
       const codigoAntigo = perfil?.codigo || null;
-      edicoes = d.edicoes || {};
-      novos = Array.isArray(d.novos) ? d.novos.map(n => ({...n, key: n.key || (n.c + '|' + n.t)})) : [];
-      capas = d.capas || {};
+      edicoes = limparMapaSeguro(d.edicoes);
+      const valNovos = validarItensBackup(d.novos);
+      novos = valNovos.validos;
+      descartados = valNovos.descartados;
+      capas = limparMapaSeguro(d.capas);
       if (d.escalaNotas !== 10) migrarNotasObjeto(edicoes, novos);
       if (d.chaves && typeof d.chaves === 'object' && !Array.isArray(d.chaves)) {
         chaves = typeof normalizarChaves === 'function' ? normalizarChaves(d.chaves) : d.chaves;
         gravarJSON(KEYS_KEY, chaves);
       }
-      if (d.fontes) { configFontes = {...configFontes, ...d.fontes}; normalizarFontes(); }
+      if (d.fontes) { configFontes = {...configFontes, ...limparMapaSeguro(d.fontes)}; normalizarFontes(); }
       if (d.perfil) {
-        perfil = {...d.perfil};
+        perfil = limparMapaSeguro(d.perfil);
         if (!perfil.codigo && codigoAntigo) perfil.codigo = codigoAntigo;
       }
       if (Array.isArray(d.colecoes)) { colecoes = d.colecoes; gravarJSON(COLECOES_KEY, colecoes); }
@@ -381,9 +433,21 @@ function importarBackup(file){
         try { localStorage.removeItem('hub-conq-enviadas-v1'); } catch {}
       }
       if (d.conquistasCfg) {
+        const psnWorkerLocal = conquistasCfg.psnWorker || '';
         const psnKeyLocal = conquistasCfg.psnKey || '';
-        conquistasCfg = normalizarConqCfg(d.conquistasCfg);
-        if (!conquistasCfg.psnKey && psnKeyLocal) conquistasCfg.psnKey = psnKeyLocal;
+        const proxCfg = normalizarConqCfg(d.conquistasCfg);
+        if (proxCfg.psnWorker && proxCfg.psnWorker !== psnWorkerLocal) {
+          const aceitarWorker = confirm(`Este backup aponta o Worker PlayStation para:\n${proxCfg.psnWorker}\n\nAceitar este endereço? (A chave atual do Worker será limpa por segurança.)`);
+          if (aceitarWorker) {
+            proxCfg.psnKey = '';
+          } else {
+            proxCfg.psnWorker = psnWorkerLocal;
+            proxCfg.psnKey = psnKeyLocal;
+          }
+        } else if (!proxCfg.psnKey && psnKeyLocal) {
+          proxCfg.psnKey = psnKeyLocal;
+        }
+        conquistasCfg = proxCfg;
         try {
           if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
           else localStorage.removeItem('hub-psn-key-v1');
@@ -401,7 +465,7 @@ function importarBackup(file){
     if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
     if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();
     render();
-    toast('Backup importado.');
+    toast(descartados > 0 ? `Backup importado (${descartados} item(ns) inválido(s) ignorado(s)).` : 'Backup importado.');
   };
   r.readAsText(file);
 }

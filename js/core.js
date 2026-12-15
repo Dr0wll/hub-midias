@@ -51,7 +51,8 @@ const PERFIL_KEY = 'hub-midias-perfil-v1';
 let perfil = lerJSON(PERFIL_KEY, {});
 let ITEMS = [];
 function recarregarItens(){
-  ITEMS = novos
+  ITEMS = (Array.isArray(novos) ? novos : [])
+    .filter(n => n && typeof n === 'object' && typeof n.t === 'string' && n.t.trim() && CATS[n.c])
     .map(n => {
       const key = n.key || (n.c + '|' + n.t);
       return {...n, ...(edicoes[key] || {}), key, novo: true};
@@ -312,7 +313,14 @@ const TIPOS_MANGA = ['Mangá', 'Manhwa', 'Webtoon'];
 const ehMangaTipo = t => TIPOS_MANGA.includes(t);
 const dlcsDe = key => ITEMS.filter(x => ehDlc(x) && x.base === key);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmtNota = n => n.toString().replace('.', ',');
+const urlSegura = u => {
+  const s = String(u || '').trim();
+  return /^https?:\/\//i.test(s) ? s : '';
+};
+const fmtNota = n => {
+  const v = Number(n);
+  return Number.isFinite(v) ? v.toString().replace('.', ',') : esc(String(n ?? ''));
+};
 const fmtData = s => {
   if (!s) return '—';
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
