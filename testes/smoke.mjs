@@ -28,7 +28,7 @@ teste('sintaxe de todos os arquivos JS', () => {
 });
 teste('arquivos referenciados no index.html existem', () => {
   const html = readFileSync(join(raiz, 'index.html'), 'utf8');
-  const refs = [...html.matchAll(/(?:src|href)="(js\/[^"?]+|css\/[^"?]+|manifest\.json)[^"]*"/g)].map(m => m[1]);
+  const refs = [...new Set([...html.matchAll(/["'](js\/[^"'?]+|css\/[^"'?]+|manifest\.json)(?:\?[^"']*)?["']/g)].map(m => m[1]))];
   assert.ok(refs.length > 5, 'poucas referências encontradas');
   for (const ref of refs) assert.ok(existsSync(join(raiz, ref)), 'não existe: ' + ref);
 });
@@ -200,9 +200,10 @@ teste('mesclarEntradaConquista nao mistura conquistas de nomes diferentes pelo i
   const res = ctx.mesclarEntradaConquista(loc, rem);
   const lista = JSON.parse(res.achsStr);
   const segunda = lista.find(a => a[0] === 'Segunda');
-  assert.equal(segunda[5], 0, 'nao pode desbloquear Segunda por indice');
-  assert.equal(lista.find(a => a[0] === 'Primeira')[5], 1);
+  assert.ok(!segunda || segunda[5] === 0, 'nao pode desbloquear Segunda por indice');
+  assert.equal(lista.find(a => a[0] === 'Primeira')[5], 1, 'desbloqueio casado por nome transfere');
   assert.equal(lista.find(a => a[0] === 'OutraA')[5], 1);
+  assert.equal(res.tot, 3, 'lista curta nao anexa unica nem infla tot (sem excecao <=3)');
 });
 
 teste('diagnostico exclui conquistas separadas do documento principal e inclui syncCarimbos', () => {
@@ -226,7 +227,9 @@ teste('diagnostico exclui conquistas separadas do documento principal e inclui s
 
 teste('index.html e sw.js: todos os JS/CSS com ?v= exatos no pre-cache offline', () => {
   const html = readFileSync(join(raiz, 'index.html'), 'utf8');
-  const refsHtml = [...html.matchAll(/(?:src|href)="((?:js\/[^"]+\.js|css\/[^"]+\.css|manifest\.json)\?v=[^"]+)"/g)].map(m => m[1]);
+  // Assets versionados: tags src/href e a lista do boot (index carrega o
+  // resto do app depois que a persistência hidrata — js/persistencia.js).
+  const refsHtml = [...new Set([...html.matchAll(/["']((?:js\/[^"']+\.js|css\/[^"']+\.css|manifest\.json)\?v=[^"']+)["']/g)].map(m => m[1]))];
   assert.ok(refsHtml.length >= 12, 'esperado conjunto completo de assets versionados');
   const ctx = {
     self: {addEventListener: () => {}, skipWaiting: () => {}, clients: {claim: () => {}}},
@@ -314,7 +317,7 @@ function criarContextoConquistas(extra = {}){
   return ctx;
 }
 
-teste('R3: conquistasMapaRaw une desbloqueios e anexa conquistas unicas da lista menor', () => {
+teste('R3: conquistasMapaRaw transfere desbloqueio casado sem anexar unica da lista menor (tot nao infla)', () => {
   const ctx = criarContextoConquistas();
   ctx.__set({
     conquistasSync: {
@@ -333,10 +336,10 @@ teste('R3: conquistasMapaRaw une desbloqueios e anexa conquistas unicas da lista
   const raw = ctx.conquistasMapaRaw();
   const ent = raw['100'];
   assert.ok(ent && Array.isArray(ent.achs));
-  assert.ok(ent.achs.some(a => a[0] === 'UnicaLocal' && a[5] === 1), 'conquista unica da menor preservada');
-  assert.equal(ent.achs.find(a => a[0] === 'A')[5], 1);
+  assert.equal(ent.achs.find(a => a[0] === 'A')[5], 1, 'desbloqueio casado preservado');
   assert.equal(ent.achs.find(a => a[0] === 'B')[5], 1);
-  assert.equal(ent.tot, 4);
+  assert.equal(ent.tot, 3, 'excecao lista <=3 removida: 2/3 nao vira 4');
+  assert.equal(ent.done, 2, 'contador done nao regride');
 
   // Listas em idiomas distintos e tamanhos distintos (0 matches) NAO inflam tot
   ctx.__set({
@@ -386,7 +389,7 @@ teste('CONQ-6: importarConquistasSteamOnline mescla sem zerar progresso em outro
       queryData: JSON.stringify({
         queries: [
           {queryKey: ['default_info'], state: {data: {name: 'Game EN'}}},
-          {queryKey: ['schema_v2'], state: {data: {groups: [{achievements: Array.from({length: 60}, (_, idx) => ({name: `AchEN_${idx}`, description: 'd'}))}]}}}
+          {queryKey: ['schema_v2'], state: {data: {groups: [{achievements: Array.from({length: 60}, (_, idx) => ({api_name: `API_${idx}`, name: `AchEN_${idx}`, description: 'd'}))}]}}}
         ]
       })
     }
@@ -403,9 +406,10 @@ teste('CONQ-6: importarConquistasSteamOnline mescla sem zerar progresso em outro
 
   const res = await ctx.importarConquistasSteamOnline('555', '', null, true);
   assert.equal(res.ok, true);
-  assert.equal(res.done, 49);
-  assert.equal(res.tot, 54, 'lista em outro idioma nao pode inflar tot para 114');
-  assert.equal(ctx.__get('steamLocal')['555'].tot, 54);
+  assert.equal(res.done, 49, 'migracao PT sem api_name x EN+DLC com api_name preserva os 49 desbloqueios');
+  assert.equal(res.tot, 60, 'importa de verdade a lista nova com DLC (60), sem inflar para 114');
+  assert.equal(ctx.__get('steamLocal')['555'].tot, 60);
+  assert.equal(ctx.__get('steamLocal')['555'].achs.filter(a => a[5]).length, 49);
 
   // Resumo sem lista + pagina publica zerada NAO pode gravar lista zerada
   ctx.__set({
@@ -625,7 +629,7 @@ teste('I1: ocultos converge independente da ordem, gravarJSON retorna false na q
   vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8'), ctxCore);
   ctxCore.SYNC_KEYS_LIST = [ctxCore.EDICOES_KEY];
   assert.equal(ctxCore.gravarJSON(ctxCore.EDICOES_KEY, {a: {s: 'Jogando'}}), false);
-  assert.equal(agendou, 0, 'quota cheia nao pode disparar sync');
+  assert.equal(agendou, 1, 'quota cheia agenda o envio mesmo assim (a nuvem pode ser o unico lugar onde a edicao cabe; a base e que nao avanca sem persistencia)');
 
   const ctxFb = criarContextoConquistas();
   const base12 = {};
@@ -2114,5 +2118,822 @@ teste('NAODUP-2: marca sobrevive a sync (mescla), backup round-trip e aparelho a
   ctx.aplicarRemoto({escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}, syncMeta: {carimbos: {}}});
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.__get('perfil').naoDuplicados)), marcas, 'remoto antigo sem campo nao deleta a marca');
 });
+
+
+/* ---------- IndexedDB (js/persistencia.js) com fake em memória ---------- */
+function criarIdbFake(opcoes = {}){
+  const dados = opcoes.dados || new Map();
+  const estado = {dados, falharPut: opcoes.falharPut || null, segurar: false, segurados: []};
+  const pedido = resultado => {
+    const r = {result: resultado, error: null, onsuccess: null, onerror: null};
+    queueMicrotask(() => r.onsuccess && r.onsuccess());
+    return r;
+  };
+  const transacao = (storeNome, modo) => {
+    const tx = {error: null, oncomplete: null, onerror: null, onabort: null, _ops: []};
+    const store = {
+      put: (raw, k) => { tx._ops.push(['put', k, raw]); return pedido(k); },
+      delete: k => { tx._ops.push(['delete', k]); return pedido(undefined); },
+      getAllKeys: () => pedido([...dados.keys()]),
+      getAll: () => pedido([...dados.values()])
+    };
+    tx.objectStore = () => store;
+    tx.abort = () => { tx.error = new Error('abort'); queueMicrotask(() => tx.onabort && tx.onabort()); };
+    queueMicrotask(() => {
+      const executar = () => {
+        for (const [op, k, raw] of tx._ops) {
+          if (op === 'put' && estado.falharPut && estado.falharPut(k, raw)) {
+            tx.error = new Error('QuotaExceededError');
+            if (tx.onerror) tx.onerror();
+            return;
+          }
+        }
+        for (const [op, k, raw] of tx._ops) {
+          if (op === 'put') dados.set(k, raw); else dados.delete(k);
+        }
+        if (tx.oncomplete) tx.oncomplete();
+      };
+      if (estado.segurar && modo === 'readwrite') estado.segurados.push(executar); else executar();
+    });
+    return tx;
+  };
+  const db = {
+    objectStoreNames: {contains: () => true},
+    createObjectStore: () => ({}),
+    transaction: transacao,
+    close: () => {},
+    onversionchange: null
+  };
+  const indexedDB = {open: () => {
+    const req = {result: db, error: null, onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null};
+    queueMicrotask(() => {
+      if (opcoes.falharAbrir) { req.error = new Error('IndexedDB bloqueado'); req.onerror && req.onerror(); }
+      else req.onsuccess && req.onsuccess();
+    });
+    return req;
+  }};
+  return {indexedDB, dados, estado,
+    liberar: () => { estado.segurar = false; estado.segurados.splice(0).forEach(f => f()); }};
+}
+function criarLsFake(inicial = {}, opcoes = {}){
+  const store = new Map(Object.entries(inicial));
+  return {
+    store,
+    get length(){ return store.size; },
+    key: i => [...store.keys()][i] || null,
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => {
+      if (opcoes.falharSet && opcoes.falharSet(k)) throw new Error('QuotaExceededError');
+      store.set(k, String(v));
+    },
+    removeItem: k => { store.delete(k); }
+  };
+}
+async function criarContextoPersistencia({lsInicial = {}, lsFake = null, lsOpcoes = {}, idb = null,
+    arquivos = ['js/core.js', 'js/syncmerge.js', 'js/firebase.js', 'js/extras.js']} = {}){
+  const ls = lsFake || criarLsFake(lsInicial, lsOpcoes);
+  const dotEl = {dataset: {state: 'off'}};
+  const btnEl = {title: '', setAttribute: () => {}};
+  const toastEl = {textContent: '', classList: {add: () => {}, remove: () => {}}};
+  const ctx = {
+    console, Intl, TextEncoder, TextDecoder, Date, AbortController, setTimeout, clearTimeout, queueMicrotask,
+    navigator: {onLine: true},
+    document: {
+      documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}},
+      querySelector: () => null,
+      getElementById: id => id === 'syncDot' ? dotEl : (id === 'abrirConfig' ? btnEl : (id === 'toast' ? toastEl : null)),
+      addEventListener: () => {},
+      visibilityState: 'visible'
+    },
+    localStorage: ls,
+    getComputedStyle: () => ({getPropertyValue: () => '#7ab8a3'}),
+    CAPAS_KEY: 'hub-midias-capas-v1', FONTES_KEY: 'hub-midias-fontes-v1',
+    capas: {}, configFontes: {},
+    normalizarFontes: () => {}, gravarFontes: () => true, montarFontes: () => {},
+    render: () => {}, modalAberto: () => false, modalKey: null,
+    tituloHubAtual: () => 'Hub',
+    firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+  };
+  if (idb) ctx.indexedDB = idb.indexedDB;
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/persistencia.js'), 'utf8'), ctx, {filename: 'js/persistencia.js'});
+  ctx.__info = await ctx.HubPersistencia.pronto;
+  for (const f of arquivos) vm.runInContext(readFileSync(join(raiz, f), 'utf8'), ctx, {filename: f});
+  ctx.__ls = ls;
+  ctx.__dot = dotEl;
+  ctx.__set = obj => {
+    ctx.__tmp = obj;
+    vm.runInContext(Object.keys(obj).map(k => `${k} = __tmp.${k};`).join(' '), ctx);
+  };
+  ctx.__get = nome => vm.runInContext(nome, ctx);
+  return ctx;
+}
+const dormirTeste = ms => new Promise(r => setTimeout(r, ms));
+
+teste('IDB-1: migracao localStorage->IndexedDB sem perda, limpa grandes e mantem pequenos/segredos', async () => {
+  const novos = [{key: 'm1', id: 'm1', c: 'jogo', t: 'Hades', s: 'Jogando'}];
+  const edicoes = {m1: {s: 'Zerado', n: 10}};
+  const lsInicial = {
+    'hub-midias-novos-v1': JSON.stringify(novos),
+    'hub-midias-edicoes-v1': JSON.stringify(edicoes),
+    'hub-midias-capas-v1': JSON.stringify({m1: {u: 'https://x/y.jpg'}}),
+    'hub-midias-perfil-v1': JSON.stringify({naoDuplicados: [['m1', 'm2']]}),
+    'hub-midias-conquistas-v1': JSON.stringify({'10': {n: 'Hades', tot: 2, done: 1, ult: 5}}),
+    'hub-sync-base-v1': JSON.stringify({edicoes, novos, capas: {}, colecoes: [], perfil: {}, fontes: {}}),
+    'hub-sync-carimbos-v1': JSON.stringify({'edicoes|m1|s': 123}),
+    'hub-midias-prefs-v1': JSON.stringify({tema: 'oled'}),
+    'hub-midias-chaves-v1': JSON.stringify({tmdb: 'SEGREDO'}),
+    'hub-psn-key-v1': 'SEGREDO2'
+  };
+  const idb = criarIdbFake();
+  const ctx = await criarContextoPersistencia({lsInicial, idb});
+  assert.equal(ctx.__info.modo, 'indexeddb');
+  for (const k of ['hub-midias-novos-v1', 'hub-midias-edicoes-v1', 'hub-midias-capas-v1',
+      'hub-midias-perfil-v1', 'hub-midias-conquistas-v1', 'hub-sync-base-v1', 'hub-sync-carimbos-v1']) {
+    assert.equal(ctx.__ls.store.has(k), false, k + ' saiu do localStorage');
+    assert.equal(idb.dados.get(k), lsInicial[k], k + ' chegou igual no IndexedDB');
+  }
+  assert.ok(ctx.__ls.store.has('hub-persistencia-idb-v1'), 'marcador gravado');
+  assert.equal(ctx.__ls.store.get('hub-midias-prefs-v1'), lsInicial['hub-midias-prefs-v1'], 'prefs fica no localStorage');
+  assert.equal(ctx.__ls.store.get('hub-midias-chaves-v1'), lsInicial['hub-midias-chaves-v1'], 'chaves de API ficam no localStorage');
+  assert.equal(ctx.__ls.store.get('hub-psn-key-v1'), 'SEGREDO2', 'psnKey fica no localStorage');
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.__get('edicoes'))), edicoes, 'core leu do cache hidratado');
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.__get('novos'))), novos);
+  // Diagnóstico mostra onde mora e o tamanho.
+  const diag = ctx.coletarDiagnostico();
+  assert.equal(diag.armazenamentoLocal.modo, 'indexeddb');
+  assert.ok(diag.armazenamentoLocal.bytesIndexedDB > 0, 'bytes no IndexedDB');
+  assert.ok(diag.armazenamentoLocal.maioresChaves.some(c => c.onde === 'IndexedDB'));
+  assert.ok(!JSON.stringify(diag).includes('SEGREDO'), 'diagnostico sem segredos');
+  // Edição nova vai pro IDB e sobrevive a reload (novo contexto, mesmo IDB/LS).
+  ctx.__set({edicoes: {m1: {s: 'Platinado', n: 10}}});
+  assert.equal(ctx.gravarJSON('hub-midias-edicoes-v1', ctx.__get('edicoes')), true);
+  assert.equal(await ctx.HubPersistencia.confirmar(), true, 'escrita confirmada');
+  const ctx2 = await criarContextoPersistencia({lsFake: ctx.__ls, idb});
+  assert.equal(ctx2.__info.modo, 'indexeddb');
+  assert.equal(ctx2.__get('edicoes').m1.s, 'Platinado', 'reload le a edicao do IndexedDB');
+});
+
+teste('IDB-2: fallback integro sem IndexedDB e com IndexedDB bloqueado', async () => {
+  const lsInicial = {'hub-midias-edicoes-v1': JSON.stringify({m1: {s: 'Jogando'}})};
+  for (const idb of [null, criarIdbFake({falharAbrir: true})]) {
+    const ctx = await criarContextoPersistencia({lsInicial, idb});
+    assert.equal(ctx.__info.modo, 'localStorage', 'fallback pro localStorage');
+    assert.equal(ctx.__ls.store.get('hub-midias-edicoes-v1'), lsInicial['hub-midias-edicoes-v1'], 'nada foi tocado');
+    assert.equal(ctx.__ls.store.has('hub-persistencia-idb-v1'), false, 'sem marcador');
+    assert.equal(ctx.__get('edicoes').m1.s, 'Jogando');
+    assert.equal(ctx.gravarJSON('hub-midias-edicoes-v1', {m1: {s: 'Zerado'}}), true);
+    assert.equal(JSON.parse(ctx.__ls.store.get('hub-midias-edicoes-v1')).m1.s, 'Zerado', 'grava no localStorage');
+    assert.equal(ctx.coletarDiagnostico().armazenamentoLocal.modo, 'localStorage', 'diagnostico mostra o fallback');
+  }
+});
+
+teste('IDB-3: reload no meio da escrita nao perde o antigo nem inventa o novo', async () => {
+  const idb = criarIdbFake();
+  const ctx = await criarContextoPersistencia({
+    lsInicial: {'hub-midias-edicoes-v1': JSON.stringify({m1: {s: 'Jogando'}})}, idb});
+  assert.equal(ctx.__info.modo, 'indexeddb');
+  idb.estado.segurar = true; // transação em voo, sem commit
+  ctx.gravarJSON('hub-midias-edicoes-v1', {m1: {s: 'Zerado'}});
+  const confirmacao = ctx.HubPersistencia.confirmar();
+  const estadoConfirmacao = await Promise.race([
+    confirmacao.then(() => 'confirmou'), dormirTeste(40).then(() => 'pendente')]);
+  assert.equal(estadoConfirmacao, 'pendente', 'confirmacao espera o commit');
+  const ctxReload = await criarContextoPersistencia({lsFake: ctx.__ls, idb});
+  assert.equal(ctxReload.__get('edicoes').m1.s, 'Jogando', 'reload antes do commit ve o valor antigo integro');
+  idb.liberar();
+  assert.equal(await confirmacao, true, 'commit confirma');
+  const ctxDepois = await criarContextoPersistencia({lsFake: ctx.__ls, idb});
+  assert.equal(ctxDepois.__get('edicoes').m1.s, 'Zerado', 'depois do commit o reload ve o novo');
+});
+
+teste('IDB-4: quota cheia no IDB agenda envio, base nao avanca, recuperacao limpa o erro', async () => {
+  let bloquearEdicoes = false;
+  const idb = criarIdbFake({falharPut: k => bloquearEdicoes && k === 'hub-midias-edicoes-v1'});
+  const baseInicial = {edicoes: {m1: {s: 'Jogando'}}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}],
+    capas: {}, colecoes: [], perfil: {}, fontes: {}};
+  const ctx = await criarContextoPersistencia({
+    lsInicial: {
+      'hub-midias-novos-v1': JSON.stringify(baseInicial.novos),
+      'hub-midias-edicoes-v1': JSON.stringify(baseInicial.edicoes),
+      'hub-sync-base-v1': JSON.stringify(baseInicial)
+    }, idb});
+  assert.equal(ctx.__info.modo, 'indexeddb');
+  const setCalls = [];
+  ctx.__set({
+    fbDocRef: {set: async dados => { setCalls.push(dados); }},
+    fbDocPronto: false, fbUidAtual: 'u1', syncBase: JSON.parse(JSON.stringify(baseInicial))
+  });
+  bloquearEdicoes = true;
+  ctx.__set({edicoes: {m1: {s: 'Zerado', n: 10}}});
+  ctx.gravarJSON('hub-midias-edicoes-v1', ctx.__get('edicoes'));
+  assert.equal(ctx.__get('fbPendente'), true, 'edicao agenda envio mesmo sem conseguir persistir');
+  assert.equal(await ctx.confirmarPersistenciaDadosLocaisAsync(), false, 'confirmacao falha com quota cheia');
+  assert.ok(ctx.chavesNaoPersistidas().includes('hub-midias-edicoes-v1'), 'chave marcada');
+  assert.ok(ctx.coletarDiagnostico().avisos.some(a => /cheio|persist/i.test(a)), 'diagnostico mostra o erro');
+  // Envio acontece (nuvem recebe), mas a base NÃO avança sem persistência.
+  ctx.__set({fbDocPronto: true});
+  ctx.enviarAgora();
+  await dormirTeste(60);
+  assert.ok(setCalls.length >= 1, 'envio pra nuvem aconteceu');
+  assert.equal(ctx.__get('syncBase').edicoes.m1.s, 'Jogando', 'base em memoria nao avancou');
+  assert.equal(JSON.parse(idb.dados.get('hub-sync-base-v1')).edicoes.m1.s, 'Jogando', 'base persistida nao avancou');
+  assert.notEqual(ctx.__dot.dataset.state, 'ok', 'sync nao fica verde');
+  // Recuperação: libera a quota, confirmação regrava e o erro some.
+  bloquearEdicoes = false;
+  assert.equal(await ctx.confirmarPersistenciaDadosLocaisAsync(), true, 'retry persiste');
+  assert.equal(ctx.chavesNaoPersistidas().length, 0, 'marcas limpas');
+  assert.equal(ctx.__get('window.__erroArmazenamento'), undefined, 'erro de quota limpo');
+  assert.ok(!ctx.coletarDiagnostico().avisos.some(a => /cheio/i.test(a)), 'diagnostico sem aviso de quota');
+  assert.equal(JSON.parse(idb.dados.get('hub-midias-edicoes-v1')).m1.s, 'Zerado', 'edicao persistiu no IDB');
+});
+
+teste('IDB-5: aplicarRemoto so avanca a base com escrita confirmada (reload coerente)', async () => {
+  let bloquear = false;
+  const idb = criarIdbFake({falharPut: k => bloquear && k === 'hub-midias-edicoes-v1'});
+  const baseInicial = {edicoes: {m1: {s: 'Jogando'}}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}],
+    capas: {}, colecoes: [], perfil: {}, fontes: {}};
+  const ctx = await criarContextoPersistencia({
+    lsInicial: {
+      'hub-midias-novos-v1': JSON.stringify(baseInicial.novos),
+      'hub-midias-edicoes-v1': JSON.stringify(baseInicial.edicoes),
+      'hub-sync-base-v1': JSON.stringify(baseInicial)
+    }, idb});
+  const remoto = {escalaNotas: 10, edicoes: {m1: {s: 'Zerado', n: 9}}, novos: baseInicial.novos,
+    capas: {}, colecoes: [], perfil: {}, fontes: {}, syncMeta: {carimbos: {}}};
+  bloquear = true;
+  ctx.aplicarRemoto(JSON.parse(JSON.stringify(remoto)));
+  await dormirTeste(60);
+  assert.equal(ctx.__get('syncBase').edicoes.m1.s, 'Jogando', 'base nao avanca sem persistir os dados');
+  assert.equal(JSON.parse(idb.dados.get('hub-sync-base-v1')).edicoes.m1.s, 'Jogando', 'base persistida intacta');
+  bloquear = false;
+  ctx.aplicarRemoto(JSON.parse(JSON.stringify(remoto)));
+  await dormirTeste(60);
+  assert.equal(ctx.__get('syncBase').edicoes.m1.s, 'Zerado', 'com escrita confirmada a base avanca');
+  assert.equal(JSON.parse(idb.dados.get('hub-sync-base-v1')).edicoes.m1.s, 'Zerado');
+  const ctxReload = await criarContextoPersistencia({lsFake: ctx.__ls, idb});
+  assert.equal(ctxReload.__get('edicoes').m1.s, 'Zerado', 'reload: dados coerentes');
+  assert.equal(ctxReload.__get('syncBase').edicoes.m1.s, 'Zerado', 'reload: base coerente com os dados');
+});
+
+teste('IDB-6: chave fora do mapa de sync nao trava base/retry nem prende o aviso', async () => {
+  const idb = criarIdbFake({falharPut: k => k === 'hub-midias-fundos-v1'});
+  const ctx = await criarContextoPersistencia({lsInicial: {}, idb});
+  assert.equal(ctx.__info.modo, 'indexeddb');
+  ctx.gravarJSON('hub-midias-fundos-v1', {m1: 'https://x/fundo.jpg'});
+  await dormirTeste(30);
+  assert.ok(ctx.chavesNaoPersistidas().includes('hub-midias-fundos-v1'), 'falha marcada');
+  assert.equal(await ctx.confirmarPersistenciaDadosLocaisAsync(), true, 'confirmacao dos dados de sync nao trava');
+  assert.equal(ctx.chavesNaoPersistidas().length, 0, 'marca fora do mapa esquecida');
+  assert.equal(ctx.__get('window.__erroArmazenamento'), undefined, 'aviso nao fica preso');
+});
+
+teste('IDB-7: quota cheia no localStorage agenda envio e erro limpa apos recuperacao', async () => {
+  let bloquear = false;
+  const ctx = await criarContextoPersistencia({
+    lsInicial: {'hub-midias-edicoes-v1': JSON.stringify({m1: {s: 'Jogando'}})},
+    lsOpcoes: {falharSet: k => bloquear && k === 'hub-midias-edicoes-v1'},
+    idb: null
+  });
+  assert.equal(ctx.__info.modo, 'localStorage');
+  ctx.__set({fbDocRef: {set: async () => {}}, fbDocPronto: false, fbUidAtual: 'u1'});
+  bloquear = true;
+  assert.equal(ctx.gravarJSON('hub-midias-edicoes-v1', {m1: {s: 'Zerado'}}), false, 'quota cheia retorna false');
+  assert.equal(ctx.__get('fbPendente'), true, 'mesmo assim agenda o envio');
+  assert.equal(await ctx.confirmarPersistenciaDadosLocaisAsync(), false);
+  ctx.__set({edicoes: {m1: {s: 'Zerado'}}});
+  bloquear = false;
+  assert.equal(await ctx.confirmarPersistenciaDadosLocaisAsync(), true, 'retry persiste apos liberar');
+  assert.equal(ctx.chavesNaoPersistidas().length, 0);
+  assert.equal(ctx.__get('window.__erroArmazenamento'), undefined, 'erro limpo do diagnostico');
+  assert.equal(JSON.parse(ctx.__ls.store.get('hub-midias-edicoes-v1')).m1.s, 'Zerado');
+});
+
+teste('SAUDE-1: secoes empilham em largura total e botao tem cara de botao', () => {
+  const css = readFileSync(join(raiz, 'css/base.css'), 'utf8');
+  assert.ok(!/^"/m.test(css), 'nenhuma aspa perdida invalidando regra do CSS');
+  assert.ok(/\.saude-acc\{grid-column:1\/-1/.test(css), 'accordion da Saude ocupa a linha inteira do #grid');
+  assert.ok(/\.saude-dup-cab \.btn[^{]*\{[^}]*background:var\(--surface-2\)/.test(css), 'botao com superficie de botao');
+  const catalogo = readFileSync(join(raiz, 'js/catalogo.js'), 'utf8');
+  assert.ok(catalogo.includes('class="btn" data-nao-duplicados='), 'Nao sao duplicados usa .btn');
+  assert.ok(catalogo.includes('class="btn" data-desfazer-nao-duplicados='), 'Desfazer usa .btn');
+});
+
+/* ---------- etapa 2: bordas médias (guarda/hasOwn/schema/import/poda) ---------- */
+teste('ETAPA2-A: guarda metade/salami-pico/bases pequenas/ambos-zerados', () => {
+  const ctx = carregar('js/syncmerge.js');
+  const mkNovos = n => Array.from({length: n}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'J' + i}));
+  const dados = n => ({edicoes: {}, novos: mkNovos(n), capas: {}, colecoes: [], perfil: {}, fontes: {}});
+  const tomb = (de, ate) => Object.fromEntries(
+    Array.from({length: de - ate}, (_, i) => [`novos|k${ate + i}|__excluido`, 1000]));
+
+  // Metade num passo alerta; 100->51 ainda não (pico segura o próximo passo)
+  assert.ok(ctx.aplicarGuardaEncolhimento(dados(100), dados(50), dados(100), {}).alertas
+    .some(a => a.secao === 'novos' && a.lado === 'local'), '100->50 sem tombstones alerta');
+  const passo1 = ctx.aplicarGuardaEncolhimento(dados(100), dados(51), dados(100), {});
+  assert.equal(passo1.alertas.length, 0, '100->51 nao alerta ainda');
+  assert.equal(passo1.picos.novos, 100, 'pico lembra os 100');
+  // Salami: base ja avancou pra 51, tombstones so do ultimo passo nao furam o pico
+  const salami = ctx.aplicarGuardaEncolhimento(dados(51), dados(26), dados(51),
+    {carimbosLocal: tomb(51, 26), picos: passo1.picos});
+  assert.ok(salami.alertas.some(a => a.secao === 'novos'), 'salami 100->51->26 alerta pelo pico');
+  // Queda coberta a partir da base reancora o pico (exclusao legitima nao alerta pra sempre)
+  const coberta = ctx.aplicarGuardaEncolhimento(dados(12), dados(2), dados(12),
+    {carimbosLocal: tomb(12, 2), picos: {novos: 12}});
+  assert.equal(coberta.alertas.length, 0);
+  assert.equal(coberta.picos.novos, 2, 'pico reancorado no tamanho atual');
+  // Bases pequenas proporcionais
+  assert.ok(ctx.aplicarGuardaEncolhimento(dados(9), dados(2), dados(9), {}).alertas.length, '9->2 alerta');
+  assert.ok(ctx.aplicarGuardaEncolhimento(dados(1), dados(0), dados(1), {}).alertas.length, '1->0 sem tombstone alerta');
+  assert.equal(ctx.aplicarGuardaEncolhimento(dados(1), dados(0), dados(1),
+    {carimbosLocal: tomb(1, 0)}).alertas.length, 0, '1->0 com tombstone (apagar o ultimo) nao pede destrave');
+  assert.equal(ctx.aplicarGuardaEncolhimento(null, dados(0), dados(5), {}).alertas
+    .filter(a => a.secao === 'novos').length, 0, 'aparelho novo sem base nao tem falso positivo');
+  // Ambos zerados com base cheia restaura da base (dados + cfg)
+  const cfgCheia = {ocultos: ['10'], destravados: {}, travados: {}, removidos: {'20': 5}, banners: {}};
+  const cfgVazia = {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}};
+  const ambos = ctx.aplicarGuardaEncolhimento(dados(5), dados(0), dados(0),
+    {baseCfg: cfgCheia, localCfg: cfgVazia, remotoCfg: cfgVazia});
+  assert.equal(ambos.restaurar.novos.length, 5, 'ambos zerados restaura novos da base');
+  assert.deepEqual([...ambos.restaurarCfg.ocultos], ['10'], 'ambos zerados restaura cfg da base');
+  const ambosLegit = ctx.aplicarGuardaEncolhimento(dados(2), dados(0), dados(0),
+    {carimbosLocal: tomb(2, 0), carimbosRemoto: tomb(2, 0)});
+  assert.equal(ambosLegit.restaurar.novos, undefined, 'ambos zerados com tombstones dos dois lados e exclusao legitima');
+
+  // Integracao: aplicarRemoto com ambos zerados mantem biblioteca e marcas
+  const ctxApp = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctxApp);
+  ctxApp.__set({
+    syncBase: dados(3), syncUltimoLocal: dados(3),
+    syncBaseConqCfg: structuredClone(cfgCheia),
+    conquistasCfg: structuredClone(cfgVazia),
+    novos: [], edicoes: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxApp.aplicarRemoto({escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {},
+    conquistasCfg: structuredClone(cfgVazia)});
+  assert.equal(ctxApp.__get('novos').length, 3, 'ambos zerados nao apaga a biblioteca');
+  assert.deepEqual([...ctxApp.__get('conquistasCfg').ocultos], ['10'], 'ambos zerados nao apaga marcas');
+});
+
+teste('ETAPA2-B: hasOwn em conquistas/cfg (toString/constructor/__proto__ nao somem)', () => {
+  const ctx = criarContextoConquistas();
+  const sync = JSON.parse('{"toString":{"n":"TS","tot":2,"done":1,"ult":10},"constructor":{"n":"CT","tot":3,"done":3,"ult":10},"__proto__":{"n":"PP","tot":1,"done":0,"ult":10}}');
+  ctx.__set({
+    conquistasSync: sync, steamLocal: {},
+    conquistasCfg: {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam'}
+  });
+  ctx.invalidarCacheConquistas();
+  assert.equal(ctx.conquistaDe('toString')?.n, 'TS', 'jogo toString nao some');
+  assert.equal(ctx.conquistaDe('constructor')?.n, 'CT', 'jogo constructor nao some');
+  assert.equal(ctx.conquistaDe('__proto__')?.n, 'PP', 'jogo __proto__ nao some');
+  assert.equal({}.n, undefined, 'Object.prototype intacto');
+
+  // mesclarConqCfg: sem NaN, sem troca de prototipo, chave propria preservada
+  const ctxS = carregar('js/syncmerge.js');
+  const cfgA = JSON.parse('{"ocultos":[],"destravados":{},"travados":{},"removidos":{"__proto__":"lixo","toString":100},"banners":{}}');
+  const cfgB = JSON.parse('{"ocultos":[],"destravados":{},"travados":{},"removidos":{"__proto__":200,"toString":"lixo"},"banners":{}}');
+  const mesclada = ctxS.mesclarConqCfg(null, cfgA, cfgB);
+  assert.equal(Object.hasOwn(mesclada.removidos, '__proto__'), true);
+  assert.equal(mesclada.removidos['__proto__'], 200);
+  assert.equal(mesclada.removidos.toString, 100, 'sem NaN na mescla de removidos');
+  assert.ok(Object.getPrototypeOf(mesclada.removidos) !== null, 'prototipo nao trocado');
+
+  // normalizarConqCfg sanitiza de verdade e preserva desconhecido com teto
+  const norm = ctx.normalizarConqCfg(JSON.parse(
+    '{"ocultos":["10","10","toString"],"removidos":{"toString":5,"x":"lixo","y":-1},' +
+    '"destravados":{"toString":{"0":100,"lixo":1,"1":"x"}},"banners":{"toString":"javascript:alert(1)","10":"https://b/x.jpg"},' +
+    '"campoNovo":{"a":1},"psnKey":"segredo"}'));
+  assert.deepEqual([...norm.ocultos], ['10', 'toString']);
+  assert.equal(norm.removidos.toString, 5);
+  assert.equal(norm.removidos.x, undefined);
+  assert.equal(norm.destravados.toString['0'], 100);
+  assert.equal(norm.destravados.toString.lixo, undefined);
+  assert.equal(Object.hasOwn(norm.banners, 'toString'), false, 'banner javascript fora');
+  assert.equal(norm.campoNovo.a, 1, 'desconhecido da cfg preservado');
+  assert.equal(norm.psnKey, 'segredo', 'psnKey local continua lida (nunca sincroniza)');
+
+  // Restaurar conflito com entidade toString escreve no mapa, nao na funcao herdada
+  const ctxE = {console, localStorage: {getItem: () => null, setItem: () => {}, removeItem: () => {}},
+    document: {getElementById: () => null, addEventListener: () => {}}};
+  ctxE.window = ctxE;
+  vm.createContext(ctxE);
+  vm.runInContext(readFileSync(join(raiz, 'js/syncmerge.js'), 'utf8'), ctxE);
+  vm.runInContext(readFileSync(join(raiz, 'js/extras.js'), 'utf8'), ctxE);
+  ctxE.edicoes = {}; ctxE.capas = {}; ctxE.perfil = {}; ctxE.configFontes = {};
+  ctxE.novos = []; ctxE.colecoes = []; ctxE.ITEMS = [];
+  ctxE.syncConflitos = [{caminho: 'edicoes|toString|s', local: 'Jogando', remoto: 'Zerado', vencedor: 'remoto', em: Date.now()}];
+  ctxE.gravarEdicoes = () => {}; ctxE.gravarJSON = () => true; ctxE.gravarFontes = () => {};
+  ctxE.recarregarItens = () => {}; ctxE.toast = () => {}; ctxE.esc = s => String(s ?? '');
+  ctxE.CAPAS_KEY = 'cp'; ctxE.PERFIL_KEY = 'pf'; ctxE.NOVOS_KEY = 'nv'; ctxE.COLECOES_KEY = 'cl';
+  ctxE.restaurarConflito(0);
+  assert.equal(Object.hasOwn(ctxE.edicoes, 'toString'), true);
+  assert.equal(ctxE.edicoes.toString.s, 'Jogando', 'valor perdedor restaurado na entidade toString');
+
+  // remapearMapa com destino __proto__ seguro
+  const ctxI = carregar('js/ids.js');
+  const r = ctxI.migrarIdsDados({
+    novos: [{c: 'jogo', t: 'X', key: 'jogo|X', id: '__proto__'}],
+    edicoes: {'jogo|X': {s: 'Jogando'}}, capas: {}, colecoes: [], perfil: {}
+  });
+  assert.equal(Object.hasOwn(r.dados.edicoes, '__proto__'), true);
+  assert.equal(r.dados.edicoes['__proto__'].s, 'Jogando');
+  assert.ok(Object.getPrototypeOf(r.dados.edicoes) !== null, 'prototipo nao trocado');
+});
+
+teste('ETAPA2-C: tetos no schema, campo com |, colecao id invalido, extensivel', () => {
+  const ctx = carregar('js/concluidas.js');
+  const desconhecidos = {};
+  for (let i = 0; i < 2000; i++) desconhecidos['campo' + i] = 'x'.repeat(1000);
+  const {dados} = ctx.sanitizarDadosEntrada({
+    escalaNotas: 10,
+    edicoes: {},
+    novos: [{c: 'jogo', t: 'BG3', key: 'm1', id: 'm1', 'a|b': 'corrompe', psnKey: 'segredo', ...desconhecidos}],
+    capas: {m1: {u: 'https://x/y.jpg', lixo: 'z'.repeat(5000)}, m2: 42, m3: 'javascript:alert(1)'},
+    colecoes: [
+      {id: 123, nome: {x: 1}, itens: 'abc'},
+      {id: 'c1', nome: 'RPGs', itens: 'm1', cor: '#123456'}
+    ],
+    perfil: {coresAbas: {jogo: '#111111'}, nome: 'Social', campoNovo: 'preserva'},
+    fontes: {ordem: ['tmdb', 'fonteNova'], on: {tmdb: true, fonteNova: false}, campoNovo: 7}
+  });
+  const item = dados.novos[0];
+  assert.ok(JSON.stringify(item).length < 20000, 'desconhecidos com teto nao recriam documento gigante');
+  assert.equal(Object.hasOwn(item, 'a|b'), false, 'campo com | rejeitado');
+  assert.equal(Object.hasOwn(item, 'psnKey'), false, 'segredo desconhecido nao preservado');
+  assert.equal(dados.capas.m1.u, 'https://x/y.jpg');
+  assert.ok(JSON.stringify(dados.capas.m1).length < 3000, 'capa com teto');
+  assert.equal(dados.capas.m2, undefined, 'capa tipo errado fora');
+  assert.equal(dados.capas.m3, undefined, 'capa javascript fora');
+  assert.equal(dados.colecoes.length, 2, 'colecao com id invalido nao some');
+  assert.ok(typeof dados.colecoes[0].id === 'string' && dados.colecoes[0].id.length > 0);
+  assert.deepEqual([...dados.colecoes[0].itens], [], 'itens string vira lista vazia');
+  dados.colecoes[0].itens.push('m1');
+  assert.ok(dados.colecoes[0].itens.includes('m1'), 'push/includes seguros');
+  assert.deepEqual([...dados.colecoes[1].itens], [], 'itens string da colecao valida sanitizado');
+  assert.equal(dados.colecoes[1].cor, '#123456', 'desconhecido da colecao preservado');
+  assert.equal(dados.perfil.campoNovo, 'preserva', 'perfil extensivel');
+  assert.equal(dados.perfil.nome, undefined, 'campo social legado fora');
+  assert.ok(dados.fontes.ordem.includes('fonteNova'), 'fonte desconhecida preservada na ordem');
+  assert.equal(dados.fontes.on.fonteNova, false);
+  assert.equal(dados.fontes.campoNovo, 7, 'fontes extensivel');
+
+  // Conquistas: lista absurda nao recria documento >1 MiB, resumo fica
+  const ctxF = criarContextoConquistas();
+  const achsGigante = JSON.stringify(Array.from({length: 2000}, (_, i) => ['A' + i, 'd'.repeat(400), '', '', 0, 1, 100]));
+  const conq = ctxF.sanitizarConquistasParaSync({
+    '100': {n: 'Jogo', tot: 2000, done: 1500, ult: 10, achsStr: achsGigante, campoNovo: 'ok', token: 'segredo'}
+  });
+  assert.equal(conq['100'].done, 1500, 'resumo acumulativo fica');
+  assert.ok(!conq['100'].achsStr || conq['100'].achsStr.length <= 512 * 1024, 'achsStr com teto por jogo');
+  assert.equal(conq['100'].campoNovo, 'ok');
+  assert.equal(conq['100'].token, undefined, 'segredo fora das conquistas');
+
+  // Colecao com id invalido no sync nao e deletada nem propaga delecao
+  const ctxApp = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctxApp);
+  const colLocal = ctx.sanitizarColecoes([{id: 123, nome: 'RPGs', itens: ['m1']}])[0];
+  const baseDados = {edicoes: {}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'BG3'}],
+    capas: {}, colecoes: [colLocal], perfil: {}, fontes: {}};
+  ctxApp.__set({
+    syncBase: structuredClone(baseDados), syncUltimoLocal: structuredClone(baseDados),
+    novos: structuredClone(baseDados.novos), edicoes: {}, colecoes: [structuredClone(colLocal)],
+    perfil: {}, configFontes: {}, syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxApp.aplicarRemoto({escalaNotas: 10, edicoes: {}, novos: structuredClone(baseDados.novos),
+    capas: {}, colecoes: [{id: 123, nome: 'RPGs', itens: ['m1']}], perfil: {}, fontes: {}});
+  assert.equal(ctxApp.__get('colecoes').length, 1, 'colecao id invalido sobrevive ao sync');
+  assert.equal(ctxApp.__get('colecoes')[0].id, colLocal.id, 'id deterministico igual nos dois aparelhos');
+});
+
+teste('ETAPA2-D: import atomico, carga local tipo errado, secao ausente', async () => {
+  // Import atomico: falha de escrita no meio nao deixa estado misto
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const antes = {edicoes: {m1: {s: 'Jogando'}}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'BG3'}],
+    capas: {}, colecoes: [], perfil: {}, configFontes: {ordem: ['tmdb'], on: {}}};
+  ctx.__set({...structuredClone(antes), conquistasSync: {}, syncCarimbos: {}, syncUltimoLocal: structuredClone(antes)});
+  const gravarOriginal = ctx.gravarJSON;
+  ctx.__set({gravarJSON: (k, v) => k === 'cp' ? false : gravarOriginal(k, v)});
+  const backup = {versao: 2, escalaNotas: 10, exportado: '2026-12-01T00:00:00.000Z',
+    edicoes: {m2: {s: 'Zerado'}}, novos: [{key: 'm2', id: 'm2', c: 'livro', t: 'Duna'}],
+    capas: {m2: {u: 'https://x/y.jpg'}}, colecoes: [], perfil: {}, fontes: {}, conquistas: {}, conquistasCfg: null};
+  const resFalha = ctx.aplicarDadosBackup(structuredClone(backup), {confirmar: () => true});
+  assert.equal(resFalha.ok, false, 'falha no meio reporta ok:false');
+  assert.equal(ctx.__get('novos')[0].key, 'm1', 'rollback mantem biblioteca antiga');
+  assert.equal(ctx.__get('edicoes').m1.s, 'Jogando', 'rollback mantem edicoes antigas');
+  ctx.__set({gravarJSON: gravarOriginal});
+  const resOk = ctx.aplicarDadosBackup(structuredClone(backup), {confirmar: () => true});
+  assert.equal(resOk.ok, true);
+  assert.equal(ctx.__get('novos')[0].key, 'm2', 'import valido aplica inteiro');
+
+  // Carga local com tipo errado nao mata o boot
+  const store = new Map([
+    ['hub-midias-novos-v1', '"lixo"'],
+    ['hub-midias-edicoes-v1', '[1,2]'],
+    ['hub-midias-perfil-v1', '"x"'],
+    ['hub-midias-prefs-v1', '{"tituloHub":42,"tagsRecentes":"x"}'],
+    ['hub-midias-vistas-v1', '"x"']
+  ]);
+  const ctxCore = {
+    console, Intl, TextEncoder, setTimeout, clearTimeout,
+    navigator: {onLine: true},
+    document: {documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}},
+      querySelector: () => null, getElementById: () => null, addEventListener: () => {}},
+    localStorage: {getItem: k => store.has(k) ? store.get(k) : null,
+      setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k)},
+    getComputedStyle: () => ({getPropertyValue: () => '#7ab8a3'})
+  };
+  ctxCore.window = ctxCore;
+  vm.createContext(ctxCore);
+  vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8'), ctxCore);
+  assert.deepEqual([...vm.runInContext('novos', ctxCore)], [], 'novos string vira lista vazia sem matar o boot');
+  assert.deepEqual({...vm.runInContext('edicoes', ctxCore)}, {});
+  assert.equal(vm.runInContext('tituloHubAtual()', ctxCore), 'Hub', 'prefs tipo errado sanitizado');
+  assert.ok(vm.runInContext('window.__chavesCorrompidas.has("hub-midias-novos-v1")', ctxCore),
+    'chave tipo errado marcada corrompida pra guarda');
+
+  // Secao ausente no remoto != vazia: biblioteca de 1 item nao apaga
+  const ctxApp = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctxApp);
+  const base1 = {edicoes: {m1: {s: 'Jogando'}}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'BG3'}],
+    capas: {}, colecoes: [{id: 'c1', nome: 'RPGs', itens: ['m1']}], perfil: {}, fontes: {}};
+  ctxApp.__set({
+    syncBase: structuredClone(base1), syncUltimoLocal: structuredClone(base1),
+    novos: structuredClone(base1.novos), edicoes: structuredClone(base1.edicoes),
+    colecoes: structuredClone(base1.colecoes), perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxApp.aplicarRemoto({escalaNotas: 10, edicoes: {m1: {s: 'Zerado', n: 10}}});
+  assert.equal(ctxApp.__get('novos').length, 1, 'novos ausente nao apaga o unico item');
+  assert.equal(ctxApp.__get('colecoes').length, 1, 'colecoes ausente nao apaga');
+  assert.equal(ctxApp.__get('edicoes').m1.s, 'Zerado', 'secao presente aplica normalmente');
+  // Presente vazio COM tombstone continua sendo exclusao legitima
+  ctxApp.aplicarRemoto({escalaNotas: 10, edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {},
+    syncMeta: {carimbos: {'novos|m1|__excluido': Date.now(), 'colecoes|c1|__excluido': Date.now()}}});
+  assert.equal(ctxApp.__get('novos').length, 0, 'presente vazio com tombstone apaga (legitimo)');
+});
+
+teste('ETAPA2-E: poda de orfaos so com prova (tombstone/registro)', async () => {
+  const ctxS = carregar('js/syncmerge.js');
+  const poda = ctxS.podarOrfaosComTombstone(
+    {novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'A'}],
+     colecoes: [{id: 'c1', nome: 'RPGs', itens: ['m1', 'm2', 'm3']}]},
+    {'novos|m2|__excluido': 1000});
+  assert.deepEqual([...poda.dados.colecoes[0].itens], ['m1', 'm3'],
+    'orfao com tombstone poda; sem tombstone fica (pode existir no outro aparelho)');
+
+  // Registro de conquistas enviadas: orfao sai, atual fica
+  const store = new Map([['hub-conq-enviadas-v1', JSON.stringify({velho: 'h1'})]]);
+  const ctx = criarContextoConquistas({store});
+  ctx.__set({
+    conquistasSync: {'100': {n: 'Jogo', tot: 2, done: 1, ult: 10}},
+    steamLocal: {},
+    conquistasCfg: {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam'}
+  });
+  const colFake = {doc: () => ({set: async () => {}, delete: async () => {}})};
+  await ctx.enviarConquistasSeparadas(colFake);
+  const registro = JSON.parse(store.get('hub-conq-enviadas-v1'));
+  assert.equal(Object.hasOwn(registro, 'velho'), false, 'registro orfao podado');
+  assert.ok(Object.hasOwn(registro, '100'), 'registro atual fica');
+
+  // Registro de itens: tombstone velho (>90d) para de ser rastreado
+  const store2 = new Map();
+  const ctx2 = criarContextoConquistas({store: store2});
+  const velho = Date.now() - 100 * 24 * 3600 * 1000;
+  ctx2.__set({
+    syncBase: {edicoes: {}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'A'}], capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    novos: [], edicoes: {}, capas: {}
+  });
+  const colItens = {doc: () => ({set: async () => {}, delete: async () => {}})};
+  await ctx2.enviarItensSeparados(colItens,
+    {edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    {'novos|m1|__excluido': velho});
+  const regItens = JSON.parse(store2.get('hub-itens-enviados-v1') || '{}');
+  assert.equal(Object.hasOwn(regItens, 'm1'), false, 'tombstone velho sai do registro');
+});
+
+
+/* ---------- ETAPA 3: identidade das conquistas + performance ---------- */
+teste('ETAPA3-A: Worker emite trophyId em a[8] e cliente usa como identidade (PSN antiga sem id migra)', async () => {
+  // Worker real com fetch da Sony simulado: /trophies devolve a[8]=psn:<id>
+  const workerSrc = readFileSync(join(raiz, 'psn-worker.js'), 'utf8').replace('export default {', 'globalThis.__worker = {');
+  const ctxW = {console, URL, URLSearchParams, Response, Date, JSON, Math, Promise, Map, Set, String, Number, Boolean, Array, Object,
+    fetch: async url => {
+      const u = String(url);
+      if (u.includes('/oauth/authorize')) return {ok: true, status: 302, headers: {get: h => h === 'location' ? 'com.scee.psxandroid.scecompcall://redirect?code=abc' : null}};
+      if (u.includes('/oauth/token')) return {ok: true, status: 200, json: async () => ({access_token: 'tok', expires_in: 3600})};
+      if (u.includes('/users/me/npCommunicationIds/')) return {ok: true, status: 200, json: async () => ({trophies: [
+        {trophyId: 0, earned: true, earnedDateTime: '2026-01-01T00:00:00Z'},
+        {trophyId: 1, earned: false}
+      ]})};
+      if (u.includes('/npCommunicationIds/')) return {ok: true, status: 200, json: async () => ({trophies: [
+        {trophyId: 0, trophyName: 'Primeiro', trophyDetail: 'd', trophyIconUrl: 'https://i/0.png', trophyType: 'bronze'},
+        {trophyId: 1, trophyName: 'Segundo', trophyDetail: 'd', trophyIconUrl: 'https://i/1.png', trophyType: 'platinum', trophyHidden: true}
+      ]})};
+      throw new Error('fetch inesperado: ' + u);
+    }};
+  ctxW.globalThis = ctxW;
+  vm.createContext(ctxW);
+  vm.runInContext(workerSrc, ctxW);
+  const req = {method: 'GET', url: 'https://worker.example/trophies?id=NPWR12345_00&svc=trophy2',
+    headers: {get: () => null}};
+  const resp = await ctxW.__worker.fetch(req, {NPSSO: 'x'.repeat(64)});
+  const dados = await resp.json();
+  assert.equal(dados.ok, true);
+  assert.equal(dados.achs[0][8], 'psn:0', 'trophyId vai em a[8] com prefixo psn:');
+  assert.equal(dados.achs[1][8], 'psn:1');
+  assert.equal(dados.achs[1][7], 'platinum', 'tipo continua em a[7]');
+
+  // Cliente: lista PSN antiga sem identidade (nomes PT) x nova com trophyId
+  // e DLC (nomes EN): adota a nova, transfere desbloqueios, tot = DLC.
+  const ctxS = carregar('js/syncmerge.js');
+  const antiga = Array.from({length: 10}, (_, i) => [`TrofeuPT_${i}`, '', '', '', 0, i < 7 ? 1 : 0, i < 7 ? 100 : 0, 'bronze']);
+  const nova = Array.from({length: 12}, (_, i) => [`TrophyEN_${i}`, '', '', '', 0, 0, 0, 'bronze', `psn:${i}`]);
+  const m = ctxS.mesclarEntradaConquista(
+    {n: 'Jogo PSN', tot: 10, done: 7, ult: 100, psn: 1, achsStr: JSON.stringify(antiga)},
+    {n: 'Jogo PSN', tot: 12, done: 0, ult: 200, psn: 1, achsStr: JSON.stringify(nova)}
+  );
+  const lista = JSON.parse(m.achsStr);
+  assert.equal(m.tot, 12, 'migracao PSN adota lista com trophyId + DLC sem inflar');
+  assert.equal(lista.filter(a => a[5]).length, 7, 'desbloqueios antigos transferem na migracao');
+  assert.equal(lista[0][8], 'psn:0');
+
+  // Com trophyId dos dois lados, nomes traduzidos casam por identidade.
+  const ptId = Array.from({length: 10}, (_, i) => [`PT_${i}`, '', '', '', 0, i < 7 ? 1 : 0, 100, 'bronze', `psn:${i}`]);
+  const enId = Array.from({length: 12}, (_, i) => [`EN_${i}`, '', '', '', 0, i === 9 ? 1 : 0, 300, 'bronze', `psn:${i}`]);
+  const m2 = ctxS.mesclarEntradaConquista(
+    {n: 'J', tot: 10, done: 7, ult: 100, achsStr: JSON.stringify(ptId)},
+    {n: 'J', tot: 12, done: 1, ult: 300, achsStr: JSON.stringify(enId)}
+  );
+  assert.equal(m2.tot, 12);
+  assert.equal(JSON.parse(m2.achsStr).filter(a => a[5]).length, 8, 'casamento por trophyId transfere o desbloqueio novo');
+});
+
+teste('ETAPA3-B: overrides por identidade com fallback legado (migra, nao desloca, sincroniza, manual vence)', () => {
+  const ctx = criarContextoConquistas();
+  const achs = [
+    ['A', '', '', '', 0, 1, 10, '', 'API_A'],
+    ['B', '', '', '', 0, 0, 0, '', 'API_B'],
+    ['C', '', '', '', 0, 1, 30, '', 'API_C']
+  ];
+  ctx.__set({
+    conquistasSync: {'100': {n: 'Jogo', tot: 3, done: 2, ult: 30, achsStr: JSON.stringify(achs)}},
+    steamLocal: {},
+    conquistasCfg: {ocultos: [], destravados: {'100': {'1': 555}}, travados: {'100': {'2': 1}},
+      removidos: {}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam'}
+  });
+  // Migracao: marcas por indice ganham identidade, espelho legado fica.
+  assert.equal(ctx.migrarOverridesIdentidade(ctx.conquistasMapaRaw()), true);
+  let cfg = ctx.__get('conquistasCfg');
+  assert.equal(cfg.destravadosId['100']['api_b'], 555, 'destravado legado migra para identidade');
+  assert.equal(cfg.travadosId['100']['api_c'], 1, 'travado legado migra para identidade');
+  assert.equal(cfg.destravados['100']['1'], 555, 'espelho por indice preservado p/ aparelho antigo');
+  assert.equal(ctx.migrarOverridesIdentidade(ctx.conquistasMapaRaw()), false, 'migracao idempotente');
+
+  // Uniao que anexa/desloca: lista reordenada + item novo no inicio nao
+  // desloca as marcas (B continua destravado, C continua travado).
+  const reordenada = [
+    ['NovoDLC', '', '', '', 0, 0, 0, '', 'API_DLC'],
+    ['C', '', '', '', 0, 1, 30, '', 'API_C'],
+    ['B', '', '', '', 0, 0, 0, '', 'API_B'],
+    ['A', '', '', '', 0, 1, 10, '', 'API_A']
+  ];
+  const ent = ctx.aplicarOverridesJogo('100', {n: 'Jogo', tot: 4, done: 2, ult: 30, achs: reordenada});
+  assert.equal(ent.achs[1][5], 0, 'C travado por identidade mesmo mudando de indice');
+  assert.equal(ent.achs[2][5], 1, 'B destravado por identidade mesmo mudando de indice');
+  assert.equal(ent.achs[0][5], 0, 'item novo nao herda marca deslocada');
+
+  // Toggle escreve identidade + espelho e remove o oposto dos dois.
+  ctx.__set({feedbackUI: () => {}, renderConquistasDlg: () => {}, sincronizarPlatinadosConquistas: () => 0});
+  ctx.toggleConquistaManual('100', 0); // A estava desbloqueada -> trava
+  cfg = ctx.__get('conquistasCfg');
+  assert.equal(cfg.travadosId['100']['api_a'], 1);
+  assert.equal(cfg.travados['100']['0'], 1);
+  ctx.toggleConquistaManual('100', 0); // destrava de novo
+  cfg = ctx.__get('conquistasCfg');
+  assert.equal(cfg.travadosId['100']?.['api_a'], undefined);
+  assert.ok(cfg.destravadosId['100']['api_a'] > 0);
+  assert.ok(cfg.destravados['100']['0'] > 0);
+
+  // Sincroniza: mescla tres vias preserva identidade; aparelho antigo sem
+  // o campo (sem base) nao apaga; normalizador valida e mantem.
+  const ctxS = carregar('js/syncmerge.js');
+  const cfgNova = {ocultos: [], destravados: {'100': {'1': 555}}, travados: {},
+    destravadosId: {'100': {'api_b': 555}}, travadosId: {}, removidos: {}, banners: {}, psnWorker: '', prioridade: 'steam'};
+  const cfgAntiga = {ocultos: [], destravados: {'100': {'1': 555}}, travados: {},
+    removidos: {}, banners: {}, psnWorker: '', prioridade: 'steam'};
+  const mesclada = ctxS.mesclarConqCfg(null, cfgNova, cfgAntiga);
+  assert.equal(mesclada.destravadosId['100']['api_b'], 555, 'aparelho antigo sem o campo nao apaga override por identidade');
+  const norm = ctx.normalizarConqCfg({...cfgNova, destravadosId: {'100': {'API_B': 555, 'com espaco': 1, ['x'.repeat(200)]: 1}}});
+  assert.equal(norm.destravadosId['100']['api_b'], 555, 'normalizador mantem identidade em minusculas');
+  assert.equal(Object.keys(norm.destravadosId['100']).length, 1, 'identidade invalida descartada com teto');
+});
+
+teste('ETAPA3-C: sem excecao <=3, api parcial casa por nome, migracao PTxEN/DLC importa ou avisa', async () => {
+  const ctxS = carregar('js/syncmerge.js');
+  // (a) 2/3 nao vira 4, desbloqueio casado nao se perde
+  const maior3 = [['A','','','',0,1,10],['B','','','',0,1,20],['C','','','',0,0,0]];
+  const menor2 = [['A','','','',0,0,0],['Unica','','','',0,1,50]];
+  const m3 = ctxS.mesclarEntradaConquista(
+    {n: 'J', tot: 3, done: 2, ult: 20, achsStr: JSON.stringify(maior3)},
+    {n: 'J', tot: 2, done: 1, ult: 50, achsStr: JSON.stringify(menor2)});
+  assert.equal(m3.tot, 3, '2/3 nao infla para 4');
+  assert.equal(JSON.parse(m3.achsStr).find(a => a[0] === 'A')[5], 1, 'desbloqueio casado preservado');
+  assert.equal(m3.done, 2, 'done nao regride');
+
+  // (b) api parcial: metade com api_name (nomes traduzidos), metade sem
+  // (nomes iguais) — casa tudo, transfere tudo, tot nao infla.
+  const parcial = Array.from({length: 20}, (_, i) => i < 10
+    ? [`PT_${i}`, '', '', '', 0, i < 5 ? 1 : 0, 100, '', `API_${i}`]
+    : [`Nome_${i}`, '', '', '', 0, i < 15 ? 1 : 0, 100]);
+  const completa = Array.from({length: 20}, (_, i) => i < 10
+    ? [`EN_${i}`, '', '', '', 0, 0, 0, '', `API_${i}`]
+    : [`Nome_${i}`, '', '', '', 0, 0, 0, '', `API_${i}`]);
+  const mParcial = ctxS.mesclarEntradaConquista(
+    {n: 'J', tot: 20, done: 10, ult: 100, achsStr: JSON.stringify(parcial)},
+    {n: 'J', tot: 20, done: 0, ult: 200, achsStr: JSON.stringify(completa)});
+  assert.equal(mParcial.tot, 20, 'api parcial nao infla tot');
+  assert.equal(JSON.parse(mParcial.achsStr).filter(a => a[5]).length, 10,
+    'desbloqueios da metade sem api_name casam por nome e nao se perdem');
+
+  // (c) import online incompativel (identidades disjuntas dos dois lados)
+  // avisa com ok:false em vez de dizer ok:true sem importar.
+  const achsAntigas = Array.from({length: 10}, (_, i) => [`PT_${i}`, '', '', '', 0, i < 8 ? 1 : 0, 100, '', `VELHA_${i}`]);
+  const ssrPayload = JSON.stringify({renderContext: {queryData: JSON.stringify({queries: [
+    {queryKey: ['default_info'], state: {data: {name: 'Game'}}},
+    {queryKey: ['schema_v2'], state: {data: {groups: [{achievements:
+      Array.from({length: 10}, (_, i) => ({api_name: `NOVA_${i}`, name: `EN_${i}`, description: 'd'}))}]}}}
+  ]})}});
+  const ctx = criarContextoConquistas({
+    fetch: async () => ({ok: true, status: 200, text: async () => `<script id="valve-ssr-data">${ssrPayload}</script>`})
+  });
+  ctx.__set({
+    idbGravarSteam: async () => {},
+    steamLocal: {'555': {n: 'Game PT', tot: 10, done: 8, ult: 100, achs: achsAntigas}},
+    conquistasSync: {'555': {n: 'Game PT', tot: 10, done: 8, ult: 100, achsStr: JSON.stringify(achsAntigas)}}
+  });
+  const res = await ctx.importarConquistasSteamOnline('555', '', null, true);
+  assert.equal(res.ok, false, 'import que nao casou nao pode dizer ok:true');
+  assert.match(res.msg, /não casou|nao casou/i);
+  assert.equal(ctx.__get('steamLocal')['555'].tot, 10, 'lista salva intacta apos aviso');
+  assert.equal(ctx.__get('steamLocal')['555'].achs.filter(a => a[5]).length, 8);
+});
+
+teste('ETAPA3-D: busca com indice cacheado, ordem cacheada e render parcial (grid + conquistas)', () => {
+  const fakeEl = () => ({innerHTML: '', textContent: '', style: {}, dataset: {},
+    classList: {add(){}, remove(){}, toggle(){}, contains: () => false},
+    addEventListener(){}, querySelector: () => null, querySelectorAll: () => [], closest: () => null,
+    setAttribute(){}, getAttribute: () => null});
+  const store = new Map();
+  const gridEl = fakeEl(), countEl = fakeEl();
+  const ctx = {console, TextEncoder, TextDecoder, setTimeout, clearTimeout,
+    localStorage: {getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k)},
+    document: {getElementById: id => id === 'grid' ? gridEl : id === 'count' ? countEl : fakeEl(),
+      addEventListener: () => {}, querySelectorAll: () => [], querySelector: () => null},
+    navigator: {onLine: true, userAgent: 'node'}, addEventListener: () => {},
+    matchMedia: () => ({matches: false, addEventListener(){}}), requestAnimationFrame: fn => fn()};
+  ctx.window = ctx; ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/catalogo.js'), 'utf8'), ctx);
+  // Siglas e acento continuam casando (indice nao muda comportamento)
+  assert.equal(ctx.casaTexto('Baldur\'s Gate 3', 'bg3'), true);
+  assert.equal(ctx.casaTexto('Dragão Ancestral', 'dragao'), true);
+  assert.equal(ctx.casaTexto('Reino Perdido', 'xyzq'), false);
+  ctx.__titulos = Array.from({length: 600}, (_, i) => `Jogo Numero ${String(i).padStart(4, '0')}`);
+  vm.runInContext(`ITEMS = __titulos.map((t, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t, s: 'Na fila', adicionadoEm: i})); st.cat = 'jogo'; st.q = '';`, ctx);
+  const ordem1 = vm.runInContext(`lista().map(i => i.key).join(',')`, ctx);
+  const ordem2 = vm.runInContext(`lista().map(i => i.key).join(',')`, ctx);
+  assert.equal(ordem1, ordem2, 'ordem cacheada estavel');
+  assert.ok(ordem1.startsWith('k0,k1,k2'), 'ordem por titulo preservada');
+  vm.runInContext(`renderGrid();`, ctx);
+  const cards = (gridEl.innerHTML.match(/data-key=/g) || []).length;
+  assert.equal(cards, 240, 'render parcial monta so o primeiro lote');
+  assert.match(gridEl.innerHTML, /data-grid-mais/, 'botao mostrar mais presente');
+  assert.match(countEl.textContent, /600 itens/, 'contador continua mostrando o total');
+
+  // Aba Conquistas: 300 jogos -> 120 linhas + mostrar mais
+  const ctxC = criarContextoConquistas();
+  const gridC = fakeEl(), countC = fakeEl();
+  ctxC.document = {getElementById: id => id === 'grid' ? gridC : id === 'count' ? countC : null,
+    addEventListener: () => {}, querySelectorAll: () => []};
+  ctxC.__set({platinaSVG: () => '<svg></svg>', prepararFadeCapas: () => {}, capaDe: () => {}});
+  const sync300 = {};
+  for (let i = 0; i < 300; i++) {
+    sync300[String(1000 + i)] = {n: 'Jogo ' + i, tot: 2, done: 1, ult: 1700000000 + i,
+      achsStr: JSON.stringify([['A','','ico.jpg','',0,1,10,'','API_A'],['B','','ico.jpg','',0,0,0,'','API_B']])};
+  }
+  ctxC.__set({conquistasSync: sync300, steamLocal: {}});
+  ctxC.invalidarCacheConquistas();
+  ctxC.renderConquistas();
+  const linhas = (gridC.innerHTML.match(/data-conq-id=/g) || []).length;
+  assert.equal(linhas, 120, 'render parcial de conquistas monta so o primeiro lote');
+  assert.match(gridC.innerHTML, /data-conq-mais/);
+  assert.match(countC.textContent, /300 jogos/, 'contador de conquistas mostra o total');
+});
+
 
 rodarTestes();

@@ -1,6 +1,15 @@
 /* ---------- notificações ---------- */
+/* Fallback se o core não carregou (testes isolados): no app quem define
+   lerRawLocal/gravarRawLocal/removerRawLocal é o core, sobre a camada de
+   persistência (IndexedDB/localStorage). */
+if (typeof lerRawLocal !== 'function') var lerRawLocal = k => { try { return localStorage.getItem(k); } catch { return null; } };
+if (typeof gravarRawLocal !== 'function') var gravarRawLocal = (k, raw) => { try { localStorage.setItem(k, raw); return true; } catch { return false; } };
+if (typeof suspenderAgendamentoEnvio === 'undefined') var suspenderAgendamentoEnvio = false;
+if (typeof removerRawLocal !== 'function') var removerRawLocal = k => { try { localStorage.removeItem(k); return true; } catch { return false; } };
+
 const NOTIF_KEY = 'hub-midias-notif-v1';
-let notifs = lerJSON(NOTIF_KEY, []);
+let notifs = typeof lerJSONEsperado === 'function' ? lerJSONEsperado(NOTIF_KEY, [], 'array') : lerJSON(NOTIF_KEY, []);
+if (!Array.isArray(notifs)) notifs = [];
 let ultimoSinoN = null;
 function notificar(texto, key){
   notifs.unshift({id: Date.now() + Math.random().toString(36).slice(2, 6), t: Date.now(), texto, key: key || null, lida: false});
@@ -97,7 +106,60 @@ function iniciarNotif(){
 
 /* ---------- sincronização com Firebase ---------- */
 const COLECOES_KEY = 'hub-midias-colecoes-v1';
-let colecoes = lerJSON(COLECOES_KEY, []);
+let colecoes = typeof lerJSONEsperado === 'function' ? lerJSONEsperado(COLECOES_KEY, [], 'array') : lerJSON(COLECOES_KEY, []);
+if (!Array.isArray(colecoes)) colecoes = [];
+/* Helpers de mapa por nome (id 'toString'/'__proto__' é jogo legítimo):
+   leitura só com hasOwn, escrita sem trocar protótipo. */
+function definirMapaFb(obj, k, v){
+  Object.defineProperty(obj, k, {value: v, enumerable: true, writable: true, configurable: true});
+}
+function lerMapaFb(obj, k){
+  return (obj && typeof obj === 'object' && Object.hasOwn(obj, k)) ? obj[k] : undefined;
+}
+const CAMPOS_SEGREDO_FB = new Set(['psnkey', 'sgdb', 'apikey', 'api_key', 'token', 'accesstoken', 'senha', 'password', 'secret', 'chaves', 'npsso']);
+function clonarDesconhecidoFb(v, orcamento, prof = 0){
+  if (v === null || typeof v === 'boolean') { orcamento.restante -= 5; return v; }
+  if (typeof v === 'number') { orcamento.restante -= 12; return Number.isFinite(v) ? v : null; }
+  if (typeof v === 'string') {
+    const t = v.slice(0, Math.max(0, Math.min(2000, orcamento.restante)));
+    orcamento.restante -= t.length + 2;
+    return t;
+  }
+  if (prof >= 3 || typeof v !== 'object' || orcamento.restante <= 0) return undefined;
+  if (Array.isArray(v)) {
+    const out = [];
+    for (const el of v.slice(0, 200)) {
+      if (orcamento.restante <= 0) break;
+      const cl = clonarDesconhecidoFb(el, orcamento, prof + 1);
+      if (cl !== undefined) out.push(cl);
+    }
+    return out;
+  }
+  const out = {};
+  let n = 0;
+  for (const [k, val] of Object.entries(v)) {
+    if (k === '__proto__' || k.includes('|') || k.length > 80 || CAMPOS_SEGREDO_FB.has(k.toLowerCase())) continue;
+    if (++n > 50 || orcamento.restante <= 0) break;
+    orcamento.restante -= k.length + 3;
+    const cl = clonarDesconhecidoFb(val, orcamento, prof + 1);
+    if (cl !== undefined) definirMapaFb(out, k, cl);
+  }
+  return out;
+}
+function preservarDesconhecidosFb(origem, destino, conhecidos, tetoBytes){
+  if (!origem || typeof origem !== 'object' || Array.isArray(origem)) return destino;
+  const orcamento = {restante: tetoBytes};
+  let n = 0;
+  for (const [k, v] of Object.entries(origem)) {
+    if (conhecidos.has(k) || k === '__proto__' || k.includes('|') || k.length > 80
+        || CAMPOS_SEGREDO_FB.has(k.toLowerCase())) continue;
+    if (++n > 32 || orcamento.restante <= 0) break;
+    orcamento.restante -= k.length + 3;
+    const cl = clonarDesconhecidoFb(v, orcamento);
+    if (cl !== undefined) definirMapaFb(destino, k, cl);
+  }
+  return destino;
+}
 const CONQUISTAS_KEY = 'hub-midias-conquistas-v1';
 const _achsDecodeCache = new Map();
 function decodificarAchs(ent){
@@ -120,10 +182,13 @@ function sanitizarConquistasParaSync(obj){
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return {};
   const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
   const out = {};
+  let qtdJogos = 0;
   for (const [id, ent] of Object.entries(obj)) {
-    if (!ent || typeof ent !== 'object') continue;
+    if (!ent || typeof ent !== 'object' || Array.isArray(ent)) continue;
+    if (!id || id.length > 160) continue;
+    if (++qtdJogos > 5000) break;
     const item = {
-      n: String(ent.n || ''),
+      n: String(ent.n || '').slice(0, 300),
       tot: toInt(ent.tot),
       done: toInt(ent.done),
       ult: toInt(ent.ult)
@@ -131,33 +196,39 @@ function sanitizarConquistasParaSync(obj){
     if (ent.online) item.online = 1;
     if (ent.psn) item.psn = 1;
     if (ent.platina) item.platina = 1;
-    if (ent.plat) item.plat = String(ent.plat);
-    if (ent.svc) item.svc = String(ent.svc);
-    if (ent.img) item.img = String(ent.img);
+    if (ent.plat) item.plat = String(ent.plat).slice(0, 40);
+    if (ent.svc) item.svc = String(ent.svc).slice(0, 40);
+    if (ent.img) item.img = String(ent.img).slice(0, 2048);
     let arr = null;
-    if (typeof ent.achsStr === 'string' && ent.achsStr.length > 2) {
+    if (typeof ent.achsStr === 'string' && ent.achsStr.length > 2 && ent.achsStr.length <= 1024 * 1024) {
       try { arr = JSON.parse(ent.achsStr); } catch { arr = null; }
     } else if (Array.isArray(ent.achs) && ent.achs.length) {
       arr = ent.achs;
     }
     if (Array.isArray(arr)) {
-      const limpo = arr.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null);
+      const limpo = arr
+        .filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null)
+        .slice(0, 2000)
+        .map(a => a.slice(0, 12).map((v, i) => typeof v === 'string' ? v.slice(0, i === 0 ? 500 : 2048) : v));
       if (limpo.length) {
-        item.achsStr = (typeof ent.achsStr === 'string' && limpo.length === arr.length)
-          ? ent.achsStr
-          : JSON.stringify(limpo);
+        const serializada = JSON.stringify(limpo);
+        /* Teto por jogo: lista absurda não recria documento >1 MiB; o
+           resumo acumulativo (tot/done) fica mesmo sem a lista. */
+        if (serializada.length <= 512 * 1024) item.achsStr = serializada;
         item.tot = Math.max(item.tot, limpo.length);
       }
     }
     if (item.tot > 0 && item.done > item.tot) item.done = item.tot;
-    out[id] = item;
+    preservarDesconhecidosFb(ent, item,
+      new Set(['n', 'tot', 'done', 'ult', 'online', 'psn', 'platina', 'plat', 'svc', 'img', 'achs', 'achsStr']), 4096);
+    definirMapaFb(out, id, item);
   }
   return out;
 }
 const rawConqSyncInit = lerJSON(CONQUISTAS_KEY, {});
 let conquistasSync = sanitizarConquistasParaSync(rawConqSyncInit);
 if (rawConqSyncInit && typeof rawConqSyncInit === 'object' && !Array.isArray(rawConqSyncInit) && Object.values(rawConqSyncInit).some(v => v && Array.isArray(v.achs))) {
-  try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
+  gravarRawLocal(CONQUISTAS_KEY, JSON.stringify(conquistasSync));
 }
 const CONQ_CFG_KEY = 'hub-midias-conq-cfg-v1';
 function normalizarChaves(v){
@@ -169,31 +240,100 @@ function normalizarChaves(v){
   }
   return out;
 }
+/* Sanitiza a cfg de conquistas (entrada de sync/backup/carga local):
+   mapas por jogo com hasOwn/defineProperty (id 'toString'/'__proto__'
+   não some nem é tratado como removido), valores numéricos finitos,
+   tetos de quantidade/tamanho e campo desconhecido preservado com teto. */
 function normalizarConqCfg(v){
   const o = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const ehObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const idOk = k => typeof k === 'string' && k.length >= 1 && k.length <= 160;
   const banners = {};
-  if (o.banners && typeof o.banners === 'object' && !Array.isArray(o.banners)) {
+  let bytesBanners = 0;
+  if (ehObj(o.banners)) {
+    let n = 0;
     for (const [k, u] of Object.entries(o.banners)) {
       const val = typeof u === 'string' ? u.trim() : '';
-      if (/^https?:\/\//i.test(val)) banners[String(k)] = val;
+      if (!idOk(k) || !/^https?:\/\//i.test(val) || val.length > 2048) continue;
+      if (++n > 2000 || (bytesBanners += k.length + val.length) > 128 * 1024) break;
+      definirMapaFb(banners, k, val);
     }
   }
+  const mapaNumerico = raw => {
+    const out = {};
+    if (!ehObj(raw)) return out;
+    let n = 0;
+    for (const [k, val] of Object.entries(raw)) {
+      if (!idOk(k)) continue;
+      const num = Number(val);
+      if (!Number.isFinite(num) || num <= 0) continue;
+      if (++n > 5000) break;
+      definirMapaFb(out, k, Math.floor(num));
+    }
+    return out;
+  };
+  const mapaAninhado = raw => {
+    const out = {};
+    if (!ehObj(raw)) return out;
+    let nApps = 0, nTotal = 0;
+    for (const [appId, sub] of Object.entries(raw)) {
+      if (!idOk(appId) || !ehObj(sub)) continue;
+      if (++nApps > 2000) break;
+      const subOut = {};
+      for (const [idx, val] of Object.entries(sub)) {
+        if (!/^\d{1,6}$/.test(idx)) continue;
+        const num = Number(val);
+        if (!Number.isFinite(num) || num <= 0) continue;
+        if (++nTotal > 20000) break;
+        definirMapaFb(subOut, idx, Math.floor(num));
+      }
+      if (Object.keys(subOut).length) definirMapaFb(out, appId, subOut);
+    }
+    return out;
+  };
+  /* Overrides por identidade (a[8]): chave e o api_name/trophyId em
+     minusculas, sem espacos nem '|' (caminho de carimbo), com tetos. */
+  const mapaAninhadoId = raw => {
+    const out = {};
+    if (!ehObj(raw)) return out;
+    let nApps = 0, nTotal = 0;
+    for (const [appId, sub] of Object.entries(raw)) {
+      if (!idOk(appId) || !ehObj(sub)) continue;
+      if (++nApps > 2000) break;
+      const subOut = {};
+      for (const [ident, val] of Object.entries(sub)) {
+        if (!ident || ident.length > 160 || /[\s|]/.test(ident)) continue;
+        const num = Number(val);
+        if (!Number.isFinite(num) || num <= 0) continue;
+        if (++nTotal > 20000) break;
+        definirMapaFb(subOut, ident.toLowerCase(), Math.floor(num));
+      }
+      if (Object.keys(subOut).length) definirMapaFb(out, appId, subOut);
+    }
+    return out;
+  };
   const psnWorker = typeof urlWorkerSegura === 'function'
     ? urlWorkerSegura(o.psnWorker)
     : ((typeof o.psnWorker === 'string' && (/^https:\/\//i.test(o.psnWorker.trim()) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(o.psnWorker.trim()))) ? o.psnWorker.trim().replace(/\/+$/, '') : '');
   const psnKey = typeof o.psnKey === 'string' ? o.psnKey.trim() : '';
   const prioRaw = String(o.prioridade || 'steam');
   const prioridade = (prioRaw === 'psn' || prioRaw === 'melhor') ? prioRaw : 'steam';
-  return {
-    ocultos: Array.isArray(o.ocultos) ? [...new Set(o.ocultos.map(String))].sort() : [],
-    destravados: (o.destravados && typeof o.destravados === 'object' && !Array.isArray(o.destravados)) ? o.destravados : {},
-    travados: (o.travados && typeof o.travados === 'object' && !Array.isArray(o.travados)) ? o.travados : {},
-    removidos: (o.removidos && typeof o.removidos === 'object' && !Array.isArray(o.removidos)) ? o.removidos : {},
+  const out = {
+    ocultos: Array.isArray(o.ocultos)
+      ? [...new Set(o.ocultos.map(x => String(x)).filter(idOk))].sort().slice(0, 5000) : [],
+    destravados: mapaAninhado(o.destravados),
+    travados: mapaAninhado(o.travados),
+    destravadosId: mapaAninhadoId(o.destravadosId),
+    travadosId: mapaAninhadoId(o.travadosId),
+    removidos: mapaNumerico(o.removidos),
     banners,
     psnWorker,
     psnKey,
     prioridade
   };
+  preservarDesconhecidosFb(o, out,
+    new Set(['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners', 'psnWorker', 'psnKey', 'prioridade']), 16384);
+  return out;
 }
 const PSN_ORIGIN_KEY = 'hub-psn-key-origin-v1';
 function origemWorkerLocal(raw){
@@ -281,15 +421,35 @@ function podarConflitos(lista, agora){
 function registrarConflitos(novosConflitos){
   syncConflitos = podarConflitos([...syncConflitos, ...(novosConflitos || [])], agoraSync());
 }
-let syncBase = lerJSON(SYNC_BASE_KEY, null);
-let syncBaseConqCfg = lerJSON(SYNC_BASE_CFG_KEY, null);
-let syncCarimbos = lerJSON(SYNC_META_KEY, {});
-let syncConflitos = podarConflitos(lerJSON(CONFLITOS_KEY, []));
-try { localStorage.setItem(CONFLITOS_KEY, JSON.stringify(syncConflitos)); } catch {}
+const lerObjSync = (k, padrao) => {
+  const v = typeof lerJSONEsperado === 'function' ? lerJSONEsperado(k, padrao, 'objeto-ou-nulo') : lerJSON(k, padrao);
+  return (v && typeof v === 'object' && !Array.isArray(v)) ? v : padrao;
+};
+let syncBase = lerObjSync(SYNC_BASE_KEY, null);
+let syncBaseConqCfg = lerObjSync(SYNC_BASE_CFG_KEY, null);
+let syncCarimbos = lerObjSync(SYNC_META_KEY, {});
+let syncConflitos = podarConflitos(typeof lerJSONEsperado === 'function'
+  ? lerJSONEsperado(CONFLITOS_KEY, [], 'array') : lerJSON(CONFLITOS_KEY, []));
+/* Âncora de pico da guarda de encolhimento (anti-salami): maior tamanho
+   conhecido de cada seção. Chave pequena, só neste aparelho. */
+const GUARDA_PICOS_KEY = 'hub-guarda-picos-v1';
+let guardaPicos = lerObjSync(GUARDA_PICOS_KEY, {});
+function gravarGuardaPicos(novosPicos){
+  if (!novosPicos || typeof novosPicos !== 'object') return;
+  const limpos = {};
+  for (const [k, v] of Object.entries(novosPicos)) {
+    const n = Math.floor(Number(v));
+    if (Number.isFinite(n) && n > 0 && k.length <= 60) limpos[k] = n;
+  }
+  if (JSON.stringify(limpos) === JSON.stringify(guardaPicos)) return;
+  guardaPicos = limpos;
+  try { gravarRawLocal(GUARDA_PICOS_KEY, JSON.stringify(guardaPicos)); } catch {}
+}
+gravarRawLocal(CONFLITOS_KEY, JSON.stringify(syncConflitos));
 let relogioOffset = Number(lerJSON(RELOGIO_KEY, 0)) || 0;
 if (Math.abs(relogioOffset) > MAX_RELOGIO_OFFSET) {
   relogioOffset = 0;
-  try { localStorage.setItem(RELOGIO_KEY, '0'); } catch {}
+  gravarRawLocal(RELOGIO_KEY, '0');
 }
 const agoraSync = () => Date.now() + relogioOffset;
 { // poda e saneamento de carimbos (inclui truncar carimbos no futuro)
@@ -312,11 +472,8 @@ function snapshotCfgSync(){
 }
 let syncUltimoCfg = snapshotCfgSync();
 let conqCfgEditadoLocalmente = false;
-function confirmarPersistenciaDadosLocais(){
-  if (typeof chavesNaoPersistidas !== 'function') return true;
-  const pendentes = chavesNaoPersistidas();
-  if (!pendentes.length) return true;
-  const mapaValores = {
+function mapaValoresSync(){
+  return {
     [EDICOES_KEY]: () => edicoes,
     [NOVOS_KEY]: () => novos,
     [CAPAS_KEY]: () => capas,
@@ -326,59 +483,155 @@ function confirmarPersistenciaDadosLocais(){
     [CONQUISTAS_KEY]: () => conquistasSync,
     [CONQ_CFG_KEY]: () => conquistasCfg
   };
-  for (const k of pendentes) {
-    if (Object.hasOwn(mapaValores, k)) {
-      const val = mapaValores[k]();
-      if (gravarJSON(k, val) === false) return false;
+}
+/* INV-2: a base de sync só avança depois que os dados locais estão
+   persistidos de verdade. Chave fora do mapa (fundos, prefs, base,
+   registros…) não trava a base nem o retry: ela não é dado sincronizado,
+   e a marca dela é esquecida aqui (se continuar falhando, a próxima
+   escrita marca de novo e o Diagnóstico mostra). */
+function confirmarPersistenciaDadosLocais(){
+  if (typeof chavesNaoPersistidas !== 'function') return true;
+  const mapaValores = mapaValoresSync();
+  suspenderAgendamentoEnvio = true;
+  try {
+    for (const k of chavesNaoPersistidas()) {
+      if (Object.hasOwn(mapaValores, k)) {
+        if (gravarJSON(k, mapaValores[k]()) === false) return false;
+      } else if (typeof esquecerChaveNaoPersistida === 'function') {
+        esquecerChaveNaoPersistida(k);
+      }
+    }
+  } finally { suspenderAgendamentoEnvio = false; }
+  return !chavesNaoPersistidas().some(k => Object.hasOwn(mapaValores, k));
+}
+/* Versão que espera a confirmação assíncrona do IndexedDB: regrava o que
+   falhou, espera as transações commitarem e confere de novo. É esta que
+   o envio e a aplicação do remoto usam antes de avançar a base — reload
+   no meio não reverte edição sincronizada porque a base persistida nunca
+   passa na frente dos dados persistidos. */
+function limparErroQuotaSync(){
+  if (typeof syncUltimoErro !== 'undefined' && /cheio|persist/i.test(syncUltimoErro)) syncUltimoErro = '';
+}
+async function confirmarPersistenciaDadosLocaisAsync(){
+  const mapaValores = mapaValoresSync();
+  const chavesMapa = Object.keys(mapaValores);
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    confirmarPersistenciaDadosLocais();
+    if (typeof persistenciaConfirmar === 'function') {
+      const ok = await persistenciaConfirmar(chavesMapa);
+      const pendentesMapa = typeof chavesNaoPersistidas === 'function'
+        ? chavesNaoPersistidas().filter(k => Object.hasOwn(mapaValores, k)) : [];
+      if (ok && !pendentesMapa.length) { limparErroQuotaSync(); return true; }
+      if (!pendentesMapa.length && !ok) {
+        // Escrita em voo falhou sem marcar (ex.: valor trocou no meio):
+        // regrava tudo do mapa uma vez e confirma de novo.
+        suspenderAgendamentoEnvio = true;
+        try { chavesMapa.forEach(k => gravarJSON(k, mapaValores[k]())); }
+        finally { suspenderAgendamentoEnvio = false; }
+        continue;
+      }
     } else {
-      return false;
+      return confirmarPersistenciaDadosLocais();
     }
   }
-  return chavesNaoPersistidas().length === 0;
+  return typeof chavesNaoPersistidas === 'function'
+    ? !chavesNaoPersistidas().some(k => Object.hasOwn(mapaValores, k))
+    : true;
 }
+const CHAVES_SYNC_LOCAL = () => [SYNC_BASE_KEY, SYNC_BASE_CFG_KEY, SYNC_META_KEY, CONFLITOS_KEY];
 function gravarSyncLocal(){
-  const chavesSync = [SYNC_BASE_KEY, SYNC_BASE_CFG_KEY, SYNC_META_KEY, CONFLITOS_KEY];
+  const chavesSync = CHAVES_SYNC_LOCAL();
   const antes = chavesSync.map(k => {
-    try { return [k, localStorage.getItem(k)]; } catch { return [k, null]; }
+    try { return [k, lerRawLocal(k)]; } catch { return [k, null]; }
   });
-  try {
-    localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(syncBase));
-    localStorage.setItem(SYNC_BASE_CFG_KEY, JSON.stringify(syncBaseConqCfg));
-    localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncCarimbos));
-    syncConflitos = podarConflitos(syncConflitos, agoraSync());
-    localStorage.setItem(CONFLITOS_KEY, JSON.stringify(syncConflitos));
-    return true;
-  } catch (err) {
+  syncConflitos = podarConflitos(syncConflitos, agoraSync());
+  const valores = {
+    [SYNC_BASE_KEY]: JSON.stringify(syncBase),
+    [SYNC_BASE_CFG_KEY]: JSON.stringify(syncBaseConqCfg),
+    [SYNC_META_KEY]: JSON.stringify(syncCarimbos),
+    [CONFLITOS_KEY]: JSON.stringify(syncConflitos)
+  };
+  let ok = true;
+  for (const k of chavesSync) {
+    if (gravarRawLocal(k, valores[k]) === false) { ok = false; break; }
+  }
+  if (!ok) {
+    // Rollback: base/carimbos/conflitos voltam juntos ao estado anterior,
+    // nunca metade novo metade velho.
     for (const [k, oldV] of antes) {
-      try {
-        if (oldV === null) localStorage.removeItem(k);
-        else localStorage.setItem(k, oldV);
-      } catch {}
+      if (oldV === null) removerRawLocal(k);
+      else gravarRawLocal(k, oldV);
     }
-    if (typeof registrarErroApp === 'function') registrarErroApp('sync-storage', err);
-    if (typeof window !== 'undefined') window.__erroArmazenamento = 'Armazenamento local cheio (localStorage). Estado de sincronização não salvo.';
+    if (typeof registrarErroApp === 'function') registrarErroApp('sync-storage', new Error('falha ao gravar estado de sync'));
+    if (typeof window !== 'undefined' && !window.__erroArmazenamento) {
+      window.__erroArmazenamento = 'Armazenamento local cheio. Estado de sincronização não salvo.';
+    }
     if (typeof syncUltimoErro !== 'undefined') syncUltimoErro = 'Armazenamento local cheio ao salvar estado de sincronização.';
     return false;
   }
+  return true;
+}
+/* gravarSyncLocal + confirmação da escrita (IndexedDB). Quem avança a
+   base usa esta: se a transação falhar, volta o estado anterior no
+   armazenamento e devolve false pra quem chamou reverter em memória. */
+async function gravarSyncLocalConfirmado(){
+  const chavesSync = CHAVES_SYNC_LOCAL();
+  const antes = chavesSync.map(k => {
+    try { return [k, lerRawLocal(k)]; } catch { return [k, null]; }
+  });
+  if (!gravarSyncLocal()) return false;
+  if (typeof persistenciaConfirmar !== 'function') return true;
+  const ok = await persistenciaConfirmar(chavesSync);
+  if (ok) { limparErroQuotaSync(); return true; }
+  for (const [k, oldV] of antes) {
+    if (oldV === null) removerRawLocal(k);
+    else gravarRawLocal(k, oldV);
+  }
+  await persistenciaConfirmar(chavesSync).catch(() => false);
+  if (typeof window !== 'undefined' && !window.__erroArmazenamento) {
+    window.__erroArmazenamento = 'Armazenamento local cheio. Estado de sincronização não salvo.';
+  }
+  if (typeof syncUltimoErro !== 'undefined') syncUltimoErro = 'Armazenamento local cheio ao salvar estado de sincronização.';
+  return false;
 }
 function registrarCarimbosLocais(){
   if (typeof syncCarimbar !== 'function') return;
   const atualLocal = dadosLocaisSync();
   /* Carimbo nasce da AÇÃO de edição: só o passo syncUltimoLocal -> atual é
      carimbado (tombstones de exclusões feitas uma a uma acumulam e cobrem a
-     guarda). Queda brusca num passo só (>80% ou zerar seção com >=2) não
-     cunha tombstone nem carimbo em massa: é indistinguível de corrupção, e
-     quem decide é o destrave no envio. Nunca carimbar contra {}. */
+     guarda). Queda brusca num passo só (metade ou mais, zerar com >=2, ou
+     20+ de uma vez) não cunha tombstone nem carimbo em massa: é
+     indistinguível de corrupção, e quem decide é o destrave no envio.
+     Nunca carimbar contra {}. Apagar o último item/coleção (1->0) é uso
+     normal: cunha tombstone e não pede destrave. */
   const prev = syncUltimoLocal || syncBase || atualLocal;
   const baseCarimbo = JSON.parse(JSON.stringify(prev));
+  const ehBrusca = (qP, qA, ajustes = false) =>
+    (qP >= 3 && qA <= Math.floor(qP / 2) && (qP - qA) >= 2)
+    || (qA === 0 && (ajustes ? qP >= 1 : qP >= 2))
+    || (qP - qA) >= 20;
+  /* Âncora de pico: cresce com a seção; quem apaga um-a-um (passo de até
+     2) reancora o pico ao cruzar metade dele — exclusão incremental
+     legítima nunca pede destrave por salami. Passo grande cruzando não
+     reancora: a guarda alerta e o destrave decide. */
+  const atualizarPico = (chave, qP, qA) => {
+    const pico = guardaPicos[chave] || 0;
+    if (qA > pico) { gravarGuardaPicos({...guardaPicos, [chave]: qA}); return; }
+    if (pico >= 4 && qA <= Math.floor(pico / 2) && qP > Math.floor(pico / 2) && (qP - qA) <= 2) {
+      const copia = {...guardaPicos};
+      if (qA > 0) copia[chave] = qA; else delete copia[chave];
+      gravarGuardaPicos(copia);
+    }
+  };
   if (typeof contarSecoesDados === 'function') {
     const cPrev = contarSecoesDados(prev);
     const cAtual = contarSecoesDados(atualLocal);
     for (const secao of ['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes']) {
       const qP = cPrev[secao], qA = cAtual[secao];
-      const quedaBrusca = (qP >= 10 && qA <= Math.floor(qP * 0.2)) || (qP >= 2 && qA === 0)
-        || ((secao === 'perfil' || secao === 'fontes') && qP >= 1 && qA === 0);
-      if (quedaBrusca) baseCarimbo[secao] = JSON.parse(JSON.stringify(atualLocal[secao] ?? (secao === 'colecoes' || secao === 'novos' ? [] : {})));
+      if (ehBrusca(qP, qA, secao === 'perfil' || secao === 'fontes')) {
+        baseCarimbo[secao] = JSON.parse(JSON.stringify(atualLocal[secao] ?? (secao === 'colecoes' || secao === 'novos' ? [] : {})));
+      }
+      atualizarPico(secao, qP, qA);
     }
   }
   syncCarimbos = syncCarimbar(baseCarimbo, atualLocal, agoraSync(), syncCarimbos, prev);
@@ -390,10 +643,9 @@ function registrarCarimbosLocais(){
     const atualCfg = snapshotCfgSync();
     const cPrevCfg = contarSubCfg(syncUltimoCfg);
     const cAtualCfg = contarSubCfg(atualCfg);
-    const subsIncrementais = ['ocultos', 'destravados', 'travados', 'removidos', 'banners'].filter(sub => {
-      const qP = cPrevCfg[sub], qA = cAtualCfg[sub];
-      return !((qP >= 2 && qA === 0) || (qP >= 10 && qA <= Math.floor(qP * 0.2)));
-    });
+    const subs = ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners'];
+    subs.forEach(sub => atualizarPico('conquistasCfg.' + sub, cPrevCfg[sub], cAtualCfg[sub]));
+    const subsIncrementais = subs.filter(sub => !ehBrusca(cPrevCfg[sub], cAtualCfg[sub]));
     if (subsIncrementais.length) {
       syncCarimbos = carimbarCfgExcluidos(syncUltimoCfg, atualCfg, agoraSync(), syncCarimbos, subsIncrementais);
     }
@@ -407,6 +659,18 @@ function syncImportacaoConcluida(tsImport){
   const atualLocal = dadosLocaisSync();
   syncCarimbos = typeof syncCarimbar === 'function' ? syncCarimbar(syncBase || {}, atualLocal, ts, {}) : {};
   syncUltimoLocal = atualLocal;
+  /* Importação é ação explícita do Pedro: pico reancora no tamanho
+     importado, sem destrave logo depois de importar. */
+  if (typeof contarSecoesDados === 'function') {
+    const contagens = contarSecoesDados(atualLocal);
+    const picosImport = {};
+    for (const [secao, qtd] of Object.entries(contagens)) if (qtd > 0) picosImport[secao] = qtd;
+    if (typeof contarSubCfg === 'function') {
+      const subs = contarSubCfg(snapshotCfgSync());
+      for (const [sub, qtd] of Object.entries(subs)) if (qtd > 0) picosImport['conquistasCfg.' + sub] = qtd;
+    }
+    gravarGuardaPicos(picosImport);
+  }
   gravarSyncLocal();
   agendarEnvio();
 }
@@ -467,14 +731,14 @@ async function enviarConquistasSeparadas(colRef = fbConqCol){
   const ops = [];
   const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
   Object.entries(atuais).forEach(([id, entBruta]) => {
-    if (removidos[id]) return;
+    if (lerMapaFb(removidos, id)) return;
     const ent = JSON.parse(JSON.stringify(entBruta)); // tira undefined, que o Firestore recusa
     const hash = hashConqDoc(ent);
-    if (enviadas[id] !== hash) ops.push({tipo: 'set', id, ent, hash});
+    if (lerMapaFb(enviadas, id) !== hash) ops.push({tipo: 'set', id, ent, hash});
   });
   const idsDeletar = new Set([
-    ...Object.keys(enviadas).filter(id => removidos[id]),
-    ...Object.keys(removidos).filter(id => !delEnviados[id])
+    ...Object.keys(enviadas).filter(id => lerMapaFb(removidos, id)),
+    ...Object.keys(removidos).filter(id => !lerMapaFb(delEnviados, id))
   ]);
   idsDeletar.forEach(id => ops.push({tipo: 'del', id}));
   const falhas = [];
@@ -490,15 +754,20 @@ async function enviarConquistasSeparadas(colRef = fbConqCol){
   if (falhas.length) syncUltimoErro = 'Conquistas não enviadas (' + falhas.length + '): ' + falhas.slice(0, 3).join(' · ');
   const novoRegistro = {...enviadas};
   const novoDel = {...delEnviados};
-  Object.keys(novoDel).forEach(id => { if (!removidos[id]) delete novoDel[id]; });
+  Object.keys(novoDel).forEach(id => { if (!lerMapaFb(removidos, id)) delete novoDel[id]; });
+  /* Poda de registro órfão: jogo que não existe mais nem está removido
+     sai do registro local (se voltar, reenvia — sem perda). */
+  Object.keys(novoRegistro).forEach(id => {
+    if (!Object.hasOwn(atuais, id) && !lerMapaFb(removidos, id)) delete novoRegistro[id];
+  });
   ops.forEach(op => {
     if (falhas.some(f => f.startsWith(op.id + ':'))) return;
-    if (op.tipo === 'set') { novoRegistro[op.id] = op.hash; delete novoDel[op.id]; }
-    else { delete novoRegistro[op.id]; novoDel[op.id] = 1; }
+    if (op.tipo === 'set') { definirMapaFb(novoRegistro, op.id, op.hash); delete novoDel[op.id]; }
+    else { delete novoRegistro[op.id]; definirMapaFb(novoDel, op.id, 1); }
   });
   try {
-    localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(novoRegistro));
-    localStorage.setItem('hub-conq-del-enviados-v1', JSON.stringify(novoDel));
+    gravarRawLocal('hub-conq-enviadas-v1', JSON.stringify(novoRegistro));
+    gravarRawLocal('hub-conq-del-enviados-v1', JSON.stringify(novoDel));
   } catch {}
   return true;
 }
@@ -531,10 +800,10 @@ async function enviarItensSeparados(colRef, enviadosDados, carimbosEnvio){
   Object.entries(docs).forEach(([docId, doc]) => {
     const limpo = JSON.parse(JSON.stringify(doc)); // tira undefined, que o Firestore recusa
     const hash = hashItemDoc(limpo);
-    if (registro[docId] !== hash) ops.push({docId, doc: {...limpo, rev: fbClientId}, hash});
+    if (lerMapaFb(registro, docId) !== hash) ops.push({docId, doc: {...limpo, rev: fbClientId}, hash});
   });
   let escritos = 0;
-  const gravarRegistro = () => { try { localStorage.setItem('hub-itens-enviados-v1', JSON.stringify(registro)); } catch {} };
+  const gravarRegistro = () => { gravarRawLocal('hub-itens-enviados-v1', JSON.stringify(registro)); };
   for (let i = 0; i < ops.length; i += 450) {
     const lote = ops.slice(i, i + 450);
     try {
@@ -549,10 +818,23 @@ async function enviarItensSeparados(colRef, enviadosDados, carimbosEnvio){
       gravarRegistro();
       throw err;
     }
-    lote.forEach(op => { registro[op.docId] = op.hash; });
+    lote.forEach(op => { definirMapaFb(registro, op.docId, op.hash); });
     escritos += lote.length;
     gravarRegistro();
   }
+  /* Poda do registro: tombstone com mais de 90 dias já cumpriu o papel
+     (o documento-tombstone continua no Firestore); parar de rastrear
+     aqui não ressuscita nada. */
+  const corteTombstone = agoraSync() - 90 * 24 * 3600 * 1000;
+  let podouRegistro = false;
+  Object.entries(docs).forEach(([docId, doc]) => {
+    if (doc && doc.excluido && Number(doc.em) > 0 && Number(doc.em) < corteTombstone
+        && Object.hasOwn(registro, docId)) {
+      delete registro[docId];
+      podouRegistro = true;
+    }
+  });
+  if (podouRegistro) gravarRegistro();
   return {escritos};
 }
 /* Depois de aplicar o remoto montado, itens locais idênticos aos recebidos
@@ -570,12 +852,12 @@ function atualizarRegistroItensRecebidos(){
     let mudou = false;
     itensRemotosCache.forEach((doc, docId) => {
       const local = docs[docId];
-      if (local && hashItemDoc(local) === hashItemDoc(doc) && registro[docId] !== hashItemDoc(doc)) {
-        registro[docId] = hashItemDoc(doc);
+      if (local && hashItemDoc(local) === hashItemDoc(doc) && lerMapaFb(registro, docId) !== hashItemDoc(doc)) {
+        definirMapaFb(registro, docId, hashItemDoc(doc));
         mudou = true;
       }
     });
-    if (mudou) localStorage.setItem('hub-itens-enviados-v1', JSON.stringify(registro));
+    if (mudou) gravarRawLocal('hub-itens-enviados-v1', JSON.stringify(registro));
   } catch {}
 }
 let fbAplicandoRemoto = false, fbPendente = false, fbEmVoo = 0, fbSeq = 0;
@@ -644,8 +926,10 @@ function enviarAgora(){
         carimbosLocal: syncCarimbos,
         chavesCorrompidas: typeof window !== 'undefined' ? window.__chavesCorrompidas : null,
         cfgEditadoLocalmente: conqCfgEditadoLocalmente,
+        picos: guardaPicos,
         secaoKeys: {edicoes: EDICOES_KEY, novos: NOVOS_KEY, capas: CAPAS_KEY, colecoes: COLECOES_KEY, perfil: PERFIL_KEY, fontes: FONTES_KEY, conquistasCfg: CONQ_CFG_KEY}
       });
+      gravarGuardaPicos(guardaEnv.picos);
       const alertasLocais = guardaEnv.alertas.filter(a => a.lado === 'local');
       if (alertasLocais.length) {
         /* Destrave da exclusão legítima: queda brusca num passo só não cunha
@@ -660,7 +944,7 @@ function enviarAgora(){
         const idsPerdidosAlerta = a => {
           if (ehCfg(a)) {
             const subs = a.secao === 'conquistasCfg'
-              ? ['ocultos', 'destravados', 'travados', 'removidos', 'banners']
+              ? ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners']
               : [a.secao.slice('conquistasCfg.'.length)];
             return subs.flatMap(sub => {
               const idsAtual = typeof idsSubCfg === 'function' ? idsSubCfg(cfgSemSegredo, sub) : new Set();
@@ -686,7 +970,7 @@ function enviarAgora(){
             && !(destrave && destrave.sig === assinaturaGuarda && !destrave.ok)
             && typeof confirm === 'function') {
           liberado = confirm(`Queda brusca de dados detectada (${alertasLocais.map(a => `${a.secao}: ${a.qtdBase} -> ${a.qtdLocal}`).join(', ')}).\n\nSe foi você apagando de propósito, confirme para sincronizar a exclusão. Se não foi, cancele: nada será enviado e os dados ficam protegidos.`);
-          try { localStorage.setItem('hub-guarda-destrave-v1', JSON.stringify({sig: assinaturaGuarda, ok: !!liberado})); } catch {}
+          gravarRawLocal('hub-guarda-destrave-v1', JSON.stringify({sig: assinaturaGuarda, ok: !!liberado}));
         }
         if (liberado) {
           destraveSigUsada = assinaturaGuarda;
@@ -698,11 +982,21 @@ function enviarAgora(){
           }
           const subsCfgAlertadas = [...new Set(alertasLocais.filter(ehCfg).flatMap(a =>
             a.secao === 'conquistasCfg'
-              ? ['ocultos', 'destravados', 'travados', 'removidos', 'banners']
+              ? ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners']
               : [a.secao.slice('conquistasCfg.'.length)]))];
           if (subsCfgAlertadas.length && typeof carimbarCfgExcluidos === 'function') {
             syncCarimbos = carimbarCfgExcluidos(syncBaseConqCfg, cfgSemSegredo, agora, syncCarimbos, subsCfgAlertadas);
           }
+          /* Destrave confirmado reancora o pico das seções alertadas no
+             tamanho atual: a mesma exclusão legítima não alerta de novo. */
+          const picosReancorados = {...guardaPicos};
+          alertasLocais.forEach(a => {
+            if (a.secao === 'conquistasCfg') {
+              ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners'].forEach(sub => delete picosReancorados['conquistasCfg.' + sub]);
+            } else if (a.qtdLocal > 0) picosReancorados[a.secao] = a.qtdLocal;
+            else delete picosReancorados[a.secao];
+          });
+          gravarGuardaPicos(picosReancorados);
           gravarSyncLocal();
         } else {
           guardaEnv.alertas.forEach(a => {
@@ -788,7 +1082,9 @@ function enviarAgora(){
       if (assinatura !== enviarAgora._ultimaAssinatura) await docRefEnvio.set(dados);
       if (!mesmoDono()) { finalizarEnvio(); return; }
       enviarAgora._ultimaAssinatura = assinatura;
-      if (!confirmarPersistenciaDadosLocais()) {
+      const persistiuDados = await confirmarPersistenciaDadosLocaisAsync();
+      if (!mesmoDono()) { finalizarEnvio(); return; }
+      if (!persistiuDados) {
         syncUltimoErro = 'Armazenamento local cheio: alteração não persistiu neste aparelho; base de sync não avançada.';
         setStatusFb(syncUltimoErro);
         setSyncEstado('err', 'Armazenamento local cheio');
@@ -809,10 +1105,10 @@ function enviarAgora(){
         itensMigracaoUltimaTentativa = 0;
         try {
           const dAtual = lerJSON('hub-guarda-destrave-v1', null);
-          if (dAtual && dAtual.sig === destraveSigUsada) localStorage.removeItem('hub-guarda-destrave-v1');
+          if (dAtual && dAtual.sig === destraveSigUsada) removerRawLocal('hub-guarda-destrave-v1');
         } catch {}
       }
-      if (!gravarSyncLocal()) {
+      if (!(await gravarSyncLocalConfirmado())) {
         syncBase = prevBase;
         syncBaseConqCfg = prevBaseCfg;
         syncUltimoLocal = prevUltLocal;
@@ -844,17 +1140,21 @@ function enviarAgora(){
     setSyncEstado('err', 'Erro ao sincronizar');
   }
 }
+/* Perfil extensível: conhecido validado, desconhecido preservado com
+   teto (aparelho antigo não apaga campo novo), campo social legado e
+   segredo fora. naoDuplicados ausente = aparelho/backup antigo (não
+   inventar nem apagar); presente (mesmo vazio) = estado conhecido. */
 function limparPerfilMinimo(p){
   if (!p || typeof p !== 'object' || Array.isArray(p)) return {};
   const norm = typeof normalizarCoresAbas === 'function' ? normalizarCoresAbas(p.coresAbas) : (p.coresAbas && typeof p.coresAbas === 'object' ? {...p.coresAbas} : {});
   const out = Object.keys(norm).length ? {coresAbas: norm} : {};
-  // naoDuplicados: ausente = aparelho/backup antigo (não inventar nem
-  // apagar); presente (mesmo vazio) = estado conhecido, preserva.
   if (Object.hasOwn(p, 'naoDuplicados') && typeof normalizarNaoDuplicados === 'function') {
     const marcas = normalizarNaoDuplicados(p.naoDuplicados);
     if (marcas !== undefined) out.naoDuplicados = marcas;
   }
-  return out;
+  const conhecidos = new Set(['coresAbas', 'naoDuplicados',
+    'nome', 'foto', 'avatar', 'bio', 'email', 'uid', 'username', 'apelido']);
+  return preservarDesconhecidosFb(p, out, conhecidos, 16384);
 }
 let renderPrefsCoresAbasFn = null;
 function obterCoresAbasAtuais(){
@@ -874,6 +1174,12 @@ function aplicarCoresConta(){
   if (typeof renderPrefsCoresAbasFn === 'function') renderPrefsCoresAbasFn();
 }
 function aplicarRemoto(d){
+  // Sequência: no IndexedDB o avanço da base espera a confirmação da
+  // escrita; se outro remoto mais novo chegar nesse meio-tempo, só ele
+  // avança a base (o velho não regride nada).
+  const seqAplicar = (aplicarRemoto._seq = (aplicarRemoto._seq || 0) + 1);
+  const baseAntesAplicar = syncBase;
+  const modoIdb = typeof persistenciaModo === 'function' && persistenciaModo() === 'indexeddb';
   // Relógio: só aplica diferença se d.atualizado estiver perto de agora (evita
   // aprender um offset de dias quando o outro aparelho escreveu há muito tempo).
   try {
@@ -882,14 +1188,18 @@ function aplicarRemoto(d){
       const diff = tsServidor - Date.now();
       if (Math.abs(diff) <= MAX_RELOGIO_OFFSET) {
         relogioOffset = diff;
-        localStorage.setItem(RELOGIO_KEY, JSON.stringify(relogioOffset));
+        gravarRawLocal(RELOGIO_KEY, JSON.stringify(relogioOffset));
       }
     }
   } catch {}
   if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
+  const local = dadosLocaisSync();
   let remoto;
+  let secoesAusentes = [];
   if (typeof sanitizarDadosEntrada === 'function') {
-    remoto = sanitizarDadosEntrada(d, {fontesBase: configFontes, migrarIds: true}).dados;
+    const saneado = sanitizarDadosEntrada(d, {fontesBase: configFontes, migrarIds: true});
+    remoto = saneado.dados;
+    secoesAusentes = saneado.ausentes || [];
   } else {
     const limparObj = typeof limparMapaSeguro === 'function' ? limparMapaSeguro : (x => x || {});
     remoto = {
@@ -903,17 +1213,69 @@ function aplicarRemoto(d){
     if (d.escalaNotas !== 10) migrarNotasObjeto(remoto.edicoes, remoto.novos);
     if (typeof migrarIdsDados === 'function') remoto = {...remoto, ...migrarIdsDados(remoto).dados, fontes: remoto.fontes};
   }
-  // Aparelho antigo não conhece perfil.naoDuplicados e manda o perfil sem
-  // o campo: ausência não é deleção — trata como "não mudou" pra marca
-  // local não ser apagada (desmarcar de verdade manda lista vazia).
+  /* Seção ausente no documento remoto NÃO é seção vazia: trata como
+     "não mudou" (vale o local), senão biblioteca de 1 item apagaria
+     sem aviso. Seção presente vazia continua sendo exclusão (guarda/
+     destrave decidem). */
+  secoesAusentes.forEach(secao => { remoto[secao] = syncClone(local[secao]); });
+  /* Campo desconhecido de perfil/fontes que o aparelho antigo não
+     conhece: ausência no remoto não é deleção — injeta o valor local
+     pra deleção não propagar (desmarcar conhecido manda valor vazio). */
+  const injetarDesconhecidosLocais = (remObj, locObj, conhecidos) => {
+    if (!remObj || !locObj || typeof remObj !== 'object' || typeof locObj !== 'object') return remObj;
+    const out = {...remObj};
+    for (const [k, v] of Object.entries(locObj)) {
+      if (!conhecidos.has(k) && !Object.hasOwn(out, k)) definirMapaFb(out, k, syncClone(v));
+    }
+    return out;
+  };
+  remoto.perfil = injetarDesconhecidosLocais(remoto.perfil, local.perfil, new Set(['coresAbas']));
   if (remoto.perfil && !Object.hasOwn(remoto.perfil, 'naoDuplicados')
       && typeof perfil !== 'undefined' && perfil && Object.hasOwn(perfil, 'naoDuplicados')) {
     remoto.perfil = {...remoto.perfil, naoDuplicados: syncClone(perfil.naoDuplicados)};
   }
-  const local = dadosLocaisSync();
+  remoto.fontes = injetarDesconhecidosLocais(remoto.fontes, local.fontes, new Set(['ordem', 'on']));
   const remCfgPrelim = d.conquistasCfg ? normalizarConqCfg(d.conquistasCfg) : null;
+  if (remCfgPrelim) {
+    const cfgComDesconhecidos = injetarDesconhecidosLocais(remCfgPrelim, conquistasCfg,
+      new Set(['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners', 'psnWorker', 'psnKey', 'prioridade']));
+    Object.keys(cfgComDesconhecidos).forEach(k => {
+      if (!Object.hasOwn(remCfgPrelim, k)) definirMapaFb(remCfgPrelim, k, cfgComDesconhecidos[k]);
+    });
+  }
   let base = syncBase || null;
   let baseCfg = syncBaseConqCfg || null;
+  let guardaRestaurar = {};
+  let guardaRestaurarCfg = null;
+  /* Exclusão remota incremental (passo de até 2 desde a base) reancora o
+     pico ao cruzar metade dele: quem apaga um-a-um no outro aparelho não
+     dispara a guarda anti-salami aqui. Passo grande não reancora. */
+  if (base && typeof contarSecoesDados === 'function') {
+    const cB = contarSecoesDados(base), cR = contarSecoesDados(remoto);
+    const picosAjustados = {...guardaPicos};
+    let ajustou = false;
+    for (const secao of ['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes']) {
+      const pico = picosAjustados[secao] || 0;
+      if (pico >= 4 && cR[secao] <= Math.floor(pico / 2) && cB[secao] > Math.floor(pico / 2)
+          && (cB[secao] - cR[secao]) >= 0 && (cB[secao] - cR[secao]) <= 2) {
+        if (cR[secao] > 0) picosAjustados[secao] = cR[secao]; else delete picosAjustados[secao];
+        ajustou = true;
+      }
+    }
+    if (baseCfg && remCfgPrelim && typeof contarSubCfg === 'function') {
+      const sB = contarSubCfg(baseCfg), sR = contarSubCfg(remCfgPrelim);
+      for (const sub of ['ocultos', 'destravados', 'travados', 'destravadosId', 'travadosId', 'removidos', 'banners']) {
+        const chave = 'conquistasCfg.' + sub;
+        const pico = picosAjustados[chave] || 0;
+        if (pico >= 4 && sR[sub] <= Math.floor(pico / 2) && sB[sub] > Math.floor(pico / 2)
+            && (sB[sub] - sR[sub]) >= 0 && (sB[sub] - sR[sub]) <= 2) {
+          if (sR[sub] > 0) picosAjustados[chave] = sR[sub]; else delete picosAjustados[chave];
+          ajustou = true;
+        }
+      }
+    }
+    if (ajustou) gravarGuardaPicos(picosAjustados);
+  }
   if (typeof aplicarGuardaEncolhimento === 'function') {
     const guarda = aplicarGuardaEncolhimento(base, local, remoto, {
       baseCfg,
@@ -923,10 +1285,14 @@ function aplicarRemoto(d){
       carimbosRemoto: d.syncMeta?.carimbos || {},
       chavesCorrompidas: typeof window !== 'undefined' ? window.__chavesCorrompidas : null,
       cfgEditadoLocalmente: conqCfgEditadoLocalmente,
+      picos: guardaPicos,
       secaoKeys: {edicoes: EDICOES_KEY, novos: NOVOS_KEY, capas: CAPAS_KEY, colecoes: COLECOES_KEY, perfil: PERFIL_KEY, fontes: FONTES_KEY, conquistasCfg: CONQ_CFG_KEY}
     });
     base = guarda.baseSeguro;
     baseCfg = guarda.baseCfgSeguro;
+    guardaRestaurar = guarda.restaurar || {};
+    guardaRestaurarCfg = guarda.restaurarCfg || null;
+    gravarGuardaPicos(guarda.picos);
     if (guarda.alertas.length) {
       const agoraA = agoraSync();
       guarda.alertas.forEach(a => {
@@ -946,6 +1312,13 @@ function aplicarRemoto(d){
     ? syncMesclar(base, local, remoto, syncCarimbos, d.syncMeta?.carimbos || {}, agoraSync())
     : {dados: remoto, conflitos: [], carimbos: {}};
   const dados = mescla.dados;
+  /* Ambos zerados com base cheia: a guarda manda restaurar da base. */
+  Object.entries(guardaRestaurar).forEach(([secao, valor]) => { dados[secao] = valor; });
+  /* Poda de órfãos provados por tombstone (item de coleção excluído). */
+  if (typeof podarOrfaosComTombstone === 'function') {
+    const poda = podarOrfaosComTombstone(dados, {...syncCarimbos, ...(d.syncMeta?.carimbos || {})});
+    if (poda.mudou) dados.colecoes = poda.dados.colecoes;
+  }
   if (mescla.conflitos.length) {
     registrarConflitos(mescla.conflitos);
     toast(mescla.conflitos.length === 1
@@ -954,6 +1327,7 @@ function aplicarRemoto(d){
   }
   let cfgDifere = false;
   let okPersist = true;
+  let baseCfgPendente = null;
   fbAplicandoRemoto = true;
   try {
     edicoes = dados.edicoes;
@@ -977,10 +1351,11 @@ function aplicarRemoto(d){
     if (!d.conquistasSeparadas && d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas) && Object.keys(d.conquistas).length) {
       const remotas = sanitizarConquistasParaSync(d.conquistas);
       Object.entries(remotas).forEach(([id, ent]) => {
-        conquistasSync[id] = typeof mesclarEntradaConquista === 'function'
-          ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
+        const atual = lerMapaFb(conquistasSync, id);
+        definirMapaFb(conquistasSync, id, typeof mesclarEntradaConquista === 'function'
+          ? mesclarEntradaConquista(atual, ent) : ent);
       });
-      try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
+      gravarRawLocal(CONQUISTAS_KEY, JSON.stringify(conquistasSync));
     }
     if (d.conquistasCfg) {
       const workerAntes = conquistasCfg.psnWorker || '';
@@ -1020,48 +1395,113 @@ function aplicarRemoto(d){
       const remSem = {...remCfg}; delete remSem.psnKey;
       const atuSem = {...conquistasCfg}; delete atuSem.psnKey;
       if (okPersist && (!baseCfg || !syncBaseConqCfg || JSON.stringify(baseCfg) === JSON.stringify(syncBaseConqCfg))) {
-        syncBaseConqCfg = remSem;
+        // No IndexedDB a base da cfg também só avança com a escrita
+        // confirmada (INV-2), junto com a base dos dados.
+        if (modoIdb) baseCfgPendente = remSem;
+        else syncBaseConqCfg = remSem;
       }
       cfgDifere = typeof syncIgual === 'function'
         ? !syncIgual(atuSem, remSem)
         : JSON.stringify(atuSem) !== JSON.stringify(remSem);
       syncUltimoCfg = snapshotCfgSync();
     }
+    if (guardaRestaurarCfg) {
+      /* Ambos zerados: marcas voltam da base (chave/Worker locais ficam). */
+      conquistasCfg = normalizarConqCfg({
+        ...guardaRestaurarCfg,
+        psnWorker: conquistasCfg.psnWorker || guardaRestaurarCfg.psnWorker || '',
+        psnKey: conquistasCfg.psnKey || ''
+      });
+      if (gravarJSON(CONQ_CFG_KEY, conquistasCfg) === false) okPersist = false;
+      syncUltimoCfg = snapshotCfgSync();
+      cfgDifere = true;
+    }
   } finally { fbAplicandoRemoto = false; }
   if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();
-  const basePersistida = okPersist && confirmarPersistenciaDadosLocais();
-  if (basePersistida) {
+  const avancarBase = () => {
     syncBase = remoto;
-    syncCarimbos = mescla.carimbos;
+    if (baseCfgPendente) syncBaseConqCfg = baseCfgPendente;
+    // Carimbos da mescla + os que nasceram localmente durante a espera
+    // da confirmação (vale o mais recente de cada caminho).
+    const carimbosMesclados = {...mescla.carimbos};
+    Object.entries(syncCarimbos || {}).forEach(([c, ts]) => {
+      if (!Object.hasOwn(carimbosMesclados, c) || Number(ts) > Number(carimbosMesclados[c])) {
+        carimbosMesclados[c] = ts;
+      }
+    });
+    syncCarimbos = carimbosMesclados;
     syncUltimoLocal = dadosLocaisSync();
-    if (!gravarSyncLocal()) {
+  };
+  const posAplicar = () => {
+    recarregarItens();
+    // Se este aparelho guarda listas completas com desbloqueios (o PC que lê a
+    // pasta da Steam) e o que veio da nuvem estava resumido/truncado, reconstrói
+    // e reenvia a versão completa. Só envia se algo realmente mudar.
+    if (typeof reconstruirConquistasSync === 'function'
+        && typeof steamLocal !== 'undefined' && steamLocal
+        && Object.values(steamLocal).some(e => Array.isArray(e?.achs) && e.achs.some(a => a && a[5]))) {
+      reconstruirConquistasSync(true);
+    }
+    montarFontes();
+    if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
+    if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();
+    if (typeof atualizarStatusSteamUI === 'function') atualizarStatusSteamUI();
+    render();
+  };
+  const difereDoRemoto = () => {
+    const achatadoLocal = typeof syncAchatar === 'function' ? syncAchatar(dadosLocaisSync()) : null;
+    const achatadoRemoto = typeof syncAchatar === 'function' ? syncAchatar(remoto) : null;
+    return !achatadoLocal || achatadoLocal.size !== achatadoRemoto.size ||
+      [...achatadoLocal].some(([c, v]) => !syncIgual(v, achatadoRemoto.has(c) ? achatadoRemoto.get(c) : undefined));
+  };
+  if (!modoIdb) {
+    const basePersistida = okPersist && confirmarPersistenciaDadosLocais();
+    if (basePersistida) {
+      avancarBase();
+      if (!gravarSyncLocal()) {
+        setSyncEstado('err', 'Armazenamento local cheio');
+        return;
+      }
+    } else {
+      syncUltimoErro = 'Armazenamento local cheio: base de sync mantida para não reverter dados.';
+      setSyncEstado('err', 'Armazenamento local cheio');
+    }
+    posAplicar();
+    // Se a mescla guardou algo deste aparelho que a nuvem ainda não tem, envia.
+    if (basePersistida && (difereDoRemoto() || cfgDifere)) agendarEnvio();
+    return;
+  }
+  // IndexedDB: mostra a mescla já, mas a base só avança depois que a
+  // escrita dos dados confirmar (INV-2). Reload no meio: dados e base
+  // persistidos continuam coerentes e a mescla se refaz.
+  posAplicar();
+  const difere = difereDoRemoto();
+  (async () => {
+    const okDados = okPersist && await confirmarPersistenciaDadosLocaisAsync();
+    if (seqAplicar !== aplicarRemoto._seq) return;
+    if (!okDados) {
+      syncUltimoErro = 'Armazenamento local cheio: base de sync mantida para não reverter dados.';
       setSyncEstado('err', 'Armazenamento local cheio');
       return;
     }
-  } else {
-    syncUltimoErro = 'Armazenamento local cheio: base de sync mantida para não reverter dados.';
-    setSyncEstado('err', 'Armazenamento local cheio');
-  }
-  recarregarItens();
-  // Se este aparelho guarda listas completas com desbloqueios (o PC que lê a
-  // pasta da Steam) e o que veio da nuvem estava resumido/truncado, reconstrói
-  // e reenvia a versão completa. Só envia se algo realmente mudar.
-  if (typeof reconstruirConquistasSync === 'function'
-      && typeof steamLocal !== 'undefined' && steamLocal
-      && Object.values(steamLocal).some(e => Array.isArray(e?.achs) && e.achs.some(a => a && a[5]))) {
-    reconstruirConquistasSync(true);
-  }
-  montarFontes();
-  if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
-  if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();
-  if (typeof atualizarStatusSteamUI === 'function') atualizarStatusSteamUI();
-  render();
-  // Se a mescla guardou algo deste aparelho que a nuvem ainda não tem, envia.
-  const achatadoLocal = typeof syncAchatar === 'function' ? syncAchatar(dadosLocaisSync()) : null;
-  const achatadoRemoto = typeof syncAchatar === 'function' ? syncAchatar(remoto) : null;
-  const difere = !achatadoLocal || achatadoLocal.size !== achatadoRemoto.size ||
-    [...achatadoLocal].some(([c, v]) => !syncIgual(v, achatadoRemoto.has(c) ? achatadoRemoto.get(c) : undefined));
-  if (basePersistida && (difere || cfgDifere)) agendarEnvio();
+    if (syncBase !== baseAntesAplicar && syncBase !== remoto) return; // envio já avançou a base
+    const prevBase = syncBase, prevBaseCfg = syncBaseConqCfg;
+    const prevCarimbos = syncCarimbos, prevUltLocal = syncUltimoLocal;
+    avancarBase();
+    if (!(await gravarSyncLocalConfirmado())) {
+      if (seqAplicar === aplicarRemoto._seq && syncBase === remoto) {
+        syncBase = prevBase;
+        syncBaseConqCfg = prevBaseCfg;
+        syncCarimbos = prevCarimbos;
+        syncUltimoLocal = prevUltLocal;
+      }
+      setSyncEstado('err', 'Armazenamento local cheio');
+      return;
+    }
+    if (difere || cfgDifere) agendarEnvio();
+  })().catch(err => {
+    if (typeof registrarErroApp === 'function') registrarErroApp('aplicar-remoto-idb', err);
+  });
 }
 /* Migração legado -> itens separados: escreve os documentos dos itens e
    só então marca migrado (o marcador no principal vai no envio seguinte).
@@ -1080,6 +1520,7 @@ async function migrarItensSeNecessario(dadosOpt, carimbosOpt, jaGuardado){
       carimbosLocal: syncCarimbos,
       chavesCorrompidas: typeof window !== 'undefined' ? window.__chavesCorrompidas : null,
       cfgEditadoLocalmente: conqCfgEditadoLocalmente,
+      picos: guardaPicos,
       secaoKeys: {edicoes: EDICOES_KEY, novos: NOVOS_KEY, capas: CAPAS_KEY, colecoes: COLECOES_KEY, perfil: PERFIL_KEY, fontes: FONTES_KEY, conquistasCfg: CONQ_CFG_KEY}
     });
     if (guarda.alertas.some(a => a.lado === 'local')) return false; // destrave decide no envio
@@ -1166,7 +1607,7 @@ function ligarSync(uid){
     gravarSyncLocal();
     marcarConqSeparadas(false);
     marcarItensSeparados(false);
-    try { localStorage.removeItem('hub-conq-enviadas-v1'); localStorage.removeItem('hub-conq-del-enviados-v1'); localStorage.removeItem('hub-itens-enviados-v1'); } catch {}
+    removerRawLocal('hub-conq-enviadas-v1'); removerRawLocal('hub-conq-del-enviados-v1'); removerRawLocal('hub-itens-enviados-v1');
   }
   try { localStorage.setItem(SYNC_UID_KEY, uid); } catch {}
   fbUidAtual = uid;
@@ -1199,34 +1640,36 @@ function ligarSync(uid){
     snap.docChanges().forEach(mudanca => {
       const id = decodeURIComponent(mudanca.doc.id);
       if (mudanca.type === 'removed') {
-        if (removidosCfg[id]) {
-          if (conquistasSync[id]) { delete conquistasSync[id]; mudou = true; }
-        } else if (conquistasSync[id]) {
+        if (lerMapaFb(removidosCfg, id)) {
+          if (lerMapaFb(conquistasSync, id)) { delete conquistasSync[id]; mudou = true; }
+        } else if (lerMapaFb(conquistasSync, id)) {
           removidosIndevidos.push(id);
         }
         return;
       }
-      const ent = sanitizarConquistasParaSync({[id]: mudanca.doc.data()})[id];
+      const ent = lerMapaFb(sanitizarConquistasParaSync({[id]: mudanca.doc.data()}), id);
       if (!ent) return;
-      recebidas[id] = ent;
+      definirMapaFb(recebidas, id, ent);
+      const atual = lerMapaFb(conquistasSync, id);
       const mesclada = typeof mesclarEntradaConquista === 'function'
-        ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
-      if (JSON.stringify(mesclada) !== JSON.stringify(conquistasSync[id])) {
-        conquistasSync[id] = mesclada;
+        ? mesclarEntradaConquista(atual, ent) : ent;
+      if (JSON.stringify(mesclada) !== JSON.stringify(atual)) {
+        definirMapaFb(conquistasSync, id, mesclada);
         mudou = true;
       }
     });
     if (doServidor && fbConqPrimeiroSnap && Array.isArray(snap.docs)) {
       snap.docs.forEach(doc => {
         const id = decodeURIComponent(doc.id);
-        if (recebidas[id] || removidosCfg[id]) return;
-        const ent = sanitizarConquistasParaSync({[id]: doc.data()})[id];
+        if (lerMapaFb(recebidas, id) || lerMapaFb(removidosCfg, id)) return;
+        const ent = lerMapaFb(sanitizarConquistasParaSync({[id]: doc.data()}), id);
         if (!ent) return;
-        recebidas[id] = ent;
+        definirMapaFb(recebidas, id, ent);
+        const atual = lerMapaFb(conquistasSync, id);
         const mesclada = typeof mesclarEntradaConquista === 'function'
-          ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
-        if (JSON.stringify(mesclada) !== JSON.stringify(conquistasSync[id])) {
-          conquistasSync[id] = mesclada;
+          ? mesclarEntradaConquista(atual, ent) : ent;
+        if (JSON.stringify(mesclada) !== JSON.stringify(atual)) {
+          definirMapaFb(conquistasSync, id, mesclada);
           mudou = true;
         }
       });
@@ -1234,7 +1677,7 @@ function ligarSync(uid){
     if (mudou) {
       if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();
       marcarConqSeparadas(true);
-      try { localStorage.setItem(CONQUISTAS_KEY, JSON.stringify(conquistasSync)); } catch {}
+      gravarRawLocal(CONQUISTAS_KEY, JSON.stringify(conquistasSync));
       if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(false);
       render();
       if (typeof modalKey !== 'undefined' && modalKey && typeof modalAberto === 'function' && modalAberto() && typeof preencherSheet === 'function') preencherSheet(modalKey);
@@ -1248,15 +1691,15 @@ function ligarSync(uid){
     const removidos = (conquistasCfg && conquistasCfg.removidos) || {};
     const idsNaNuvem = new Set((snap.docs || []).map(doc => decodeURIComponent(doc.id)));
     const faltandoNaNuvem = (doServidor && fbConqPrimeiroSnap)
-      ? Object.keys(conquistasSync || {}).filter(id => !removidos[id] && !idsNaNuvem.has(id))
+      ? Object.keys(conquistasSync || {}).filter(id => !lerMapaFb(removidos, id) && !idsNaNuvem.has(id))
       : [];
     if (doServidor) fbConqPrimeiroSnap = false;
     const reparar = [...new Set([
       ...Object.keys(recebidas).filter(id =>
-        !removidos[id] &&
+        !lerMapaFb(removidos, id) &&
         (typeof nuvemPrecisaReparoConquista === 'function'
-          ? nuvemPrecisaReparoConquista(conquistasSync[id], recebidas[id])
-          : JSON.stringify(conquistasSync[id]) !== JSON.stringify(recebidas[id]))),
+          ? nuvemPrecisaReparoConquista(lerMapaFb(conquistasSync, id), lerMapaFb(recebidas, id))
+          : JSON.stringify(lerMapaFb(conquistasSync, id)) !== JSON.stringify(lerMapaFb(recebidas, id)))),
       ...faltandoNaNuvem,
       ...reparosPendentes
     ])];
@@ -1266,16 +1709,16 @@ function ligarSync(uid){
         const repSet = new Set(reparar);
         const enviadas = lerJSON('hub-conq-enviadas-v1', {});
         Object.entries(recebidas).forEach(([id, ent]) => {
-          if (!repSet.has(id) && !enviadas[id]) enviadas[id] = hashConqDoc(JSON.parse(JSON.stringify(ent)));
+          if (!repSet.has(id) && !lerMapaFb(enviadas, id)) definirMapaFb(enviadas, id, hashConqDoc(JSON.parse(JSON.stringify(ent))));
         });
         reparar.forEach(id => { delete enviadas[id]; });
-        localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(enviadas));
+        gravarRawLocal('hub-conq-enviadas-v1', JSON.stringify(enviadas));
       } catch {}
     } else if (reparar.length) {
       try {
         const enviadas = lerJSON('hub-conq-enviadas-v1', {});
         reparar.forEach(id => { delete enviadas[id]; });
-        localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(enviadas));
+        gravarRawLocal('hub-conq-enviadas-v1', JSON.stringify(enviadas));
       } catch {}
     }
     if (reparar.length) agendarEnvio();
@@ -1675,7 +2118,7 @@ function iniciarFirebase(){
   const perfilLimpo = limparPerfilMinimo(perfil);
   if (JSON.stringify(perfilLimpo) !== JSON.stringify(perfil || {})) {
     perfil = perfilLimpo;
-    try { localStorage.setItem(PERFIL_KEY, JSON.stringify(perfil)); } catch {}
+    gravarRawLocal(PERFIL_KEY, JSON.stringify(perfil));
   }
   if (typeof firebase === 'undefined') { setSyncEstado('off', 'Offline (apenas local)'); return setStatusFb('Não foi possível carregar o Firebase. Verifique a conexão e abra pelo endereço publicado.'); }
   if (modoRestrito) atualizarAuthGate('verificando');

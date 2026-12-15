@@ -1,4 +1,11 @@
 /* ---------- perfil, backup e ações em massa ---------- */
+/* Fallback se o core não carregou (testes isolados): no app quem define
+   lerRawLocal/gravarRawLocal/removerRawLocal é o core, sobre a camada de
+   persistência (IndexedDB/localStorage). */
+if (typeof lerRawLocal !== 'function') var lerRawLocal = k => { try { return localStorage.getItem(k); } catch { return null; } };
+if (typeof gravarRawLocal !== 'function') var gravarRawLocal = (k, raw) => { try { localStorage.setItem(k, raw); return true; } catch { return false; } };
+if (typeof removerRawLocal !== 'function') var removerRawLocal = k => { try { localStorage.removeItem(k); return true; } catch { return false; } };
+
 function estatisticas(){
   const r = {total: ITEMS.length, concl: 0, and: 0, notaSoma: 0, notaN: 0, cats: {}, anos: {}};
   for (const i of ITEMS){
@@ -332,11 +339,9 @@ function montarBackup(d){
   const cfg = {...(d.conquistasCfg || {})};
   delete cfg.psnKey;
   const perfilSrc = d.perfil && typeof d.perfil === 'object' ? d.perfil : {};
-  const perfilLimpo = perfilSrc.coresAbas ? {coresAbas: perfilSrc.coresAbas} : {};
-  if (Object.hasOwn(perfilSrc, 'naoDuplicados') && typeof normalizarNaoDuplicados === 'function') {
-    const marcas = normalizarNaoDuplicados(perfilSrc.naoDuplicados);
-    if (marcas !== undefined) perfilLimpo.naoDuplicados = marcas;
-  }
+  const perfilLimpo = typeof limparPerfilMinimo === 'function'
+    ? limparPerfilMinimo(perfilSrc)
+    : sanitizarPerfilEntrada(perfilSrc);
   return {
     versao: 2, escalaNotas: 10, exportado: new Date().toISOString(),
     edicoes: d.edicoes, novos: d.novos, capas: d.capas, fontes: d.fontes,
@@ -354,95 +359,197 @@ function exportarBackup(){
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   toast('Backup exportado, sem nenhuma chave.');
 }
-const PROIBIDAS_MAPA = new Set(['__proto__', 'constructor', 'prototype']);
+/* Schema único de entrada (backup + sync + carga local): campo conhecido
+   é validado por tipo; campo desconhecido é preservado com teto de
+   quantidade/tamanho (extensível sem recriar documento >1 MiB). Nome de
+   campo com '|' é rejeitado (quebraria o caminho da mescla), nome de
+   segredo nunca é preservado, e '__proto__' nunca vira chave de mapa de
+   mídias (em conquistas/cfg ele é id legítimo, tratado lá). */
+const PROIBIDAS_MAPA = new Set(['__proto__']);
+const CAMPOS_SEGREDO_ENTRADA = new Set(['psnkey', 'sgdb', 'apikey', 'api_key', 'token', 'accesstoken', 'senha', 'password', 'secret', 'chaves', 'npsso']);
+const CAMPOS_SOCIAIS_PERFIL = new Set(['nome', 'foto', 'avatar', 'bio', 'email', 'uid', 'username', 'apelido']);
 const FONTES_CONHECIDAS = new Set(['tmdb', 'omdb', 'igdb', 'jikan', 'anilist', 'mangadex', 'openlibrary', 'googlebooks']);
-function sanitizarFontes(raw, baseFontes = null){
-  const baseOrdem = Array.isArray(baseFontes?.ordem) ? baseFontes.ordem.filter(x => typeof x === 'string' && FONTES_CONHECIDAS.has(x)) : [];
-  const baseOn = (baseFontes?.on && typeof baseFontes.on === 'object' && !Array.isArray(baseFontes.on)) ? baseFontes.on : {};
-  const on = {};
-  FONTES_CONHECIDAS.forEach(id => {
-    if (Object.hasOwn(baseOn, id)) on[id] = !!baseOn[id];
-  });
-  let ordem = [...new Set(baseOrdem)];
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    if (Array.isArray(raw.ordem)) {
-      const filtrada = [...new Set(raw.ordem.filter(x => typeof x === 'string' && FONTES_CONHECIDAS.has(x)))];
-      ordem = [...filtrada, ...[...FONTES_CONHECIDAS].filter(id => !filtrada.includes(id))];
-    }
-    if (raw.on && typeof raw.on === 'object' && !Array.isArray(raw.on)) {
-      for (const [fk, fv] of Object.entries(raw.on)) {
-        if (FONTES_CONHECIDAS.has(fk)) on[fk] = !!fv;
-      }
-    }
-  }
-  return {ordem, on};
+const FONTE_ID_OK = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
+function campoDesconhecidoOk(k){
+  return typeof k === 'string' && k.length >= 1 && k.length <= 80 && !k.includes('|')
+    && k !== '__proto__' && !CAMPOS_SEGREDO_ENTRADA.has(k.toLowerCase());
 }
-function clonarCampoSeguro(v, prof = 0){
-  if (v === null) return null;
-  const tp = typeof v;
-  if (tp === 'boolean') return v;
-  if (tp === 'number') return Number.isFinite(v) ? v : null;
-  if (tp === 'string') return v.slice(0, 20000);
-  if (prof >= 4 || tp !== 'object') return undefined;
+function definirEntrada(obj, k, v){
+  Object.defineProperty(obj, k, {value: v, enumerable: true, writable: true, configurable: true});
+}
+function clonarCampoSeguro(v, prof = 0, orcamento = {restante: 8192}){
+  if (v === null || typeof v === 'boolean') { orcamento.restante -= 5; return v; }
+  if (typeof v === 'number') { orcamento.restante -= 12; return Number.isFinite(v) ? v : null; }
+  if (typeof v === 'string') {
+    const s = v.slice(0, Math.max(0, Math.min(2000, orcamento.restante)));
+    orcamento.restante -= s.length + 2;
+    return s;
+  }
+  if (prof >= 3 || typeof v !== 'object' || orcamento.restante <= 0) return undefined;
   if (Array.isArray(v)) {
     const out = [];
-    for (let k = 0; k < Math.min(v.length, 2000); k++) {
-      const el = clonarCampoSeguro(v[k], prof + 1);
-      if (el !== undefined) out.push(el);
+    for (const el of v.slice(0, 200)) {
+      if (orcamento.restante <= 0) break;
+      const cl = clonarCampoSeguro(el, prof + 1, orcamento);
+      if (cl !== undefined) out.push(cl);
     }
     return out;
   }
   const out = {};
   let n = 0;
   for (const [ck, cv] of Object.entries(v)) {
-    if (PROIBIDAS_MAPA.has(ck) || typeof ck !== 'string' || ck.length > 160) continue;
-    if (++n > 200) break;
-    const cl = clonarCampoSeguro(cv, prof + 1);
-    if (cl !== undefined) out[ck] = cl;
+    if (!campoDesconhecidoOk(ck)) continue;
+    if (++n > 50 || orcamento.restante <= 0) break;
+    orcamento.restante -= ck.length + 3;
+    const cl = clonarCampoSeguro(cv, prof + 1, orcamento);
+    if (cl !== undefined) definirEntrada(out, ck, cl);
   }
   return out;
 }
+function preservarDesconhecidosEntrada(origem, destino, conhecidos, tetoBytes){
+  if (!origem || typeof origem !== 'object' || Array.isArray(origem)) return destino;
+  const orcamento = {restante: tetoBytes};
+  let n = 0;
+  for (const [k, v] of Object.entries(origem)) {
+    if (conhecidos.has(k) || !campoDesconhecidoOk(k)) continue;
+    if (++n > 32 || orcamento.restante <= 0) break;
+    orcamento.restante -= k.length + 3;
+    const cl = clonarCampoSeguro(v, 0, orcamento);
+    if (cl !== undefined) definirEntrada(destino, k, cl);
+  }
+  return destino;
+}
+/* Perfil extensível: coresAbas/naoDuplicados validados, desconhecido
+   preservado com teto, campo social legado e segredo fora. */
+function sanitizarPerfilEntrada(p){
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return {};
+  const out = {};
+  if (p.coresAbas && typeof p.coresAbas === 'object' && !Array.isArray(p.coresAbas)) {
+    const ca = typeof normalizarCoresAbas === 'function' ? normalizarCoresAbas(p.coresAbas) : limparMapaSeguro(p.coresAbas);
+    if (Object.keys(ca).length) out.coresAbas = ca;
+  }
+  if (Object.hasOwn(p, 'naoDuplicados') && typeof normalizarNaoDuplicados === 'function') {
+    const marcas = normalizarNaoDuplicados(p.naoDuplicados);
+    if (marcas !== undefined) out.naoDuplicados = marcas;
+  }
+  const conhecidos = new Set(['coresAbas', 'naoDuplicados', ...CAMPOS_SOCIAIS_PERFIL]);
+  return preservarDesconhecidosEntrada(p, out, conhecidos, 16384);
+}
+function sanitizarFontes(raw, baseFontes = null){
+  const fonteIdOk = x => typeof x === 'string' && FONTE_ID_OK.test(x)
+    && !['tostring', 'constructor', 'prototype', 'valueof', 'hasownproperty'].includes(x.toLowerCase());
+  const ordemDe = v => Array.isArray(v) ? [...new Set(v.filter(fonteIdOk))].slice(0, 40) : [];
+  const baseOrdem = ordemDe(baseFontes?.ordem);
+  const baseOn = (baseFontes?.on && typeof baseFontes.on === 'object' && !Array.isArray(baseFontes.on)) ? baseFontes.on : {};
+  const on = {};
+  for (const [fk, fv] of Object.entries(baseOn)) {
+    if (fonteIdOk(fk)) on[fk] = !!fv;
+  }
+  let ordem = [...baseOrdem];
+  const out = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    if (Array.isArray(raw.ordem)) {
+      const filtrada = ordemDe(raw.ordem);
+      /* Fonte desconhecida (versão mais nova) fica na ordem, no fim das
+         conhecidas que faltam — aparelho antigo não apaga a fonte nova. */
+      ordem = [...filtrada, ...[...FONTES_CONHECIDAS].filter(id => !filtrada.includes(id))];
+    }
+    if (raw.on && typeof raw.on === 'object' && !Array.isArray(raw.on)) {
+      for (const [fk, fv] of Object.entries(raw.on)) {
+        if (fonteIdOk(fk)) on[fk] = !!fv;
+      }
+    }
+    preservarDesconhecidosEntrada(raw, out, new Set(['ordem', 'on']), 8192);
+  }
+  if (!ordem.length) ordem = [...FONTES_CONHECIDAS];
+  out.ordem = ordem;
+  out.on = on;
+  return out;
+}
+function hashEntradaTexto(texto){
+  let h = 5381;
+  for (let i = 0; i < texto.length; i++) h = ((h << 5) + h + texto.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+/* Coleção com id inválido NÃO some (a deleção propagaria): ganha id
+   determinístico derivado do conteúdo, igual nos dois aparelhos. Tipo
+   errado em campo conhecido é sanitizado (itens string -> []), nunca
+   preservado cru quebrando push/includes. */
 function sanitizarColecoes(raw){
   if (!Array.isArray(raw)) return [];
-  return raw
-    .filter(c => c && typeof c === 'object' && !Array.isArray(c) && (typeof c.nome === 'string' || typeof c.id === 'string'))
-    .slice(0, 500)
-    .map(c => {
-      const outC = {};
-      for (const [ck, cv] of Object.entries(c)) {
-        if (PROIBIDAS_MAPA.has(ck)) continue;
-        if (ck === 'id' && typeof cv === 'string' && !PROIBIDAS_MAPA.has(cv)) outC.id = cv.slice(0, 80);
-        else if (ck === 'nome' && typeof cv === 'string') outC.nome = cv.slice(0, 120);
-        else if (ck === 'itens' && Array.isArray(cv)) outC.itens = cv.filter(x => typeof x === 'string' && x.length <= 160 && !PROIBIDAS_MAPA.has(x)).slice(0, 2000);
-        else {
-          const cl = clonarCampoSeguro(cv);
-          if (cl !== undefined) outC[ck] = cl;
-        }
-      }
-      return outC;
-    });
+  const out = [];
+  const idsVistos = new Set();
+  const orcamentoDesconhecidos = {restante: 65536};
+  let totalItens = 0;
+  for (const c of raw.slice(0, 500)) {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
+    const nome = (typeof c.nome === 'string' && c.nome.trim()) ? c.nome.trim().slice(0, 120) : 'Coleção sem nome';
+    let itens = [];
+    if (Array.isArray(c.itens)) {
+      itens = [...new Set(c.itens.filter(x => typeof x === 'string' && x && x.length <= 160 && x !== '__proto__'))]
+        .slice(0, Math.max(0, Math.min(2000, 20000 - totalItens)));
+      totalItens += itens.length;
+    }
+    let id = (typeof c.id === 'string' && c.id.trim() && c.id.length <= 80 && c.id !== '__proto__')
+      ? c.id : 'col-' + hashEntradaTexto(nome + '\n' + itens.join('\n'));
+    if (idsVistos.has(id)) {
+      let sufixo = 2;
+      while (idsVistos.has(id + '-' + sufixo)) sufixo++;
+      id = id + '-' + sufixo;
+    }
+    idsVistos.add(id);
+    const outC = {id, nome, itens};
+    preservarDesconhecidosEntrada(c, outC, new Set(['id', 'nome', 'itens']), Math.min(4096, orcamentoDesconhecidos.restante));
+    orcamentoDesconhecidos.restante -= JSON.stringify(outC).length;
+    out.push(outC);
+  }
+  return out;
+}
+function sanitizarCapasEntrada(raw){
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  let n = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (PROIBIDAS_MAPA.has(k) || k.length > 160) continue;
+    if (++n > 10000) break;
+    if (v === null) { definirEntrada(out, k, null); continue; }
+    if (typeof v === 'string') {
+      const u = v.trim();
+      if (/^https?:\/\//i.test(u)) definirEntrada(out, k, u.slice(0, 2048));
+      continue;
+    }
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const capa = {};
+      if (typeof v.u === 'string' && /^https?:\/\//i.test(v.u.trim())) capa.u = v.u.trim().slice(0, 2048);
+      if (typeof v.f === 'string' && v.f.trim()) capa.f = v.f.trim().slice(0, 80);
+      preservarDesconhecidosEntrada(v, capa, new Set(['u', 'f']), 1024);
+      if (Object.keys(capa).length) definirEntrada(out, k, capa);
+    }
+  }
+  return out;
 }
 function sanitizarDadosEntrada(d, opts = {}){
   const o = (d && typeof d === 'object' && !Array.isArray(d)) ? d : {};
-  const limparPerfil = typeof limparPerfilMinimo === 'function'
-    ? limparPerfilMinimo
-    : (p => {
-        if (!p || typeof p !== 'object' || Array.isArray(p)) return {};
-        const ca = p.coresAbas && typeof p.coresAbas === 'object' && !Array.isArray(p.coresAbas)
-          ? limparMapaSeguro(p.coresAbas)
-          : {};
-        const outP = Object.keys(ca).length ? {coresAbas: ca} : {};
-        if (Object.hasOwn(p, 'naoDuplicados') && typeof normalizarNaoDuplicados === 'function') {
-          const marcas = normalizarNaoDuplicados(p.naoDuplicados);
-          if (marcas !== undefined) outP.naoDuplicados = marcas;
-        }
-        return outP;
-      });
+  /* Seção ausente/tipo errado é AUSENTE, não vazia: quem chama decide
+     (sync trata como "não mudou"; backup mantém o local). */
+  const ausentes = [];
+  const presente = (secao, tipoOk) => {
+    const ok = Object.hasOwn(o, secao) && tipoOk(o[secao]);
+    if (!ok) ausentes.push(secao);
+    return ok;
+  };
+  const ehObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  presente('edicoes', ehObj);
+  presente('novos', Array.isArray);
+  presente('capas', ehObj);
+  presente('colecoes', Array.isArray);
+  presente('perfil', ehObj);
+  presente('fontes', ehObj);
   const edicoesLimpas = limparMapaSeguro(o.edicoes, {validarEdicao: true});
   const valNovos = validarItensBackup(o.novos);
-  const capasLimpas = limparMapaSeguro(o.capas, {preservarNulos: true});
+  const capasLimpas = sanitizarCapasEntrada(o.capas);
   const colecoesLimpas = sanitizarColecoes(o.colecoes);
-  const perfilLimpo = limparPerfil(o.perfil);
+  const perfilLimpo = typeof limparPerfilMinimo === 'function' ? limparPerfilMinimo(o.perfil) : sanitizarPerfilEntrada(o.perfil);
   const fontesLimpas = sanitizarFontes(o.fontes, opts.fontesBase || null);
   let dados = {
     edicoes: edicoesLimpas,
@@ -458,7 +565,7 @@ function sanitizarDadosEntrada(d, opts = {}){
   if (opts.migrarIds && typeof migrarIdsDados === 'function') {
     dados = {...dados, ...migrarIdsDados(dados).dados, fontes: dados.fontes};
   }
-  return {dados, descartados: valNovos.descartados};
+  return {dados, descartados: valNovos.descartados, ausentes};
 }
 function sanitizarCamposMidia(raw, sub = {}){
   const strLim = (v, max = 300) => (v == null ? null : (typeof v === 'string' ? v.slice(0, max) : undefined));
@@ -473,6 +580,8 @@ function sanitizarCamposMidia(raw, sub = {}){
     const n = Number(v);
     return Number.isFinite(n) && n >= min && n <= max ? n : null;
   };
+  const orcamentoDesconhecidos = {restante: 8192};
+  let qtdDesconhecidos = 0;
   for (const [sk, sv] of Object.entries(raw || {})) {
     if (PROIBIDAS_MAPA.has(sk)) continue;
     if (sk === 'n') {
@@ -505,6 +614,7 @@ function sanitizarCamposMidia(raw, sub = {}){
       }
     } else if (sk === 'tags') {
       if (Array.isArray(sv)) sub.tags = sv.filter(x => typeof x === 'string' && x.trim()).slice(0, 50).map(x => x.trim().slice(0, 60));
+      else if (sv == null) sub.tags = null;
     } else if (['ea', 'travado', 'fundoFlip', 'removido'].includes(sk)) {
       if (sv === null && sk === 'fundoFlip') sub[sk] = null;
       else if (typeof sv === 'boolean') sub[sk] = sv;
@@ -524,8 +634,10 @@ function sanitizarCamposMidia(raw, sub = {}){
         sub.prog = Object.keys(p).length ? p : null;
       }
     } else if (sk !== 'c' && sk !== 'key' && sk !== 'id') {
-      const cl = clonarCampoSeguro(sv);
-      if (cl !== undefined) sub[sk] = cl;
+      if (!campoDesconhecidoOk(sk) || ++qtdDesconhecidos > 32 || orcamentoDesconhecidos.restante <= 0) continue;
+      orcamentoDesconhecidos.restante -= sk.length + 3;
+      const cl = clonarCampoSeguro(sv, 0, orcamentoDesconhecidos);
+      if (cl !== undefined) definirEntrada(sub, sk, cl);
     }
   }
   return sub;
@@ -533,30 +645,36 @@ function sanitizarCamposMidia(raw, sub = {}){
 function limparMapaSeguro(obj, {preservarNulos = false, validarEdicao = false} = {}){
   const out = {};
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+  let n = 0;
   for (const [k, v] of Object.entries(obj)) {
     if (PROIBIDAS_MAPA.has(k) || typeof k !== 'string' || k.length > 160) continue;
+    if (++n > 10000) break;
     if (v == null) {
-      if (preservarNulos) out[k] = null;
+      if (preservarNulos) definirEntrada(out, k, null);
       continue;
     }
     if (typeof v === 'object' && !Array.isArray(v)) {
       if (validarEdicao) {
-        out[k] = sanitizarCamposMidia(v);
+        definirEntrada(out, k, sanitizarCamposMidia(v));
       } else {
         const sub = {};
+        const orcamento = {restante: 4096};
         for (const [sk, sv] of Object.entries(v)) {
-          if (PROIBIDAS_MAPA.has(sk)) continue;
+          if (!campoDesconhecidoOk(sk)) continue;
           if (sk === 'n' && sv != null) {
             const num = Number(sv);
             sub[sk] = Number.isFinite(num) ? num : null;
           } else {
-            sub[sk] = sv;
+            orcamento.restante -= sk.length + 3;
+            const cl = clonarCampoSeguro(sv, 0, orcamento);
+            if (cl !== undefined) definirEntrada(sub, sk, cl);
           }
         }
-        out[k] = sub;
+        definirEntrada(out, k, sub);
       }
     } else if (!validarEdicao) {
-      out[k] = v;
+      const cl = clonarCampoSeguro(v, 0, {restante: 4096});
+      if (cl !== undefined) definirEntrada(out, k, cl);
     }
   }
   return out;
@@ -592,123 +710,243 @@ function validarItensBackup(novosArr){
   }
   return {validos, descartados};
 }
+/* Importação atômica: computa o estado novo inteiro (inclusive o prompt
+   do Worker) ANTES de tocar em qualquer global/storage; depois grava
+   conferindo cada escrita. Falha no meio = rollback completo (globais +
+   storage) e retorno ok:false — nunca estado misto nem toast de sucesso.
+   No IndexedDB a falha pode ser assíncrona: o retorno traz `desfazer()`
+   pro importarBackup chamar se a confirmação de persistência falhar. */
 function aplicarDadosBackup(d, opts = {}){
   const {confirmar = (msg => confirm(msg)), agoraMs = Date.now()} = opts;
-  let descartados = 0;
-  let chavesIgnoradas = false;
   const tinhaConqAntes = Object.keys(conquistasSync || {}).length > 0;
-  const prevAntigo = typeof fbAplicandoRemoto !== 'undefined' ? fbAplicandoRemoto : false;
-  if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = true;
-  try {
-    const {dados: limpos, descartados: desc} = sanitizarDadosEntrada(d, {fontesBase: typeof configFontes !== 'undefined' ? configFontes : null});
-    edicoes = limpos.edicoes;
-    if (Array.isArray(d.novos)) {
-      novos = limpos.novos;
-      descartados = desc;
+  const chavesIgnoradas = !!(d.chaves && typeof d.chaves === 'object');
+
+  /* ---- fase 1: computar tudo, sem efeito colateral ---- */
+  const {dados: limpos, descartados, ausentes} = sanitizarDadosEntrada(d, {fontesBase: typeof configFontes !== 'undefined' ? configFontes : null});
+  const ausente = secao => ausentes.includes(secao);
+  const novoEstado = {
+    edicoes: ausente('edicoes') ? edicoes : limpos.edicoes,
+    novos: ausente('novos') ? novos : limpos.novos,
+    capas: ausente('capas') ? capas : limpos.capas,
+    colecoes: ausente('colecoes') ? colecoes : limpos.colecoes,
+    perfil: ausente('perfil') ? perfil : limpos.perfil,
+    fontes: ausente('fontes') ? configFontes : limpos.fontes,
+    conquistasSync,
+    conquistasCfg
+  };
+  if (!ausente('perfil') && !Object.hasOwn(novoEstado.perfil, 'naoDuplicados')
+      && perfil && Object.hasOwn(perfil, 'naoDuplicados')) {
+    // Backup antigo sem naoDuplicados não apaga as marcas atuais.
+    novoEstado.perfil = {...novoEstado.perfil, naoDuplicados: perfil.naoDuplicados};
+  }
+  let conqAlterados = [];
+  if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
+    const imp = sanitizarConquistasParaSync(d.conquistas);
+    const mescladas = {...conquistasSync};
+    Object.entries(imp).forEach(([id, ent]) => {
+      const antes = Object.hasOwn(mescladas, id) ? mescladas[id] : undefined;
+      const antesStr = JSON.stringify(antes || null);
+      const mesclada = typeof mesclarEntradaConquista === 'function'
+        ? mesclarEntradaConquista(antes, ent) : ent;
+      definirEntrada(mescladas, id, mesclada);
+      if (JSON.stringify(mesclada) !== antesStr) conqAlterados.push(id);
+    });
+    novoEstado.conquistasSync = mescladas;
+  }
+  let origemWorkerMudou = false;
+  if (d.conquistasCfg && typeof d.conquistasCfg === 'object' && !Array.isArray(d.conquistasCfg)) {
+    const psnWorkerLocal = conquistasCfg.psnWorker || '';
+    const psnKeyLocal = conquistasCfg.psnKey || '';
+    const remLocal = {...(conquistasCfg.removidos || {})};
+    const travLocal = {...(conquistasCfg.travados || {})};
+    const travIdLocal = {...(conquistasCfg.travadosId || {})};
+    const proxCfg = normalizarConqCfg(d.conquistasCfg);
+    proxCfg.psnKey = '';
+    const workerSeguroFn = typeof urlWorkerSegura === 'function'
+      ? urlWorkerSegura
+      : (u => (/^https:\/\//i.test(String(u || '')) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(String(u || ''))) ? String(u).trim().replace(/\/+$/, '') : '');
+    proxCfg.psnWorker = workerSeguroFn(proxCfg.psnWorker);
+    if (proxCfg.psnWorker && !workerSeguroFn(proxCfg.psnWorker)) proxCfg.psnWorker = psnWorkerLocal;
+    // Não ressuscita remoções ou travamentos antigos sobre aparelho já ativo;
+    // mas em aparelho novo (!tinhaConqAntes), preserva travados/removidos do backup.
+    if (tinhaConqAntes) {
+      proxCfg.removidos = remLocal;
+      proxCfg.travados = travLocal;
+      proxCfg.travadosId = travIdLocal;
     }
-    if (d.capas && typeof d.capas === 'object' && !Array.isArray(d.capas)) {
-      capas = limpos.capas;
+    const origAntes = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(psnWorkerLocal) : psnWorkerLocal;
+    const origNova = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(proxCfg.psnWorker) : proxCfg.psnWorker;
+    if (origNova && origNova !== origAntes) {
+      const aceitarWorker = confirmar(`Este backup aponta o Worker PlayStation para:\n${proxCfg.psnWorker}\n\nEle sincroniza com outros aparelhos e recebe solicitações da PSN/SGDB. Aceitar este endereço? (A chave atual do Worker será limpa por segurança.)`);
+      if (!aceitarWorker) proxCfg.psnWorker = psnWorkerLocal;
     }
-    if (d.chaves && typeof d.chaves === 'object') chavesIgnoradas = true;
-    if (d.fontes && typeof d.fontes === 'object' && !Array.isArray(d.fontes)) {
-      configFontes = limpos.fontes;
-      normalizarFontes();
+    const cfgMesclada = typeof mesclarConqCfg === 'function'
+      ? mesclarConqCfg(null, conquistasCfg, proxCfg)
+      : proxCfg;
+    const origFinal = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(cfgMesclada.psnWorker) : cfgMesclada.psnWorker;
+    if (origFinal && origFinal === origAntes) {
+      cfgMesclada.psnKey = psnKeyLocal;
+    } else {
+      cfgMesclada.psnKey = '';
+      origemWorkerMudou = true;
     }
-    if (d.perfil && typeof d.perfil === 'object' && !Array.isArray(d.perfil)) {
-      // Backup antigo sem naoDuplicados não apaga as marcas atuais.
-      const marcasAtuais = (perfil && Object.hasOwn(perfil, 'naoDuplicados')) ? perfil.naoDuplicados : undefined;
-      perfil = limpos.perfil;
-      if (!Object.hasOwn(perfil, 'naoDuplicados') && marcasAtuais !== undefined) {
-        perfil = {...perfil, naoDuplicados: marcasAtuais};
+    novoEstado.conquistasCfg = cfgMesclada;
+  }
+
+  /* ---- snapshot pra rollback (globais + storage cru) ---- */
+  const globaisAntes = {edicoes, novos, capas, colecoes, perfil, configFontes, conquistasSync, conquistasCfg};
+  const chaveOu = (valor, padrao) => { try { return valor(); } catch { return padrao; } };
+  const K = {
+    edicoes: chaveOu(() => EDICOES_KEY, 'hub-midias-edicoes-v1'),
+    novos: chaveOu(() => NOVOS_KEY, 'hub-midias-novos-v1'),
+    capas: chaveOu(() => CAPAS_KEY, 'hub-midias-capas-v1'),
+    colecoes: chaveOu(() => COLECOES_KEY, 'hub-midias-colecoes-v1'),
+    perfil: chaveOu(() => PERFIL_KEY, 'hub-midias-perfil-v1'),
+    fontes: chaveOu(() => FONTES_KEY, 'hub-midias-fontes-v1'),
+    conquistas: chaveOu(() => CONQUISTAS_KEY, 'hub-midias-conquistas-v1'),
+    conqCfg: chaveOu(() => CONQ_CFG_KEY, 'hub-midias-conq-cfg-v1')
+  };
+  const chavesStorage = [K.edicoes, K.novos, K.capas, K.colecoes, K.perfil, K.fontes,
+    K.conquistas, K.conqCfg, 'hub-conq-enviadas-v1', 'hub-psn-key-v1', 'hub-psn-key-origin-v1',
+    'hub-sync-carimbos-v1', 'hub-sync-base-v1', 'hub-sync-base-conqcfg-v1', 'hub-sync-conflitos-v1', 'hub-guarda-picos-v1'];
+  const storageAntes = new Map();
+  for (const k of chavesStorage) {
+    try { storageAntes.set(k, typeof lerRawLocal === 'function' ? lerRawLocal(k) : localStorage.getItem(k)); }
+    catch { storageAntes.set(k, null); }
+  }
+  const picosAntes = (typeof guardaPicos !== 'undefined') ? guardaPicos : null;
+  const syncAntes = (typeof syncCarimbos !== 'undefined')
+    ? {carimbos: syncCarimbos, ultimoLocal: typeof syncUltimoLocal !== 'undefined' ? syncUltimoLocal : null}
+    : null;
+  let desfeito = false;
+  const desfazer = () => {
+    if (desfeito) return;
+    desfeito = true;
+    const prevFlag = typeof fbAplicandoRemoto !== 'undefined' ? fbAplicandoRemoto : false;
+    if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = true;
+    try {
+      edicoes = globaisAntes.edicoes;
+      novos = globaisAntes.novos;
+      capas = globaisAntes.capas;
+      colecoes = globaisAntes.colecoes;
+      perfil = globaisAntes.perfil;
+      configFontes = globaisAntes.configFontes;
+      conquistasSync = globaisAntes.conquistasSync;
+      conquistasCfg = globaisAntes.conquistasCfg;
+      if (picosAntes && typeof guardaPicos !== 'undefined') guardaPicos = picosAntes;
+      if (syncAntes && typeof syncCarimbos !== 'undefined') {
+        syncCarimbos = syncAntes.carimbos;
+        if (typeof syncUltimoLocal !== 'undefined') syncUltimoLocal = syncAntes.ultimoLocal;
       }
-    }
-    if (Array.isArray(d.colecoes)) {
-      colecoes = limpos.colecoes;
-      gravarJSON(COLECOES_KEY, colecoes);
-    }
-    if (d.conquistas && typeof d.conquistas === 'object' && !Array.isArray(d.conquistas)) {
-      const imp = sanitizarConquistasParaSync(d.conquistas);
-      const alterados = [];
-      Object.entries(imp).forEach(([id, ent]) => {
-        const antesStr = JSON.stringify(conquistasSync[id] || null);
-        const mesclada = typeof mesclarEntradaConquista === 'function'
-          ? mesclarEntradaConquista(conquistasSync[id], ent) : ent;
-        conquistasSync[id] = mesclada;
-        if (JSON.stringify(mesclada) !== antesStr) alterados.push(id);
-      });
-      gravarJSON(CONQUISTAS_KEY, conquistasSync);
-      if (alterados.length) {
+      for (const [k, raw] of storageAntes) {
         try {
-          const env = lerJSON('hub-conq-enviadas-v1', {});
-          alterados.forEach(id => { delete env[id]; });
-          localStorage.setItem('hub-conq-enviadas-v1', JSON.stringify(env));
+          if (raw === null || raw === undefined) {
+            if (typeof removerRawLocal === 'function') removerRawLocal(k); else localStorage.removeItem(k);
+          } else if (typeof gravarRawLocal === 'function') gravarRawLocal(k, raw);
+          else localStorage.setItem(k, raw);
         } catch {}
       }
+      if (typeof normalizarFontes === 'function') normalizarFontes();
+      if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();
+      if (typeof recarregarItens === 'function') recarregarItens();
+    } finally {
+      if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = prevFlag;
     }
-    if (d.conquistasCfg && typeof d.conquistasCfg === 'object' && !Array.isArray(d.conquistasCfg)) {
-      const psnWorkerLocal = conquistasCfg.psnWorker || '';
-      const psnKeyLocal = conquistasCfg.psnKey || '';
-      const remLocal = {...(conquistasCfg.removidos || {})};
-      const travLocal = {...(conquistasCfg.travados || {})};
-      const proxCfg = normalizarConqCfg(d.conquistasCfg);
-      proxCfg.psnKey = '';
-      const workerSeguroFn = typeof urlWorkerSegura === 'function'
-        ? urlWorkerSegura
-        : (u => (/^https:\/\//i.test(String(u || '')) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(String(u || ''))) ? String(u).trim().replace(/\/+$/, '') : '');
-      proxCfg.psnWorker = workerSeguroFn(proxCfg.psnWorker);
-      if (proxCfg.psnWorker && !workerSeguroFn(proxCfg.psnWorker)) proxCfg.psnWorker = psnWorkerLocal;
-      // Não ressuscita remoções ou travamentos antigos sobre aparelho já ativo;
-      // mas em aparelho novo (!tinhaConqAntes), preserva travados/removidos do backup.
-      if (tinhaConqAntes) {
-        proxCfg.removidos = remLocal;
-        proxCfg.travados = travLocal;
-      }
-      const origAntes = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(psnWorkerLocal) : psnWorkerLocal;
-      const origNova = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(proxCfg.psnWorker) : proxCfg.psnWorker;
-      if (origNova && origNova !== origAntes) {
-        const aceitarWorker = confirmar(`Este backup aponta o Worker PlayStation para:\n${proxCfg.psnWorker}\n\nEle sincroniza com outros aparelhos e recebe solicitações da PSN/SGDB. Aceitar este endereço? (A chave atual do Worker será limpa por segurança.)`);
-        if (!aceitarWorker) proxCfg.psnWorker = psnWorkerLocal;
-      }
-      const cfgMesclada = typeof mesclarConqCfg === 'function'
-        ? mesclarConqCfg(null, conquistasCfg, proxCfg)
-        : proxCfg;
-      const origFinal = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(cfgMesclada.psnWorker) : cfgMesclada.psnWorker;
-      if (origFinal && origFinal === origAntes) {
-        cfgMesclada.psnKey = psnKeyLocal;
-      } else {
-        cfgMesclada.psnKey = '';
-        if (typeof definirOrigemPendenteWorker === 'function') definirOrigemPendenteWorker();
-        else { try { localStorage.setItem('hub-psn-key-origin-v1', '__pendente__'); } catch {} }
-      }
-      conquistasCfg = cfgMesclada;
-      try {
-        if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
-        else localStorage.removeItem('hub-psn-key-v1');
-      } catch {}
-      gravarJSON(CONQ_CFG_KEY, conquistasCfg);
-    }
-    gravarEdicoes(); gravarJSON(NOVOS_KEY, novos); gravarJSON(CAPAS_KEY, capas);
-    gravarFontes(); gravarJSON(PERFIL_KEY, perfil);
+  };
+
+  /* ---- fase 2: commit conferindo cada escrita ---- */
+  const prevAntigo = typeof fbAplicandoRemoto !== 'undefined' ? fbAplicandoRemoto : false;
+  if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = true;
+  let ok = true;
+  try {
+    edicoes = novoEstado.edicoes;
+    novos = novoEstado.novos;
+    capas = novoEstado.capas;
+    colecoes = novoEstado.colecoes;
+    perfil = novoEstado.perfil;
+    configFontes = novoEstado.fontes;
+    conquistasSync = novoEstado.conquistasSync;
+    conquistasCfg = novoEstado.conquistasCfg;
+    if (typeof normalizarFontes === 'function') normalizarFontes();
     if (typeof garantirIdsEstaveis === 'function') garantirIdsEstaveis();
+    const escritas = [
+      gravarJSON(K.edicoes, edicoes),
+      gravarJSON(K.novos, novos),
+      gravarJSON(K.capas, capas),
+      gravarJSON(K.colecoes, colecoes),
+      gravarJSON(K.perfil, perfil),
+      gravarJSON(K.fontes, configFontes),
+      gravarJSON(K.conquistas, conquistasSync),
+      gravarJSON(K.conqCfg, conquistasCfg)
+    ];
+    if (escritas.some(v => v === false)) ok = false;
+    if (ok && conqAlterados.length && typeof lerJSON === 'function' && typeof gravarRawLocal === 'function') {
+      try {
+        const env = lerJSON('hub-conq-enviadas-v1', {});
+        const envObj = (env && typeof env === 'object' && !Array.isArray(env)) ? env : {};
+        conqAlterados.forEach(id => { delete envObj[id]; });
+        if (gravarRawLocal('hub-conq-enviadas-v1', JSON.stringify(envObj)) === false) ok = false;
+      } catch { ok = false; }
+    }
+    if (ok && d.conquistasCfg && typeof d.conquistasCfg === 'object' && !Array.isArray(d.conquistasCfg)) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          if (conquistasCfg.psnKey) localStorage.setItem('hub-psn-key-v1', conquistasCfg.psnKey);
+          else localStorage.removeItem('hub-psn-key-v1');
+        }
+      } catch { ok = false; }
+      if (ok && origemWorkerMudou) {
+        if (typeof definirOrigemPendenteWorker === 'function') definirOrigemPendenteWorker();
+        else if (typeof localStorage !== 'undefined') { try { localStorage.setItem('hub-psn-key-origin-v1', '__pendente__'); } catch { ok = false; } }
+      }
+    }
+  } catch (err) {
+    ok = false;
   } finally {
     if (typeof fbAplicandoRemoto !== 'undefined') fbAplicandoRemoto = prevAntigo;
+  }
+  if (!ok) {
+    desfazer();
+    return {ok: false, descartados, chavesIgnoradas, desfazer};
   }
   if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();
   const dataRaw = d.exportado || d.exportadoEm || d.geradoEm;
   const parsedTs = dataRaw ? Date.parse(dataRaw) : NaN;
   const tsBackup = (Number.isFinite(parsedTs) && parsedTs > 0) ? Math.min(parsedTs, agoraMs) : agoraMs;
   if (typeof syncImportacaoConcluida === 'function') syncImportacaoConcluida(tsBackup);
-  return {descartados, chavesIgnoradas, tsBackup};
+  return {ok: true, descartados, chavesIgnoradas, tsBackup, desfazer};
 }
 function importarBackup(file){
   if (file && file.size > 15 * 1024 * 1024) return toast('Backup muito grande (limite de 15 MB).');
   const r = new FileReader();
-  r.onload = () => {
+  r.onload = async () => {
     let d;
     try { d = JSON.parse(r.result); } catch (err) { return toast('Arquivo inválido.'); }
     if (!d || ![1, 2].includes(d.versao) || typeof d.edicoes !== 'object' || Array.isArray(d.edicoes) || !d.edicoes) return toast('Esse arquivo não é um backup deste site.');
     if (!confirm('Substituir os dados atuais pelo backup?')) return;
-    const {descartados, chavesIgnoradas} = aplicarDadosBackup(d);
+    const resultado = aplicarDadosBackup(d);
+    if (!resultado.ok) {
+      recarregarItens(); render();
+      return toast('Importação cancelada: o armazenamento local falhou no meio e nada foi alterado.');
+    }
+    const {descartados, chavesIgnoradas} = resultado;
+    // No IndexedDB a escrita é assíncrona: só comemora depois de confirmar.
+    // Se a confirmação falhar, desfaz tudo (rollback) em vez de deixar
+    // estado misto com toast de sucesso.
+    const persistiu = typeof confirmarPersistenciaDadosLocaisAsync === 'function'
+      ? await confirmarPersistenciaDadosLocaisAsync().catch(() => false)
+      : true;
+    if (!persistiu) {
+      resultado.desfazer();
+      if (typeof confirmarPersistenciaDadosLocaisAsync === 'function') {
+        await confirmarPersistenciaDadosLocaisAsync().catch(() => false);
+      }
+      recarregarItens(); montarFontes();
+      if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
+      if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();
+      render();
+      return toast('Importação cancelada: armazenamento local cheio e nada foi alterado. Exporte um backup e libere espaço.');
+    }
     recarregarItens(); montarFontes();
     if (typeof preencherCamposChaves === 'function') preencherCamposChaves();
     if (typeof atualizarStatusPsnUI === 'function') atualizarStatusPsnUI();

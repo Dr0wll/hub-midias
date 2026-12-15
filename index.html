@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=55">
+<link rel="stylesheet" href="css/base.css?v=56">
 <link rel="stylesheet" href="css/conquistas.css?v=9">
 <link rel="stylesheet" href="css/extras.css?v=3">
 </head>
@@ -375,7 +375,7 @@
         </button>
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
           <p class="hint" id="fb-status" style="margin-top:0">Carregando…</p>
-          <p class="hint" id="hub-versao" style="margin-top:2px">Versão do Hub: 2026.12.14-23</p>
+          <p class="hint" id="hub-versao" style="margin-top:2px">Versão do Hub: 2026.12.14-24</p>
           <div class="keys-actions" style="margin-top:12px"><div class="group">
             <button class="btn" id="fb-entrar" type="button">Entrar com Google</button>
             <button class="link" id="fb-sair" type="button">Sair</button>
@@ -422,15 +422,29 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/core.js?v=26"></script>
-<script src="js/catalogo.js?v=50"></script>
-<script src="js/midias.js?v=24"></script>
-<script src="js/firebase.js?v=36"></script>
-<script src="js/concluidas.js?v=16"></script>
-<script src="js/conquistas.js?v=23"></script>
-<script src="js/ids.js?v=3"></script>
-<script src="js/syncmerge.js?v=15"></script>
-<script src="js/extras.js?v=19"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/persistencia.js?v=1"></script>
+<script>
+/* Boot: a camada de persistência (IndexedDB) hidrata o cache em memória
+   antes do resto do app carregar, pra todo o código continuar síncrono.
+   Se o IndexedDB falhar, hubPersistenciaPronto resolve no modo
+   localStorage e o app carrega do mesmo jeito. */
+(function(){
+  var arquivos = [
+    'js/core.js?v=29', 'js/catalogo.js?v=53', 'js/midias.js?v=25',
+    'js/firebase.js?v=39', 'js/concluidas.js?v=19', 'js/conquistas.js?v=26',
+    'js/ids.js?v=4', 'js/syncmerge.js?v=17', 'js/extras.js?v=21', 'js/app.js?v=9'
+  ];
+  var carregar = function(){
+    arquivos.forEach(function(src){
+      var el = document.createElement('script');
+      el.src = src;
+      el.async = false; // ordem de execução = ordem da lista
+      document.body.appendChild(el);
+    });
+  };
+  if (window.hubPersistenciaPronto) hubPersistenciaPronto.then(carregar, carregar);
+  else carregar();
+})();
+</script>
 </body>
 </html>

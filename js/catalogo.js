@@ -157,38 +157,48 @@ function montarBusca(){
 
 /* ---------- lista ---------- */
 const ocultarNaGrade = i => st.cat === 'jogo' && ehDlc(i) && ocultarDlcNoFiltro(st.grp) && !st.q && !st.tag && !st.onde && !st.notaFiltro;
-function lista(){
-  let L = ITEMS.filter(i => doCat(i) && !ocultarNaGrade(i));
-  if (st.grp !== 'todos') {
-    const f = (FILTROS_POR_CAT[st.cat] || []).find(x => x[0] === st.grp);
-    if (f) L = L.filter(i => f[1].includes(atual(i)));
-  }
-  if (st.tipo && st.tipo !== 'todos') L = L.filter(i => tipoOf(i) === st.tipo);
-  L = L.filter(casaBusca);
+/* Ordem completa cacheada por (ITEMS, ord, dir): filtrar preserva a
+   ordem, entao busca/filtro por tecla nao reordena 3.000+ itens.
+   ITEMS e recriado a cada recarregarItens(), o que invalida o cache. */
+let _listaOrdemCache = null;
+function itensOrdenados(){
+  const chaveCache = st.ord + '|' + st.dir + '|' + (st.ord === 'adicao' ? st.grp : '');
+  const c = _listaOrdemCache;
+  if (c && c.items === ITEMS && c.chave === chaveCache) return c.ordenados;
   const ordemStatus = i => { const k = (STATUS_POR_CAT[i.c] || []).indexOf(atual(i)); return k < 0 ? 99 : k; };
   const ordemPrio = i => ({alta: 1, media: 2, baixa: 3}[i.prio] || null);
   const chave = {titulo:i => tituloOrd(i), nota:i => i.n, lancamento:i => i.l, conclusao:i => i.k, status:ordemStatus, prioridade:ordemPrio, adicao:i => st.grp !== 'todos' ? (Number(i.statusEm || 0) || Number(i.adicionadoEm || 0)) : Number(i.adicionadoEm || 0)}[st.ord];
   const faixaLanc = i => ehEa(i) ? 1 : (i.l ? 0 : 2);
-  return L.sort((a, b) => {
-    if (st.ord === 'lancamento') {
-      const fa = faixaLanc(a), fb = faixaLanc(b);
-      if (fa !== fb) return fa - fb;
-    }
-    const x = chave(a), y = chave(b);
+  const decorada = ITEMS.map(i => ({i, x: chave(i), tit: tituloOrd(i), faixa: st.ord === 'lancamento' ? faixaLanc(i) : 0}));
+  decorada.sort((A, B) => {
+    if (st.ord === 'lancamento' && A.faixa !== B.faixa) return A.faixa - B.faixa;
+    const x = A.x, y = B.x;
     const xv = x == null || x === '', yv = y == null || y === '';
-    if (xv && yv) return cmpOrd(tituloOrd(a), tituloOrd(b));
+    if (xv && yv) return cmpOrd(A.tit, B.tit);
     if (xv) return 1;
     if (yv) return -1;
-    const c = typeof x === 'number' ? x - y : cmpOrd(String(x), String(y));
-    if (c === 0) return cmpOrd(tituloOrd(a), tituloOrd(b));
-    return st.dir === 'desc' ? -c : c;
+    const cmp = typeof x === 'number' ? x - y : cmpOrd(String(x), String(y));
+    if (cmp === 0) return cmpOrd(A.tit, B.tit);
+    return st.dir === 'desc' ? -cmp : cmp;
   });
+  const ordenados = decorada.map(d => d.i);
+  _listaOrdemCache = {items: ITEMS, chave: chaveCache, ordenados};
+  return ordenados;
+}
+function lista(){
+  const f = st.grp !== 'todos' ? (FILTROS_POR_CAT[st.cat] || []).find(x => x[0] === st.grp) : null;
+  return itensOrdenados().filter(i =>
+    doCat(i) && !ocultarNaGrade(i)
+    && (!f || f[1].includes(atual(i)))
+    && (!st.tipo || st.tipo === 'todos' || tipoOf(i) === st.tipo)
+    && casaBusca(i));
 }
 
 const hojeISO = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const jaSaiu = i => atual(i) === 'No aguardo' && !ehEa(i) && !!i.l && i.l.length === 10 && i.l <= hojeISO();
 const SAIU_KEY = 'hub-midias-saiu-v1';
-let jaAvisados = lerJSON(SAIU_KEY, []);
+let jaAvisados = typeof lerJSONEsperado === 'function' ? lerJSONEsperado(SAIU_KEY, [], 'array') : lerJSON(SAIU_KEY, []);
+if (!Array.isArray(jaAvisados)) jaAvisados = [];
 function verificarLancamentos(){
   const novos = ITEMS.filter(i => jaSaiu(i) && !jaAvisados.includes(i.key));
   novos.forEach(i => { notificar(`“${i.t}” já saiu. Atualize o status se já jogou ou assistiu.`, i.key); jaAvisados.push(i.key); });
@@ -242,6 +252,11 @@ function card(i){
   </article>`;
 }
 
+/* Render parcial: biblioteca de 3.000+ nao monta todos os cards de uma
+   vez (DOM + imagens travavam a tecla). Mostra um lote e o resto sob
+   demanda; trocar busca/filtro/ordem volta pro primeiro lote. */
+const GRID_LOTE = 240;
+let gridLimite = GRID_LOTE, gridAssinatura = '';
 function renderGrid(){
   const el = document.getElementById('grid');
   if (st.cat === 'saude') {
@@ -273,7 +288,7 @@ function renderGrid(){
       const ids = g.map(i => String(i.key || i.id));
       return `<div class="saude-dup-grupo">
         <div class="saude-dup-cab"><b>${esc(g[0].t)}</b><span>${g.length} mídias com o mesmo nome</span>
-        <button type="button" class="link" data-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Não são duplicados</button></div>
+        <button type="button" class="btn" data-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Não são duplicados</button></div>
         ${cardsHtml(g)}
       </div>`;
     }).join('') : '<p class="saude-vazio">Nada aqui.</p>';
@@ -284,7 +299,7 @@ function renderGrid(){
     const marcasCorpo = marcasValidas.map(ids => {
       const primeiro = porId.get(ids[0]);
       return `<div class="saude-dup-marca"><span><b>${esc(primeiro?.t || ids[0])}</b><small>${ids.length} mídias marcadas como diferentes</small></span>
-        <button type="button" class="link" data-desfazer-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Desfazer</button></div>`;
+        <button type="button" class="btn" data-desfazer-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Desfazer</button></div>`;
     }).join('');
     el.innerHTML = grupos.map(([titulo, itens]) => accHtml(titulo, itens.length,
       titulo === 'Possíveis duplicados' ? dupCorpo
@@ -296,8 +311,13 @@ function renderGrid(){
   const L = lista();
   document.getElementById('count').textContent =
     `${L.length} ${L.length === 1 ? 'item' : 'itens'}${st.cat !== 'todos' ? ' em ' + CATS[st.cat].label : ''}`;
+  const assinatura = [st.cat, st.grp, st.tipo, st.q, st.tag, st.onde, st.notaFiltro, st.ord, st.dir].join('|');
+  if (assinatura !== gridAssinatura) { gridAssinatura = assinatura; gridLimite = GRID_LOTE; }
+  const visiveis = L.slice(0, gridLimite);
+  const restantes = L.length - visiveis.length;
   el.innerHTML = L.length
-    ? L.map(i => { try { return card(i); } catch (e) { if (typeof registrarErroApp === 'function') registrarErroApp('card', e); return ''; } }).join('')
+    ? visiveis.map(i => { try { return card(i); } catch (e) { if (typeof registrarErroApp === 'function') registrarErroApp('card', e); return ''; } }).join('')
+      + (restantes > 0 ? `<div style="grid-column:1/-1;text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-grid-mais>Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>` : '')
     : (!ITEMS.length
         ? `<div class="empty glass"><b>Seu catálogo está vazio</b>Comece adicionando sua primeira mídia ou entre com sua conta Google para sincronizar entre dispositivos.<div class="keys-actions" style="justify-content:center;margin-top:16px"><div class="group"><button class="btn primary" type="button" data-empty-novo>+ Adicionar mídia</button><button class="btn" type="button" data-empty-login>${fbCfg ? 'Entrar com Google' : 'Sincronização'}</button></div></div></div>`
         : `<div class="empty glass"><b>Nada por aqui</b>Ajuste a busca ou troque os filtros.</div>`);
@@ -1563,7 +1583,7 @@ function preencherSheet(key){
     const temSteamId = ids.some(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x)));
     const prioId = (typeof idPrincipalConquistaDe === 'function' ? idPrincipalConquistaDe(i) : ids[0]) || null;
     const mapaC = typeof conquistasMapa === 'function' ? conquistasMapa(true) : {};
-    const ach = prioId ? (mapaC[prioId] || (typeof conquistaDe === 'function' ? conquistaDe(prioId) : null)) : null;
+    const ach = prioId ? ((Object.hasOwn(mapaC, prioId) ? mapaC[prioId] : null) || (typeof conquistaDe === 'function' ? conquistaDe(prioId) : null)) : null;
     const faltaSteamBtn = (ids.length && !temSteamId)
       ? `<button class="ach-svc-pill" type="button" data-buscar-conq-jogo="${esc(key)}" title="Buscar pelo nome do jogo na Steam">+ Buscar Steam</button>`
       : '';
@@ -2054,6 +2074,9 @@ function keysNavegacaoModal(){
   if (cur && ehDlc(cur) && cur.base) {
     return dlcsDe(cur.base).map(x => x.key);
   }
+  /* Com render parcial, a navegacao do modal segue a lista inteira,
+     nao so os cards montados. */
+  if (document.querySelector('[data-grid-mais]')) return lista().map(x => x.key);
   const vis = [...new Set([...document.querySelectorAll('#grid [data-key]')].map(el => el.dataset.key).filter(Boolean))];
   if (vis.length) return vis;
   return lista().map(x => x.key);
@@ -2160,7 +2183,7 @@ function abrirConqCardMenu(appId, clientX, clientY){
   const pct = ent.tot ? Math.round((ent.done / ent.tot) * 100) : 0;
   const oculto = (conquistasCfg.ocultos || []).includes(sid);
   const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
-  const temBannerManual = Boolean(conquistasCfg.banners && conquistasCfg.banners[sid]);
+  const temBannerManual = Boolean(conquistasCfg.banners && Object.hasOwn(conquistasCfg.banners, sid) && conquistasCfg.banners[sid]);
   const ehPsn = ehJogoPsn(sid);
   const metaTxt = ehPsn ? `${ent.plat || 'PSN'} · ${idPsnLimpo(sid)}` : `AppID ${sid}`;
   m.innerHTML = `
@@ -2379,6 +2402,7 @@ gridEl.addEventListener('click', e => {
     }
     return;
   }
+  if (e.target.closest('[data-grid-mais]')) { gridLimite += GRID_LOTE; renderGrid(); return; }
   if (Date.now() < cardPeekSuppressClick) { e.preventDefault(); e.stopPropagation(); return; }
   limparCardPeek();
   if (st.cat === 'conquistas' && typeof conquistasClique === 'function' && conquistasClique(e)) return;

@@ -63,7 +63,10 @@ function migrarIdsDados(dados){
   const remapearMapa = obj => {
     Object.keys(mapa).forEach(antiga => {
       if (Object.hasOwn(obj, antiga) && !Object.hasOwn(obj, mapa[antiga])) {
-        obj[mapa[antiga]] = obj[antiga];
+        /* Destino '__proto__' vira propriedade própria, sem trocar o
+           protótipo do mapa (edicoes/capas/analises). */
+        Object.defineProperty(obj, mapa[antiga],
+          {value: obj[antiga], enumerable: true, writable: true, configurable: true});
         delete obj[antiga];
         mudou = true;
       }

@@ -2,6 +2,13 @@
    Módulo próprio (não mexe no Firebase): o menu reúne as páginas que
    antes ficavam escondidas em Configurações > Exibição, e o diagnóstico
    mostra tamanhos, contagens e avisos sem expor nenhuma chave. */
+/* Fallback se o core não carregou (testes isolados): no app quem define
+   lerRawLocal/gravarRawLocal/removerRawLocal é o core, sobre a camada de
+   persistência (IndexedDB/localStorage). */
+if (typeof lerRawLocal !== 'function') var lerRawLocal = k => { try { return localStorage.getItem(k); } catch { return null; } };
+if (typeof gravarRawLocal !== 'function') var gravarRawLocal = (k, raw) => { try { localStorage.setItem(k, raw); return true; } catch { return false; } };
+if (typeof removerRawLocal !== 'function') var removerRawLocal = k => { try { localStorage.removeItem(k); return true; } catch { return false; } };
+
 
 const EXTRAS_PAGINAS = [
   {cat: 'saude', rotulo: 'Saúde da biblioteca', desc: 'Sem capa, duplicados e pendências'},
@@ -110,7 +117,7 @@ function podarConflitosDiag(){
 }
 function persistirConflitos(){
   if (typeof gravarSyncLocal === 'function') gravarSyncLocal();
-  else try { localStorage.setItem('hub-sync-conflitos-v1', JSON.stringify(syncConflitos)); } catch {}
+  else gravarRawLocal('hub-sync-conflitos-v1', JSON.stringify(syncConflitos));
 }
 function limparHistoricoConflitos(){
   if (typeof syncConflitos === 'undefined' || !Array.isArray(syncConflitos)) return;
@@ -222,17 +229,25 @@ function coletarDiagnostico(){
   const soResumo = entradas.filter(e => !(Array.isArray(e.achs) && e.achs.length));
   const pendentes = typeof pendentesListaConquistas === 'function' ? pendentesListaConquistas().length : 0;
 
+  // Onde os dados moram neste aparelho: IndexedDB (chaves grandes) ou
+  // localStorage (fallback). Sem a camada de persistência, só localStorage.
+  const persInfo = typeof persistenciaInfo === 'function' ? persistenciaInfo() : null;
   let localBytes = 0;
   const localChaves = [];
-  try {
-    for (let idx = 0; idx < localStorage.length; idx++) {
-      const chave = localStorage.key(idx);
-      const bytes = diagBytes(localStorage.getItem(chave) || '');
-      localBytes += bytes;
-      localChaves.push({chave, bytes});
-    }
-  } catch {}
-  localChaves.sort((a, b) => b.bytes - a.bytes);
+  if (persInfo) {
+    localBytes = persInfo.bytes;
+    localChaves.push(...persInfo.maioresChaves);
+  } else {
+    try {
+      for (let idx = 0; idx < localStorage.length; idx++) {
+        const chave = localStorage.key(idx);
+        const bytes = diagBytes(localStorage.getItem(chave) || '');
+        localBytes += bytes;
+        localChaves.push({chave, bytes, onde: 'localStorage'});
+      }
+    } catch {}
+    localChaves.sort((a, b) => b.bytes - a.bytes);
+  }
 
   const avisos = [];
   if (docBytes > docLimite * 0.8) avisos.push(itensSeparados && conqSeparadas ? 'O documento principal passou de 80% do limite mesmo com itens e conquistas separados. Vale investigar as seções acima.' : 'O documento de sincronização passou de 80% do limite do Firebase. Atualize as regras do Firestore para separar itens e conquistas em documentos próprios.');
@@ -270,7 +285,15 @@ function coletarDiagnostico(){
       pastaSteam: typeof steamPermEstado !== 'undefined' ? steamPermEstado : 'sem-pasta',
       workerPsnConfigurado: !!(typeof conquistasCfg !== 'undefined' && conquistasCfg.psnWorker)
     },
-    armazenamentoLocal: {bytes: localBytes, maioresChaves: localChaves.slice(0, 6)},
+    armazenamentoLocal: {
+      bytes: localBytes,
+      modo: persInfo ? persInfo.modo : 'localStorage',
+      bytesIndexedDB: persInfo ? persInfo.bytesIndexedDB : 0,
+      bytesLocalStorage: persInfo ? persInfo.bytesLocalStorage : localBytes,
+      migradoEm: persInfo ? persInfo.migradoEm : null,
+      erroPersistencia: persInfo ? persInfo.erro : null,
+      maioresChaves: localChaves.slice(0, 6)
+    },
     detalheConquistas: Object.entries(mapa).map(([id, e]) => ({
       id, n: e.n || '', done: Number(e.done || 0), tot: Number(e.tot || 0),
       achs: Array.isArray(e.achs) ? e.achs.length : 0,
@@ -349,8 +372,11 @@ function renderDiagnostico(){
       </article>
       <article class="diag-card">
         <h2>Este aparelho</h2>
-        ${diagLinha('Dados locais (localStorage)', diagFmtBytes(d.armazenamentoLocal.bytes))}
-        ${d.armazenamentoLocal.maioresChaves.map(c => diagLinha(c.chave, diagFmtBytes(c.bytes))).join('')}
+        ${diagLinha('Dados locais neste aparelho', diagFmtBytes(d.armazenamentoLocal.bytes))}
+        ${diagLinha('Guardados em', d.armazenamentoLocal.modo === 'indexeddb' ? 'IndexedDB (sem o teto do localStorage)' : (d.armazenamentoLocal.modo === 'erro' ? 'IndexedDB inacessível — veja os avisos' : 'localStorage (IndexedDB indisponível)'))}
+        ${d.armazenamentoLocal.modo === 'indexeddb' ? diagLinha('No IndexedDB', diagFmtBytes(d.armazenamentoLocal.bytesIndexedDB)) + diagLinha('Restante no localStorage', diagFmtBytes(d.armazenamentoLocal.bytesLocalStorage)) : ''}
+        ${d.armazenamentoLocal.modo !== 'indexeddb' && d.armazenamentoLocal.erroPersistencia ? diagLinha('Motivo', d.armazenamentoLocal.erroPersistencia) : ''}
+        ${d.armazenamentoLocal.maioresChaves.map(c => diagLinha(c.chave + (c.onde ? ' · ' + c.onde : ''), diagFmtBytes(c.bytes))).join('')}
         ${diagLinha('Espaço do navegador', 'calculando…')}
       </article>
       <article class="diag-card diag-card-largo">
@@ -402,16 +428,25 @@ function restaurarConflito(indice){
   if (campo === '__excluido') return toast('Conflitos de exclusão devem ser ajustados editando ou removendo o item manualmente.');
   const perdedor = c.vencedor === 'local' ? c.remoto : c.local;
   if (secao === 'guarda') return toast('Registro da guarda de proteção — verifique o estado da biblioteca antes de sobrescrever.');
-  if (['__proto__', 'constructor', 'prototype'].includes(entidade) || ['__proto__', 'constructor', 'prototype'].includes(campo)) return;
-  if (secao === 'edicoes') { (edicoes[entidade] ||= {})[campo] = perdedor; gravarEdicoes(); }
-  else if (secao === 'capas') { capas[entidade] = perdedor; gravarJSON(CAPAS_KEY, capas); }
-  else if (secao === 'perfil') { perfil[campo] = perdedor; gravarJSON(PERFIL_KEY, perfil); }
-  else if (secao === 'fontes') { configFontes[campo] = perdedor; if (typeof normalizarFontes === 'function') normalizarFontes(); gravarFontes(); }
+  if (campo === '__proto__') return;
+  const definir = (obj, k, v) => Object.defineProperty(obj, k,
+    {value: v, enumerable: true, writable: true, configurable: true});
+  if (secao === 'edicoes') {
+    /* Entidade 'toString' não pode escrever na função herdada. */
+    if (!Object.hasOwn(edicoes, entidade) || !edicoes[entidade] || typeof edicoes[entidade] !== 'object') {
+      definir(edicoes, entidade, {});
+    }
+    definir(edicoes[entidade], campo, perdedor);
+    gravarEdicoes();
+  }
+  else if (secao === 'capas') { definir(capas, entidade, perdedor); gravarJSON(CAPAS_KEY, capas); }
+  else if (secao === 'perfil') { definir(perfil, campo, perdedor); gravarJSON(PERFIL_KEY, perfil); }
+  else if (secao === 'fontes') { definir(configFontes, campo, perdedor); if (typeof normalizarFontes === 'function') normalizarFontes(); gravarFontes(); }
   else if (secao === 'novos' || secao === 'colecoes') {
     const listaItens = secao === 'novos' ? novos : colecoes;
     const item = listaItens.find(x => (x.key || x.id) === entidade);
     if (!item) return toast('Esse item não existe mais; não dá pra restaurar.');
-    item[campo] = perdedor;
+    Object.defineProperty(item, campo, {value: perdedor, enumerable: true, writable: true, configurable: true});
     gravarJSON(secao === 'novos' ? NOVOS_KEY : COLECOES_KEY, listaItens);
   } else return;
   const idxReal = typeof syncConflitos !== 'undefined' ? syncConflitos.indexOf(c) : -1;

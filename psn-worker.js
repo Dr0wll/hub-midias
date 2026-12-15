@@ -255,7 +255,16 @@ async function fetchTitleTrophies(id, svc, env) {
     const nome = String(d.trophyName || (d.trophyHidden ? "Troféu oculto" : `Troféu #${d.trophyId}`)).trim();
     const desc = String(d.trophyDetail || "").trim();
     const tipo = String(d.trophyType || "").toLowerCase();
-    return [nome, desc, ico, ico, d.trophyHidden ? 1 : 0, earned, earnedTs, tipo];
+    /* a[8] = identidade estável do troféu (mesma posição do api_name da
+       Steam no Hub): sem ela, listas PSN só casam por nome/índice e uma
+       lista curta podia inflar o total. O prefixo evita colidir com um
+       api_name numérico se as listas um dia se misturarem. */
+    const identidade = (d.trophyId !== undefined && d.trophyId !== null && String(d.trophyId).trim() !== "")
+      ? `psn:${String(d.trophyId).trim()}`
+      : "";
+    const row = [nome, desc, ico, ico, d.trophyHidden ? 1 : 0, earned, earnedTs, tipo];
+    if (identidade) row.push(identidade);
+    return row;
   });
 
   return {
@@ -498,7 +507,7 @@ export default {
           hasKey: Boolean(expectedKey),
           hasKv: Boolean(env.PSN_KV),
           hasSgdbKey: Boolean(String(env.SGDB_KEY || "").trim()),
-          features: ["psn", "sgdb", "sgdb-grids", "steam"],
+          features: ["psn", "sgdb", "sgdb-grids", "steam", "trophy-id"],
           npssoUpdatedAt: upd ? Number(upd) : 0
         });
       }

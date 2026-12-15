@@ -31,13 +31,85 @@ const _chavesCorrompidas = (typeof window !== 'undefined' && window.__chavesCorr
   ? window.__chavesCorrompidas
   : (typeof window !== 'undefined' ? (window.__chavesCorrompidas = new Set()) : new Set());
 function chavesNaoPersistidas(){ return [..._chavesNaoPersistidas]; }
+function esquecerChaveNaoPersistida(k){
+  _chavesNaoPersistidas.delete(k);
+  if (_chavesNaoPersistidas.size === 0 && typeof window !== 'undefined') delete window.__erroArmazenamento;
+}
 function temErroPersistenciaLocal(){
   return _chavesNaoPersistidas.size > 0 || !!(typeof window !== 'undefined' && window.__erroArmazenamento);
+}
+/* Persistência local (js/persistencia.js): chaves grandes no IndexedDB
+   com cache em memória, resto no localStorage. Sem a camada (testes que
+   carregam o core sozinho), cai direto no localStorage como antes. */
+function _marcarFalhaPersistencia(k, e){
+  _chavesNaoPersistidas.add(k);
+  registrarErroApp('storage:' + k, e);
+  if (typeof window !== 'undefined' && !window.__erroArmazenamento) {
+    window.__erroArmazenamento = (typeof persistenciaModo === 'function' && persistenciaModo() === 'indexeddb')
+      ? 'Armazenamento local cheio (IndexedDB). Exporte um backup e libere espaço.'
+      : 'Armazenamento local cheio (localStorage). Exporte um backup e libere espaço.';
+  }
+  const agora = Date.now();
+  if (typeof toast === 'function' && (!_marcarFalhaPersistencia._ultAviso || agora - _marcarFalhaPersistencia._ultAviso > 10000)) {
+    _marcarFalhaPersistencia._ultAviso = agora;
+    toast('Armazenamento local cheio! Não foi possível salvar todas as alterações neste aparelho.');
+  }
+}
+function _limparFalhaPersistencia(k){
+  _chavesNaoPersistidas.delete(k);
+  if (_chavesNaoPersistidas.size === 0 && typeof window !== 'undefined') delete window.__erroArmazenamento;
+}
+if (typeof persistenciaAoFalhar === 'function') persistenciaAoFalhar(_marcarFalhaPersistencia);
+if (typeof persistenciaAoRecuperar === 'function') persistenciaAoRecuperar(_limparFalhaPersistencia);
+function lerRawLocal(k){
+  return typeof persistenciaLerRaw === 'function' ? persistenciaLerRaw(k) : localStorage.getItem(k);
+}
+function gravarRawLocal(k, raw){
+  let ok;
+  try {
+    ok = typeof persistenciaGravarRaw === 'function'
+      ? persistenciaGravarRaw(k, raw)
+      : (localStorage.setItem(k, raw), true);
+  } catch (e) {
+    _marcarFalhaPersistencia(k, e);
+    return false;
+  }
+  if (ok === false) {
+    if (typeof persistenciaGravarRaw !== 'function') _marcarFalhaPersistencia(k, new Error('falha ao persistir ' + k));
+    return false;
+  }
+  // No IndexedDB a confirmação é assíncrona: quem limpa a marca é o hook
+  // de recuperação, quando a transação commita. No localStorage já gravou.
+  if (!(typeof persistenciaModo === 'function' && persistenciaModo() === 'indexeddb'
+        && typeof ehChavePersistenciaIdb === 'function' && ehChavePersistenciaIdb(k))) {
+    _limparFalhaPersistencia(k);
+  }
+  return true;
+}
+function removerRawLocal(k){
+  let ok;
+  try {
+    ok = typeof persistenciaRemoverRaw === 'function'
+      ? persistenciaRemoverRaw(k)
+      : (localStorage.removeItem(k), true);
+  } catch (e) {
+    _marcarFalhaPersistencia(k, e);
+    return false;
+  }
+  if (ok === false) {
+    if (typeof persistenciaRemoverRaw !== 'function') _marcarFalhaPersistencia(k, new Error('falha ao remover ' + k));
+    return false;
+  }
+  if (!(typeof persistenciaModo === 'function' && persistenciaModo() === 'indexeddb'
+        && typeof ehChavePersistenciaIdb === 'function' && ehChavePersistenciaIdb(k))) {
+    _limparFalhaPersistencia(k);
+  }
+  return true;
 }
 function lerJSON(k, d){
   let raw = null;
   try {
-    raw = localStorage.getItem(k);
+    raw = lerRawLocal(k);
     return raw ? JSON.parse(raw) : d;
   } catch(e) {
     if (raw) {
@@ -47,24 +119,36 @@ function lerJSON(k, d){
     return d;
   }
 }
+/* Carga local com schema de tipo: chave com tipo errado (novos string,
+   edicoes lista...) não mata o boot em todo reload — volta o padrão e a
+   chave entra como corrompida, pra guarda de sync tratar como corrupção
+   (união segura) e não como exclusão legítima. */
+function lerJSONEsperado(k, d, tipo){
+  const v = lerJSON(k, d);
+  const ok = tipo === 'array' ? Array.isArray(v)
+    : tipo === 'objeto' ? (!!v && typeof v === 'object' && !Array.isArray(v))
+    : tipo === 'objeto-ou-nulo' ? (v === null || (!!v && typeof v === 'object' && !Array.isArray(v)))
+    : true;
+  if (ok) return v;
+  _chavesCorrompidas.add(k);
+  registrarErroApp('tipo-errado:' + k, new Error('esperado ' + tipo));
+  return d;
+}
+/* A confirmação de persistência (firebase.js) regrava as chaves que
+   falharam; sem suspender o agendamento, cada regravação reagendaria o
+   envio, que confirmaria de novo — loop com quota cheia permanente. */
+var suspenderAgendamentoEnvio = false;
 function gravarJSON(k, v){
-  try {
-    localStorage.setItem(k, JSON.stringify(v));
-    _chavesNaoPersistidas.delete(k);
-    _chavesCorrompidas.delete(k);
-  } catch(e) {
-    _chavesNaoPersistidas.add(k);
-    registrarErroApp('storage:' + k, e);
-    if (typeof window !== 'undefined') window.__erroArmazenamento = 'Armazenamento local cheio (localStorage). Exporte um backup e libere espaço.';
-    const agora = Date.now();
-    if (typeof toast === 'function' && (!gravarJSON._ultAviso || agora - gravarJSON._ultAviso > 10000)) {
-      gravarJSON._ultAviso = agora;
-      toast('Armazenamento local cheio! Não foi possível salvar todas as alterações neste aparelho.');
-    }
-    return false;
-  }
-  if ((SYNC_KEYS_LIST || []).includes(k) && typeof agendarEnvio === 'function') agendarEnvio();
-  return true;
+  let raw;
+  try { raw = JSON.stringify(v); } catch (e) { _marcarFalhaPersistencia(k, e); return false; }
+  const ok = gravarRawLocal(k, raw);
+  if (ok) _chavesCorrompidas.delete(k);
+  // Agenda o envio mesmo com o armazenamento cheio: a edição existe em
+  // memória e a nuvem pode ser o único lugar onde ela cabe. Quem impede
+  // a base de sync de avançar sem persistência é a confirmação no envio
+  // (INV-2), não a falta de agendamento.
+  if (!suspenderAgendamentoEnvio && (SYNC_KEYS_LIST || []).includes(k) && typeof agendarEnvio === 'function') agendarEnvio();
+  return ok;
 }
 function migrarNotasObjeto(ed, nv){
   let mudou = false;
@@ -77,25 +161,31 @@ function migrarNotasObjeto(ed, nv){
   });
   return mudou;
 }
-let novos = lerJSON(NOVOS_KEY, []).map(n => ({...n, key: n.key || (n.c + '|' + n.t)}));
-let edicoes = lerJSON(EDICOES_KEY, {});
-const statusAntigo = lerJSON(STATUS_ANTIGO_KEY, {});
+let novos = lerJSONEsperado(NOVOS_KEY, [], 'array')
+  .filter(n => n && typeof n === 'object' && !Array.isArray(n))
+  .map(n => ({...n, key: n.key || (n.c + '|' + n.t)}));
+let edicoes = lerJSONEsperado(EDICOES_KEY, {}, 'objeto');
+const statusAntigo = lerJSONEsperado(STATUS_ANTIGO_KEY, {}, 'objeto');
 if (Object.keys(statusAntigo).length) {
-  Object.keys(statusAntigo).forEach(k => { edicoes[k] = {...(edicoes[k] || {}), s: statusAntigo[k]}; });
+  Object.keys(statusAntigo).forEach(k => {
+    if (k === '__proto__') return;
+    const atualEd = Object.hasOwn(edicoes, k) && edicoes[k] && typeof edicoes[k] === 'object' ? edicoes[k] : {};
+    Object.defineProperty(edicoes, k, {value: {...atualEd, s: statusAntigo[k]}, enumerable: true, writable: true, configurable: true});
+  });
   gravarJSON(EDICOES_KEY, edicoes);
   try { localStorage.removeItem(STATUS_ANTIGO_KEY); } catch(e){}
 }
 try {
   if (!localStorage.getItem(NOTA_MIG_KEY)) {
     if (migrarNotasObjeto(edicoes, novos)) {
-      localStorage.setItem(EDICOES_KEY, JSON.stringify(edicoes));
-      localStorage.setItem(NOVOS_KEY, JSON.stringify(novos));
+      gravarRawLocal(EDICOES_KEY, JSON.stringify(edicoes));
+      gravarRawLocal(NOVOS_KEY, JSON.stringify(novos));
     }
     localStorage.setItem(NOTA_MIG_KEY, '1');
   }
 } catch(e){}
 const PERFIL_KEY = 'hub-midias-perfil-v1';
-let perfil = lerJSON(PERFIL_KEY, {});
+let perfil = lerJSONEsperado(PERFIL_KEY, {}, 'objeto');
 let ITEMS = [];
 let _dlcsPorBase = new Map(), _dlcsPorBaseItems = null;
 function reconstruirIndiceDlcs(){
@@ -122,7 +212,7 @@ function recarregarItens(){
     .filter(x => !x.removido);
   reconstruirIndiceDlcs();
 }
-function gravarEdicoes(){ gravarJSON(EDICOES_KEY, edicoes); }
+function gravarEdicoes(){ return gravarJSON(EDICOES_KEY, edicoes); }
 recarregarItens();
 const st = {cat:'jogo', grp:'todos', tipo:'todos', q:'', ord:'titulo', dir:'asc', tag:'', onde:'', ondeExact:false, notaFiltro:'', sel:false, selecionados:new Set()};
 const STATUS_POR_CAT = {
@@ -141,12 +231,25 @@ const PREFS_KEY = 'hub-midias-prefs-v1';
 const FILTRO_PADRAO = {grp:'todos', tipo:'todos', ord:'titulo', dir:'asc', q:'', tag:'', onde:'', ondeExact:false, notaFiltro:''};
 const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','prioridade','adicao'];
 const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, ...lerJSON(PREFS_KEY, {})};
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, ...lerJSONEsperado(PREFS_KEY, {}, 'objeto')};
+if (typeof prefs.tituloHub !== 'string') prefs.tituloHub = '';
+if (!Array.isArray(prefs.tagsRecentes)) prefs.tagsRecentes = [];
+if (prefs.ocultarDlcsEm !== null && !Array.isArray(prefs.ocultarDlcsEm)) prefs.ocultarDlcsEm = null;
 const conquistasAtivo = () => !!prefs.conquistasAtivo;
 const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Hub';
 const tituloOrd = i => (i && i.tOrd && i.tOrd.trim()) || (i ? i.t : '');
 const COLLATOR_ORD = new Intl.Collator('pt-BR', {numeric: true});
-const normOrd = s => String(s == null ? '' : s).replace(/\s*&\s*/g, ' e ').replace(/\s+/g, ' ').trim();
+const _normOrdCache = new Map();
+const normOrd = s => {
+  const raw = String(s == null ? '' : s);
+  if (raw.length <= 200 && _normOrdCache.has(raw)) return _normOrdCache.get(raw);
+  const res = raw.replace(/\s*&\s*/g, ' e ').replace(/\s+/g, ' ').trim();
+  if (raw.length <= 200) {
+    if (_normOrdCache.size >= 10000) _normOrdCache.delete(_normOrdCache.keys().next().value);
+    _normOrdCache.set(raw, res);
+  }
+  return res;
+};
 const cmpOrd = (a, b) => COLLATOR_ORD.compare(normOrd(a), normOrd(b));
 const PALETA_BASE = {jogo:'#7ab8a3', av:'#c9a66b', livro:'#9e96c9', col:'#74afc9', plat:'#b9d5ff'};
 const ABAS_COR = [
@@ -225,8 +328,7 @@ function aplicarTema(){
 }
 const ocultarDlcsLista = () => Array.isArray(prefs.ocultarDlcsEm) ? prefs.ocultarDlcsEm : OCULTAR_DLCS_PADRAO;
 const ocultarDlcNoFiltro = grp => !!(prefs.ocultarDlcs && ocultarDlcsLista().includes(grp));
-let vistas = lerJSON(VISTAS_KEY, {});
-if (!vistas || typeof vistas !== 'object') vistas = {};
+let vistas = lerJSONEsperado(VISTAS_KEY, {}, 'objeto');
 function sincronizarCamposToolbar(){
   const qEl = document.getElementById('q');
   if (qEl) {
@@ -335,7 +437,10 @@ function melhorarUrlCapa(u){
   else if (/books\.google\.com/i.test(s)) s = s.replace(/^http:\/\//i, 'https://').replace(/&edge=curl/gi, '').replace(/([?&])zoom=5(&|$)/i, '$1zoom=1$2');
   return s;
 }
-const capaDe = i => melhorarUrlCapa(i.capa || (capas[i.key] && typeof capas[i.key] === 'object' ? capas[i.key].u : (typeof capas[i.key] === 'string' ? capas[i.key] : '')));
+const capaDe = i => {
+  const capa = (typeof capas !== 'undefined' && capas && Object.hasOwn(capas, i.key)) ? capas[i.key] : undefined;
+  return melhorarUrlCapa(i.capa || (capa && typeof capa === 'object' ? capa.u : (typeof capa === 'string' ? capa : '')));
+};
 const grupo = i => { const s = atual(i); return Object.hasOwn(GRUPO_DE, s) ? GRUPO_DE[s] : 'fila'; };
 const tipoOf = i => i.c === 'jogo' ? (i.tipo || 'Jogo') : i.tipo;
 const ehDlc = i => !!(i && i.c === 'jogo' && tipoOf(i) === 'DLC');
@@ -386,17 +491,22 @@ const fmtData = s => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
 };
-const _normBuscaCache = new Map();
-const normBusca = s => {
-  const raw = String(s ?? '');
-  if (raw.length <= 160 && _normBuscaCache.has(raw)) return _normBuscaCache.get(raw);
-  const res = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  if (raw.length <= 160) {
-    if (_normBuscaCache.size > 2000) _normBuscaCache.clear();
-    _normBuscaCache.set(raw, res);
+const _indiceBuscaCache = new Map();
+function indiceBuscaTexto(texto){
+  const raw = String(texto ?? '');
+  if (raw.length <= 200) {
+    const hit = _indiceBuscaCache.get(raw);
+    if (hit) return hit;
   }
-  return res;
-};
+  const norm = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const idx = {norm, flat: norm.replace(/ /g, ''), siglas: null, raw};
+  if (raw.length <= 200) {
+    if (_indiceBuscaCache.size >= 10000) _indiceBuscaCache.delete(_indiceBuscaCache.keys().next().value);
+    _indiceBuscaCache.set(raw, idx);
+  }
+  return idx;
+}
+const normBusca = s => indiceBuscaTexto(s).norm;
 const ROMANO_SIGLA = {ii:'2', iii:'3', iv:'4', v:'5', vi:'6', vii:'7', viii:'8', ix:'9', x:'10'};
 const SIGLA_ARTIGOS = new Set(['the', 'a', 'an', 'o', 'os', 'as']);
 const SIGLA_CONECTORES = new Set(['part', 'parte', 'episode', 'episodio', 'chapter', 'capitulo', 'vol', 'volume']);
@@ -430,14 +540,13 @@ function siglasDe(texto){
   return [...cands];
 }
 function casaTexto(texto, termo){
-  const q = normBusca(termo);
-  if (!q) return true;
-  const t = normBusca(texto);
-  const qFlat = q.replace(/ /g, '');
-  if (t.includes(q) || t.replace(/ /g, '').includes(qFlat)) return true;
-  if (qFlat.length >= 2) {
-    const sigs = siglasDe(texto);
-    return sigs.some(s => qFlat.length === 2 ? s.startsWith(qFlat) : s.includes(qFlat));
+  const q = indiceBuscaTexto(termo);
+  if (!q.norm) return true;
+  const t = indiceBuscaTexto(texto);
+  if (t.norm.includes(q.norm) || t.flat.includes(q.flat)) return true;
+  if (q.flat.length >= 2) {
+    if (!t.siglas) t.siglas = siglasDe(t.raw);
+    return t.siglas.some(sg => q.flat.length === 2 ? sg.startsWith(q.flat) : sg.includes(q.flat));
   }
   return false;
 }

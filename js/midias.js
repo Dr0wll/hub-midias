@@ -1,8 +1,12 @@
 /* ---------- chaves e capas ---------- */
 const KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'hub-midias-capas-v1', FUNDOS_KEY = 'hub-midias-fundos-v1';
-let chaves = lerJSON(KEYS_KEY, {});
-let capas = lerJSON(CAPAS_KEY, {});
-let fundosCache = lerJSON(FUNDOS_KEY, {});
+const lerObjMidias = (k) => {
+  const v = typeof lerJSONEsperado === 'function' ? lerJSONEsperado(k, {}, 'objeto') : lerJSON(k, {});
+  return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+};
+let chaves = lerObjMidias(KEYS_KEY);
+let capas = lerObjMidias(CAPAS_KEY);
+let fundosCache = lerObjMidias(FUNDOS_KEY);
 Object.keys(capas).forEach(k => { if (capas[k] === '') delete capas[k]; });
 Object.keys(fundosCache).forEach(k => { if (fundosCache[k] === '') delete fundosCache[k]; });
 let ocupado = false;
@@ -489,16 +493,20 @@ async function buscarFundoAuto(i){
 
 const FONTES_PADRAO = ['tmdb','omdb','igdb','jikan','anilist','mangadex','openlibrary','googlebooks'];
 
-let configFontes = lerJSON(FONTES_KEY, {});
+let configFontes = lerObjMidias(FONTES_KEY);
 function normalizarFontes(){
   if (!configFontes || typeof configFontes !== 'object' || Array.isArray(configFontes)) configFontes = {};
+  const fonteIdOk = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(id)
+    && !['tostring', 'constructor', 'prototype', 'valueof', 'hasownproperty'].includes(id.toLowerCase());
   const rawOn = (configFontes.on && typeof configFontes.on === 'object' && !Array.isArray(configFontes.on)) ? configFontes.on : {};
   const cleanOn = {};
-  for (const id of FONTES_PADRAO) {
-    if (Object.hasOwn(rawOn, id)) cleanOn[id] = !!rawOn[id];
+  for (const [id, v] of Object.entries(rawOn)) {
+    if (fonteIdOk(id)) cleanOn[id] = !!v;
   }
   configFontes.on = cleanOn;
-  const salvas = [...new Set((Array.isArray(configFontes.ordem) ? configFontes.ordem : []).filter(id => typeof id === 'string' && Object.hasOwn(FONTES, id)))];
+  /* Fonte desconhecida (versão mais nova) permanece na ordem: aparelho
+     antigo não apaga fonte nova nem o campo desconhecido de fontes. */
+  const salvas = [...new Set((Array.isArray(configFontes.ordem) ? configFontes.ordem : []).filter(fonteIdOk))].slice(0, 40);
   configFontes.ordem = [...salvas, ...FONTES_PADRAO.filter(id => !salvas.includes(id))];
 }
 normalizarFontes();
@@ -555,7 +563,7 @@ async function sugerirMidias(termo, cat, tipo){
 async function buscarCapasPendentes(){
   if (ocupado) return;
   const btn = document.getElementById('buscarCapas'), ks = document.getElementById('kstatus');
-  const pend = ITEMS.filter(i => capas[i.key] === undefined && !i.capa && !i.travado);
+  const pend = ITEMS.filter(i => !Object.hasOwn(capas, i.key) && !i.capa && !i.travado);
   if (!pend.length) { ks.textContent = 'Nenhuma capa pendente.'; return; }
   ocupado = true; btn.disabled = true; ultimoErroFonte = '';
   const cont = {ok:0, nao:0, semFonte:0};
@@ -599,7 +607,9 @@ function montarFontes(){
   document.getElementById('fontes').innerHTML = configFontes.ordem.map(linhaFonte).join('');
 }
 function salvarOrdemDoDOM(){
-  configFontes.ordem = [...document.querySelectorAll('#fontes li.fonte')].map(li => li.dataset.id);
+  const doDom = [...document.querySelectorAll('#fontes li.fonte')].map(li => li.dataset.id);
+  const desconhecidas = (configFontes.ordem || []).filter(id => !Object.hasOwn(FONTES, id) && !doDom.includes(id));
+  configFontes.ordem = [...doDom, ...desconhecidas];
   gravarFontes();
 }
 function animarFlipFontes(ol, mutarDOM, ignorarEl){
@@ -1176,7 +1186,7 @@ function parseLinhaLote(linha){
 
 async function buscarCapasLote(keys){
   if (!Array.isArray(keys) || !keys.length) return;
-  const pends = keys.map(k => ITEMS.find(x => x.key === k)).filter(i => i && capas[i.key] === undefined && !i.capa && !i.travado);
+  const pends = keys.map(k => ITEMS.find(x => x.key === k)).filter(i => i && !Object.hasOwn(capas, i.key) && !i.capa && !i.travado);
   if (!pends.length) return;
   let achadas = 0, feitas = 0;
   for (const it of pends) {
