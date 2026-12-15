@@ -287,6 +287,38 @@ function contarSubCfg(cfg){
   };
 }
 
+/* IDs de cada subseção da conquistasCfg (ocultos é lista; destravados/
+   travados são mapas aninhados app|idx; removidos/banners são mapas). */
+function idsSubCfg(cfg, sub){
+  const o = (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) ? cfg : {};
+  if (sub === 'ocultos') return new Set((Array.isArray(o.ocultos) ? o.ocultos : []).map(String));
+  const mapa = (o[sub] && typeof o[sub] === 'object' && !Array.isArray(o[sub])) ? o[sub] : {};
+  if (sub === 'destravados' || sub === 'travados') {
+    const ids = new Set();
+    Object.entries(mapa).forEach(([app, subMapa]) => {
+      if (subMapa && typeof subMapa === 'object' && !Array.isArray(subMapa)) {
+        Object.keys(subMapa).forEach(idx => ids.add(app + '|' + idx));
+      }
+    });
+    return ids;
+  }
+  return new Set(Object.keys(mapa));
+}
+
+/* Cuna tombstones das marcas da cfg que sumiram entre base e atual, para a
+   guarda reconhecer a limpeza como exclusão legítima nos dois aparelhos.
+   `subs` limita às subseções alertadas (destrave); sem subs, todas. */
+function carimbarCfgExcluidos(baseCfg, atualCfg, agora, carimbos, subs){
+  const out = {...(carimbos || {})};
+  for (const sub of (subs || ['ocultos', 'destravados', 'travados', 'removidos', 'banners'])) {
+    const idsAtual = idsSubCfg(atualCfg, sub);
+    idsSubCfg(baseCfg, sub).forEach(id => {
+      if (!idsAtual.has(id)) out[`conquistasCfg.${sub}|${id}|__excluido`] = agora;
+    });
+  }
+  return out;
+}
+
 function contarSecoesDados(d){
   const o = (d && typeof d === 'object') ? d : {};
   const objLen = v => (v && typeof v === 'object' && !Array.isArray(v)) ? Object.keys(v).length : 0;
@@ -399,16 +431,34 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
     const totL = sL.ocultos + sL.destravados + sL.travados + sL.removidos + sL.banners;
     const totR = sR.ocultos + sR.destravados + sR.travados + sR.removidos + sR.banners;
     const cfgCorrupt = !!(keyMap.conquistasCfg && corrompidas.has && corrompidas.has(keyMap.conquistasCfg));
+    /* Tombstones da cfg (limpeza incremental ou destrave confirmado) cobrem
+       a perda: exclusão legítima de marcas não trava nem ressuscita. */
+    const cfgCoberta = (sub, alvoCfg, car) => {
+      if (!car || typeof car !== 'object' || !baseCfgSeguro) return false;
+      const idsAlvo = idsSubCfg(alvoCfg, sub);
+      const perdidos = [...idsSubCfg(baseCfgSeguro, sub)].filter(id => !idsAlvo.has(id));
+      if (!perdidos.length) return false;
+      const cobertos = perdidos.filter(id => {
+        const ck = `conquistasCfg.${sub}|${id}|__excluido`;
+        return Object.hasOwn(car, ck) && Number(car[ck]) > 0;
+      }).length;
+      return cobertos >= Math.ceil(perdidos.length * 0.8);
+    };
+    const subsCfg = ['ocultos', 'destravados', 'travados', 'removidos', 'banners'];
+    const totLocCoberto = !!sB && !cfgCorrupt && subsCfg.every(sub => sB[sub] === 0 || cfgCoberta(sub, opts.localCfg, carL));
+    const totRemCoberto = !!sB && subsCfg.every(sub => sB[sub] === 0 || cfgCoberta(sub, opts.remotoCfg, carR));
 
-    if ((totB >= 1 && totR >= 1 && totL === 0 && (!cfgEditado || totB >= 2 || cfgCorrupt))
-        || (totB >= 1 && totL >= 1 && totR === 0)) {
+    if (((totB >= 1 && totR >= 1 && totL === 0 && (!cfgEditado || totB >= 2 || cfgCorrupt) && !totLocCoberto)
+        || (totB >= 1 && totL >= 1 && totR === 0 && !totRemCoberto))) {
       alertas.push({secao: 'conquistasCfg', lado: totL === 0 ? 'local' : 'remoto', qtdBase: totB, qtdLocal: totL, qtdRemoto: totR});
       baseCfgSeguro = null;
     } else if (baseCfgSeguro && sB) {
-      for (const sub of ['ocultos', 'destravados', 'travados', 'removidos', 'banners']) {
+      for (const sub of subsCfg) {
         const qB = sB[sub], qL = sL[sub], qR = sR[sub];
-        const quedaLoc = qR >= 1 && qB >= 2 && (qL === 0 ? (!cfgEditado || qB >= 2 || cfgCorrupt) : (qB >= 10 && qR >= 5 && qL <= Math.floor(qB * 0.2)));
-        const quedaRem = qL >= 1 && qB >= 2 && (qR === 0 || (qB >= 10 && qL >= 5 && qR <= Math.floor(qB * 0.2)));
+        const quedaLoc = qR >= 1 && qB >= 2 && (qL === 0 ? (!cfgEditado || qB >= 2 || cfgCorrupt) : (qB >= 10 && qR >= 5 && qL <= Math.floor(qB * 0.2)))
+          && !( !cfgCorrupt && cfgCoberta(sub, opts.localCfg, carL));
+        const quedaRem = qL >= 1 && qB >= 2 && (qR === 0 || (qB >= 10 && qL >= 5 && qR <= Math.floor(qB * 0.2)))
+          && !cfgCoberta(sub, opts.remotoCfg, carR);
         if (quedaLoc || quedaRem) {
           alertas.push({secao: 'conquistasCfg.' + sub, lado: quedaLoc ? 'local' : 'remoto', qtdBase: qB, qtdLocal: qL, qtdRemoto: qR});
           baseCfgSeguro[sub] = sub === 'ocultos' ? [] : {};
@@ -518,19 +568,24 @@ function mesclarEntradaConquista(local, remoto){
       // não inflar tot, mas transfere desbloqueios casados acumulativamente.
       const escolhida = dL > dR ? aL : (dR > dL ? aR : maior);
       const outraLista = escolhida === aL ? aR : aL;
-      const fonteEsc = escolhida === aL ? local : remoto;
       const porApiOutra = new Map(), porNomeOutra = new Map();
       outraLista.forEach(a => {
         const ak = chaveApi(a), nk = chaveNome(a);
         if (ak && !porApiOutra.has(ak)) porApiOutra.set(ak, a);
         if (nk && !porNomeOutra.has(nk)) porNomeOutra.set(nk, a);
       });
+      const identTransferida = new Set();
       const transferida = escolhida.map(a => {
         if (!Array.isArray(a)) return a;
         const ak = chaveApi(a), nk = chaveNome(a);
         const b = (temApiAmbos && ak ? porApiOutra.get(ak) : null)
           || (!temApiAmbos && nk ? porNomeOutra.get(nk) : null);
         if (!Array.isArray(b)) return a;
+        // Identidade duplicada: só a 1ª cópia recebe o desbloqueio do outro
+        // lado; replicar inflaria done de forma irreversível.
+        const ident = temApiAmbos && ak ? 'api:' + ak : (nk ? 'nome:' + nk : '');
+        if (ident && identTransferida.has(ident)) return a;
+        if (ident) identTransferida.add(ident);
         const copia = [...a];
         if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
         else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
@@ -539,10 +594,15 @@ function mesclarEntradaConquista(local, remoto){
       });
       out.achsStr = JSON.stringify(transferida);
       out.done = Math.max(out.done, desbloqDe(transferida));
-      out.tot = Math.max(transferida.length, numConq(fonteEsc.tot));
+      // tot nunca encolhe em lista parcial do mesmo jogo (matches > 0);
+      // listas sem nenhum match (outro idioma) mantêm o tot da escolhida.
+      out.tot = matches > 0
+        ? Math.max(out.tot, transferida.length)
+        : Math.max(transferida.length, numConq((escolhida === aL ? local : remoto).tot));
     } else {
       const porApiMaior = new Set(maior.map(chaveApi).filter(Boolean));
       const nomesMaior = new Set(maior.map(chaveNome).filter(Boolean));
+      const identUnida = new Set();
       const uniao = maior.map((a, idx) => {
         if (!Array.isArray(a)) return a;
         const ak = chaveApi(a), nk = chaveNome(a);
@@ -550,6 +610,9 @@ function mesclarEntradaConquista(local, remoto){
           || (!temApiAmbos && nk ? porNomeMenor.get(nk) : null)
           || (usarFallbackIndice ? menor[idx] : null);
         if (!Array.isArray(b)) return a;
+        const ident = usarFallbackIndice ? '' : (temApiAmbos && ak ? 'api:' + ak : (nk ? 'nome:' + nk : ''));
+        if (ident && identUnida.has(ident)) return a;
+        if (ident) identUnida.add(ident);
         const copia = [...a];
         if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
         else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);

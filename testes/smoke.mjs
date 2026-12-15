@@ -1551,4 +1551,176 @@ teste('CRIT-2b: api_name duplicado no lado maior nao re-infla (syncmerge e conqu
   assert.equal(raw.achs.length, 54);
 });
 
+teste('FINAL-1: destrave viaja no payload (dois aparelhos) e carimba so a secao alertada', async () => {
+  const baseNovos = Array.from({length: 12}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'Jogo ' + i}));
+  const baseEd = Object.fromEntries(baseNovos.map(n => [n.key, {s: 'Jogando', n: 8}]));
+  const base = () => ({edicoes: structuredClone(baseEd), novos: structuredClone(baseNovos), capas: {}, colecoes: [], perfil: {}, fontes: {}});
+  let payload = null;
+  const ctxA = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => true});
+  const localA = base(); localA.novos = structuredClone(baseNovos.slice(0, 2));
+  localA.edicoes.k0 = {s: 'Jogando', n: 9}; // divergencia antiga em secao NAO alertada
+  ctxA.__set({
+    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    syncBase: base(), syncUltimoLocal: structuredClone(localA),
+    novos: structuredClone(localA.novos), edicoes: structuredClone(localA.edicoes),
+    colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {'edicoes|k0|n': Date.now() - 60000}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxA.enviarAgora();
+  await new Promise(r => setTimeout(r, 15));
+  assert.ok(payload, 'destrave confirmado deve enviar');
+  const tomb = Object.keys(payload.syncMeta.carimbos).filter(k => k.startsWith('novos|') && k.endsWith('|__excluido'));
+  assert.equal(tomb.length, 10, 'payload precisa levar os tombstones do destrave');
+  assert.ok(Math.abs(payload.syncMeta.carimbos['edicoes|k0|n'] - (Date.now() - 60000)) < 5000, 'destrave nao re-carimba secao nao alertada');
+
+  // Segundo aparelho, ainda com a base cheia: exclusao destravada permanece
+  const ctxB = criarContextoConquistas({confirm: () => true});
+  ctxB.__set({
+    syncBase: base(), syncUltimoLocal: base(),
+    novos: structuredClone(baseNovos), edicoes: structuredClone(baseEd),
+    colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxB.aplicarRemoto(payload);
+  assert.equal(ctxB.__get('novos').length, 2, 'outro aparelho nao pode ressuscitar exclusao destravada');
+});
+
+teste('FINAL-2: conquistasCfg no destrave (brusco e incremental) nao trava nem ressuscita', async () => {
+  const cfgCheia = {ocultos: ['10', '20', '30'], destravados: {}, travados: {}, removidos: {'40': 500, '50': 600}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam'};
+  const cfgVazia = {ocultos: [], destravados: {}, travados: {}, removidos: {}, banners: {}, psnWorker: '', psnKey: '', prioridade: 'steam'};
+  const dadosBase = () => ({edicoes: {m1: {s: 'Jogando'}}, novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}], capas: {}, colecoes: [], perfil: {}, fontes: {}});
+
+  // (a) limpar ocultos+removidos de uma vez: destrave confirmado sincroniza
+  let payload = null, prompts = 0;
+  const ctxA = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => { prompts++; return true; }});
+  ctxA.__set({
+    fbDocRef: {set: async d => { payload = structuredClone(d); }}, fbDocPronto: true, fbUidAtual: 'u1',
+    syncBase: dadosBase(), syncUltimoLocal: dadosBase(), syncBaseConqCfg: structuredClone(cfgCheia),
+    syncUltimoCfg: structuredClone(cfgCheia), conquistasCfg: structuredClone(cfgVazia),
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}], edicoes: {m1: {s: 'Jogando'}},
+    colecoes: [], perfil: {}, configFontes: {}, syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxA.enviarAgora();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(prompts, 1, 'limpeza brusca da cfg pede destrave uma vez');
+  assert.ok(payload, 'cfg destravada deve sincronizar');
+  assert.ok(Object.keys(payload.syncMeta.carimbos).some(k => k.startsWith('conquistasCfg.ocultos|')), 'payload leva tombstones da cfg');
+
+  const ctxB = criarContextoConquistas({confirm: () => true});
+  ctxB.__set({
+    syncBase: dadosBase(), syncUltimoLocal: dadosBase(), syncBaseConqCfg: structuredClone(cfgCheia),
+    syncUltimoCfg: structuredClone(cfgCheia), conquistasCfg: structuredClone(cfgCheia),
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}], edicoes: {m1: {s: 'Jogando'}},
+    colecoes: [], perfil: {}, configFontes: {}, syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctxB.aplicarRemoto(payload);
+  assert.deepEqual([...ctxB.__get('conquistasCfg').ocultos], [], 'ocultos limpos nao ressuscitam no outro aparelho');
+  assert.deepEqual({...ctxB.__get('conquistasCfg').removidos}, {}, 'removidos limpos nao ressuscitam');
+
+  // (b) limpar ocultos um a um: tombstones acumulam, envio sem prompt
+  let sets = 0;
+  const ctxC = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => { throw new Error('incremental nao pede destrave'); }});
+  ctxC.__set({
+    fbDocRef: {set: async () => { sets++; }}, fbDocPronto: true, fbUidAtual: 'u1',
+    syncBase: dadosBase(), syncUltimoLocal: dadosBase(), syncBaseConqCfg: structuredClone(cfgCheia),
+    syncUltimoCfg: structuredClone(cfgCheia), conquistasCfg: structuredClone(cfgCheia),
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'J1'}], edicoes: {m1: {s: 'Jogando'}},
+    colecoes: [], perfil: {}, configFontes: {}, syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  for (const restantes of [['20', '30'], ['30'], []]) {
+    const cfg = structuredClone(cfgCheia); cfg.ocultos = restantes;
+    ctxC.__set({conquistasCfg: cfg});
+    ctxC.registrarCarimbosLocais();
+  }
+  const cfgFinal = structuredClone(cfgCheia); cfgFinal.ocultos = [];
+  ctxC.__set({conquistasCfg: cfgFinal});
+  ctxC.enviarAgora();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(sets, 1, 'limpeza incremental da cfg sincroniza sem destrave');
+});
+
+teste('FINAL-3: assinatura do destrave e hash dos IDs perdidos e limpa apos envio', async () => {
+  const store = new Map();
+  let prompts = 0, sets = 0, aceita = true;
+  const ctx = criarContextoConquistas({store, firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}, confirm: () => { prompts++; return aceita; }});
+  const mk = prefixo => Array.from({length: 12}, (_, i) => ({key: prefixo + i, id: prefixo + i, c: 'jogo', t: 'J' + i}));
+  const baseK = {edicoes: {}, novos: mk('k'), capas: {}, colecoes: [], perfil: {}, fontes: {}};
+  ctx.__set({
+    fbDocRef: {set: async () => { sets++; }}, fbDocPronto: true, fbUidAtual: 'u1',
+    syncBase: structuredClone(baseK), syncUltimoLocal: {...structuredClone(baseK), novos: mk('k').slice(0, 2)},
+    novos: mk('k').slice(0, 2), edicoes: {}, colecoes: [], perfil: {}, configFontes: {},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctx.enviarAgora();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(prompts, 1); assert.equal(sets, 1);
+  assert.equal(store.has('hub-guarda-destrave-v1'), false, 'destrave limpa apos envio bem-sucedido');
+
+  // Corrupcao futura com as MESMAS contagens (12 -> 2) mas IDs diferentes:
+  // nao pode auto-liberar pela assinatura antiga.
+  aceita = false;
+  const baseJ = {edicoes: {}, novos: mk('j'), capas: {}, colecoes: [], perfil: {}, fontes: {}};
+  ctx.__set({
+    syncBase: structuredClone(baseJ), syncUltimoLocal: {...structuredClone(baseJ), novos: mk('j').slice(0, 2)},
+    novos: mk('j').slice(0, 2), syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''
+  });
+  ctx.enviarAgora();
+  await new Promise(r => setTimeout(r, 15));
+  assert.equal(prompts, 2, 'mesmas contagens com IDs diferentes pergunta de novo');
+  assert.equal(sets, 1, 'recusado nao envia');
+});
+
+teste('FINAL-4: done nao replica por api_name duplicado e tot nao encolhe em lista parcial', () => {
+  const ctxS = carregar('js/syncmerge.js');
+  const maiorDup = Array.from({length: 54}, (_, i) => [`Dup_${i}`, '', '', '', 0, i < 49 ? 1 : 0, 100, '', 'a0']);
+  const menor54 = Array.from({length: 54}, (_, i) => [`M_${i}`, '', '', '', 0, i === 0 ? 1 : 0, 100, '', i === 0 ? 'a0' : 'api_' + i]);
+  const res = ctxS.mesclarEntradaConquista(
+    {n: 'Jogo', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(maiorDup)},
+    {n: 'Jogo', tot: 54, done: 1, ult: 200, achsStr: JSON.stringify(menor54)}
+  );
+  assert.equal(res.tot, 54);
+  assert.equal(res.done, 49, 'done nao pode replicar desbloqueio pras copias duplicadas (49 -> 54)');
+  assert.equal(JSON.parse(res.achsStr).filter(a => a[5]).length, 49);
+
+  const ctxC = criarContextoConquistas();
+  ctxC.__set({
+    conquistasSync: {'10': {n: 'Jogo', tot: 54, done: 49, ult: 100, achsStr: JSON.stringify(maiorDup)}},
+    steamLocal: {'10': {n: 'Jogo', tot: 54, done: 1, ult: 200, achs: menor54}}
+  });
+  const raw = ctxC.conquistasMapaRaw()['10'];
+  assert.equal(raw.done, 49, 'conquistasMapaRaw: done nao replica por duplicata');
+  assert.equal(raw.achs.filter(a => a[5]).length, 49);
+
+  // Lista parcial do mesmo jogo: tot conhecido nao encolhe (60 -> 31)
+  const maior60 = Array.from({length: 60}, (_, i) => [`A_${i}`, '', '', '', 0, i < 10 ? 1 : 0, 100, '', 'api_' + i]);
+  const menor31 = [
+    ...Array.from({length: 30}, (_, i) => [`A_${i}`, '', '', '', 0, i < 20 ? 1 : 0, 100, '', 'api_' + i]),
+    ['SemApi', '', '', '', 0, 0, 0, '', '']
+  ];
+  const parcial = ctxS.mesclarEntradaConquista(
+    {n: 'Jogo', tot: 60, done: 10, ult: 100, achsStr: JSON.stringify(maior60)},
+    {n: 'Jogo', tot: 31, done: 20, ult: 200, achsStr: JSON.stringify(menor31)}
+  );
+  assert.equal(parcial.tot, 60, 'tot nao encolhe em lista parcial');
+  assert.ok(parcial.done >= 20, 'desbloqueios da parcial sobrevivem');
+});
+
+teste('FINAL-5: origem do Worker so confirma com prompt (sem segredo fica pendente)', () => {
+  const store = new Map([['hub-psn-key-origin-v1', 'https://meu.workers.dev']]);
+  let resposta = false;
+  const ctx = criarContextoConquistas({store, confirm: () => resposta});
+  // Salvar Worker novo sem nenhum segredo: nao confirma em silencio
+  assert.equal(ctx.confirmarOrigemWorkerManual('https://novo.workers.dev', false), true);
+  assert.equal(ctx.obterOrigemConfirmadaWorker(), '', 'sem segredo a origem nao vira confirmada');
+  assert.equal(store.get('hub-psn-key-origin-v1'), '__pendente__');
+  // Com segredo e prompt recusado: continua pendente
+  resposta = false;
+  assert.equal(ctx.confirmarOrigemWorkerManual('https://novo.workers.dev', true), false);
+  assert.equal(ctx.obterOrigemConfirmadaWorker(), '');
+  // Com segredo e prompt aceito: confirma
+  resposta = true;
+  assert.equal(ctx.confirmarOrigemWorkerManual('https://novo.workers.dev', true), true);
+  assert.equal(ctx.obterOrigemConfirmadaWorker(), 'https://novo.workers.dev');
+});
+
 rodarTestes();

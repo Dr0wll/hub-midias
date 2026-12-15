@@ -292,6 +292,12 @@ function dadosLocaisSync(){
   return JSON.parse(JSON.stringify({edicoes, novos, capas, colecoes, perfil, fontes: configFontes}));
 }
 let syncUltimoLocal = dadosLocaisSync();
+function snapshotCfgSync(){
+  const c = {...conquistasCfg};
+  delete c.psnKey;
+  return JSON.parse(JSON.stringify(c));
+}
+let syncUltimoCfg = snapshotCfgSync();
 let conqCfgEditadoLocalmente = false;
 function confirmarPersistenciaDadosLocais(){
   if (typeof chavesNaoPersistidas !== 'function') return true;
@@ -363,6 +369,22 @@ function registrarCarimbosLocais(){
   }
   syncCarimbos = syncCarimbar(baseCarimbo, atualLocal, agoraSync(), syncCarimbos, prev);
   syncUltimoLocal = atualLocal;
+  /* Marcas da cfg apagadas uma a uma cunham tombstones (como novos/colecoes)
+     e a limpeza sincroniza sem travar nem ressuscitar. Queda brusca numa
+     subseção não cunha: quem decide é o destrave no envio. */
+  if (typeof carimbarCfgExcluidos === 'function' && typeof contarSubCfg === 'function') {
+    const atualCfg = snapshotCfgSync();
+    const cPrevCfg = contarSubCfg(syncUltimoCfg);
+    const cAtualCfg = contarSubCfg(atualCfg);
+    const subsIncrementais = ['ocultos', 'destravados', 'travados', 'removidos', 'banners'].filter(sub => {
+      const qP = cPrevCfg[sub], qA = cAtualCfg[sub];
+      return !((qP >= 2 && qA === 0) || (qP >= 10 && qA <= Math.floor(qP * 0.2)));
+    });
+    if (subsIncrementais.length) {
+      syncCarimbos = carimbarCfgExcluidos(syncUltimoCfg, atualCfg, agoraSync(), syncCarimbos, subsIncrementais);
+    }
+    syncUltimoCfg = atualCfg;
+  }
   gravarSyncLocal();
 }
 function syncImportacaoConcluida(tsImport){
@@ -495,15 +517,11 @@ function enviarAgora(){
     delete cfgSemSegredo.psnKey;
     const cfgEnviado = JSON.parse(JSON.stringify(cfgSemSegredo));
     const agora = agoraSync();
-    const limiteCarimbo = agora - 90 * 24 * 3600 * 1000;
-    const tetoFuturo = agora + MAX_RELOGIO_OFFSET;
-    const carimbosEnvio = Object.fromEntries(
-      Object.entries(syncCarimbos)
-        .filter(([, ts]) => Number(ts) >= limiteCarimbo)
-        .map(([c, ts]) => [c, Number(ts) > tetoFuturo ? agora : Number(ts)])
-    );
-    const dados = JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
     const enviados = dadosLocaisSync();
+    /* Guarda/destrave ANTES de montar o payload: os tombstones cunhados
+       pelo destrave precisam viajar no documento, senão o outro aparelho
+       classifica como queda sem cobertura e ressuscita tudo. */
+    let destraveSigUsada = '';
     if (typeof aplicarGuardaEncolhimento === 'function' && syncBase) {
       const guardaEnv = aplicarGuardaEncolhimento(syncBase, enviados, syncBase, {
         baseCfg: syncBaseConqCfg,
@@ -518,38 +536,82 @@ function enviarAgora(){
       if (alertasLocais.length) {
         /* Destrave da exclusão legítima: queda brusca num passo só não cunha
            tombstones (pode ser corrupção). Se foi o Pedro apagando de
-           propósito, ele confirma uma vez por assinatura do estado; os
-           tombstones/carimbos são cunhados da base e o envio prossegue.
-           Recusar (ou não poder perguntar) mantém o bloqueio sem repetir o
-           prompt para o mesmo estado. */
-        const secoesDestravaveis = new Set(['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes']);
-        const assinaturaGuarda = JSON.stringify(alertasLocais.map(a => [a.secao, a.qtdBase, a.qtdLocal]));
+           propósito, ele confirma uma vez por assinatura do estado — hash
+           dos IDs efetivamente perdidos, não só contagens (corrupção futura
+           com mesmas contagens pergunta de novo). Confirmar cunha os
+           tombstones/carimbos SÓ das seções alertadas, antes do payload.
+           Recusar mantém o bloqueio sem repetir o prompt p/ o mesmo estado. */
+        const secoesDestravaveis = new Set(['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes', 'conquistasCfg']);
+        const ehCfg = a => a.secao === 'conquistasCfg' || a.secao.startsWith('conquistasCfg.');
+        const idsPerdidosAlerta = a => {
+          if (ehCfg(a)) {
+            const subs = a.secao === 'conquistasCfg'
+              ? ['ocultos', 'destravados', 'travados', 'removidos', 'banners']
+              : [a.secao.slice('conquistasCfg.'.length)];
+            return subs.flatMap(sub => {
+              const idsAtual = typeof idsSubCfg === 'function' ? idsSubCfg(cfgSemSegredo, sub) : new Set();
+              const idsBase = typeof idsSubCfg === 'function' ? idsSubCfg(syncBaseConqCfg, sub) : new Set();
+              return [...idsBase].filter(id => !idsAtual.has(id)).map(id => sub + '|' + id);
+            });
+          }
+          if (a.secao === 'novos' || a.secao === 'colecoes') {
+            const idsAtual = new Set((enviados[a.secao] || []).map(i => i && (i.key || i.id)));
+            return (syncBase[a.secao] || []).map(i => i && (i.key || i.id)).filter(id => id && !idsAtual.has(id));
+          }
+          const atualObj = (enviados[a.secao] && typeof enviados[a.secao] === 'object') ? enviados[a.secao] : {};
+          return Object.keys(syncBase[a.secao] || {}).filter(k => !Object.hasOwn(atualObj, k));
+        };
+        const textoAssinatura = JSON.stringify(alertasLocais.map(a => [a.secao, idsPerdidosAlerta(a).sort()]));
+        let hashAssinatura = 5381;
+        for (let i = 0; i < textoAssinatura.length; i++) hashAssinatura = ((hashAssinatura << 5) + hashAssinatura + textoAssinatura.charCodeAt(i)) >>> 0;
+        const assinaturaGuarda = hashAssinatura.toString(36) + ':' + textoAssinatura.length;
         let destrave = null;
         try { destrave = lerJSON('hub-guarda-destrave-v1', null); } catch {}
         let liberado = !!(destrave && destrave.sig === assinaturaGuarda && destrave.ok);
-        if (!liberado && alertasLocais.every(a => secoesDestravaveis.has(a.secao))
+        if (!liberado && alertasLocais.every(a => secoesDestravaveis.has(a.secao) || ehCfg(a))
             && !(destrave && destrave.sig === assinaturaGuarda && !destrave.ok)
             && typeof confirm === 'function') {
           liberado = confirm(`Queda brusca de dados detectada (${alertasLocais.map(a => `${a.secao}: ${a.qtdBase} -> ${a.qtdLocal}`).join(', ')}).\n\nSe foi você apagando de propósito, confirme para sincronizar a exclusão. Se não foi, cancele: nada será enviado e os dados ficam protegidos.`);
           try { localStorage.setItem('hub-guarda-destrave-v1', JSON.stringify({sig: assinaturaGuarda, ok: !!liberado})); } catch {}
         }
         if (liberado) {
-          syncCarimbos = syncCarimbar(syncBase, enviados, agora, syncCarimbos, null);
+          destraveSigUsada = assinaturaGuarda;
+          const secoesDados = alertasLocais.filter(a => !ehCfg(a)).map(a => a.secao);
+          if (secoesDados.length) {
+            const baseParcial = {...enviados};
+            secoesDados.forEach(secao => { baseParcial[secao] = syncBase[secao]; });
+            syncCarimbos = syncCarimbar(baseParcial, enviados, agora, syncCarimbos, null);
+          }
+          const subsCfgAlertadas = [...new Set(alertasLocais.filter(ehCfg).flatMap(a =>
+            a.secao === 'conquistasCfg'
+              ? ['ocultos', 'destravados', 'travados', 'removidos', 'banners']
+              : [a.secao.slice('conquistasCfg.'.length)]))];
+          if (subsCfgAlertadas.length && typeof carimbarCfgExcluidos === 'function') {
+            syncCarimbos = carimbarCfgExcluidos(syncBaseConqCfg, cfgSemSegredo, agora, syncCarimbos, subsCfgAlertadas);
+          }
           gravarSyncLocal();
         } else {
-        guardaEnv.alertas.forEach(a => {
-          syncConflitos = [...syncConflitos, {caminho: `guarda|${a.secao}|envio`, local: a.qtdLocal, remoto: a.qtdRemoto, vencedor: 'bloqueado', em: agora}].slice(-50);
-        });
-        syncUltimoErro = `Envio bloqueado pela guarda de encolhimento (${guardaEnv.alertas.map(a => a.secao).join(', ')}).`;
-        setStatusFb(syncUltimoErro);
-        setSyncEstado('err', 'Envio bloqueado por segurança');
-        toast('Envio bloqueado: queda brusca de dados detectada. Veja o Diagnóstico.');
-        fbEmVoo = Math.max(0, fbEmVoo - 1);
-        fbEnvioAtivo = false;
-        return;
+          guardaEnv.alertas.forEach(a => {
+            syncConflitos = [...syncConflitos, {caminho: `guarda|${a.secao}|envio`, local: a.qtdLocal, remoto: a.qtdRemoto, vencedor: 'bloqueado', em: agora}].slice(-50);
+          });
+          syncUltimoErro = `Envio bloqueado pela guarda de encolhimento (${guardaEnv.alertas.map(a => a.secao).join(', ')}).`;
+          setStatusFb(syncUltimoErro);
+          setSyncEstado('err', 'Envio bloqueado por segurança');
+          toast('Envio bloqueado: queda brusca de dados detectada. Veja o Diagnóstico.');
+          fbEmVoo = Math.max(0, fbEmVoo - 1);
+          fbEnvioAtivo = false;
+          return;
         }
       }
     }
+    const limiteCarimbo = agora - 90 * 24 * 3600 * 1000;
+    const tetoFuturo = agora + MAX_RELOGIO_OFFSET;
+    const carimbosEnvio = Object.fromEntries(
+      Object.entries(syncCarimbos)
+        .filter(([, ts]) => Number(ts) >= limiteCarimbo)
+        .map(([c, ts]) => [c, Number(ts) > tetoFuturo ? agora : Number(ts)])
+    );
+    const dados = JSON.parse(JSON.stringify({escalaNotas: 10, esquema: 2, edicoes, novos, capas, fontes: configFontes, perfil, colecoes, conquistas: conqSeparadas ? {} : sanitizarConquistasParaSync(conquistasSync), conquistasSeparadas: conqSeparadas, conquistasCfg: cfgSemSegredo, syncMeta: {carimbos: carimbosEnvio}, rev: {cli: fbClientId, seq: meuSeq}}));
     let assinatura = JSON.stringify({...dados, rev: null});
     dados.atualizado = firebase.firestore.FieldValue.serverTimestamp();
     const envioConq = (conqSeparadas && fbConqPronto)
@@ -598,6 +660,15 @@ function enviarAgora(){
         syncBase = enviados;
         syncBaseConqCfg = cfgEnviado;
         syncUltimoLocal = enviados;
+        syncUltimoCfg = cfgEnviado;
+        if (destraveSigUsada) {
+          // Destrave consumido: limpa para uma queda futura idêntica
+          // perguntar de novo em vez de auto-liberar.
+          try {
+            const dAtual = lerJSON('hub-guarda-destrave-v1', null);
+            if (dAtual && dAtual.sig === destraveSigUsada) localStorage.removeItem('hub-guarda-destrave-v1');
+          } catch {}
+        }
         if (!gravarSyncLocal()) {
           syncBase = prevBase;
           syncBaseConqCfg = prevBaseCfg;
@@ -796,6 +867,7 @@ function aplicarRemoto(d){
       cfgDifere = typeof syncIgual === 'function'
         ? !syncIgual(atuSem, remSem)
         : JSON.stringify(atuSem) !== JSON.stringify(remSem);
+      syncUltimoCfg = snapshotCfgSync();
     }
   } finally { fbAplicandoRemoto = false; }
   if (typeof invalidarCacheConquistas === 'function') invalidarCacheConquistas();

@@ -313,12 +313,17 @@ function conquistasMapaRaw(){
             if (ak && !porApiOutra.has(ak)) porApiOutra.set(ak, a);
             if (nk && !porNomeOutra.has(nk)) porNomeOutra.set(nk, a);
           });
+          const identTransferida = new Set();
           uniao = escolhida.map(a => {
             if (!Array.isArray(a)) return a;
             const ak = chaveApi(a), nk = chaveNome(a);
             const b = (temApiAmbos && ak ? porApiOutra.get(ak) : null)
               || (!temApiAmbos && nk ? porNomeOutra.get(nk) : null);
             if (!Array.isArray(b)) return a;
+            // Identidade duplicada: só a 1ª cópia recebe o desbloqueio.
+            const ident = temApiAmbos && ak ? 'api:' + ak : (nk ? 'nome:' + nk : '');
+            if (ident && identTransferida.has(ident)) return a;
+            if (ident) identTransferida.add(ident);
             const copia = [...a];
             if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
             else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
@@ -328,6 +333,7 @@ function conquistasMapaRaw(){
         } else {
           const porApiMaior = new Set(maior.map(chaveApi).filter(Boolean));
           const nomesMaior = new Set(maior.map(chaveNome).filter(Boolean));
+          const identUnida = new Set();
           uniao = maior.map((a, idx) => {
             if (!Array.isArray(a)) return a;
             const ak = chaveApi(a), nk = chaveNome(a);
@@ -335,6 +341,9 @@ function conquistasMapaRaw(){
               || (!temApiAmbos && nk ? porNomeMenor.get(nk) : null)
               || (usarFallbackIndice ? menor[idx] : null);
             if (!Array.isArray(b)) return a;
+            const ident = usarFallbackIndice ? '' : (temApiAmbos && ak ? 'api:' + ak : (nk ? 'nome:' + nk : ''));
+            if (ident && identUnida.has(ident)) return a;
+            if (ident) identUnida.add(ident);
             const copia = [...a];
             if (b[5] && !copia[5]) { copia[5] = 1; copia[6] = Number(b[6] || 0); }
             else if (copia[5] && b[5] && b[6] && (!copia[6] || Number(b[6]) < Number(copia[6]))) copia[6] = Number(b[6]);
@@ -359,7 +368,9 @@ function conquistasMapaRaw(){
         merged.achs = uniao;
         merged.done = Math.max(toInt(cur.done), doneEnt, qtdDesbloq(uniao));
         const refEsc = baseEscolhida === cur.achs ? cur : (baseEscolhida === achsEnt ? ent : null);
-        merged.tot = Math.max(uniao.length, refEsc ? toInt(refEsc.tot) : Math.max(toInt(cur.tot), totEnt));
+        merged.tot = (!refEsc || matches > 0)
+          ? Math.max(uniao.length, toInt(cur.tot), totEnt)
+          : Math.max(uniao.length, toInt(refEsc.tot));
         if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
         merged.ult = Math.max(toInt(cur.ult), ultEnt);
         if (cur.platina || ent.platina) merged.platina = 1;
@@ -1424,12 +1435,19 @@ function autoVincularConquistasExatas(){
    confirmada (incluindo nenhuma/pendente) e há segredo envolvido
    (psnKey, SGDB ou NPSSO), o Pedro confirma explicitamente. */
 function confirmarOrigemWorkerManual(workerUrl, temSegredo){
-  if (!temSegredo) return true;
   const origNova = typeof origemWorkerSegura === 'function' ? origemWorkerSegura(workerUrl) : '';
   const origConf = typeof obterOrigemConfirmadaWorker === 'function' ? obterOrigemConfirmadaWorker() : '';
   if (origNova && origNova === origConf) return true;
+  if (!temSegredo) {
+    // Sem segredo não há prompt — e origem NUNCA vira confirmada em
+    // silêncio: fica pendente até o Pedro confirmar com uma chave.
+    if (origNova && typeof definirOrigemPendenteWorker === 'function') definirOrigemPendenteWorker();
+    return true;
+  }
   if (typeof confirm !== 'function') return false;
-  return confirm(`Confirmar envio das suas chaves locais (PSN/SGDB/NPSSO) para este Worker:\n${workerUrl}?`);
+  const aceito = confirm(`Confirmar envio das suas chaves locais (PSN/SGDB/NPSSO) para este Worker:\n${workerUrl}?`);
+  if (aceito && typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker(workerUrl);
+  return aceito;
 }
 
 function headersPsnWorker(urlAlvo){
@@ -2931,7 +2949,9 @@ async function iniciarConquistasSteam(){
     if (!confirmarOrigemWorkerManual(uSeg, temSegredo)) return;
     conquistasCfg.psnWorker = uSeg;
     conquistasCfg.psnKey = kRaw;
-    if (typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker(uSeg);
+    // Só confirma a origem se houve segredo (prompt aceito ou já era a
+    // confirmada); salvar sem chave deixa a origem pendente.
+    if (temSegredo && typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker(uSeg);
     try {
       if (kRaw) localStorage.setItem(PSN_KEY_STORAGE, kRaw);
       else localStorage.removeItem(PSN_KEY_STORAGE);
