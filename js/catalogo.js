@@ -1,11 +1,63 @@
 /* ---------- construção dos controles ---------- */
 let ultimaCatCatalogo = 'jogo';
 function atualizarBotoesTopo(){
+  const ativo = typeof conquistasAtivo === 'function' && conquistasAtivo();
   const abConq = document.getElementById('abrirConquistas');
-  if (abConq) {
-    const ativo = typeof conquistasAtivo === 'function' && conquistasAtivo();
-    abConq.hidden = !ativo;
+  if (abConq) abConq.hidden = !ativo;
+  const exConq = document.getElementById('extrasConquistas');
+  if (exConq) exConq.hidden = !ativo;
+  const exBtn = document.getElementById('extrasBtn');
+  if (exBtn) exBtn.classList.toggle('is-on', st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'conquistas');
+  const exMenu = document.getElementById('extrasMenu');
+  if (exMenu) {
+    exMenu.querySelectorAll('[data-extra-cat]').forEach(b => {
+      if (b.dataset.extraCat === st.cat) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
   }
+}
+function iniciarExtrasMenu(){
+  const wrap = document.getElementById('extrasWrap');
+  const btn = document.getElementById('extrasBtn');
+  const menu = document.getElementById('extrasMenu');
+  if (!wrap || !btn || !menu || btn.dataset.bound) return;
+  btn.dataset.bound = '1';
+  const fechar = (focar = false) => {
+    menu.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    if (focar) btn.focus();
+  };
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const abrir = menu.hidden;
+    if (abrir) atualizarBotoesTopo();
+    menu.hidden = !abrir;
+    btn.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  });
+  menu.addEventListener('click', e => {
+    const item = e.target.closest('[data-extra-cat]');
+    if (!item) return;
+    const cat = item.dataset.extraCat;
+    fechar();
+    if (cat === 'conquistas') {
+      if (typeof conquistasAtivo === 'function' && !conquistasAtivo()) return;
+      salvarVista();
+      aplicarVistaCat('conquistas');
+      render();
+      return;
+    }
+    if (cat === 'saude' || cat === 'concluidas') {
+      st.cat = cat;
+      st.grp = 'todos';
+      render();
+    }
+  });
+  document.addEventListener('click', e => {
+    if (!menu.hidden && !wrap.contains(e.target)) fechar();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !menu.hidden) fechar(true);
+  });
 }
 function montarCategorias(){
   const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Audiovisual','Audiovisual'],['livro','Leitura','Leitura']];
@@ -23,6 +75,7 @@ function montarCategorias(){
       render();
     });
   }
+  iniciarExtrasMenu();
   atualizarBotoesTopo();
 }
 function atualizarIndicador(seg, selector){

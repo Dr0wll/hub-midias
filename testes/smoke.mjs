@@ -242,4 +242,21 @@ teste('ponte do -42: desembrulharFirestore e ligarSync reconstituem itensSeparad
   }
 });
 
+teste('botao de paginas extras no topo entre Notificacoes e Configuracoes', () => {
+  const html = readFileSync(join(raiz, 'index.html'), 'utf8');
+  const iSino = html.indexOf('id="sino"');
+  const iExtras = html.indexOf('id="extrasBtn"');
+  const iCfg = html.indexOf('id="abrirConfig"');
+  assert.ok(iSino > -1 && iExtras > iSino && iCfg > iExtras, '#extrasBtn deve ficar entre #sino e #abrirConfig');
+  const iMenu = html.indexOf('id="extrasMenu"');
+  assert.ok(iMenu > iExtras, '#extrasMenu presente junto ao botao');
+  for (const cat of ['saude', 'concluidas', 'conquistas']) {
+    assert.ok(html.includes(`data-extra-cat="${cat}"`), `menu contem opcao ${cat}`);
+  }
+  const css = readFileSync(join(raiz, 'css/base.css'), 'utf8');
+  for (const cls of ['.extras-wrap', '.extras-menu', '.extras-item']) {
+    assert.ok(css.includes(cls), `base.css contem ${cls}`);
+  }
+});
+
 rodar();
