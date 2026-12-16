@@ -5,13 +5,13 @@
    core antigo com index novo já abriu o Hub vazio em silêncio. Sem a
    versão exata no cache e sem rede, a falha é visível (504) — o index
    mostra o erro e bloqueia o sync em vez de fingir biblioteca vazia. */
-const CACHE = 'hub-v48';
+const CACHE = 'hub-v49';
 const ARQUIVOS = [
   './', 'index.html', 'manifest.json?v=2',
   'css/base.css?v=59', 'css/conquistas.css?v=9', 'css/extras.css?v=5',
   'js/persistencia.js?v=7', 'js/core.js?v=35', 'js/catalogo.js?v=60', 'js/midias.js?v=27',
-  'js/firebase.js?v=54', 'js/concluidas.js?v=32', 'js/conquistas.js?v=37', 'js/ids.js?v=10',
-  'js/syncmerge.js?v=32', 'js/extras.js?v=28', 'js/app.js?v=11'
+  'js/firebase.js?v=55', 'js/concluidas.js?v=32', 'js/conquistas.js?v=38', 'js/ids.js?v=10',
+  'js/syncmerge.js?v=33', 'js/extras.js?v=28', 'js/app.js?v=11'
 ];
 const ICONES = ['icon-192.png', 'icon-512.png'];
 

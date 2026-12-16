@@ -4531,20 +4531,20 @@ teste('B4-WORKER-DUP: trophyId duplicado no Worker tem earned = OR e linha unica
   assert.equal(dados.achs[1][5], 1);
 });
 
-teste('B4-VERSAO: Hub -41 visivel, ?v= de todos os arquivos alterados vs -40 e cache novo sincronizados', () => {
+teste('B4-VERSAO: Hub -42 visivel, ?v= de todos os arquivos alterados vs -41 e cache novo sincronizados', () => {
   const html = readFileSync(join(raiz, 'index.html'), 'utf8');
   const sw = readFileSync(join(raiz, 'sw.js'), 'utf8');
-  assert.match(html, /Versão do Hub: 2026\.12\.14-41/, 'versao -41 no index (Diagnostico le daqui)');
-  assert.doesNotMatch(html, /2026\.12\.14-40/);
-  const base40 = {'js/catalogo.js': 59, 'js/firebase.js': 53, 'js/syncmerge.js': 31};
+  assert.match(html, /Versão do Hub: 2026\.12\.14-42/, 'versao -42 no index (Diagnostico le daqui)');
+  assert.doesNotMatch(html, /2026\.12\.14-41/);
+  const base41 = {'js/firebase.js': 54, 'js/conquistas.js': 37, 'js/syncmerge.js': 32};
   const refs = {};
   for (const m of html.matchAll(/['"](js\/[^"'?]+|css\/[^"'?]+)\?v=(\d+)['"]/g)) refs[m[1]] = Number(m[2]);
-  for (const [arquivo, v40] of Object.entries(base40)) {
-    assert.ok(refs[arquivo] > v40, `${arquivo} ?v= subiu vs -40 (${refs[arquivo]} > ${v40})`);
+  for (const [arquivo, v41] of Object.entries(base41)) {
+    assert.ok(refs[arquivo] > v41, `${arquivo} ?v= subiu vs -41 (${refs[arquivo]} > ${v41})`);
     assert.ok(sw.includes(`${arquivo}?v=${refs[arquivo]}`), `sw.js pre-cache sincronizado: ${arquivo}`);
   }
-  assert.match(sw, /hub-v48/, 'cache do SW novo vs -40');
-  assert.doesNotMatch(sw, /hub-v47/, 'cache antigo nao volta');
+  assert.match(sw, /hub-v49/, 'cache do SW novo vs -41');
+  assert.doesNotMatch(sw, /hub-v48/, 'cache antigo nao volta');
 });
 
 teste('R2-SCHEMA-1: array aninhado profundo nao gera nested array em nenhuma paridade/secao', () => {
@@ -11156,6 +11156,195 @@ teste('PERF-1: pipeline de 1200 itens sem bloqueio O(N^2), somenteCarimbos na ed
   assert.equal(gridEl.insertCalls, 1, 'renderGrid(true) anexa apenas o novo lote via insertAdjacentHTML');
   vm.runInContext('st.q = "J1"; renderControles();', ctxCat);
   assert.equal(statusEl._syncCalls || 0, syncAntes, 'busca por texto nao reconstroi #statusSel');
+});
+
+teste('SYNC-ESTABILIDADE: eco proprio em IDB nao oscila verde/amarelo, carimbo futuro estabiliza, reconstruir(false) nao agenda e conquista filtrada nao repara em loop', async () => {
+  const montarAmbiente = (opts = {}) => {
+    let now = 1700000000000;
+    const timers = [];
+    const states = [];
+    const store = new Map();
+    let docSets = 0, itemSets = 0, conqSets = 0, agendarChamadas = 0;
+    let docListener = null, itensListener = null, conqListener = null;
+    let serverDoc = null;
+    const serverItens = new Map();
+    const serverConqs = new Map();
+    const ctx = criarContextoConquistas({
+      store,
+      Date: Object.assign(function(...a){ return new Date(...a); }, {now: () => now}),
+      setTimeout: (fn, ms) => { const t = {fn, ms, cleared: false, at: now + (ms || 0)}; timers.push(t); return t; },
+      clearTimeout: t => { if (t) t.cleared = true; },
+      persistenciaModo: () => 'indexeddb',
+      persistenciaConfirmar: () => new Promise(r => ctx.setTimeout(() => r(true), 20)),
+      gravarVariosRawLocal: m => { for (const [k, v] of Object.entries(m)) { if (v === null) store.delete(k); else store.set(k, String(v)); } return true; },
+      SYNC_KEYS_LIST: ['ed', 'nv', 'cp', 'ft', 'pf', 'cl', 'hub-midias-conquistas-v1', 'hub-midias-conq-cfg-v1'],
+      CONQUISTAS_KEY: 'hub-midias-conquistas-v1',
+      CONQ_CFG_KEY: 'hub-midias-conq-cfg-v1',
+      gravarJSON: (k, v) => {
+        store.set(k, JSON.stringify(v));
+        if (!ctx.__get('suspenderAgendamentoEnvio') && ['ed', 'nv', 'cp', 'ft', 'pf', 'cl', 'hub-midias-conquistas-v1', 'hub-midias-conq-cfg-v1'].includes(k)) {
+          ctx.agendarEnvio();
+        }
+        return true;
+      },
+      firebase: {firestore: {FieldValue: {serverTimestamp: () => ({toMillis: () => now})}}}
+    });
+    ctx.__set({
+      edicoes: {m1: {s: 'Jogando', n: 9}},
+      novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'Hollow Knight', steamId: '367520'}],
+      ITEMS: [{key: 'm1', id: 'm1', c: 'jogo', t: 'Hollow Knight', steamId: '367520'}],
+      capas: {m1: 'https://ex.com/a.jpg'},
+      colecoes: [{id: 'c1', nome: 'Fav', itens: ['m1']}],
+      perfil: {coresAbas: {jogo: '#ff0000'}},
+      configFontes: {ordem: ['igdb'], on: {igdb: true}},
+      conquistasSync: opts.conquistasSync || {}
+    });
+    vm.runInContext(`
+      suspenderAgendamentoEnvio = false;
+      const __origSetEstado = setSyncEstado;
+      setSyncEstado = (e, r) => { if (!__st.length || __st[__st.length - 1] !== e) __st.push(e); return __origSetEstado(e, r); };
+      const __origAgendar = agendarEnvio;
+      agendarEnvio = () => { __agCount(); return __origAgendar(); };
+    `, Object.assign(ctx, {__st: states, __agCount: () => { agendarChamadas++; }}));
+
+    const emitDoc = (p = false, c = false) => docListener && docListener({
+      exists: !!serverDoc,
+      data: () => serverDoc ? {...JSON.parse(JSON.stringify(serverDoc)), atualizado: {toMillis: () => now}} : undefined,
+      metadata: {hasPendingWrites: p, fromCache: c}
+    });
+    const emitItens = (ch = [], p = false, c = false) => itensListener && itensListener({
+      docs: [...serverItens.entries()].map(([id, d]) => ({id, data: () => JSON.parse(JSON.stringify(d))})),
+      docChanges: () => ch.map(([type, id, d]) => ({type, doc: {id, data: () => JSON.parse(JSON.stringify(d))}})),
+      metadata: {hasPendingWrites: p, fromCache: c}
+    });
+    const emitConqs = (ch = [], p = false, c = false) => conqListener && conqListener({
+      docs: [...serverConqs.entries()].map(([id, d]) => ({id, data: () => JSON.parse(JSON.stringify(d))})),
+      docChanges: () => ch.map(([type, id, d]) => ({type, doc: {id, data: () => JSON.parse(JSON.stringify(d))}})),
+      metadata: {hasPendingWrites: p, fromCache: c}
+    });
+    const docRef = {
+      onSnapshot: (o, cb) => { docListener = cb; return () => { docListener = null; }; },
+      set: data => new Promise(r => {
+        docSets++;
+        serverDoc = JSON.parse(JSON.stringify(data));
+        serverDoc.atualizado = {toMillis: () => now};
+        emitDoc(true, false);
+        ctx.setTimeout(() => { emitDoc(false, false); r(); }, 40);
+      }),
+      collection: cn => cn === 'itens' ? ({
+        onSnapshot: (o, cb) => { itensListener = cb; return () => { itensListener = null; }; },
+        doc: id => ({
+          set: d => new Promise(r => {
+            itemSets++;
+            serverItens.set(id, JSON.parse(JSON.stringify(d)));
+            emitItens([['modified', id, d]], true, false);
+            ctx.setTimeout(() => { emitItens([['modified', id, d]], false, false); r(); }, 40);
+          })
+        })
+      }) : ({
+        onSnapshot: (o, cb) => { conqListener = cb; return () => { conqListener = null; }; },
+        doc: id => ({
+          set: d => new Promise(r => {
+            conqSets++;
+            serverConqs.set(id, JSON.parse(JSON.stringify(d)));
+            emitConqs([['modified', id, d]], true, false);
+            ctx.setTimeout(() => { emitConqs([['modified', id, d]], false, false); r(); }, 40);
+          }),
+          delete: async () => { serverConqs.delete(id); }
+        })
+      })
+    };
+    ctx.__set({
+      fbDb: {
+        collection: () => ({doc: () => docRef}),
+        batch: () => { const ops = []; return {set: (ref, d) => ops.push([ref, d]), commit: async () => { await Promise.all(ops.map(([ref, d]) => ref.set(d))); }}; }
+      }
+    });
+    const rodar = async (maxPassos = 60) => {
+      for (let i = 0; i < maxPassos; i++) {
+        for (let m = 0; m < 15; m++) await Promise.resolve();
+        const pend = timers.filter(t => !t.cleared && t.ms < 10000);
+        if (!pend.length) break;
+        pend.sort((a, b) => a.at - b.at);
+        const t = pend[0];
+        now = Math.max(now, t.at);
+        t.cleared = true;
+        t.fn();
+      }
+      for (let m = 0; m < 15; m++) await Promise.resolve();
+    };
+    return {
+      ctx, states, emitDoc, emitItens, emitConqs, rodar,
+      contagens: () => ({docSets, itemSets, conqSets, agendarChamadas}),
+      resetAgendar: () => { agendarChamadas = 0; },
+      setDocServidor: d => { serverDoc = d; },
+      setItemServidor: (id, d) => { serverItens.set(id, d); }
+    };
+  };
+
+  // 1) Escrita propria + ACK no modo IDB nao oscila e aplica mudanca alheia pendente
+  const a1 = montarAmbiente();
+  a1.ctx.marcarItensSeparados(true);
+  a1.ctx.marcarConqSeparadas(true);
+  a1.ctx.ligarSync('u_est1');
+  a1.emitDoc(false, false); a1.emitItens([], false, false); a1.emitConqs([], false, false);
+  await a1.rodar();
+  assert.deepEqual(a1.states, ['syncing', 'ok'], '1) boot IDB estabiliza direto em syncing -> ok');
+  assert.equal(a1.contagens().docSets, 1, '1) apenas 1 escrita no doc principal');
+  assert.equal(a1.contagens().itemSets, 1, '1) apenas 1 escrita no item');
+
+  a1.states.length = 0;
+  a1.ctx.__set({edicoes: {m1: {s: 'Zerado', n: 10}}});
+  a1.ctx.agendarEnvio();
+  // Mudanca alheia (m2) chega no snapshot pendente enquanto m1 sobe, e precisa entrar apos confirmacao
+  const docAlheio = {
+    id: 'm2',
+    edicao: {s: 'Jogando', n: 8, mot: 'obra prima'},
+    novo: {key: 'm2', id: 'm2', c: 'jogo', t: 'Silksong'},
+    capa: 'https://ex.com/b.jpg',
+    carimbos: {'novos|m2|__adicionado': Date.now(), 'edicoes|m2|mot': Date.now()},
+    rev: 'outro_aparelho'
+  };
+  a1.setItemServidor('m2', docAlheio);
+  a1.emitItens([['added', 'm2', docAlheio]], true, false);
+  await a1.rodar();
+  assert.equal(a1.ctx.__get('edicoes').m2?.mot, 'obra prima', '1b) mudanca alheia recebida durante pendente entra');
+  assert.equal(a1.states[a1.states.length - 1], 'ok', '1b) LED termina estavel em ok');
+
+  // 2) Carimbo futuro no principal e podado uma vez e estabiliza sem loop
+  const a2 = montarAmbiente();
+  a2.ctx.marcarItensSeparados(true);
+  a2.ctx.marcarConqSeparadas(true);
+  vm.runInContext('syncCarimbos["perfil||coresAbas"] = Date.now() + 3600000;', a2.ctx);
+  a2.ctx.ligarSync('u_est2');
+  a2.emitDoc(false, false); a2.emitItens([], false, false); a2.emitConqs([], false, false);
+  await a2.rodar();
+  assert.deepEqual(a2.states, ['syncing', 'ok'], '2) carimbo futuro nao oscila LED');
+  assert.equal(a2.contagens().docSets, 1, '2) carimbo futuro grava 1 vez (podado permanentemente)');
+  assert.ok(a2.ctx.__get('syncCarimbos')['perfil||coresAbas'] <= Date.now() + 10 * 60 * 1000, '2) carimbo futuro foi podado em syncCarimbos');
+
+  // 3) reconstruirConquistasSync(false) nao agenda envio
+  const a3 = montarAmbiente({
+    conquistasSync: {'367520': {n: 'HK', tot: 1, done: 1, ult: 100, achsStr: JSON.stringify([['A1', '', 'i1', '', 0, 1, 100, 0, 'a1']])}}
+  });
+  a3.ctx.__set({
+    steamLocal: {'367520': {n: 'HK', tot: 2, done: 1, ult: 200, achs: [['A1', '', 'i1', '', 0, 1, 100, 0, 'a1'], ['A2', '', 'i2', '', 0, 0, 0, 0, 'a2']]}}
+  });
+  a3.resetAgendar();
+  a3.ctx.reconstruirConquistasSync(false);
+  assert.equal(a3.contagens().agendarChamadas, 0, '3) reconstruirConquistasSync(false) nao dispara agendarEnvio');
+
+  // 4) Tupla invalida filtrada na sanitizacao nao causa loop infinito de reparo no listener de conquistas
+  const a4 = montarAmbiente({
+    conquistasSync: {'367520': {n: 'HK', tot: 2, done: 1, ult: 100, achsStr: JSON.stringify([['A1', 'D1', 'i1', '', 0, 1, 100, 0, 'a1'], [null, 'bad']])}}
+  });
+  a4.ctx.marcarItensSeparados(true);
+  a4.ctx.marcarConqSeparadas(true);
+  a4.ctx.ligarSync('u_est4');
+  a4.emitDoc(false, false); a4.emitItens([], false, false); a4.emitConqs([], false, false);
+  await a4.rodar();
+  assert.equal(a4.contagens().conqSets, 1, '4) conquista com tupla filtrada sobe 1 vez e nao entra em loop de reparo');
+  assert.deepEqual(a4.states, ['syncing', 'ok'], '4) LED nao oscila com conquista filtrada');
 });
 
 rodarTestes();

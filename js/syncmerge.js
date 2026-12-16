@@ -69,7 +69,7 @@ function syncIgual(a, b){
         let primEq = true;
         for (let i = 0; i < ka.length; i++) {
           const k = ka[i];
-          if (!Object.hasOwn(b, k)) return false;
+          if (!Object.hasOwn(b, k)) { if (a[k] === undefined) { primEq = false; break; } return false; }
           const x = a[k], y = b[k];
           if (x === y) continue;
           if (x === undefined || y === undefined || (typeof x === 'number' && typeof y === 'number' && Number.isNaN(x) && Number.isNaN(y))) { primEq = false; break; }

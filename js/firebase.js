@@ -2097,6 +2097,9 @@ function removerItemRemotoCache(docId){
   itensRemotosHashCache.delete(docId);
 }
 let ultimaAssinaturaRemotoMontado = '';
+let ultimaAssinaturaItensMontado = '';
+let syncSeqEmVoo = 0;
+const conqListaSeguradaPorTamanho = new Set();
 try { itensSeparados = localStorage.getItem('hub-itens-separados-v1') === '1'; } catch {}
 function marcarItensSeparados(v){
   itensSeparados = !!v;
@@ -2197,7 +2200,8 @@ function carimbosParaEnvio(){
   const limiteCarimbo = agora - 90 * 24 * 3600 * 1000;
   const tetoFuturo = agora + MAX_RELOGIO_OFFSET;
   const sujos = carimbosSujosFb();
-  return Object.fromEntries(
+  let podouFuturo = false;
+  const out = Object.fromEntries(
     Object.entries(syncCarimbos)
       .filter(([c, ts]) => {
         if (c.startsWith('lote|')) {
@@ -2224,8 +2228,18 @@ function carimbosParaEnvio(){
             && [...sujos].some(s => s.startsWith(c.split('|')[1] + '|')
               || s.startsWith('conquistasCfg.')));
       })
-      .map(([c, ts]) => [c, Number(ts) > tetoFuturo ? agora : Number(ts)])
+      .map(([c, ts]) => {
+        const n = Number(ts);
+        if (n > tetoFuturo) {
+          syncCarimbos[c] = agora;
+          podouFuturo = true;
+          return [c, agora];
+        }
+        return [c, n];
+      })
   );
+  if (podouFuturo) gravarSyncLocal({somenteCarimbos: true});
+  return out;
 }
 function hashConqDoc(ent){
   const texto = JSON.stringify(ent);
@@ -2263,7 +2277,10 @@ async function enviarConquistasSeparadas(colRef = fbConqCol, podeContinuar = nul
       /* Resumo acumulativo fica; a lista gigante fica neste aparelho. */
       ent = {...ent};
       delete ent.achsStr;
+      conqListaSeguradaPorTamanho.add(id);
       syncOrcamentoAviso = [syncOrcamentoAviso, 'Lista de conquistas segurada por tamanho (resumo sincronizado). Veja o Diagnóstico.'].filter(Boolean).join(' ');
+    } else {
+      conqListaSeguradaPorTamanho.delete(id);
     }
     if (tamanhoFirestoreFb(ent) > LIMITE_DOC_FIRESTORE) {
       segurados++;
@@ -3326,7 +3343,10 @@ function enviarAgora(){
         return;
       }
       const setRealizado = assinatura !== enviarAgora._ultimaAssinatura;
-      if (setRealizado) await docRefEnvio.set(dados);
+      if (setRealizado) {
+        syncSeqEmVoo = meuSeq;
+        await docRefEnvio.set(dados);
+      }
       if (setRealizado && dados.itensSeparados) itensSeparacaoEvidenciaSessao = true;
       if (setRealizado && dados.conquistasSeparadas) conqSeparacaoEvidenciaSessao = true;
       if (!mesmoDono()) { marcarPendenteEnvio(); finalizarEnvio(); return; }
@@ -3440,6 +3460,7 @@ function enviarAgora(){
       }
     };
     executarEnvio().catch(err => {
+      if (syncSeqEmVoo === meuSeq) syncSeqEmVoo = 0;
       if (!mesmoDono()) { marcarPendenteEnvio(); return; }
       marcarPendenteEnvio();
       agendarRetryEnvioFb(err && err.code === 'permission-denied' ? 'religar' : 'enviar');
@@ -3453,6 +3474,7 @@ function enviarAgora(){
       finalizarEnvio();
     });
   } catch (err) {
+    if (syncSeqEmVoo === meuSeq) syncSeqEmVoo = 0;
     marcarPendenteEnvio();
     agendarRetryEnvioFb('enviar');
     fbEmVoo = Math.max(0, fbEmVoo - 1);
@@ -4202,11 +4224,19 @@ function aplicarRemoto(d){
     syncBase = remoto;
     if (baseCfgPendente) syncBaseConqCfg = baseCfgPendente;
     // Carimbos da mescla + os que nasceram localmente durante a espera
-    // da confirmação (vale o mais recente de cada caminho).
-    const carimbosMesclados = {...mescla.carimbos};
+    // da confirmação (vale o mais recente de cada caminho, podando futuro).
+    const agoraBase = agoraSync();
+    const tetoBase = agoraBase + MAX_RELOGIO_OFFSET;
+    const carimbosMesclados = {};
+    Object.entries(mescla.carimbos || {}).forEach(([c, ts]) => {
+      const n = Number(ts);
+      if (Number.isFinite(n) && n > 0) carimbosMesclados[c] = n > tetoBase ? agoraBase : n;
+    });
     Object.entries(syncCarimbos || {}).forEach(([c, ts]) => {
-      if (!Object.hasOwn(carimbosMesclados, c) || Number(ts) > Number(carimbosMesclados[c])) {
-        carimbosMesclados[c] = ts;
+      const n0 = Number(ts);
+      const n = (Number.isFinite(n0) && n0 > tetoBase) ? agoraBase : n0;
+      if (!Object.hasOwn(carimbosMesclados, c) || n > Number(carimbosMesclados[c])) {
+        carimbosMesclados[c] = n;
       }
     });
     syncCarimbos = carimbosMesclados;
@@ -4386,13 +4416,16 @@ function tentarMigrarItensSeparados(){
 /* Monta principal + itens e aplica se mudou. Chamado pelos dois listeners:
    aplicar com um lado atrasado é seguro porque a mescla é de três vias
    (o lado velho coincide com a base e o lado novo vence). */
+function assinaturaItensRemotos(){
+  return [...itensRemotosCache.keys()].map(docId => {
+    const h = itensRemotosHashCache.get(docId);
+    return docId + ':' + (h !== undefined ? h : hashItemDoc(itensRemotosCache.get(docId)));
+  }).sort().join('\n');
+}
 function assinaturaRemotoMontado(){
   const p = ultimoPrincipalRemoto;
   const principalSemTs = p ? {...p, atualizado: null} : null;
-  const docs = [...itensRemotosCache.keys()].map(docId => {
-    const h = itensRemotosHashCache.get(docId);
-    return docId + ':' + (h !== undefined ? h : hashItemDoc(itensRemotosCache.get(docId)));
-  }).sort();
+  const docs = assinaturaItensRemotos();
   return hashSyncDoc({principal: principalSemTs, docs, indisponivel: itensIndisponivel});
 }
 function tentarAplicarRemotoMontado(){
@@ -4411,6 +4444,7 @@ function tentarAplicarRemotoMontado(){
   const assinatura = assinaturaRemotoMontado();
   if (assinatura === ultimaAssinaturaRemotoMontado) return;
   ultimaAssinaturaRemotoMontado = assinatura;
+  ultimaAssinaturaItensMontado = assinaturaItensRemotos();
   const montado = montarRemotoTransporte(ultimoPrincipalRemoto, itensIndisponivel ? null : [...itensRemotosCache.values()]);
   /* Principal nao-eco (irmao/antigo sobrescreveu): assinatura cacheada
      nao pode pular o set que repara a nuvem pro estado mesclado. */
@@ -4452,11 +4486,11 @@ function tentarAplicarRemotoMontado(){
     const candidatosReparo = new Map();
     for (const itemBase of (syncBase && Array.isArray(syncBase.novos) ? syncBase.novos : [])) {
       const id = String(itemBase && (Object.hasOwn(itemBase, 'key') ? itemBase.key : itemBase.id));
-      candidatosReparo.set(id, itemBase);
+      if (!ehIdSegredoFb(id)) candidatosReparo.set(id, itemBase);
     }
     for (const itemLocal of (localSync.novos || [])) {
       const id = String(itemLocal && (Object.hasOwn(itemLocal, 'key') ? itemLocal.key : itemLocal.id));
-      if (candidatosReparo.has(id)) continue;
+      if (ehIdSegredoFb(id) || candidatosReparo.has(id)) continue;
       const docIdCand = typeof idDocItem === 'function' ? idDocItem(id) : encodeURIComponent(id);
       if (ordemAnunciada.has(id) || Object.hasOwn(registro, docIdCand)) {
         candidatosReparo.set(id, itemLocal);
@@ -4464,7 +4498,7 @@ function tentarAplicarRemotoMontado(){
     }
     for (const itemBase of candidatosReparo.values()) {
       const id = String(itemBase && (Object.hasOwn(itemBase, 'key') ? itemBase.key : itemBase.id));
-      if (idsRemotos.has(id) || idsExcluidos.has(id) || idsMontado.has(id)) continue;
+      if (ehIdSegredoFb(id) || idsRemotos.has(id) || idsExcluidos.has(id) || idsMontado.has(id)) continue;
       const itemLocal = (localSync.novos || []).find(n =>
         String(n && (Object.hasOwn(n, 'key') ? n.key : n.id)) === id);
       if (!itemLocal) continue;
@@ -4590,6 +4624,8 @@ function ligarSync(uid, opts = {}){
   ultimoPrincipalRemoto = undefined;
   limparItensRemotosCache();
   ultimaAssinaturaRemotoMontado = '';
+  ultimaAssinaturaItensMontado = '';
+  syncSeqEmVoo = 0;
   fbProntoTimer = setTimeout(() => {
     if (!fbDocPronto && fbDocRef && sessaoAtual === fbSessaoId && typeof navigator !== 'undefined' && navigator.onLine !== false) {
       syncUltimoErro = 'Sem resposta inicial do servidor (timeout).';
@@ -4638,6 +4674,7 @@ function ligarSync(uid, opts = {}){
      cache inteiro mesmo se o docChanges so trouxer o doc proprio. */
   let itensPendentes = false;
   let itensAplicarAoConfirmar = false;
+  let itensMudancaAlheiaPendente = false;
   fbConqUnsub = fbConqCol.onSnapshot({includeMetadataChanges: true}, snap => {
     if (sessaoAtual !== fbSessaoId) return;
     /* hasPendingWrites NAO descarta o snapshot: ele pode trazer a
@@ -4704,12 +4741,26 @@ function ligarSync(uid, opts = {}){
     } else if (typeof reconstruirConquistasSync === 'function') {
       reconstruirConquistasSync(false);
     }
+    const localConqComparavel = id => {
+      const bruto = lerMapaFb(conquistasSync, id);
+      if (!bruto) return bruto;
+      const san = typeof sanitizarConquistasParaSync === 'function'
+        ? lerMapaFb(sanitizarConquistasParaSync({[id]: bruto}), id)
+        : bruto;
+      if (san && conqListaSeguradaPorTamanho.has(id) && Object.hasOwn(san, 'achsStr')) {
+        const semLista = {...san};
+        delete semLista.achsStr;
+        return semLista;
+      }
+      return san || bruto;
+    };
     removidosIndevidos.forEach(id => reparosPendentes.add(id));
     Object.entries(recebidas).forEach(([id, ent]) => {
       if (lerMapaFb(removidosCfg, id)) return;
+      const localComp = localConqComparavel(id);
       if (typeof nuvemPrecisaReparoConquista === 'function'
-          ? nuvemPrecisaReparoConquista(lerMapaFb(conquistasSync, id), ent)
-          : JSON.stringify(lerMapaFb(conquistasSync, id)) !== JSON.stringify(ent)) {
+          ? nuvemPrecisaReparoConquista(localComp, ent)
+          : JSON.stringify(localComp) !== JSON.stringify(ent)) {
         reparosPendentes.add(id);
       }
     });
@@ -4744,16 +4795,19 @@ function ligarSync(uid, opts = {}){
       if (lerMapaFb(removidos, id)) return false;
       const docAtual = docsAtualPorId.get(id);
       if (!docAtual) return true;
+      const localComp = localConqComparavel(id);
       return typeof nuvemPrecisaReparoConquista === 'function'
-        ? nuvemPrecisaReparoConquista(lerMapaFb(conquistasSync, id), docAtual)
-        : JSON.stringify(lerMapaFb(conquistasSync, id)) !== JSON.stringify(docAtual);
+        ? nuvemPrecisaReparoConquista(localComp, docAtual)
+        : JSON.stringify(localComp) !== JSON.stringify(docAtual);
     });
     const reparar = [...new Set([
-      ...Object.keys(recebidas).filter(id =>
-        !lerMapaFb(removidos, id) &&
-        (typeof nuvemPrecisaReparoConquista === 'function'
-          ? nuvemPrecisaReparoConquista(lerMapaFb(conquistasSync, id), lerMapaFb(recebidas, id))
-          : JSON.stringify(lerMapaFb(conquistasSync, id)) !== JSON.stringify(lerMapaFb(recebidas, id)))),
+      ...Object.keys(recebidas).filter(id => {
+        if (lerMapaFb(removidos, id)) return false;
+        const localComp = localConqComparavel(id);
+        return typeof nuvemPrecisaReparoConquista === 'function'
+          ? nuvemPrecisaReparoConquista(localComp, lerMapaFb(recebidas, id))
+          : JSON.stringify(localComp) !== JSON.stringify(lerMapaFb(recebidas, id));
+      }),
       ...faltandoNaNuvem,
       ...pendentesStillNeed
     ])];
@@ -4822,10 +4876,17 @@ function ligarSync(uid, opts = {}){
     if (fbItensPrimeiroSnap && Array.isArray(snap.docs)) {
       limparItensRemotosCache();
       snap.docs.forEach(doc => definirItemRemotoCache(doc.id, doc.data()));
+      itensMudancaAlheiaPendente = true;
     } else {
       snap.docChanges().forEach(mudanca => {
-        if (mudanca.type === 'removed') removerItemRemotoCache(mudanca.doc.id);
-        else definirItemRemotoCache(mudanca.doc.id, mudanca.doc.data());
+        if (mudanca.type === 'removed') {
+          removerItemRemotoCache(mudanca.doc.id);
+          itensMudancaAlheiaPendente = true;
+        } else {
+          const dadosDoc = mudanca.doc.data();
+          definirItemRemotoCache(mudanca.doc.id, dadosDoc);
+          if (!dadosDoc || dadosDoc.rev !== fbClientId) itensMudancaAlheiaPendente = true;
+        }
       });
     }
     const doServidor = !snap.metadata.fromCache;
@@ -4848,11 +4909,20 @@ function ligarSync(uid, opts = {}){
     if (doServidor) confirmarCanaisSaudaveis();
     if (itensAplicarAoConfirmar) {
       itensAplicarAoConfirmar = false;
-      /* Forca reaplicar do cache: a assinatura pode ja ter sido marcada
-         como vista pelo eco do principal durante o pendente. */
-      ultimaAssinaturaRemotoMontado = '';
+      if (!itensMudancaAlheiaPendente && ultimaAssinaturaRemotoMontado !== '') {
+        ultimaAssinaturaItensMontado = assinaturaItensRemotos();
+        ultimaAssinaturaRemotoMontado = assinaturaRemotoMontado();
+      } else {
+        itensMudancaAlheiaPendente = false;
+        /* Forca reaplicar do cache: a assinatura pode ja ter sido marcada
+           como vista pelo eco do principal durante o pendente. */
+        ultimaAssinaturaRemotoMontado = '';
+        tentarAplicarRemotoMontado();
+      }
+    } else {
+      itensMudancaAlheiaPendente = false;
+      tentarAplicarRemotoMontado();
     }
-    tentarAplicarRemotoMontado();
     tentarMigrarItensSeparados();
     if (aguardandoItensParaEnviar) { aguardandoItensParaEnviar = false; enviarAgora(); }
     else if (aguardandoConqParaEnviar && fbConqPronto && !conqIndisponivel) {
@@ -4906,7 +4976,9 @@ function ligarSync(uid, opts = {}){
         if (fbItensPronto || itensIndisponivel) enviarAgora();
         else aguardandoItensParaEnviar = true;
       } else {
-        setSyncEstado(navigator.onLine ? 'ok' : 'off', navigator.onLine ? 'Sincronizado' : 'Offline (cache local)');
+        if (!fbEnvioAtivo && fbEmVoo === 0 && !fbPendente && !fbTimer) {
+          setSyncEstado(navigator.onLine ? 'ok' : 'off', navigator.onLine ? 'Sincronizado' : 'Offline (cache local)');
+        }
       }
       return;
     }
@@ -4927,11 +4999,22 @@ function ligarSync(uid, opts = {}){
          aplica o montado se mudou no cache antes de assumir "visto", nunca
          durante escrita de itens pendente. */
       if (!snap.metadata.hasPendingWrites && (fbItensPronto || itensIndisponivel) && !itensPendentes && !itensAplicarAoConfirmar) {
-        tentarAplicarRemotoMontado();
+        const seqEco = Number(d.rev && d.rev.seq) || 0;
+        const ehEcoEmVoo = syncSeqEmVoo > 0 && seqEco >= 1 && seqEco <= syncSeqEmVoo;
+        const itensMudaram = ultimaAssinaturaRemotoMontado === '' || assinaturaItensRemotos() !== ultimaAssinaturaItensMontado;
+        if (ehEcoEmVoo && !itensMudaram) {
+          if (seqEco === syncSeqEmVoo) syncSeqEmVoo = 0;
+          ultimaAssinaturaRemotoMontado = assinaturaRemotoMontado();
+        } else {
+          if (ehEcoEmVoo && seqEco === syncSeqEmVoo) syncSeqEmVoo = 0;
+          tentarAplicarRemotoMontado();
+        }
       }
       if (!snap.metadata.hasPendingWrites) {
         confirmarCanaisSaudaveis();
-        setSyncEstado('ok', 'Sincronizado');
+        if (!fbEnvioAtivo && fbEmVoo === 0 && !fbPendente && !fbTimer) {
+          setSyncEstado('ok', 'Sincronizado');
+        }
       }
       tentarMigrarConquistasSeparadas();
       tentarMigrarItensSeparados();
@@ -4960,7 +5043,9 @@ function ligarSync(uid, opts = {}){
       setSyncEstado('off', 'Offline (cache local)');
     } else if (!snap.metadata.fromCache) {
       setStatusFb('Sincronizado · conectado');
-      setSyncEstado('ok', 'Sincronizado');
+      if (!fbEnvioAtivo && fbEmVoo === 0 && !fbPendente && !fbTimer) {
+        setSyncEstado('ok', 'Sincronizado');
+      }
     }
   }, err => {
     if (sessaoAtual !== fbSessaoId) return;
@@ -4990,7 +5075,7 @@ function desligarSync(opts = {}){
   if (!opts || !opts.preservarDestrave) destraveMemoria = null;
   fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false; conqMigracaoTentada = false;
   fbItensPronto = false; itensIndisponivel = false; itensCarregadosRemoto = false; conqIndisponivel = false; conqCarregadasRemoto = false; itensMigrando = false; aguardandoItensParaEnviar = false; aguardandoConqParaEnviar = false;
-  ultimoPrincipalRemoto = undefined; limparItensRemotosCache(); _cacheDocItemEnvio.clear(); ultimaAssinaturaRemotoMontado = '';
+  ultimoPrincipalRemoto = undefined; limparItensRemotosCache(); _cacheDocItemEnvio.clear(); ultimaAssinaturaRemotoMontado = ''; ultimaAssinaturaItensMontado = ''; syncSeqEmVoo = 0; conqListaSeguradaPorTamanho.clear();
   fbUidAtual = null; fbEnvioAtivo = false; fbReenviarApos = false;
   syncUltimoLocal = null;
   syncEcoPendente = null; syncUltimoEcoRecebido = null;

@@ -1026,8 +1026,12 @@ function reconstruirConquistasSync(dispararSync = true){
   if (antesStr !== depoisStr) {
     conquistasSync = novo;
     invalidarCacheConquistas();
-    gravarJSON(CONQUISTAS_KEY, conquistasSync);
-    if (dispararSync) agendarEnvio();
+    const tinhaSusp = typeof suspenderAgendamentoEnvio !== 'undefined';
+    const prevSusp = tinhaSusp ? suspenderAgendamentoEnvio : false;
+    if (tinhaSusp) suspenderAgendamentoEnvio = true;
+    try { gravarJSON(CONQUISTAS_KEY, conquistasSync); }
+    finally { if (tinhaSusp) suspenderAgendamentoEnvio = prevSusp; }
+    if (dispararSync && typeof agendarEnvio === 'function') agendarEnvio();
   }
 }
 
