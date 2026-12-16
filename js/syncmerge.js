@@ -42,11 +42,46 @@ function temArrayAninhadoSync(v){
   return false;
 }
 function syncIgual(a, b){
+  if (a === b) return true;
   /* undefined (campo ausente/excluido) e distinto de null: colidir os
      dois divergia exclusao x null pra sempre. Objeto com chaves em
      ordem diferente e igual (JSON canonico, sem conflito espurio). */
-  if (a === undefined || b === undefined) return a === b;
+  if (a === undefined || b === undefined || a === null || b === null) return false;
+  if (typeof a !== 'object' || typeof b !== 'object') {
+    return typeof a === 'number' && typeof b === 'number' && Number.isNaN(a) && Number.isNaN(b);
+  }
+  const arrA = Array.isArray(a);
+  if (arrA === Array.isArray(b)) {
+    if (arrA) {
+      if (a.length !== b.length) return false;
+      let primEq = true;
+      for (let i = 0; i < a.length; i++) {
+        const x = a[i], y = b[i];
+        if (x === y) continue;
+        if (x === undefined || y === undefined || (typeof x === 'number' && typeof y === 'number' && Number.isNaN(x) && Number.isNaN(y))) { primEq = false; break; }
+        if (x === null || y === null || typeof x !== 'object' || typeof y !== 'object') return false;
+        primEq = false; break;
+      }
+      if (primEq) return true;
+    } else {
+      const ka = Object.keys(a);
+      if (ka.length === Object.keys(b).length) {
+        let primEq = true;
+        for (let i = 0; i < ka.length; i++) {
+          const k = ka[i];
+          if (!Object.hasOwn(b, k)) return false;
+          const x = a[k], y = b[k];
+          if (x === y) continue;
+          if (x === undefined || y === undefined || (typeof x === 'number' && typeof y === 'number' && Number.isNaN(x) && Number.isNaN(y))) { primEq = false; break; }
+          if (x === null || y === null || typeof x !== 'object' || typeof y !== 'object') return false;
+          primEq = false; break;
+        }
+        if (primEq) return true;
+      }
+    }
+  }
   if (canonicoSync(a) === canonicoSync(b)) return true;
+  if (!temArrayAninhadoSync(a) && !temArrayAninhadoSync(b)) return false;
   return canonicoSync(desembrulharLegadoSync(a))
     === canonicoSync(desembrulharLegadoSync(b));
 }
@@ -550,16 +585,18 @@ function limparUrlSegredoSync(v){
   return limparValoresSegredoSync(urlsLimpas);
 }
 function corteBemFormadoSync(s){
+  if (typeof s === 'string' && !/[\uD800-\uDFFF]/.test(s)) return s;
   return typeof s.toWellFormed === 'function' ? s.toWellFormed()
     : s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
 }
 function campoDesconhecidoSyncOk(k){
   return typeof k === 'string' && k.length <= 16384 && !k.includes('|') && !nomeSegredoSync(k);
 }
+const _ENC_UTF8_SYNC = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 function bytesUtf8CampoSync(s){
   if (typeof s !== 'string' || !s) return 0;
   if (!/[^\x00-\x7F]/.test(s)) return s.length;
-  try { return typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(s).length : unescape(encodeURIComponent(s)).length; } catch { return s.length * 3; }
+  try { return _ENC_UTF8_SYNC ? _ENC_UTF8_SYNC.encode(s).length : unescape(encodeURIComponent(s)).length; } catch { return s.length * 3; }
 }
 function custoChaveCampoSync(k){
   const b = bytesUtf8CampoSync(k);
@@ -710,8 +747,9 @@ function syncEntidades(dados, secao){
    for informado, campos já modificados que não mudaram desde o último
    snapshot mantêm o carimbo original (evita re-carimbo SYNC-8). */
 function syncCarimbar(base, atual, agora, carimbos, anterior){
-  const b = syncAchatar(base), a = syncAchatar(atual);
-  const prev = anterior ? syncAchatar(anterior) : null;
+  const b = syncAchatar(base);
+  const a = atual === base ? b : syncAchatar(atual);
+  const prev = anterior ? (anterior === base ? b : (anterior === atual ? a : syncAchatar(anterior))) : null;
   const out = {...(carimbos || {})};
   const caminhos = new Set([...b.keys(), ...a.keys()]);
   const idsBaseLista = {};
@@ -830,7 +868,17 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
   /* Entidade exata, nunca prefixo: excluir 'a' nao pode apagar 'a|b'
      (id com '|' e legitimo, ex.: chave legada categoria|titulo). A chave
      e [secao, entidade] serializada, comparada apos o split do caminho. */
-  const chaveEntidade = (secaoEnt, idEnt) => JSON.stringify([secaoEnt, String(idEnt)]);
+  const chaveEntidade = (secaoEnt, idEnt) => secaoEnt + '\0' + idEnt;
+  const caminhosPorGrupo = new Map();
+  caminhos.forEach(c => {
+    const [secC, entC] = syncSplitCaminho(c);
+    const grp = (secC === 'novos' || secC === 'edicoes' || secC === 'capas') ? ('novos\0' + entC)
+      : (secC === 'colecoes' ? ('colecoes\0' + entC) : '');
+    if (!grp) return;
+    let arr = caminhosPorGrupo.get(grp);
+    if (!arr) { arr = []; caminhosPorGrupo.set(grp, arr); }
+    arr.push(c);
+  });
   const entidadesExcluidas = new Set();
   const entidadesMantidas = new Map(); // chaveEntidade -> 'local' | 'remoto' (edição venceu a exclusão)
   if (!semBase) SYNC_SECOES_LISTA.forEach(secao => {
@@ -843,20 +891,19 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
       const prefixo = `${secao}|${id}|`;
       // Para mídias, edição/capa do mesmo id também conta como "o outro mexeu".
       const secoesRelacionadas = secao === 'novos' ? ['novos', 'edicoes', 'capas'] : [secao];
-      const relacionado = c => {
-        const [secC, entC] = syncSplitCaminho(c);
-        return entC === String(id) && secoesRelacionadas.includes(secC);
-      };
-      const outroMudou = [...caminhos].some(c => relacionado(c) &&
-        !syncIgual(b.has(c) ? b.get(c) : undefined, (sumiuLocal ? r : l).has(c) ? (sumiuLocal ? r : l).get(c) : undefined));
+      const relCams = caminhosPorGrupo.get(secao + '\0' + id) || [];
+      const outroLado = sumiuLocal ? r : l;
+      const outroMudou = relCams.some(c =>
+        !syncIgual(b.has(c) ? b.get(c) : undefined, outroLado.has(c) ? outroLado.get(c) : undefined));
       const tsExclusao = tsSeguro((sumiuLocal ? carL : carR)[prefixo + '__excluido']);
       const ladoEdicao = sumiuLocal ? r : l;
       const carEdicao = sumiuLocal ? carR : carL;
       const tsAdic = tsSeguro(carEdicao[prefixo + '__adicionado']);
       if (!outroMudou) {
-        const tsVivo = Math.max(0, tsAdic, ...[...caminhos]
-          .filter(c => relacionado(c) && ladoEdicao.has(c))
-          .map(c => tsSeguro(carEdicao[c])));
+        let tsVivo = tsAdic;
+        for (const c of relCams) {
+          if (ladoEdicao.has(c)) { const tc = tsSeguro(carEdicao[c]); if (tc > tsVivo) tsVivo = tc; }
+        }
         if (tsVivo > 0 && (tsExclusao === 0 || tsVivo > tsExclusao)) {
           secoesRelacionadas.forEach(sec => entidadesMantidas.set(chaveEntidade(sec, id), sumiuLocal ? 'remoto' : 'local'));
           conflitos.push({caminho: prefixo + '__excluido', local: sumiuLocal ? null : 'editado', remoto: sumiuRemoto ? null : 'editado', vencedor: 'edicao', em: Math.max(tsExclusao, tsVivo)});
@@ -865,10 +912,13 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
         }
         return;
       }
-      const tsEdicao = Math.max(0, tsAdic, ...[...caminhos].filter(c => relacionado(c)
-          && !syncIgual(b.has(c) ? b.get(c) : undefined,
-            ladoEdicao.has(c) ? ladoEdicao.get(c) : undefined))
-        .map(c => tsSeguro(carEdicao[c])));
+      let tsEdicao = tsAdic;
+      for (const c of relCams) {
+        if (!syncIgual(b.has(c) ? b.get(c) : undefined, ladoEdicao.has(c) ? ladoEdicao.get(c) : undefined)) {
+          const tc = tsSeguro(carEdicao[c]);
+          if (tc > tsEdicao) tsEdicao = tc;
+        }
+      }
       if (tsExclusao > 0 && tsExclusao >= tsEdicao) {
         secoesRelacionadas.forEach(sec => entidadesExcluidas.add(chaveEntidade(sec, id)));
         conflitos.push({caminho: prefixo + '__excluido', local: sumiuLocal ? null : 'editado', remoto: sumiuRemoto ? null : 'editado', vencedor: 'exclusao', em: Math.max(tsExclusao, tsEdicao)});
@@ -892,10 +942,11 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
         if (idsBase.has(id) || idsSem.has(id)) return;
         const tsTomb = tsSeguro(carTomb[`${secao}|${id}|__excluido`]);
         if (!tsTomb) return;
-        const tsVivo = Math.max(0, tsSeguro(carVivo[`${secao}|${id}|__adicionado`]), ...[...caminhos]
-          .filter(c => { const [sc, ec] = syncSplitCaminho(c);
-            return ec === String(id) && secoesRel.includes(sc) && ladoVivo.has(c); })
-          .map(c => tsSeguro(carVivo[c])));
+        const relCams = caminhosPorGrupo.get(secao + '\0' + id) || [];
+        let tsVivo = tsSeguro(carVivo[`${secao}|${id}|__adicionado`]);
+        for (const c of relCams) {
+          if (ladoVivo.has(c)) { const tc = tsSeguro(carVivo[c]); if (tc > tsVivo) tsVivo = tc; }
+        }
         if (tsTomb >= tsVivo) {
           secoesRel.forEach(sec => entidadesExcluidas.add(chaveEntidade(sec, id)));
           conflitos.push({caminho: `${secao}|${id}|__excluido`,
@@ -933,6 +984,9 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
     /* Aninhado: se os lados so diferem pelo embrulho antigo
        ([[1,2]] x [{itens:[1,2]}]), fica a forma original — o
        embrulhado nunca vence nem gera conflito. */
+    const anL = temArrayAninhadoSync(vl);
+    const anR = temArrayAninhadoSync(vr);
+    const anB = (!anL && !anR) ? false : temArrayAninhadoSync(vb);
     const equivAninhado = (x, y) => (x === undefined || y === undefined)
       ? x === y
       : canonicoSync(desembrulharLegadoSync(x)) === canonicoSync(desembrulharLegadoSync(y));
@@ -942,11 +996,10 @@ function syncMesclar(base, local, remoto, carimbosLocal, carimbosRemoto, agoraRe
     const tsAdicR = secaoEntC ? tsSeguro(carR[`${secaoEntC}|${entidadeCaminho}|__adicionado`]) : 0;
     const tsEfetivoL = (vl !== undefined && tsAdicL > tsAdicR) ? Math.max(tsSeguro(carL[c]), tsAdicL) : tsSeguro(carL[c]);
     const tsEfetivoR = (vr !== undefined && tsAdicR > tsAdicL) ? Math.max(tsSeguro(carR[c]), tsAdicR) : tsSeguro(carR[c]);
-    if (equivAninhado(vl, vr) && (temArrayAninhadoSync(vl) || temArrayAninhadoSync(vr))) {
-      vencedor = temArrayAninhadoSync(vl) ? vl : vr;
-    } else if (equivAninhado(vb, vl) && equivAninhado(vb, vr)
-        && (temArrayAninhadoSync(vl) || temArrayAninhadoSync(vr) || temArrayAninhadoSync(vb))) {
-      vencedor = temArrayAninhadoSync(vl) ? vl : (temArrayAninhadoSync(vr) ? vr : vb);
+    if ((anL || anR) && equivAninhado(vl, vr)) {
+      vencedor = anL ? vl : vr;
+    } else if ((anL || anR || anB) && equivAninhado(vb, vl) && equivAninhado(vb, vr)) {
+      vencedor = anL ? vl : (anR ? vr : vb);
     }
     else if (!localMudou && !remotoMudou) vencedor = vb;
     else if (localMudou !== remotoMudou && !semBase && !syncIgual(vl, vr)
@@ -1917,6 +1970,27 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
       && !(v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0);
     const mapaBase = syncAchatar(base);
     const idsBaseNovos = syncEntidades(base, 'novos');
+    const basePorSecao = {edicoes: [], novos: [], colecoes: [], capas: [], perfil: [], fontes: []};
+    mapaBase.forEach((valorBase, caminho) => {
+      const [sec, entidade, campo] = syncSplitCaminho(caminho);
+      if (Object.hasOwn(basePorSecao, sec) && campo !== 'key' && campo !== 'id' && campo !== 'adicionadoEm') {
+        basePorSecao[sec].push([caminho, entidade, campo, valorBase]);
+      }
+    });
+    const picosKeysAll = Object.keys(picos);
+    const idsEntCache = new WeakMap();
+    const idsSecCache = (obj, sec) => {
+      let m = idsEntCache.get(obj);
+      if (!m) { m = {}; idsEntCache.set(obj, m); }
+      if (!Object.hasOwn(m, sec)) m[sec] = syncEntidades(obj, sec);
+      return m[sec];
+    };
+    const precisaTodosCampo = (sec, campo) => {
+      const suf = `${sec}.${campo}`;
+      return !!(picos[`c:l:${suf}#ids`] || picos[`c:r:${suf}#ids`]
+        || picos[`c:comb:${suf}#ids`] || picos[`c:comb:${suf}#leg#ids`]
+        || picosKeysAll.some(k => (k.startsWith(`c:l:${sec}.`) || k.startsWith(`c:r:${sec}.`) || k.startsWith(`c:comb:${sec}.`)) && k.endsWith('#ids') && k.includes(campo)));
+    };
     /* Combinado de campos por (secao,campo): acumulador proprio com ancora
        que sobe, poda de ids que voltaram ao normal e lado legitimo
        (lote/marcador/ritmo/convergente) sem imunizar o descoberto. */
@@ -1924,17 +1998,21 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
       const chIds = `c:comb:${chave}#ids`, chLegit = `c:comb:${chave}#leg#ids`, chAnc = `c:comb:${chave}#anc`;
       const ancora = Math.max(picos[chAnc] || 0, preenchidos || 0);
       const assin = ids => new Set(ids.map(idS => assinaturaPerdido(idS)));
-      const assinDesc = assin(idsDescoberta), assinLegit = assin(idsLegit), assinTodos = assin(todosIds);
-      const podar = (chaveIds, atuais) => {
+      const assinDesc = assin(idsDescoberta), assinLegit = assin(idsLegit);
+      const temPodar = !!(picos[chIds] || picos[chLegit]);
+      const assinTodos = temPodar ? assin(todosIds) : null;
+      const podar = chaveIds => {
         const contados = contadosDe(chaveIds);
-        for (const sig of [...contados]) {
-          if (!assinTodos.has(sig)) contados.delete(sig);
+        if (contados.size && assinTodos) {
+          for (const sig of [...contados]) {
+            if (!assinTodos.has(sig)) contados.delete(sig);
+          }
+          if (contados.size) picos[chaveIds] = [...contados].join(','); else delete picos[chaveIds];
         }
-        if (contados.size) picos[chaveIds] = [...contados].join(','); else delete picos[chaveIds];
         return contados;
       };
-      const contadosDesc = podar(chIds, assinDesc);
-      const contadosLegit = podar(chLegit, assinLegit);
+      const contadosDesc = podar(chIds);
+      const contadosLegit = podar(chLegit);
       if (destraveCombinado.has(chave)) {
         delete picos[chIds]; delete picos[chLegit]; delete picos[chAnc];
         return {alertar: false, destravado: true, ancora};
@@ -1958,21 +2036,18 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
         qtdBase: cBase ? cBase[secao] : 0, qtdLocal: cLoc[secao], qtdRemoto: cRem[secao]};
       if (!alvo || typeof alvo !== 'object') return vazioRet;
       const ladoPrefix = lado === 'remoto' ? 'r' : 'l';
-      const idsAlvoNovos = syncEntidades(alvo, 'novos');
+      const idsAlvoNovos = idsSecCache(alvo, 'novos');
       const idsAlvoSecao = SYNC_SECOES_LISTA.includes(secao)
-        ? syncEntidades(alvo, secao) : null;
+        ? idsSecCache(alvo, secao) : null;
       const porCampo = new Map();
       const campoInfo = campo => {
-        if (!porCampo.has(campo)) porCampo.set(campo, {campo, preenchidos: 0, mudados: 0, caminhos: [], todosIds: []});
+        if (!porCampo.has(campo)) porCampo.set(campo, {campo, preenchidos: 0, mudados: 0, caminhos: [], todosIds: [], _precTodos: precisaTodosCampo(secao, campo)});
         return porCampo.get(campo);
       };
-      mapaBase.forEach((valorBase, caminho) => {
-        const [sec, entidade, campo] = syncSplitCaminho(caminho);
-        if (sec !== secao) return;
-        if (campo === 'key' || campo === 'id' || campo === 'adicionadoEm') return;
-        if (idsAlvoSecao && !idsAlvoSecao.has(entidade)) return; // entidade excluida
+      for (const [caminho, entidade, campo, valorBase] of (basePorSecao[secao] || [])) {
+        if (idsAlvoSecao && !idsAlvoSecao.has(entidade)) continue; // entidade excluida
         if ((secao === 'edicoes' || secao === 'capas') && idsBaseNovos.has(entidade)
-            && !idsAlvoNovos.has(entidade)) return; // item excluido
+            && !idsAlvoNovos.has(entidade)) continue; // item excluido
         const valorAlvo = mapaAlvo.has(caminho) ? mapaAlvo.get(caminho) : undefined;
         if ((secao === 'perfil' || secao === 'fontes') && valorBase && typeof valorBase === 'object' && !Array.isArray(valorBase)) {
           const mapAlvo = (valorAlvo && typeof valorAlvo === 'object' && !Array.isArray(valorAlvo)) ? valorAlvo : {};
@@ -1981,7 +2056,7 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
             const subPreenchido = (secao === 'fontes' && campo === 'on') ? subVal === true : preenchido(subVal);
             if (!subPreenchido) continue;
             info.preenchidos++;
-            info.todosIds.push(`${secao}|${campo}|${subK}`);
+            if (info._precTodos) info.todosIds.push(`${secao}|${campo}|${subK}`);
             const valSubAlvo = Object.hasOwn(mapAlvo, subK) ? mapAlvo[subK] : undefined;
             const mudouSub = (secao === 'fontes' && campo === 'on') ? valSubAlvo !== true : !syncIgual(subVal, valSubAlvo);
             if (mudouSub) {
@@ -1992,7 +2067,7 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
           }
           if (info.preenchidos > 0 && info.mudados >= info.preenchidos
               && Object.keys(mapAlvo).length === 0) info.zerouTudo = true;
-          return;
+          continue;
         }
         if (secao === 'colecoes' && campo === 'itens') {
           const membrosBase = Array.isArray(valorBase) ? valorBase.map(String) : [];
@@ -2001,26 +2076,26 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
             && !(idsBaseNovos.has(id) && !idsAlvoNovos.has(id)));
           const info = campoInfo(campo);
           info.preenchidos += membrosBase.length;
-          info.todosIds.push(...membrosBase.map(mId => `${secao}|${campo}|${entidade}|${mId}`));
+          if (info._precTodos) info.todosIds.push(...membrosBase.map(mId => `${secao}|${campo}|${entidade}|${mId}`));
           info.mudados += perdidos.length;
           if (perdidos.length) {
             info.caminhos.push({caminho, entidade, campo, valor: syncClone(valorBase),
               valorAlvo: syncClone(valorAlvo), peso: perdidos.length,
               idsList: perdidos.map(mId => `${secao}|${campo}|${entidade}|${mId}`)});
           }
-          return;
+          continue;
         }
         /* Arrays-membros de perfil/fontes (fontes.ordem, perfil.top5/
            naoDuplicados): peso = membros perdidos, reordenar nao conta.
            Zerada alerta e restaura (antes peso 1, mescla adotava o zero). */
         if ((secao === 'perfil' || secao === 'fontes') && Array.isArray(valorBase)) {
-          if (!valorBase.length) return;
+          if (!valorBase.length) continue;
           const identidade = x => (x && typeof x === 'object') ? (Array.isArray(x.ids) ? `g${x.ids.length}:${x.ids[0]}:${x.ids[x.ids.length - 1]}` : JSON.stringify(x)) : String(x);
           const membrosAlvo = new Set((Array.isArray(valorAlvo) ? valorAlvo : []).map(identidade));
           const perdidos = valorBase.map(identidade).filter(mid => !membrosAlvo.has(mid));
           const info = campoInfo(campo);
           info.preenchidos += valorBase.length;
-          info.todosIds.push(...valorBase.map(x => `${secao}|${campo}|${identidade(x)}`));
+          if (info._precTodos) info.todosIds.push(...valorBase.map(x => `${secao}|${campo}|${identidade(x)}`));
           info.mudados += perdidos.length;
           if (perdidos.length >= valorBase.length) info.zerouTudo = true;
           if (perdidos.length) {
@@ -2028,23 +2103,23 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
               valorAlvo: syncClone(valorAlvo), peso: perdidos.length,
               idsList: perdidos.map(mid => `${secao}|${campo}|${mid}`)});
           }
-          return;
+          continue;
         }
-        if (!preenchido(valorBase)) return;
+        if (!preenchido(valorBase)) continue;
         const campoGrupo = (secao === 'capas' && !campo) ? '_capa' : campo;
         const info = campoInfo(campoGrupo);
         /* Escalar de perfil/fontes zerado (nome etc.): peso de queda, nao
            mudanca comum — zerar silencioso era o furo. Renomear segue peso 1. */
         const pesoEscalar = ((secao === 'perfil' || secao === 'fontes') && !preenchido(valorAlvo)) ? 3 : 1;
         info.preenchidos += pesoEscalar;
-        info.todosIds.push(`${secao}|${campoGrupo}|${entidade}`);
+        if (info._precTodos) info.todosIds.push(`${secao}|${campoGrupo}|${entidade}`);
         if (!syncIgual(valorBase, valorAlvo)) {
           info.mudados += pesoEscalar;
           info.caminhos.push({caminho, entidade, campo, valor: syncClone(valorBase),
             valorAlvo: syncClone(valorAlvo), peso: pesoEscalar,
             idsList: [`${secao}|${campoGrupo}|${entidade}`]});
         }
-      });
+      }
       const marcador = Number(car?.[`guarda|${secao}|__destrave`]) || 0;
       const temAlertaEntidade = alertas.some(a => a.secao === secao && (a.lado === lado || a.lado === 'ambos') && !a.campo);
       const fracPasso = temAlertaEntidade ? 0.4 : 0.5;
@@ -2117,7 +2192,7 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
           const idsAtivos = info.caminhosAtivos.flatMap(c => c.idsList || [`${secao}|${info.campo}|${c.entidade}`]);
           const idsAtuais = new Set(idsAtivos.map(s => assinaturaPerdido(s)));
           const contados = contadosDe(chIds);
-          {
+          if (contados.size) {
             const assinTodos = new Set(info.todosIds.map(s => assinaturaPerdido(s)));
             for (const sig of [...contados]) {
               if (!assinTodos.has(sig)) contados.delete(sig);
@@ -2163,8 +2238,8 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
         alterados: camposAlertados.reduce((s, info) => s + info.pesoAtivo, 0),
         caminhosObj: camposAlertados.flatMap(info => info.caminhosAtivos)};
     };
-    const mapaLocal = syncAchatar(local);
-    const mapaRemoto = syncAchatar(remoto);
+    const mapaLocal = local === base ? mapaBase : syncAchatar(local);
+    const mapaRemoto = remoto === base ? mapaBase : (remoto === local ? mapaLocal : syncAchatar(remoto));
     for (const secao of ['edicoes', 'novos', 'colecoes', 'capas', 'perfil', 'fontes']) {
       const alL = analisarCampos(secao, local, mapaLocal, carL, 'local');
       const alR = analisarCampos(secao, remoto, mapaRemoto, carR, 'remoto');
@@ -2194,8 +2269,9 @@ function aplicarGuardaEncolhimento(base, local, remoto, opts = {}){
           ...(infoL?.ritmoLegit ? ativosL : []), ...(infoR?.ritmoLegit ? ativosR : []),
           ...[...convergentes].map(k => mapL.get(k))];
         const idsLegit = [...new Set(legitCaminhos.flatMap(c => c.idsList || []))];
+        const idsLegitSet = new Set(idsLegit);
         const idsDescoberta = [...new Set([...descL, ...descR].flatMap(c => c.idsList || []))]
-          .filter(idS => !idsLegit.includes(idS));
+          .filter(idS => !idsLegitSet.has(idS));
         const todosIds = [...new Set([...(infoL?.todosIds || []), ...(infoR?.todosIds || [])])];
         const preenchidos = Math.max(infoL?.preenchidos || 0, infoR?.preenchidos || 0);
         const legitLIds = new Set([...(infoL?.caminhosCobertos || []),
@@ -3753,12 +3829,17 @@ function idDeDocItem(docId){
 /* JSON canônico (chaves ordenadas) para o hash não depender da ordem em
    que o Firestore devolve os campos. */
 function canonicoSync(v){
+  if (v === null || v === undefined) return 'null';
+  const t = typeof v;
+  if (t === 'boolean') return v ? 'true' : 'false';
+  if (t === 'number') return Number.isFinite(v) ? String(v) : 'null';
+  if (t === 'string') return JSON.stringify(v);
   if (Array.isArray(v)) return '[' + v.map(canonicoSync).join(',') + ']';
-  if (v && typeof v === 'object') {
+  if (t === 'object') {
+    if (v instanceof Date) return JSON.stringify(v);
     return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonicoSync(v[k])).join(',') + '}';
   }
-  const s = JSON.stringify(v ?? null);
-  return s === undefined ? 'null' : s;
+  return 'null';
 }
 function hashSyncDoc(ent){
   const texto = canonicoSync(ent);

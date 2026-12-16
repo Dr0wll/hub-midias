@@ -4531,21 +4531,20 @@ teste('B4-WORKER-DUP: trophyId duplicado no Worker tem earned = OR e linha unica
   assert.equal(dados.achs[1][5], 1);
 });
 
-teste('B4-VERSAO: Hub -40 visivel, ?v= de todos os arquivos alterados vs -39 e cache novo sincronizados', () => {
+teste('B4-VERSAO: Hub -41 visivel, ?v= de todos os arquivos alterados vs -40 e cache novo sincronizados', () => {
   const html = readFileSync(join(raiz, 'index.html'), 'utf8');
   const sw = readFileSync(join(raiz, 'sw.js'), 'utf8');
-  assert.match(html, /Versão do Hub: 2026\.12\.14-40/, 'versao -40 no index (Diagnostico le daqui)');
-  assert.doesNotMatch(html, /2026\.12\.14-39/);
-  const base38 = {'js/firebase.js': 52, 'js/concluidas.js': 31,
-    'js/conquistas.js': 36, 'js/syncmerge.js': 30, 'js/ids.js': 9};
+  assert.match(html, /Versão do Hub: 2026\.12\.14-41/, 'versao -41 no index (Diagnostico le daqui)');
+  assert.doesNotMatch(html, /2026\.12\.14-40/);
+  const base40 = {'js/catalogo.js': 59, 'js/firebase.js': 53, 'js/syncmerge.js': 31};
   const refs = {};
   for (const m of html.matchAll(/['"](js\/[^"'?]+|css\/[^"'?]+)\?v=(\d+)['"]/g)) refs[m[1]] = Number(m[2]);
-  for (const [arquivo, v38] of Object.entries(base38)) {
-    assert.ok(refs[arquivo] > v38, `${arquivo} ?v= subiu vs -39 (${refs[arquivo]} > ${v38})`);
+  for (const [arquivo, v40] of Object.entries(base40)) {
+    assert.ok(refs[arquivo] > v40, `${arquivo} ?v= subiu vs -40 (${refs[arquivo]} > ${v40})`);
     assert.ok(sw.includes(`${arquivo}?v=${refs[arquivo]}`), `sw.js pre-cache sincronizado: ${arquivo}`);
   }
-  assert.match(sw, /hub-v47/, 'cache do SW novo vs -39');
-  assert.doesNotMatch(sw, /hub-v46/, 'cache antigo nao volta');
+  assert.match(sw, /hub-v48/, 'cache do SW novo vs -40');
+  assert.doesNotMatch(sw, /hub-v47/, 'cache antigo nao volta');
 });
 
 teste('R2-SCHEMA-1: array aninhado profundo nao gera nested array em nenhuma paridade/secao', () => {
@@ -11063,6 +11062,100 @@ teste('AUD15-ADV2: titulo subtitulo uma palavra intacto, senha forte mascara, du
   assert.equal(m2.tot, m1.tot, 'remescla idempotente tot');
   assert.equal(m3.done, m1.done, 'ordem invertida converge done');
   assert.equal(m3.tot, m1.tot, 'ordem invertida converge tot');
+});
+
+teste('PERF-1: pipeline de 1200 itens sem bloqueio O(N^2), somenteCarimbos na edicao e grade incremental', async () => {
+  const ctx = criarContextoConquistas();
+  const novos = Array.from({length: 1200}, (_, i) => ({
+    id: 'nm' + i.toString(36), key: 'nm' + i.toString(36),
+    c: i < 800 ? 'jogo' : 'audiovisual', t: 'Game ' + i,
+    tags: ['rpg', 'indie'], obs: 'Obs ' + i
+  }));
+  const edicoes = Object.fromEntries(novos.map((n, i) => [n.id, {s: i % 2 ? 'Zerado' : 'Na fila', n: i % 10, tags: ['rpg', 'indie']}]));
+  const capas = Object.fromEntries(novos.map(n => [n.id, 'https://a/' + n.id + '.jpg']));
+  const full = {novos, edicoes, capas, colecoes: [], perfil: {}, fontes: {}};
+  const car = ctx.syncCarimbar(full, full, Date.now(), {});
+  const rem50 = structuredClone(full); rem50.novos = rem50.novos.slice(50);
+
+  const t0 = performance.now();
+  const mIdent = ctx.syncMesclar(full, full, full, car, car);
+  const mDiff = ctx.syncMesclar(full, full, rem50, car, car);
+  const g1 = ctx.aplicarGuardaEncolhimento(full, full, full, {carimbosLocal: car, carimbosRemoto: car, picos: {}});
+  const dt = performance.now() - t0;
+  assert.equal(mIdent.dados.novos.length, 1200);
+  assert.equal(mDiff.dados.novos.length, 1150);
+  assert.equal(g1.alertas.length, 0);
+  assert.ok(dt < 2000, 'syncMesclar+guarda 1200 itens deve permanecer rapido: ' + dt.toFixed(1) + 'ms');
+
+  // registrarCarimbosLocais grava apenas carimbos sem reescrever syncBase
+  ctx.__set({novos, edicoes, capas, colecoes: [], perfil: {}, configFontes: {}, syncBase: structuredClone(full), syncUltimoLocal: structuredClone(full), syncCarimbos: {}});
+  ctx.gravarSyncLocal();
+  const baseRawAntes = ctx.__store.get('hub-sync-base-v1');
+  ctx.__store.set('hub-sync-base-v1', 'SENTINELA_NAO_TOCAR');
+  edicoes[novos[0].id].n = 9;
+  ctx.registrarCarimbosLocais();
+  assert.equal(ctx.__store.get('hub-sync-base-v1'), 'SENTINELA_NAO_TOCAR', 'registrarCarimbosLocais nao reescreve syncBase inteiro');
+  assert.ok(JSON.parse(ctx.__store.get('hub-sync-carimbos-v1'))[`edicoes|${novos[0].id}|n`] > 0, 'carimbo persistido');
+  ctx.__store.set('hub-sync-base-v1', baseRawAntes);
+
+  // renderGrid(true) anexa lote sem reconstruir cards anteriores; busca nao reconstroi #statusSel
+  const elStub = (tag = 'div', cselWrap = false) => {
+    const e = {
+      tagName: tag, style: {setProperty(){}}, dataset: {}, children: [], options: [{value: 'todos', textContent: 'Todos'}],
+      selectedIndex: 0, classList: {add(){}, remove(){}, toggle(){}, contains(c){return cselWrap && c === 'csel';}},
+      attributes: {}, value: 'todos', _html: '', innerHTMLCalls: 0, insertCalls: 0,
+      setAttribute(k, v){ this.attributes[k] = v; },
+      getAttribute(k){ return this.attributes[k] || null; },
+      querySelector(sel){
+        if (sel === '.n' || sel === '.n-h' || sel === '.csel-trigger' || sel === '.csel-label' || sel === '.csel-list') return elStub();
+        return null;
+      },
+      querySelectorAll(){ return []; },
+      appendChild(c){ return c; },
+      closest(s){ return s === '.csel' && cselWrap ? e : null; },
+      addEventListener(){},
+      parentNode: {insertBefore(){}},
+      get innerHTML(){ return this._html; },
+      set innerHTML(v){ this._html = v; this.innerHTMLCalls++; }
+    };
+    return e;
+  };
+  const gridEl = elStub('section');
+  gridEl.children = [];
+  gridEl.insertAdjacentHTML = function(pos, html){ this._html += html; this.insertCalls++; };
+  const statusWrap = elStub('div', true);
+  const statusEl = elStub('select');
+  statusEl.parentElement = statusWrap;
+  statusEl.closest = s => s === '.csel' ? statusWrap : null;
+  const mapEl = {grid: gridEl, statusSel: statusEl, count: elStub(), ordemDir: elStub(), atualizarDatas: elStub(), limparFiltros: elStub(), tipoBar: elStub()};
+  const ctxCat = {
+    console, Set, Map, Array, Object, Number, String, Boolean, Math, JSON, Date, Error, RegExp, Intl,
+    localStorage: {getItem(){return null;}, setItem(){}, removeItem(){}},
+    navigator: {userAgent: 'Mozilla/5.0'},
+    window: {matchMedia: () => ({matches: false}), addEventListener(){}},
+    document: {
+      getElementById: id => mapEl[id] || elStub(),
+      querySelector: () => elStub(),
+      querySelectorAll: () => [],
+      body: elStub(), documentElement: elStub(), addEventListener(){}, createElement: () => elStub()
+    },
+    requestAnimationFrame: () => 1, setTimeout: () => 1, clearTimeout: () => {},
+    prepararFadeCapas: () => {}, ativarSentinelasLote: () => {}
+  };
+  vm.createContext(ctxCat);
+  vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8'), ctxCat);
+  vm.runInContext(readFileSync(join(raiz, 'js/catalogo.js'), 'utf8'), ctxCat);
+  vm.runInContext('const _origSyncSel = sincronizarSelect; sincronizarSelect = s => { s._syncCalls = (s._syncCalls || 0) + 1; return _origSyncSel(s); };', ctxCat);
+  ctxCat.__novosPerf = Array.from({length: 600}, (_, i) => ({id: 'p' + i, key: 'p' + i, c: 'jogo', t: 'J' + i}));
+  vm.runInContext('novos = __novosPerf; recarregarItens(); renderControles(); renderGrid();', ctxCat);
+  const innerAntes = gridEl.innerHTMLCalls;
+  const syncAntes = statusEl._syncCalls || 0;
+  assert.equal(syncAntes, 1, 'renderControles inicial sincronizou #statusSel 1 vez');
+  vm.runInContext('gridLimite += GRID_LOTE; renderGrid(true);', ctxCat);
+  assert.equal(gridEl.innerHTMLCalls, innerAntes, 'renderGrid(true) nao zera innerHTML inteiro');
+  assert.equal(gridEl.insertCalls, 1, 'renderGrid(true) anexa apenas o novo lote via insertAdjacentHTML');
+  vm.runInContext('st.q = "J1"; renderControles();', ctxCat);
+  assert.equal(statusEl._syncCalls || 0, syncAntes, 'busca por texto nao reconstroi #statusSel');
 });
 
 rodarTestes();

@@ -256,15 +256,16 @@ function card(i){
    vez (DOM + imagens travavam a tecla). Mostra um lote e o resto sob
    demanda; trocar busca/filtro/ordem volta pro primeiro lote. */
 const GRID_LOTE = 240;
-let gridLimite = GRID_LOTE, gridAssinatura = '';
-typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('grade', () => { gridLimite += GRID_LOTE; renderGrid(); });
+let gridLimite = GRID_LOTE, gridAssinatura = '', gridRenderizado = 0;
+typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('grade', () => { gridLimite += GRID_LOTE; renderGrid(true); });
 /* Saude tambem em lote (240 por secao): sem isto, 3.200 sem capa montava
    3.200 cards a cada tecla da busca. Limite por secao, reset na busca. */
 let saudeLimites = {}, saudeAssinatura = '';
 const SAUDE_LOTE = 120; // 4 secoes x 240 = 960 cards de uma vez; 120/secao basta
-function renderGrid(){
+function renderGrid(anexar = false){
   const el = document.getElementById('grid');
   if (st.cat === 'saude') {
+    gridRenderizado = 0;
     if (saudeAssinatura !== st.q) { saudeAssinatura = st.q; saudeLimites = {}; }
     const limiteSecao = titulo => saudeLimites[titulo] || SAUDE_LOTE;
     const maisHtml = (titulo, restantes) => {
@@ -360,12 +361,33 @@ function renderGrid(){
   document.getElementById('count').textContent =
     `${L.length} ${L.length === 1 ? 'item' : 'itens'}${st.cat !== 'todos' ? ' em ' + CATS[st.cat].label : ''}`;
   const assinatura = [st.cat, st.grp, st.tipo, st.q, st.tag, st.onde, st.notaFiltro, st.ord, st.dir].join('|');
-  if (assinatura !== gridAssinatura) { gridAssinatura = assinatura; gridLimite = GRID_LOTE; }
+  if (assinatura !== gridAssinatura) { gridAssinatura = assinatura; gridLimite = GRID_LOTE; gridRenderizado = 0; }
   const visiveis = L.slice(0, gridLimite);
   const restantes = L.length - visiveis.length;
+  const maisFooterHtml = restantes > 0
+    ? (typeof sentinelaLoteHtml === 'function' ? sentinelaLoteHtml('grade', 'grid-column:1/-1;') : '')
+      + `<div data-grid-more-wrap style="grid-column:1/-1;text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-grid-mais>Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>`
+    : '';
+  const podeAnexar = anexar === true && L.length > 0 && gridRenderizado > 0 && gridRenderizado < visiveis.length
+    && typeof el.insertAdjacentHTML === 'function' && typeof el.querySelectorAll === 'function';
+  if (podeAnexar) {
+    el.querySelector('[data-lote-sentinela="grade"]')?.remove();
+    el.querySelector('[data-grid-more-wrap]')?.remove();
+    const novosHtml = visiveis.slice(gridRenderizado).map(i => { try { return card(i); } catch (e) { if (typeof registrarErroApp === 'function') registrarErroApp('card', e); return ''; } }).join('')
+      + maisFooterHtml;
+    const inicioIdx = gridRenderizado;
+    el.insertAdjacentHTML('beforeend', novosHtml);
+    gridRenderizado = visiveis.length;
+    if (el.children && el.children.length > inicioIdx) {
+      for (let idx = inicioIdx; idx < el.children.length; idx++) prepararFadeCapas(el.children[idx]);
+    } else prepararFadeCapas(el);
+    if (typeof ativarSentinelasLote === 'function') ativarSentinelasLote(el);
+    return;
+  }
+  gridRenderizado = visiveis.length;
   el.innerHTML = L.length
     ? visiveis.map(i => { try { return card(i); } catch (e) { if (typeof registrarErroApp === 'function') registrarErroApp('card', e); return ''; } }).join('')
-      + (restantes > 0 ? (typeof sentinelaLoteHtml === 'function' ? sentinelaLoteHtml('grade', 'grid-column:1/-1;') : '') + `<div style="grid-column:1/-1;text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-grid-mais>Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>` : '')
+      + maisFooterHtml
     : (!ITEMS.length
         ? `<div class="empty glass"><b>Seu catálogo está vazio</b>Comece adicionando sua primeira mídia ou entre com sua conta Google para sincronizar entre dispositivos.<div class="keys-actions" style="justify-content:center;margin-top:16px"><div class="group"><button class="btn primary" type="button" data-empty-novo>+ Adicionar mídia</button><button class="btn" type="button" data-empty-login>${fbCfg ? 'Entrar com Google' : 'Sincronização'}</button></div></div></div>`
         : `<div class="empty glass"><b>Nada por aqui</b>Ajuste a busca ou troque os filtros.</div>`);
@@ -467,6 +489,7 @@ function renderStats(){
   prog.style.strokeDashoffset = window.__anelPronto ? C * (1 - pct / 100) : C;
 }
 
+let _ctrlItemsRef = null, _ctrlStatusSig = '', _ctrlTipoSig = '';
 function renderControles(){
   document.querySelectorAll('[data-cat]').forEach(b => {
     const k = b.dataset.cat;
@@ -478,25 +501,36 @@ function renderControles(){
     const nh = b.querySelector('.n-h');
     if (nh) nh.textContent = cnt;
   });
-  const catItens = ITEMS.filter(doCat);
   const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'conquistas' || st.cat === 'diagnostico';
   const stSel = document.getElementById('statusSel');
   const stWrap = stSel.closest('.csel') || stSel;
   stWrap.style.display = ocultaStatus ? 'none' : '';
-  const porTipo = i => (!st.tipo || st.tipo === 'todos' || tipoOf(i) === st.tipo);
-  const filtros = [['todos', 'Todos', null, null], ...(FILTROS_POR_CAT[st.cat] || []).map(([k, s]) => [k, k, STATUS_COR[s.length === 1 ? s[0] : 'Zerado'], s])];
-  stSel.innerHTML = filtros.map(([k, l, cor, s]) => {
-    const oc = st.cat === 'jogo' && ocultarDlcNoFiltro(k);
-    const n = catItens.filter(i => porTipo(i) && !(oc && ehDlc(i)) && (!s || s.includes(atual(i)))).length;
-    return `<option value="${esc(k)}" data-cnt="${n}"${cor ? ` data-cor="${esc(cor)}"` : ''}${k === st.grp ? ' selected' : ''}>${esc(l)}</option>`;
-  }).join('');
-  stSel.value = st.grp;
-  sincronizarSelect(stSel);
+  const itemsMudou = _ctrlItemsRef !== ITEMS;
+  if (itemsMudou) _ctrlItemsRef = ITEMS;
+  const sigStatus = `${st.cat}|${st.tipo}|${st.grp}`;
+  const precisaStatus = itemsMudou || sigStatus !== _ctrlStatusSig || !stSel.options?.length || stSel.value !== st.grp;
+  let catItens = null;
+  if (precisaStatus) {
+    _ctrlStatusSig = sigStatus;
+    catItens = ITEMS.filter(doCat);
+    const porTipo = i => (!st.tipo || st.tipo === 'todos' || tipoOf(i) === st.tipo);
+    const filtros = [['todos', 'Todos', null, null], ...(FILTROS_POR_CAT[st.cat] || []).map(([k, s]) => [k, k, STATUS_COR[s.length === 1 ? s[0] : 'Zerado'], s])];
+    stSel.innerHTML = filtros.map(([k, l, cor, s]) => {
+      const oc = st.cat === 'jogo' && ocultarDlcNoFiltro(k);
+      const n = catItens.filter(i => porTipo(i) && !(oc && ehDlc(i)) && (!s || s.includes(atual(i)))).length;
+      return `<option value="${esc(k)}" data-cnt="${n}"${cor ? ` data-cor="${esc(cor)}"` : ''}${k === st.grp ? ' selected' : ''}>${esc(l)}</option>`;
+    }).join('');
+    stSel.value = st.grp;
+    sincronizarSelect(stSel);
+  }
   const tipoBar = document.getElementById('tipoBar');
   if (tipoBar) {
     const tipos = (st.cat === 'audiovisual' || st.cat === 'livro') ? (OPCOES_TIPO[st.cat] || []) : [];
     tipoBar.hidden = !tipos.length;
-    if (tipos.length) {
+    const sigTipo = `${st.cat}|${st.grp}|${st.tipo}`;
+    if (tipos.length && (itemsMudou || sigTipo !== _ctrlTipoSig || !tipoBar.children?.length)) {
+      _ctrlTipoSig = sigTipo;
+      if (!catItens) catItens = ITEMS.filter(doCat);
       const grpFiltro = st.grp === 'todos' ? null : (FILTROS_POR_CAT[st.cat] || []).find(x => x[0] === st.grp)?.[1];
       const baseTipo = catItens.filter(i => !grpFiltro || grpFiltro.includes(atual(i)));
       tipoBar.innerHTML = [['todos', 'Todos'], ...tipos.map(t => [t, t])].map(([val, lbl]) => {
@@ -2478,7 +2512,7 @@ gridEl.addEventListener('click', e => {
     }
     return;
   }
-  if (e.target.closest('[data-grid-mais]')) { gridLimite += GRID_LOTE; renderGrid(); return; }
+  if (e.target.closest('[data-grid-mais]')) { gridLimite += GRID_LOTE; renderGrid(true); return; }
   const btnSaudeMais = e.target.closest('[data-saude-mais]');
   if (btnSaudeMais) {
     const titulo = btnSaudeMais.dataset.saudeMais;

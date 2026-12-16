@@ -584,6 +584,7 @@ function limparUrlSegredoFb(v){
   return limparValoresSegredoFb(urlsLimpas);
 }
 function corteBemFormadoFb(s){
+  if (typeof s === 'string' && !/[\uD800-\uDFFF]/.test(s)) return s;
   return typeof s.toWellFormed === 'function' ? s.toWellFormed()
     : s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�');
 }
@@ -848,9 +849,10 @@ function fontesSemSegredosFb(fontes, meta = null){
    undefined/funcao saem do objeto (null no array), numero nao-finito e
    Date invalida viram null. */
 const ESC_PREFIXO_FB = 'hub-esc~v1~';
+const _ENC_UTF8_FB = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 function bytesTextoFb(texto){
   if (typeof texto === 'string' && !/[^\x00-\x7F]/.test(texto)) return texto.length;
-  try { return new TextEncoder().encode(texto).length; }
+  try { return (_ENC_UTF8_FB || new TextEncoder()).encode(texto).length; }
   catch { return texto.length; }
 }
 function bytesJsonFb(v){
@@ -1792,18 +1794,24 @@ function mensagemErroSyncLocal(){
 /* Estado de sync (base + baseCfg + carimbos + conflitos) numa transação
    só, criada depois que o dado sincronizado commitou: carimbo nunca
    commita sem o dado e nunca fica metade novo metade velho. */
-function gravarSyncLocal(){
-  const chavesSync = CHAVES_SYNC_LOCAL();
+function gravarSyncLocal(opts){
+  const apenasCarimbos = !!(opts && opts.somenteCarimbos);
+  const chavesSync = apenasCarimbos ? [SYNC_META_KEY] : CHAVES_SYNC_LOCAL();
   const antes = chavesSync.map(k => {
     try { return [k, lerRawLocal(k)]; } catch { return [k, null]; }
   });
-  syncConflitos = podarConflitos(syncConflitos, agoraSync());
-  const valores = {
-    [SYNC_BASE_KEY]: JSON.stringify(syncBase),
-    [SYNC_BASE_CFG_KEY]: JSON.stringify(syncBaseConqCfg),
-    [SYNC_META_KEY]: JSON.stringify(syncCarimbos),
-    [CONFLITOS_KEY]: JSON.stringify(syncConflitos)
-  };
+  let valores;
+  if (apenasCarimbos) {
+    valores = { [SYNC_META_KEY]: JSON.stringify(syncCarimbos) };
+  } else {
+    syncConflitos = podarConflitos(syncConflitos, agoraSync());
+    valores = {
+      [SYNC_BASE_KEY]: JSON.stringify(syncBase),
+      [SYNC_BASE_CFG_KEY]: JSON.stringify(syncBaseConqCfg),
+      [SYNC_META_KEY]: JSON.stringify(syncCarimbos),
+      [CONFLITOS_KEY]: JSON.stringify(syncConflitos)
+    };
+  }
   const ok = typeof gravarVariosRawLocal === 'function'
     ? gravarVariosRawLocal(valores, {aposDados: true})
     : chavesSync.every(k => gravarRawLocal(k, valores[k]) !== false);
@@ -1866,7 +1874,7 @@ function registrarCarimbosLocais(){
      Nunca carimbar contra {}. Apagar o último item/coleção (1->0) é uso
      normal: cunha tombstone e não pede destrave. */
   const prev = syncUltimoLocal || syncBase || atualLocal;
-  const baseCarimbo = JSON.parse(JSON.stringify(prev));
+  const baseCarimbo = {...prev};
   const ehBrusca = (qP, qA, ajustes = false) =>
     (qP >= 3 && qA <= Math.floor(qP / 2) && (qP - qA) >= 2)
     || (qA === 0 && (ajustes ? qP >= 1 : qP >= 2))
@@ -1886,7 +1894,7 @@ function registrarCarimbosLocais(){
     for (const secao of ['edicoes', 'novos', 'capas', 'colecoes', 'perfil', 'fontes']) {
       const qP = cPrev[secao], qA = cAtual[secao];
       if (ehBrusca(qP, qA, secao === 'perfil' || secao === 'fontes')) {
-        baseCarimbo[secao] = JSON.parse(JSON.stringify(atualLocal[secao] ?? (secao === 'colecoes' || secao === 'novos' ? [] : {})));
+        baseCarimbo[secao] = atualLocal[secao] ?? (secao === 'colecoes' || secao === 'novos' ? [] : {});
       }
       atualizarPico(secao, qP, qA);
     }
@@ -1894,14 +1902,27 @@ function registrarCarimbosLocais(){
   syncCarimbos = syncCarimbar(baseCarimbo, atualLocal, agoraSync(), syncCarimbos, prev);
   /* Reordenar a lista e edicao: carimbo proprio decide a ordem na
      mescla (a ordem viaja em ordemNovos/ordemColecoes do principal). */
-  const idsOrdem = (lista, campo) => (Array.isArray(lista) ? lista : [])
-    .map(i => String(i && (Object.hasOwn(i, campo) ? i[campo] : i.id)));
-  if (JSON.stringify(idsOrdem(prev.novos, 'key')) !== JSON.stringify(idsOrdem(atualLocal.novos, 'key'))
-      && JSON.stringify([...idsOrdem(prev.novos, 'key')].sort()) === JSON.stringify([...idsOrdem(atualLocal.novos, 'key')].sort())) {
+  const ordemMudouMesmoConjunto = (listaA, listaB, campo) => {
+    const a = Array.isArray(listaA) ? listaA : [], b = Array.isArray(listaB) ? listaB : [];
+    if (a === b || a.length !== b.length) return false;
+    let igualIdx = true;
+    for (let i = 0; i < a.length; i++) {
+      const ia = String(a[i] && (Object.hasOwn(a[i], campo) ? a[i][campo] : a[i].id));
+      const ib = String(b[i] && (Object.hasOwn(b[i], campo) ? b[i][campo] : b[i].id));
+      if (ia !== ib) { igualIdx = false; break; }
+    }
+    if (igualIdx) return false;
+    const setA = new Set();
+    for (let i = 0; i < a.length; i++) setA.add(String(a[i] && (Object.hasOwn(a[i], campo) ? a[i][campo] : a[i].id)));
+    for (let i = 0; i < b.length; i++) {
+      if (!setA.has(String(b[i] && (Object.hasOwn(b[i], campo) ? b[i][campo] : b[i].id)))) return false;
+    }
+    return true;
+  };
+  if (ordemMudouMesmoConjunto(prev.novos, atualLocal.novos, 'key')) {
     syncCarimbos['perfil||__ordemNovos'] = agoraSync();
   }
-  if (JSON.stringify(idsOrdem(prev.colecoes, 'id')) !== JSON.stringify(idsOrdem(atualLocal.colecoes, 'id'))
-      && JSON.stringify([...idsOrdem(prev.colecoes, 'id')].sort()) === JSON.stringify([...idsOrdem(atualLocal.colecoes, 'id')].sort())) {
+  if (ordemMudouMesmoConjunto(prev.colecoes, atualLocal.colecoes, 'id')) {
     syncCarimbos['perfil||__ordemColecoes'] = agoraSync();
   }
   syncUltimoLocal = atualLocal;
@@ -1923,7 +1944,7 @@ function registrarCarimbosLocais(){
     }
     syncUltimoCfg = atualCfg;
   }
-  gravarSyncLocal();
+  gravarSyncLocal({somenteCarimbos: true});
 }
 function syncImportacaoConcluida(tsImport, opts = {}){
   const ts = (Number.isFinite(tsImport) && tsImport > 0) ? Math.min(tsImport, agoraSync()) : 1;
@@ -2064,6 +2085,17 @@ let fbItensCol = null, fbItensUnsub = null, itensSeparados = false, fbItensPront
 let itensIndisponivel = false, itensCarregadosRemoto = false, itensMigrando = false, itensMigracaoUltimaTentativa = 0, aguardandoItensParaEnviar = false;
 let ultimoPrincipalRemoto = undefined; // undefined = ainda não chegou; null = documento não existe
 const itensRemotosCache = new Map();
+const itensRemotosHashCache = new Map();
+const _cacheDocItemEnvio = new Map();
+function limparItensRemotosCache(){ itensRemotosCache.clear(); itensRemotosHashCache.clear(); }
+function definirItemRemotoCache(docId, data){
+  itensRemotosCache.set(docId, data);
+  itensRemotosHashCache.set(docId, typeof hashItemDoc === 'function' ? hashItemDoc(data) : '');
+}
+function removerItemRemotoCache(docId){
+  itensRemotosCache.delete(docId);
+  itensRemotosHashCache.delete(docId);
+}
 let ultimaAssinaturaRemotoMontado = '';
 try { itensSeparados = localStorage.getItem('hub-itens-separados-v1') === '1'; } catch {}
 function marcarItensSeparados(v){
@@ -2349,20 +2381,31 @@ async function enviarItensSeparados(colRef, enviadosDados, carimbosEnvio, podeCo
   const {docs} = separarItensDados(enviadosDados, carimbosEnvio, excluidos);
   const ops = [];
   let segurados = 0;
+  if (_cacheDocItemEnvio.size > 6000) _cacheDocItemEnvio.clear();
   Object.entries(docs).forEach(([docId, doc]) => {
     if (bytesTextoFb(docId) > 1500) {
       /* Chave local longa: docId >1500 bytes derrubava o batch inteiro. */
       segurados++;
       return;
     }
-    const limpo = prepararDocItemFb(doc);
-    if (tamanhoFirestoreFb(limpo) > LIMITE_DOC_FIRESTORE) {
+    let rawDoc = '';
+    try { rawDoc = JSON.stringify(doc); } catch {}
+    const cached = rawDoc ? _cacheDocItemEnvio.get(docId) : null;
+    let limpo, tam, hash;
+    if (cached && cached.raw === rawDoc) {
+      ({limpo, tam, hash} = cached);
+    } else {
+      limpo = prepararDocItemFb(doc);
+      tam = tamanhoFirestoreFb(limpo);
+      hash = hashItemDoc(limpo);
+      if (rawDoc && tam <= LIMITE_DOC_FIRESTORE) _cacheDocItemEnvio.set(docId, {raw: rawDoc, limpo, tam, hash});
+    }
+    if (tam > LIMITE_DOC_FIRESTORE) {
       /* Segura este item (registro nao avanca, tenta no proximo envio)
          em vez de derrubar o lote inteiro com documento recusado. */
       segurados++;
       return;
     }
-    const hash = hashItemDoc(limpo);
     if (lerMapaFb(registro, docId) !== hash) ops.push({docId, doc: {...limpo, rev: fbClientId}, hash});
   });
   if (segurados) {
@@ -4346,7 +4389,10 @@ function tentarMigrarItensSeparados(){
 function assinaturaRemotoMontado(){
   const p = ultimoPrincipalRemoto;
   const principalSemTs = p ? {...p, atualizado: null} : null;
-  const docs = [...itensRemotosCache.entries()].map(([docId, doc]) => docId + ':' + hashItemDoc(doc)).sort();
+  const docs = [...itensRemotosCache.keys()].map(docId => {
+    const h = itensRemotosHashCache.get(docId);
+    return docId + ':' + (h !== undefined ? h : hashItemDoc(itensRemotosCache.get(docId)));
+  }).sort();
   return hashSyncDoc({principal: principalSemTs, docs, indisponivel: itensIndisponivel});
 }
 function tentarAplicarRemotoMontado(){
@@ -4542,7 +4588,7 @@ function ligarSync(uid, opts = {}){
   aguardandoItensParaEnviar = false;
   aguardandoConqParaEnviar = false;
   ultimoPrincipalRemoto = undefined;
-  itensRemotosCache.clear();
+  limparItensRemotosCache();
   ultimaAssinaturaRemotoMontado = '';
   fbProntoTimer = setTimeout(() => {
     if (!fbDocPronto && fbDocRef && sessaoAtual === fbSessaoId && typeof navigator !== 'undefined' && navigator.onLine !== false) {
@@ -4774,12 +4820,12 @@ function ligarSync(uid, opts = {}){
        Descartar aqui (retorno seco) perdia a mudanca alheia ate
        recarregar — e editar por cima sobrescrevia sem conflito. */
     if (fbItensPrimeiroSnap && Array.isArray(snap.docs)) {
-      itensRemotosCache.clear();
-      snap.docs.forEach(doc => itensRemotosCache.set(doc.id, doc.data()));
+      limparItensRemotosCache();
+      snap.docs.forEach(doc => definirItemRemotoCache(doc.id, doc.data()));
     } else {
       snap.docChanges().forEach(mudanca => {
-        if (mudanca.type === 'removed') itensRemotosCache.delete(mudanca.doc.id);
-        else itensRemotosCache.set(mudanca.doc.id, mudanca.doc.data());
+        if (mudanca.type === 'removed') removerItemRemotoCache(mudanca.doc.id);
+        else definirItemRemotoCache(mudanca.doc.id, mudanca.doc.data());
       });
     }
     const doServidor = !snap.metadata.fromCache;
@@ -4944,7 +4990,7 @@ function desligarSync(opts = {}){
   if (!opts || !opts.preservarDestrave) destraveMemoria = null;
   fbEmVoo = 0; fbConqPronto = false; fbDocPronto = false; conqMigracaoTentada = false;
   fbItensPronto = false; itensIndisponivel = false; itensCarregadosRemoto = false; conqIndisponivel = false; conqCarregadasRemoto = false; itensMigrando = false; aguardandoItensParaEnviar = false; aguardandoConqParaEnviar = false;
-  ultimoPrincipalRemoto = undefined; itensRemotosCache.clear(); ultimaAssinaturaRemotoMontado = '';
+  ultimoPrincipalRemoto = undefined; limparItensRemotosCache(); _cacheDocItemEnvio.clear(); ultimaAssinaturaRemotoMontado = '';
   fbUidAtual = null; fbEnvioAtivo = false; fbReenviarApos = false;
   syncUltimoLocal = null;
   syncEcoPendente = null; syncUltimoEcoRecebido = null;
