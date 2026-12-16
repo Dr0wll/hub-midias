@@ -146,21 +146,17 @@ function extrairTextoSteam(val){
 
 function ehPlatinadoConq(ent){
   if (!ent) return false;
-  const achs = Array.isArray(ent.achs) ? ent.achs : null;
-  const tot = Number(ent.tot || 0);
-  if (ent.resumoConfirmado && ent.platina) return true;
-  if (achs && achs.length > 0 && achs.length >= tot && tot > 0) {
-    if (achs.some(a => a && a[5] && a[7] === 'platinum')) return true;
-    return achs.every(a => a && a[5]);
+  /* Mesma decisao das outras vias (canon/mescla/mapa/overrides):
+     identidade unica coalescida, platina confirmada nunca some,
+     fantasma nao platina. syncmerge.js carrega depois deste arquivo,
+     mas a funcao so e chamada com o app montado. */
+  if (typeof decisaoConquistaSync === 'function') {
+    let lista = Array.isArray(ent.achs) ? ent.achs : null;
+    if (!lista && typeof decodificarAchs === 'function') lista = decodificarAchs(ent);
+    if (!lista && typeof parseAchsSeguro === 'function') lista = parseAchsSeguro(ent.achsStr ?? ent.achs);
+    return decisaoConquistaSync(ent, lista).platina;
   }
-  if (achs && achs.some(a => a && a[5] && a[7] === 'platinum')) return true;
-  /* Lista parcial (< tot) com done < tot preserva platina de DLC; fantasma
-     done>=tot com item visivel travado sem platina nao platina. */
-  if (achs && achs.length && achs.some(a => a && !a[5])) {
-    return !!ent.platina && (tot <= 0 || achs.length < tot) && (tot <= 0 || Number(ent.done || 0) < tot || !!ent.resumoConfirmado);
-  }
-  if (ent.platina) return true;
-  return tot > 0 && Number(ent.done || 0) >= tot;
+  return !!ent.platina || (Number(ent.tot || 0) > 0 && Number(ent.done || 0) >= Number(ent.tot || 0));
 }
 
 function idsConquistaDe(jogo){
@@ -292,229 +288,69 @@ function conquistasMapaRaw(){
       && _conqMapaCache.remLen === remLen) {
     return _conqMapaCache.mapa;
   }
+  /* Auditoria 15 (classe D): o mapa tinha copia propria da mescla e da
+     cura de fantasma e divergia de canon/mescla/overrides (completa
+     done=tot-1 mantinha platina, duplicata travada apagava, RC nao
+     nascia). Agora fonte unica passa pela decisao unica e duas fontes
+     pela mesma mesclarEntradaConquista do sync. */
   const toInt = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
   const filtrarAchs = arr => Array.isArray(arr) ? arr.filter(a => Array.isArray(a) && a.length >= 1 && a[0] != null) : null;
-  const contarUnicos = achs => {
-    if (!Array.isArray(achs) || !achs.length) return {tot: 0, done: 0};
-    const idsTot = new Set(), idsDone = new Set();
-    let tot = 0, done = 0;
-    for (const a of achs) {
-      if (!Array.isArray(a)) continue;
-      const ak = (typeof a[8] === 'string' && a[8].trim()) ? a[8].trim().toLowerCase() : '';
-      if (ak) {
-        if (!idsTot.has(ak)) { idsTot.add(ak); tot++; }
-        if (a[5] && !idsDone.has(ak)) { idsDone.add(ak); done++; }
-      } else {
-        tot++;
-        if (a[5]) done++;
-      }
-    }
-    return {tot, done};
+  const normalizarFonte = ent => {
+    const achs = filtrarAchs(typeof decodificarAchs === 'function' ? decodificarAchs(ent) : ent.achs);
+    const temAchs = !!(achs && achs.length > 0);
+    const out = {...ent, done: toInt(ent.done), tot: toInt(ent.tot), ult: toInt(ent.ult)};
+    delete out.achs;
+    delete out.achsStr;
+    if (temAchs) out.achsStr = JSON.stringify(achs);
+    return {out, achs: temAchs ? achs : null};
   };
-  const listaPlausivelMapa = (arr, totVal) => Array.isArray(arr) && arr.length > 0 && (toInt(totVal) <= 0 || arr.length >= toInt(totVal) || arr.length >= Math.ceil(toInt(totVal) * 0.8));
-  const qtdDesbloq = achs => contarUnicos(achs).done;
-  const confirmaResumoConq = (e, arr, totVal, doneVal) => {
-    if (!e) return false;
-    if (e.resumoConfirmado) return true;
-    const u = contarUnicos(arr);
-    const compReal = !!(arr && toInt(totVal) > 0 && u.tot >= toInt(totVal));
-    const comp = listaPlausivelMapa(arr, totVal);
-    if (!arr || !comp) {
-      if (doneVal > u.done || !!e.platina) return true;
-    } else if (!compReal && !!e.platina && doneVal < toInt(totVal)) {
-      return true;
-    }
-    if (arr && arr.length > 0 && arr.every(x => x && x[5])) return true;
-    if (arr && arr.some(x => x && x[5] && x[7] === 'platinum')) return true;
-    return false;
+  const paraMapa = entSync => {
+    const ent = {...entSync};
+    const achs = typeof decodificarAchs === 'function' ? decodificarAchs(entSync) : null;
+    delete ent.achsStr;
+    ent.platina = ent.platina ? 1 : 0;
+    if (achs && achs.length) ent.achs = achs;
+    else delete ent.achs;
+    return ent;
   };
   const out = {};
-  const curarFantasmaMapa = (ent, evidenciaFantasma = false) => {
-    if (ent && ent.resumoConfirmado) return false;
-    if (ent && Array.isArray(ent.achs) && ent.achs.length
-        && Number(ent.tot || 0) > 0
-        && Number(ent.done || 0) >= Number(ent.tot || 0)
-        && listaPlausivelMapa(ent.achs, Number(ent.tot || 0))
-        && ent.achs.some(a => a && !a[5])
-        && !ent.achs.some(a => a && a[5] && a[7] === 'platinum')) {
-      const u = contarUnicos(ent.achs);
-      ent.tot = u.tot;
-      ent.done = u.done;
-      ent.platina = 0;
-      return true;
-    }
-    return false;
-  };
-  const srcs = [syncRef, localRef];
-  for (const src of srcs) {
+  for (const src of [syncRef, localRef]) {
     if (!src || typeof src !== 'object') continue;
     for (const [id, ent] of Object.entries(src)) {
       if (!ent || typeof ent !== 'object') continue;
       if (lerMapaConq(remObj, id)) continue;
+      const {out: fonte, achs} = normalizarFonte(ent);
       const cur = lerMapaConq(out, id);
-      const achsEnt = filtrarAchs(decodificarAchs(ent));
-      const temAchsEnt = !!(achsEnt && achsEnt.length > 0);
-      const temAchsCur = !!(cur && Array.isArray(cur.achs) && cur.achs.length > 0);
-      const doneEnt = toInt(ent.done), totEnt = toInt(ent.tot), ultEnt = toInt(ent.ult);
       if (!cur) {
-        const cloned = {...ent, done: doneEnt, tot: totEnt, ult: ultEnt};
-        delete cloned.achsStr;
-        if (temAchsEnt && !(doneEnt > 0 && qtdDesbloq(achsEnt) === 0)) {
-          cloned.achs = achsEnt;
-          cloned.tot = Math.max(cloned.tot, contarUnicos(achsEnt).tot);
-        } else {
-          delete cloned.achs;
-        }
-        if (cloned.tot > 0 && cloned.done > cloned.tot) cloned.done = cloned.tot;
-        if (!cloned.resumoConfirmado) curarFantasmaMapa(cloned);
-        definirMapaConq(out, id, cloned);
-      } else if (temAchsCur && temAchsEnt) {
-        const dCur = qtdDesbloq(cur.achs);
-        const dEnt = qtdDesbloq(achsEnt);
-        const totCurNum = toInt(cur.tot);
-        const doneCurNum = toInt(cur.done);
-        let m = typeof mesclarListasConquistas === 'function'
-          ? mesclarListasConquistas(cur.achs, achsEnt, Math.max(doneCurNum, dCur), Math.max(doneEnt, dEnt),
-              {ultA: toInt(cur.ult), ultB: ultEnt})
-          : {lista: achsEnt.length >= cur.achs.length ? achsEnt : cur.achs, matches: 0, base: achsEnt.length >= cur.achs.length ? 'b' : 'a', migrouIdentidade: false, fallbackIndice: false};
-        const transferirCasadosConq = (baseArr, outraArr) => {
-          const chApi = x => (Array.isArray(x) && typeof x[8] === 'string' && x[8].trim()) ? x[8].trim().toLowerCase() : '';
-          const chNom = x => (Array.isArray(x) && x[0]) ? String(x[0]).trim().toLowerCase() : '';
-          const porApi = new Map(), porNome = new Map();
-          outraArr.forEach(y => {
-            if (!Array.isArray(y)) return;
-            const ak = chApi(y), nk = chNom(y);
-            if (ak) {
-              const prev = porApi.get(ak);
-              if (!prev) porApi.set(ak, {done: !!y[5], ts: y[5] ? Number(y[6] || 0) : 0, ref: y});
-              else if (y[5] && (!prev.done || (y[6] && (!prev.ts || Number(y[6]) < prev.ts)))) {
-                prev.done = true;
-                prev.ts = Number(y[6] || 0) || prev.ts;
-              }
-            }
-            if (nk) porNome.set(nk, porNome.has(nk) ? null : y);
-          });
-          return baseArr.map(x => {
-            if (!Array.isArray(x)) return x;
-            const ak = chApi(x), nk = chNom(x);
-            const entryApi = ak ? porApi.get(ak) : null;
-            const y = entryApi ? entryApi.ref : (nk ? porNome.get(nk) : null);
-            if (!entryApi && !Array.isArray(y)) return x;
-            const yDone = entryApi ? entryApi.done : !!y[5];
-            const yTs = entryApi ? entryApi.ts : Number(y[6] || 0);
-            const c = [...x];
-            if (yDone && !c[5]) { c[5] = 1; c[6] = yTs; }
-            else if (c[5] && yDone && yTs && (!c[6] || yTs < Number(c[6]))) c[6] = yTs;
-            return c;
-          });
-        };
-        const uCur = contarUnicos(cur.achs), uEnt = contarUnicos(achsEnt), uMInit = contarUnicos(m.lista);
-        const compCur = totCurNum > 0 && uCur.tot >= totCurNum;
-        const compEnt = totEnt > 0 && uEnt.tot >= totEnt;
-        const rawDoneMapa = arr => arr.filter(x => x && x[5]).length;
-        const podeFlipMapa = (cand, ambasCompletas = false) => {
-          if ((m.supersetRecusadoTot || 0) > 0) return false;
-          if (!ambasCompletas && cand.length <= m.lista.length
-              && uMInit.tot <= 2 && m.lista.length >= 10 && rawDoneMapa(cand) < rawDoneMapa(m.lista)) return false;
-          const outApi = new Map();
-          cand.forEach(x => {
-            const ak = Array.isArray(x) && typeof x[8] === 'string' ? x[8].trim().toLowerCase() : '';
-            if (ak) outApi.set(ak, outApi.get(ak) || !!x[5]);
-          });
-          for (const x of m.lista) {
-            const ak = Array.isArray(x) && typeof x[8] === 'string' ? x[8].trim().toLowerCase() : '';
-            if (ak && x[5] && outApi.has(ak) && !outApi.get(ak)) return false;
-          }
-          return true;
-        };
-        let adotouFlipMapa = false;
-        if (compCur && compEnt && uCur.tot !== uEnt.tot) {
-          const maiorBase = uCur.tot > uEnt.tot ? cur.achs : achsEnt;
-          const outraBase = uCur.tot > uEnt.tot ? achsEnt : cur.achs;
-          const ladoMaior = uCur.tot > uEnt.tot ? 'a' : 'b';
-          if (uMInit.tot < Math.max(uCur.tot, uEnt.tot)) {
-            const cand = transferirCasadosConq(maiorBase, outraBase);
-            if (podeFlipMapa(cand, true)) { m = {...m, lista: cand, base: ladoMaior}; adotouFlipMapa = true; }
-          }
-        } else if (compCur && !compEnt && uMInit.tot < uCur.tot) {
-          const cand = transferirCasadosConq(cur.achs, achsEnt);
-          if (podeFlipMapa(cand, false)) { m = {...m, lista: cand, base: 'a'}; adotouFlipMapa = true; }
-        } else if (compEnt && !compCur && uMInit.tot < uEnt.tot) {
-          const cand = transferirCasadosConq(achsEnt, cur.achs);
-          if (podeFlipMapa(cand, false)) { m = {...m, lista: cand, base: 'b'}; adotouFlipMapa = true; }
-        }
-        const merged = (doneEnt > doneCurNum) ? {...cur, ...ent} : {...ent, ...cur};
-        delete merged.achsStr;
-        merged.achs = m.lista;
-        const uFin = contarUnicos(m.lista);
-        const visiveisM = uFin.done;
-        const confCur = confirmaResumoConq(cur, cur.achs, totCurNum, doneCurNum);
-        const confEnt = confirmaResumoConq(ent, achsEnt, totEnt, doneEnt);
-        merged.done = Math.max(doneCurNum, doneEnt, visiveisM);
-        if (adotouFlipMapa && merged.done > visiveisM) merged.resumoConfirmado = 1;
-        merged.tot = Math.max(uFin.tot, m.supersetRecusadoTot || 0,
-          compCur ? uCur.tot : 0, compEnt ? uEnt.tot : 0,
-          (!compCur || confCur) ? totCurNum : 0,
-          (!compEnt || confEnt) ? totEnt : 0);
-        merged.ult = Math.max(toInt(cur.ult), ultEnt);
-        if (cur.platina || ent.platina) merged.platina = 1;
-        if (confCur || confEnt) {
-          if (merged.done > visiveisM || (merged.platina && m.lista.some(x => x && !x[5]) && !m.lista.some(x => x && x[5] && x[7] === 'platinum'))) {
-            merged.resumoConfirmado = 1;
+        if (typeof canonizarEntradaConquista === 'function') {
+          const canon = canonizarEntradaConquista(fonte);
+          /* Lista totalmente zerada sobre resumo com progresso nao
+             aparece (mesma regra da mescla de uma lista so). */
+          const listaCanon = typeof decodificarAchs === 'function' ? decodificarAchs(canon) : null;
+          if (listaCanon && canon.done > 0
+              && typeof statsListaConqSync === 'function'
+              && statsListaConqSync(listaCanon).done === 0
+              && !canon.resumoConfirmado) {
+            delete canon.achsStr;
+            const semLista = typeof decisaoConquistaSync === 'function'
+              ? aplicarDecisaoConqSync(canon, null).ent : canon;
+            definirMapaConq(out, id, paraMapa(semLista));
+          } else {
+            definirMapaConq(out, id, paraMapa(canon));
           }
         } else {
-          const temResumoAFrente = (uCur.tot < totCurNum && doneCurNum > visiveisM)
-            || (uEnt.tot < totEnt && doneEnt > visiveisM);
-          if (!temResumoAFrente && !(m.supersetRecusadoTot > uFin.tot)) {
-            if (!temResumoAFrente && merged.done >= merged.tot && merged.tot > 0 && listaPlausivelMapa(m.lista, merged.tot)) {
-              merged.done = Math.min(merged.done, visiveisM + Math.max(0, merged.tot - uFin.tot));
-            }
-            curarFantasmaMapa(merged,
-              (totCurNum > 0 && doneCurNum >= totCurNum)
-              || (totEnt > 0 && doneEnt >= totEnt));
-          }
+          const cloned = {...fonte};
+          delete cloned.achsStr;
+          if (achs) cloned.achs = achs;
+          definirMapaConq(out, id, cloned);
         }
-        if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
-        definirMapaConq(out, id, merged);
-      } else if (temAchsEnt && !temAchsCur) {
-        const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
-        delete merged.achsStr;
-        // Só recusa lista totalmente zerada sobre resumo com progresso; lista
-        // com desbloqueios reais permanece visível mesmo se done está à frente.
-        const aceitaLista = !(toInt(cur.done) > 0 && qtdDesbloq(achsEnt) === 0);
-        if (aceitaLista) merged.achs = achsEnt;
-        else delete merged.achs;
-        merged.done = Math.max(toInt(cur.done), doneEnt, aceitaLista ? qtdDesbloq(achsEnt) : 0);
-        merged.tot = Math.max(toInt(cur.tot), totEnt, aceitaLista ? achsEnt.length : 0);
-        if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
-        merged.ult = Math.max(toInt(cur.ult), ultEnt);
-        if (cur.platina || ent.platina) merged.platina = 1;
-        if (confirmaResumoConq(cur, null, toInt(cur.tot), toInt(cur.done)) || confirmaResumoConq(ent, achsEnt, totEnt, doneEnt)) {
-          if (merged.done > (aceitaLista ? qtdDesbloq(achsEnt) : 0) || merged.platina) merged.resumoConfirmado = 1;
-        } else {
-          curarFantasmaMapa(merged,
-            (toInt(cur.tot) > 0 && toInt(cur.done) >= toInt(cur.tot))
-            || (totEnt > 0 && doneEnt >= totEnt));
-        }
-        definirMapaConq(out, id, merged);
+      } else if (typeof mesclarEntradaConquista === 'function') {
+        const curSync = {...cur};
+        if (Array.isArray(cur.achs) && cur.achs.length) curSync.achsStr = JSON.stringify(cur.achs);
+        delete curSync.achs;
+        definirMapaConq(out, id, paraMapa(mesclarEntradaConquista(curSync, fonte)));
       } else {
-        const merged = (doneEnt > toInt(cur.done)) ? {...cur, ...ent} : {...ent, ...cur};
-        delete merged.achsStr;
-        if (temAchsCur) merged.achs = cur.achs;
-        else delete merged.achs;
-        merged.done = Math.max(toInt(cur.done), doneEnt);
-        merged.tot = Math.max(toInt(cur.tot), totEnt);
-        if (merged.tot > 0 && merged.done > merged.tot) merged.done = merged.tot;
-        merged.ult = Math.max(toInt(cur.ult), ultEnt);
-        if (cur.platina || ent.platina) merged.platina = 1;
-        if (confirmaResumoConq(cur, cur.achs, toInt(cur.tot), toInt(cur.done)) || confirmaResumoConq(ent, null, totEnt, doneEnt)) {
-          if (merged.done > (temAchsCur ? qtdDesbloq(cur.achs) : 0) || merged.platina) merged.resumoConfirmado = 1;
-        } else {
-          curarFantasmaMapa(merged,
-            (toInt(cur.tot) > 0 && toInt(cur.done) >= toInt(cur.tot))
-            || (totEnt > 0 && doneEnt >= totEnt));
-        }
-        definirMapaConq(out, id, merged);
+        definirMapaConq(out, id, cur);
       }
     }
   }
@@ -530,7 +366,7 @@ function conquistasMapaRaw(){
           && Array.isArray(ent.achs) && ent.achs.some(a => a && !a[5])) {
         loc.tot = ent.tot;
         loc.done = Math.min(Number(loc.done || 0), ent.done);
-        delete loc.platina;
+        if (!ent.platina) delete loc.platina;
         curouLocal = true;
       }
     }
@@ -616,55 +452,31 @@ function aplicarOverridesJogo(appId, ent){
   const destId = conquistasCfg.destravadosId && lerMapaConq(conquistasCfg.destravadosId, sid);
   const travId = conquistasCfg.travadosId && lerMapaConq(conquistasCfg.travadosId, sid);
   const tem = m => m && typeof m === 'object' && Object.keys(m).length > 0;
+  /* Decisao unica (auditoria 15): sem marca manual, overrides e so a
+     decisao compartilhada — nao derruba done pra visivel nem decide
+     platina por regra propria. */
+  const temDecisao = typeof decisaoConquistaSync === 'function';
   if (!Array.isArray(ent.achs) || !ent.achs.length) {
-    return (tem(dest) || tem(trav) || tem(destId) || tem(travId)) ? {...ent} : ent;
+    if (!temDecisao) return (tem(dest) || tem(trav) || tem(destId) || tem(travId)) ? {...ent} : ent;
+    const {ent: decidido} = aplicarDecisaoConqSync(ent, null);
+    return decidido;
   }
-  /* Fantasma curavel na exibicao SO com done>=tot + visivel travado sem
-     platina ganha: tot volta pra lista e done pro visivel. Sem alargar
-     pra done<tot (49/54 com lista de 5 e resumo legitimo a frente; o
-     fantasma meia-curado 23/24 se evita curando na origem, nao aqui). */
-  const totEnt = Number(ent.tot || 0);
-  const fantasmaCurado = !ent.resumoConfirmado && totEnt > 0 && Number(ent.done || 0) >= totEnt
-    && ent.achs.length >= Math.ceil(totEnt * 0.8)
-    && ent.achs.some(a => a && !a[5])
-    && !ent.achs.some(a => a && a[5] && a[7] === 'platinum');
-  const contarUnicosOv = achs => {
-    const idsTot = new Set(), idsDone = new Set();
-    let totU = 0, doneU = 0;
-    for (const a of achs) {
-      if (!Array.isArray(a)) continue;
-      const ak = (typeof a[8] === 'string' && a[8].trim()) ? a[8].trim().toLowerCase() : '';
-      if (ak) {
-        if (!idsTot.has(ak)) { idsTot.add(ak); totU++; }
-        if (a[5] && !idsDone.has(ak)) { idsDone.add(ak); doneU++; }
-      } else {
-        totU++;
-        if (a[5]) doneU++;
-      }
-    }
-    return {tot: totU, done: doneU};
-  };
+  const decEnt = temDecisao ? decisaoConquistaSync(ent, ent.achs) : null;
+  const fantasmaCurado = !!(decEnt && decEnt.fantasma);
+  const contarUnicosOv = achs => typeof statsListaConqSync === 'function'
+    ? statsListaConqSync(achs)
+    : {tot: achs.length, done: achs.filter(a => a && a[5]).length};
   if (!tem(dest) && !tem(trav) && !tem(destId) && !tem(travId)) {
-    if (fantasmaCurado) {
-      const uOv = contarUnicosOv(ent.achs);
-      return {...ent, tot: uOv.tot,
-        done: uOv.done, platina: 0};
+    if (!temDecisao) return ent;
+    const {ent: decidido} = aplicarDecisaoConqSync(ent, ent.achs);
+    if (decidido.tot === Number(ent.tot || 0) && decidido.done === Number(ent.done || 0)
+        && (decidido.platina ? 1 : 0) === (ent.platina ? 1 : 0)
+        && (decidido.resumoConfirmado ? 1 : 0) === (ent.resumoConfirmado ? 1 : 0)) {
+      return ent;
     }
-    const tot = Number(ent.tot || 0);
-    const uOv = contarUnicosOv(ent.achs);
-    if (!ent.resumoConfirmado && tot > 0 && uOv.tot >= tot) {
-      const doneVisivel = uOv.done;
-      const temPlatDef = ent.achs.some(a => a && a[7] === 'platinum');
-      const platina = temPlatDef
-        ? (ent.achs.some(a => a && a[5] && a[7] === 'platinum') ? 1 : 0)
-        : (ent.achs.every(a => a && a[5]) ? 1 : 0);
-      if (Number(ent.done || 0) !== doneVisivel || (ent.platina ? 1 : 0) !== platina) {
-        return {...ent, done: doneVisivel, platina};
-      }
-    }
-    return ent;
+    return decidido;
   }
-  const baseDesbloq = ent.achs.filter(a => a && a[5]).length;
+  const baseDesbloq = contarUnicosOv(ent.achs).done;
   /* Lado com marca por identidade: espelho numerico que nao corresponde
      a identidade do item e resto de antes de uma reordenacao — nao pode
      fixar a marca na conquista errada. Item sem identidade segue pelo
@@ -701,6 +513,7 @@ function aplicarOverridesJogo(appId, ent){
   const travReordenou = ladoReordenou(trav, travId);
   let done = 0, ult = 0, travadasManuais = 0;
   const identidadeVista = new Set();
+  const doneIdentidades = new Set();
   const achs = ent.achs.map((a, idx) => {
     const k = String(idx);
     const copia = [...a];
@@ -769,13 +582,19 @@ function aplicarOverridesJogo(appId, ent){
       copia[6] = Number(copia[6] || destIdx || 0);
     }
     if (copia[5]) {
-      done++;
+      if (!ident || !doneIdentidades.has(ident)) {
+        if (ident) doneIdentidades.add(ident);
+        done++;
+      }
       const ts = Number(copia[6] || 0);
       if (ts > ult) ult = ts;
     }
     return copia;
   });
-  const totFinal = fantasmaCurado ? achs.length : Math.max(achs.length, Number(ent.tot || 0));
+  const uOvFinal = contarUnicosOv(achs);
+  const totFinal = (decEnt && (decEnt.fantasma || decEnt.absurdo))
+    ? uOvFinal.tot
+    : Math.max(uOvFinal.tot, Number(ent.tot || 0));
   const doneAnt = Number(ent.done || 0);
   /* Contador fantasma (resumo a frente da lista) so conta desbloqueio de
      item que a lista nao mostra: teto = itens fora da lista. Com lista
@@ -784,18 +603,18 @@ function aplicarOverridesJogo(appId, ent){
   /* Travar todas com lista INCOMPLETA nao zera os nao-visiveis: fantasma
      so some com lista completa. */
   const fantasma = (fantasmaCurado
-      || (travadasManuais >= achs.length && achs.length >= totFinal)) ? 0
+      || (travadasManuais >= achs.length && uOvFinal.tot >= totFinal)) ? 0
     : (ent.resumoConfirmado && !travadasManuais
         ? Math.max(0, doneAnt - baseDesbloq)
-        : Math.min(Math.max(0, doneAnt - baseDesbloq), Math.max(0, totFinal - achs.length)));
+        : Math.min(Math.max(0, doneAnt - baseDesbloq), Math.max(0, totFinal - uOvFinal.tot)));
   const doneFinal = Math.max(0, Math.min(totFinal, done + fantasma));
-  const temPlatDef = achs.some(a => a && a[7] === 'platinum');
-  const platina = (ent.resumoConfirmado && ent.platina && !travadasManuais) ? 1
-    : (temPlatDef
-      ? (achs.some(a => a && a[5] && a[7] === 'platinum') ? 1 : 0)
-      : (achs.length >= totFinal ? (achs.every(a => a && a[5]) ? 1 : 0) : (ent.platina ? 1 : 0)));
-  const outOv = {...ent, tot: totFinal, done: doneFinal, platina, ult: ult || Number(ent.ult || 0), achs};
-  if (travadasManuais > 0) delete outOv.resumoConfirmado;
+  const outOv = {...ent, tot: totFinal, done: doneFinal, ult: ult || Number(ent.ult || 0), achs};
+  if (temDecisao) {
+    const decOv = decisaoConquistaSync(outOv, achs, {manualTravadas: travadasManuais});
+    outOv.platina = decOv.platina ? 1 : 0;
+    if (travadasManuais > 0 || !decOv.resumoConfirmado) delete outOv.resumoConfirmado;
+    else outOv.resumoConfirmado = 1;
+  }
   return outOv;
 }
 
@@ -1889,57 +1708,27 @@ function alinharListaImportada(prevAchs, novaAchs){
    chamador quando a mescla devolve so resumo (reconstruir sem lista
    no sync) — a cura vale pro resumo tambem. */
 function mesclarEntradaConquistaCurada(a, b, listaEvidencia){
-  const decA = (typeof decodificarAchs === 'function' ? decodificarAchs(a) : null) || [];
-  const decB = (typeof decodificarAchs === 'function' ? decodificarAchs(b) : null) || [];
-  const desb = arr => {
-    const ids = new Set(); let cnt = 0;
-    for (const x of arr) {
-      if (!x || !x[5]) continue;
-      const ak = (typeof x[8] === 'string' && x[8].trim()) ? x[8].trim().toLowerCase() : '';
-      if (ak) { if (!ids.has(ak)) { ids.add(ak); cnt++; } } else cnt++;
-    }
-    return cnt;
-  };
-  const totU = arr => {
-    const ids = new Set(); let cnt = 0;
-    for (const x of arr) {
-      if (!x) continue;
-      const ak = (typeof x[8] === 'string' && x[8].trim()) ? x[8].trim().toLowerCase() : '';
-      if (ak) { if (!ids.has(ak)) { ids.add(ak); cnt++; } } else cnt++;
-    }
-    return cnt;
-  };
-  const conf = (e, l) => !!e && (!!e.resumoConfirmado
-    || ((!l.length || l.length < Math.ceil(Number(e.tot || 0) * 0.8)) && (Number(e.done || 0) > desb(l) || !!e.platina))
-    || (l.length > 0 && totU(l) < Number(e.tot || 0) && !!e.platina && Number(e.done || 0) < Number(e.tot || 0))
-    || (l.length > 0 && l.every(x => x && x[5]))
-    || l.some(x => x && x[5] && x[7] === 'platinum'));
   const mesclado = typeof mesclarEntradaConquista === 'function'
     ? mesclarEntradaConquista(a, b)
     : (b || a);
-  if (!mesclado || typeof mesclado !== 'object' || mesclado.resumoConfirmado) return mesclado;
-  if (conf(a, decA) || conf(b, decB)) return mesclado;
-  const evidencia = [a, b].some(ent => ent
-    && Number(ent.tot || 0) > 0 && Number(ent.done || 0) >= Number(ent.tot || 0));
-  if (!evidencia) return mesclado;
-  const lista = (typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null)
-    || (Array.isArray(listaEvidencia) && listaEvidencia.length ? listaEvidencia : null);
-  if (!lista || !lista.length) return mesclado;
-  const totMesclado = Number(mesclado.tot || 0);
-  if (totMesclado > 0 && lista.length < Math.ceil(totMesclado * 0.8)) return mesclado;
-  if (Number(mesclado.done || 0) < totMesclado) return mesclado;
-  if (!lista.some(x => x && !x[5])) return mesclado;
-  if (lista.some(x => x && x[5] && x[7] === 'platinum')) return mesclado;
-  const curado = {...mesclado, tot: totU(lista),
-    done: desb(lista)};
-  delete curado.platina;
-  return curado;
+  if (!mesclado || typeof mesclado !== 'object') return mesclado;
+  const listaMesclado = typeof decodificarAchs === 'function' ? decodificarAchs(mesclado) : null;
+  if (listaMesclado && listaMesclado.length) return mesclado;
+  /* Resumo sem lista + lista conhecida do chamador: a decisao unica
+     cura fantasma/absurdo contra a evidencia, sem derrubar resumo
+     confirmado (platina/RC a frente da lista parcial). */
+  if (Array.isArray(listaEvidencia) && listaEvidencia.length
+      && typeof decisaoConquistaSync === 'function') {
+    const dec = decisaoConquistaSync(mesclado, listaEvidencia);
+    if (dec.fantasma || dec.absurdo) {
+      const curado = {...mesclado, tot: dec.tot, done: dec.done, platina: dec.platina ? 1 : 0};
+      delete curado.resumoConfirmado;
+      return curado;
+    }
+  }
+  return mesclado;
 }
 
-/* A lista recem-importada foi de fato adotada na mescla? TODAS as
-   identidades importadas precisam estar na lista final: renomear 5/20
-   api_name passava no antigo "metade presente" e o import dizia ok:true
-   sem importar os novos (para sempre). Sem identidade, vale o nome. */
 function listaImportadaAdotada(importada, final){
   const chaves = arr => new Set((Array.isArray(arr) ? arr : [])
     .map(a => identidadeConquista(a) || (a && a[0] ? 'nome:' + String(a[0]).toLowerCase() : ''))
@@ -2083,7 +1872,7 @@ async function importarConquistasSteamOnline(appId, nomeHint = '', jogoKey = nul
     return {ok: false, msg: `A lista nova da Steam para “${nomeFinal}” perderia desbloqueios já salvos neste aparelho — não importei nada para não perder progresso. Recarregue pela pasta Steam no PC ou remova o jogo das conquistas e importe de novo.`};
   }
   if (!steamLocal || typeof steamLocal !== 'object') steamLocal = {};
-  steamLocal[sid] = {...mesclado, n: mesclado.n || nomeFinal, tot: Math.max(Number(mesclado.tot || 0), achsFinais.length), done: doneFinal, online: 1, achs: achsFinais};
+  steamLocal[sid] = {...mesclado, n: mesclado.n || nomeFinal, tot: Math.max(Number(mesclado.tot || 0), typeof statsListaConqSync === 'function' ? statsListaConqSync(achsFinais).tot : achsFinais.length), done: doneFinal, online: 1, achs: achsFinais};
   delete steamLocal[sid].achsStr;
   if (silenciosoLote) {
     if ((conquistasCfg.ocultos || []).includes(sid)) {
@@ -2557,7 +2346,7 @@ async function buscarTrofeusPsnPorId(psnKey){
     /* Lista presente manda no tot: herdar cur.tot recriava o fantasma
        (tot maior que a lista completa) a cada import PSN. */
     const totBruto = achs.length
-      ? Math.max(toInt(data.tot), achs.length)
+      ? Math.max(toInt(data.tot), typeof statsListaConqSync === 'function' ? statsListaConqSync(achs).tot : achs.length)
       : Math.max(toInt(data.tot), toInt(cur.tot));
     const doneRaw = data.done != null ? toInt(data.done) : toInt(cur.done);
     const doneBruto = totBruto > 0 ? Math.min(doneRaw, totBruto) : doneRaw;

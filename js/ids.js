@@ -160,7 +160,7 @@ function garantirIdsEstaveis(){
    o formato legado continua sendo LIDO e migra sozinho na normalização.
    Campo AUSENTE = aparelho/backup antigo que não conhece a marca (nunca
    apagar por ausência); lista vazia = desmarcou tudo (propaga). */
-function normalizarNaoDuplicados(v){
+function normalizarNaoDuplicados(v, meta = null){
   if (!Array.isArray(v)) return undefined;
   const proib = new Set(['__proto__', 'constructor', 'prototype']);
   const vistos = new Set();
@@ -170,18 +170,35 @@ function normalizarNaoDuplicados(v){
      legitima e punhado de grupos de 2-3 ids; o teto nao morde o uso
      normal e o orcamento global do envio segura o resto. */
   let bytesMarcas = 0;
-  for (const grupo of v.slice(0, 500)) {
+  const marcarTruncPerfil = () => {
+    if (meta && Array.isArray(meta.truncadas) && !meta.truncadas.includes('perfil')) {
+      meta.truncadas.push('perfil');
+    }
+  };
+  for (let gi = 0; gi < v.length; gi++) {
+    if (gi >= 10000) { marcarTruncPerfil(); break; }
+    const grupo = v[gi];
+    if (out.length >= 500) {
+      const listaExtra = Array.isArray(grupo) ? grupo
+        : (grupo && typeof grupo === 'object' && Array.isArray(grupo.ids) ? grupo.ids : null);
+      if (listaExtra && listaExtra.filter(x => typeof x === 'string' && x).length >= 2) {
+        marcarTruncPerfil();
+        break;
+      }
+      continue;
+    }
     const lista = Array.isArray(grupo) ? grupo
       : (grupo && typeof grupo === 'object' && Array.isArray(grupo.ids) ? grupo.ids : null);
     if (!lista) continue;
-    const ids = [...new Set(lista
-      .filter(x => typeof x === 'string' && x && x.length <= 500 && !proib.has(x)))]
-      .sort().slice(0, 500);
+    const idsUnicos = [...new Set(lista
+      .filter(x => typeof x === 'string' && x && x.length <= 500 && !proib.has(x)))].sort();
+    if (idsUnicos.length > 500) marcarTruncPerfil();
+    const ids = idsUnicos.slice(0, 500);
     if (ids.length < 2) continue;
     const chave = ids.join('\n');
     if (vistos.has(chave)) continue;
     bytesMarcas += chave.length + 12;
-    if (bytesMarcas > 32768) break;
+    if (bytesMarcas > 32768) { marcarTruncPerfil(); break; }
     vistos.add(chave);
     out.push({ids});
   }

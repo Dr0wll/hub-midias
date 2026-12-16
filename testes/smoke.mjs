@@ -1747,7 +1747,9 @@ teste('FINAL-4: done nao replica por api_name duplicado e tot nao encolhe em lis
   );
   assert.equal(res.tot, 54);
   assert.equal(res.done, 49, 'done nao pode replicar desbloqueio pras copias duplicadas (49 -> 54)');
-  assert.equal(JSON.parse(res.achsStr).filter(a => a[5]).length, 49);
+  assert.equal(new Set(JSON.parse(res.achsStr).filter(a => a[5]).map(a => a[8])).size, 1,
+    'lista final unica: so o dono a0 desbloqueado, resto via resumo');
+  assert.equal(res.resumoConfirmado, 1, 'subconta da lista marcada resumoConfirmado');
 
   const ctxC = criarContextoConquistas();
   ctxC.__set({
@@ -1756,7 +1758,8 @@ teste('FINAL-4: done nao replica por api_name duplicado e tot nao encolhe em lis
   });
   const raw = ctxC.conquistasMapaRaw()['10'];
   assert.equal(raw.done, 49, 'conquistasMapaRaw: done nao replica por duplicata');
-  assert.equal(raw.achs.filter(a => a[5]).length, 49);
+  assert.equal(new Set(raw.achs.filter(a => a[5]).map(a => a[8])).size, 1,
+    'conquistasMapaRaw: lista unica, done via resumo');
 
   // Lista parcial do mesmo jogo: tot conhecido nao encolhe (60 -> 31)
   const maior60 = Array.from({length: 60}, (_, i) => [`A_${i}`, '', '', '', 0, i < 10 ? 1 : 0, 100, '', 'api_' + i]);
@@ -4331,7 +4334,7 @@ teste('B4-SUPERSET: api parcial + oculto sem identidade + DLC adota nova sem tot
     {n: 'J', tot: 24, done: 0, ult: 200, achsStr: JSON.stringify(outra24.slice(0, 12))});
   assert.equal(JSON.parse(m3p.achsStr).length, 20);
   assert.equal(m3p.done, 15);
-  assert.ok(m3p.tot <= 24, 'parcial incompativel nao concatena nem infla acima do maior tot');
+  assert.equal(m3p.tot, 20, 'parcial incompativel nao infla tot: tot da lista completa adotada');
 
   // Renomeio 5/20 api_name (mesmos nomes/posicoes): import importa os novos.
   const prev = Array.from({length: 20}, (_, i) => [`Nome_${i}`, '', '', '', 0, i < 10 ? 1 : 0, 100, '', `API_${i}`]);
@@ -4528,21 +4531,21 @@ teste('B4-WORKER-DUP: trophyId duplicado no Worker tem earned = OR e linha unica
   assert.equal(dados.achs[1][5], 1);
 });
 
-teste('B4-VERSAO: Hub -39 visivel, ?v= de todos os arquivos alterados vs -38 e cache novo sincronizados', () => {
+teste('B4-VERSAO: Hub -40 visivel, ?v= de todos os arquivos alterados vs -39 e cache novo sincronizados', () => {
   const html = readFileSync(join(raiz, 'index.html'), 'utf8');
   const sw = readFileSync(join(raiz, 'sw.js'), 'utf8');
-  assert.match(html, /Versão do Hub: 2026\.12\.14-39/, 'versao -39 no index (Diagnostico le daqui)');
-  assert.doesNotMatch(html, /2026\.12\.14-38/);
-  const base38 = {'js/firebase.js': 51, 'js/concluidas.js': 30,
-    'js/conquistas.js': 35, 'js/syncmerge.js': 29, 'js/extras.js': 27, 'js/midias.js': 26};
+  assert.match(html, /Versão do Hub: 2026\.12\.14-40/, 'versao -40 no index (Diagnostico le daqui)');
+  assert.doesNotMatch(html, /2026\.12\.14-39/);
+  const base38 = {'js/firebase.js': 52, 'js/concluidas.js': 31,
+    'js/conquistas.js': 36, 'js/syncmerge.js': 30, 'js/ids.js': 9};
   const refs = {};
   for (const m of html.matchAll(/['"](js\/[^"'?]+|css\/[^"'?]+)\?v=(\d+)['"]/g)) refs[m[1]] = Number(m[2]);
   for (const [arquivo, v38] of Object.entries(base38)) {
-    assert.ok(refs[arquivo] > v38, `${arquivo} ?v= subiu vs -38 (${refs[arquivo]} > ${v38})`);
+    assert.ok(refs[arquivo] > v38, `${arquivo} ?v= subiu vs -39 (${refs[arquivo]} > ${v38})`);
     assert.ok(sw.includes(`${arquivo}?v=${refs[arquivo]}`), `sw.js pre-cache sincronizado: ${arquivo}`);
   }
-  assert.match(sw, /hub-v46/, 'cache do SW novo vs -38');
-  assert.doesNotMatch(sw, /hub-v45/, 'cache antigo nao volta');
+  assert.match(sw, /hub-v47/, 'cache do SW novo vs -39');
+  assert.doesNotMatch(sw, /hub-v46/, 'cache antigo nao volta');
 });
 
 teste('R2-SCHEMA-1: array aninhado profundo nao gera nested array em nenhuma paridade/secao', () => {
@@ -9132,6 +9135,1934 @@ teste('AUD14-ADV: regressao adversarial proprias A-D (unavailable item, multicic
       assert.equal(ctx.ehPlatinadoConq(ctx.aplicarOverridesJogo('999', mapa)), true);
     }
   }
+});
+
+teste('AUD15-A: Classe A — loop, unavailable em conquista, principal null/carregados, orfaos e conquistas nao prontas', async () => {
+  const snapPrincipal = dados => ({exists: true, metadata: {fromCache: false, hasPendingWrites: false}, data: () => dados});
+  const snapPrincipalAusente = () => ({exists: false, metadata: {fromCache: false, hasPendingWrites: false}});
+  const snapColecao = (docs = []) => ({docs, docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}});
+  const docSnap = (id, dados) => ({id, data: () => structuredClone(dados)});
+  const principalSep = {escalaNotas: 10, esquema: 3, itensSeparados: true, conquistasSeparadas: true,
+    ordemNovos: ['g1'], ordemColecoes: [], colecoes: [], perfil: {}, fontes: {}, conquistas: {}, conquistasCfg: {}, syncMeta: {carimbos: {}}};
+  const itemG1 = {key: 'g1', id: 'g1', c: 'jogo', t: 'Game 1'};
+  const docItemG1 = {id: 'g1', ord: 0, novo: itemG1, edicao: {s: 'Jogando'}};
+  const conq10 = {n: 'Game 1', tot: 5, done: 3, ult: 100};
+  function timersFake() {
+    const timers = [];
+    let seq = 0;
+    return {
+      timers,
+      setTimeout: (fn, ms) => { const t = {id: ++seq, fn, ms, cancelado: false, executado: false}; timers.push(t); return t.id; },
+      clearTimeout: id => { const t = timers.find(x => x.id === id); if (t) t.cancelado = true; },
+      candidatosRetry: () => timers.filter(t => !t.cancelado && !t.executado && ![0, 800, 2000, 12000].includes(t.ms)),
+      async executarRetry() {
+        const t = this.candidatosRetry()[0];
+        assert.ok(t, 'retry automatico com backoff foi agendado');
+        t.executado = true;
+        t.fn();
+        await dormir(25);
+      },
+      async executarAgendados() {
+        for (const t of timers.filter(x => !x.cancelado && !x.executado && (x.ms === 800 || x.ms === 0))) {
+          t.executado = true;
+          t.fn();
+          await dormir(25);
+        }
+      }
+    };
+  }
+  function contextoFake(tf, hooks, comportamento = {}) {
+    const setsPrincipal = [];
+    const setsConq = [];
+    let batchCommits = 0;
+    const fakeDoc = {
+      set: async d => { setsPrincipal.push(structuredClone(d)); },
+      onSnapshot: (o, ok, err) => { hooks.doc = {ok, err}; return () => {}; },
+      collection: nome => ({
+        onSnapshot: (o, ok, err) => { hooks[nome] = {ok, err}; return () => {}; },
+        doc: id => ({
+          set: async d => {
+            if (nome === 'conquistas') {
+              setsConq.push({id, dados: structuredClone(d)});
+              if (comportamento.conqSet) await comportamento.conqSet(id, d);
+            } else if (comportamento.itemSet) await comportamento.itemSet(id, d);
+          },
+          delete: async () => {}
+        })
+      })
+    };
+    const ctx = criarContextoConquistas({
+      setTimeout: tf.setTimeout, clearTimeout: tf.clearTimeout,
+      navigator: {onLine: true}, confirm: () => true,
+      firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}},
+      ...(comportamento.extra || {})
+    });
+    ctx.__set({
+      fbDb: {
+        collection: () => ({doc: () => fakeDoc}),
+        batch: () => {
+          const ops = [];
+          return {
+            set: (ref, d) => ops.push([ref, d]),
+            delete: () => {},
+            commit: async () => { batchCommits++; if (comportamento.batchCommit) await comportamento.batchCommit(ops); }
+          };
+        }
+      },
+      novos: [structuredClone(itemG1)], edicoes: {g1: {s: 'Jogando'}}, capas: {}, colecoes: [], perfil: {}, configFontes: {},
+      conquistasSync: {'10': structuredClone(conq10)}
+    });
+    return {ctx, setsPrincipal, setsConq, batchCommits: () => batchCommits};
+  }
+
+  // 1a. Loop de conquistas: carregou, listener morre negado com principal
+  // separado. O hook de localStorage limita o loop do codigo original
+  // (vira o principal pra legado depois de muitas escritas) pra ele falhar
+  // por assercao, nao travar a suite.
+  {
+    const tf = timersFake();
+    const hooks = {};
+    const store = new Map();
+    let escritas = 0, ctxRef = null, virouLegado = false;
+    const localStorageHook = {
+      length: 0, key: () => null,
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => {
+        store.set(k, String(v));
+        escritas++;
+        if (ctxRef && escritas > 80 && !virouLegado) {
+          virouLegado = true;
+          ctxRef.__set({ultimoPrincipalRemoto: {...principalSep, conquistasSeparadas: false}});
+        }
+      },
+      removeItem: k => { store.delete(k); }
+    };
+    const {ctx, setsPrincipal} = contextoFake(tf, hooks, {extra: {store, localStorage: localStorageHook}});
+    ctxRef = ctx;
+    ctx.ligarSync('u_a15_loop_conq');
+    hooks.doc.ok(snapPrincipal(structuredClone(principalSep)));
+    hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+    hooks.conquistas.ok(snapColecao([docSnap('10', conq10)]));
+    hooks.conquistas.err({code: 'permission-denied', message: 'conq negado'});
+    escritas = 0;
+    ctx.__set({conquistasSync: {'10': {...conq10, done: 4, ult: 200}}});
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.equal(ctx.__get('conqSeparadas'), true, 'A15-1: negacao nao desmarca separado anunciado pelo principal');
+    assert.equal(setsPrincipal.filter(s => s.conquistasSeparadas === false).length, 0,
+      'A15-1: nenhum set rebaixa conquistasSeparadas (sem loop de reenvio)');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-1: edicao bloqueada continua pendente');
+    assert.ok(escritas < 80, 'A15-1: enviarAgora nao entra em loop (escritas=' + escritas + ')');
+    // Negacao repetida + novo envio manual: continua bloqueado, sem loop.
+    hooks.conquistas.err({code: 'permission-denied', message: 'conq negado de novo'});
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.equal(setsPrincipal.length, 0, 'A15-1: negacao repetida nao grava principal');
+    assert.equal(ctx.__get('fbPendente'), true);
+    ctx.desligarSync();
+  }
+
+  // 1b. Variante itens do loop: principal anuncia itens separados, canal
+  // negado, flag local desligada e migracao em throttle.
+  {
+    const tf = timersFake();
+    const hooks = {};
+    const store = new Map();
+    let escritas = 0, ctxRef = null, virouLegado = false;
+    const localStorageHook = {
+      length: 0, key: () => null,
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => {
+        store.set(k, String(v));
+        escritas++;
+        if (ctxRef && escritas > 80 && !virouLegado) {
+          virouLegado = true;
+          ctxRef.__set({ultimoPrincipalRemoto: {...principalSep, itensSeparados: false, conquistasSeparadas: false}});
+        }
+      },
+      removeItem: k => { store.delete(k); }
+    };
+    const {ctx, setsPrincipal} = contextoFake(tf, hooks, {extra: {store, localStorage: localStorageHook}});
+    ctxRef = ctx;
+    ctx.ligarSync('u_a15_loop_itens');
+    hooks.doc.ok(snapPrincipal(structuredClone(principalSep)));
+    hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+    hooks.conquistas.ok(snapColecao([docSnap('10', conq10)]));
+    hooks.itens.err({code: 'permission-denied', message: 'itens negado'});
+    ctx.__set({itensSeparados: false, itensMigracaoUltimaTentativa: Date.now(),
+      edicoes: {g1: {s: 'Zerado'}}});
+    escritas = 0;
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.equal(ctx.__get('itensSeparados'), true, 'A15-1b: flag adota o separado anunciado');
+    assert.equal(setsPrincipal.filter(s => s.itensSeparados === false).length, 0,
+      'A15-1b: nenhum set legado sobre principal separado (sem loop)');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-1b: pendente preservado');
+    assert.ok(escritas < 80, 'A15-1b: sem loop (escritas=' + escritas + ')');
+    ctx.desligarSync();
+  }
+
+  // 2. unavailable numa op de conquista: pendente preservado, retry
+  // automatico com backoff e teto, online destrava e escoa.
+  {
+    const tf = timersFake();
+    const hooks = {};
+    let falharConq = true, tentativasConq = 0;
+    const {ctx, setsPrincipal, setsConq} = contextoFake(tf, hooks, {
+      conqSet: async () => {
+        tentativasConq++;
+        if (falharConq) throw Object.assign(new Error('unavailable'), {code: 'unavailable'});
+      }
+    });
+    ctx.ligarSync('u_a15_unavail_conq');
+    hooks.doc.ok(snapPrincipal(structuredClone(principalSep)));
+    hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+    hooks.conquistas.ok(snapColecao([docSnap('10', conq10)]));
+    ctx.__set({conquistasSync: {'10': {...conq10, done: 4, ult: 200}}});
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.ok(setsPrincipal.some(s => s.conquistasSeparadas === true), 'A15-2: principal gravou separado');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-2: op unavailable preserva fbPendente');
+    assert.match(ctx.__get('syncUltimoErro'), /Conquistas/, 'A15-2: sinal do erro fica visivel');
+    let retries = 0;
+    while (tf.candidatosRetry().length && retries < 10) {
+      retries++;
+      await tf.executarRetry();
+    }
+    assert.ok(retries >= 2, 'A15-2: retry automatico ja online tentou de novo (' + retries + ')');
+    assert.ok(tentativasConq <= 7, 'A15-2: retry tem teto, nao loop (tentativas=' + tentativasConq + ')');
+    assert.equal(tf.candidatosRetry().length, 0, 'A15-2: apos o teto para de agendar');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-2: pendente sobrevive ao teto do retry');
+    falharConq = false;
+    const antes = setsConq.length;
+    ctx.tratarVoltaOnlineFb();
+    // Se religou, os snapshots da nova sessao chegam e escoam o pendente.
+    hooks.doc.ok(snapPrincipal(structuredClone(principalSep)));
+    hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+    hooks.conquistas.ok(snapColecao([docSnap('10', conq10)]));
+    await dormir(30);
+    await tf.executarAgendados();
+    await dormir(30);
+    assert.ok(setsConq.length > antes, 'A15-2: voltar online reenvia a conquista pendente');
+    assert.equal(ctx.__get('fbPendente'), false, 'A15-2: sucesso limpa o pendente');
+    ctx.desligarSync();
+  }
+
+  // 3a. Principal some (null) depois de carregar + negacao: nao rebaixa.
+  {
+    const tf = timersFake();
+    const hooks = {};
+    const {ctx, setsPrincipal} = contextoFake(tf, hooks, {});
+    ctx.ligarSync('u_a15_null_conq');
+    hooks.doc.ok(snapPrincipal(structuredClone(principalSep)));
+    hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+    hooks.conquistas.ok(snapColecao([docSnap('10', conq10)]));
+    hooks.conquistas.err({code: 'permission-denied', message: 'negado'});
+    hooks.doc.ok(snapPrincipalAusente());
+    await dormir(30);
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.equal(setsPrincipal.filter(s => s.conquistasSeparadas === false).length, 0,
+      'A15-3a: principal null + carregados + negacao nao cria inline sobre orfaos');
+    assert.equal(ctx.__get('conqSeparadas'), true, 'A15-3a: separado nao desmarcado');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-3a: pendente preservado');
+    ctx.desligarSync();
+  }
+
+  // 3b. Negacao entre lotes da migracao de itens com principal null e
+  // itens ja carregados: lote 1 sobe, lote 2 nega, nada de legado parcial.
+  {
+    const tf = timersFake();
+    const ctx = criarContextoConquistas({
+      setTimeout: tf.setTimeout, clearTimeout: tf.clearTimeout,
+      navigator: {onLine: true}, confirm: () => true,
+      firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+    });
+    const setsPrincipal = [];
+    let lotes = 0;
+    const novos600 = Array.from({length: 600}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'J' + i}));
+    ctx.__set({
+      fbDb: {batch: () => ({
+        set: () => {}, delete: () => {},
+        commit: async () => {
+          lotes++;
+          if (lotes === 2) throw Object.assign(new Error('negado'), {code: 'permission-denied'});
+        }
+      })},
+      fbDocRef: {set: async d => { setsPrincipal.push(structuredClone(d)); }},
+      fbDocPronto: true, fbUidAtual: 'u_a15_lotes',
+      fbItensCol: {doc: id => ({set: async () => {}, delete: async () => {}})},
+      fbItensPronto: true, itensCarregadosRemoto: true, itensSeparados: false,
+      fbConqPronto: true, conqSeparadas: false,
+      ultimoPrincipalRemoto: null, syncBase: null, syncUltimoLocal: null,
+      novos: novos600, edicoes: {}, capas: {}, colecoes: [], perfil: {}, configFontes: {},
+      conquistasSync: {}
+    });
+    ctx.enviarAgora();
+    await dormir(40);
+    assert.equal(lotes, 2, 'A15-3b: migracao tentou os dois lotes');
+    assert.equal(setsPrincipal.length, 0,
+      'A15-3b: negacao entre lotes nao cria legado parcial sobre orfaos');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-3b: pendente preservado');
+    assert.equal(ctx.__get('itensIndisponivel'), true, 'A15-3b: canal marcado indisponivel');
+    ctx.desligarSync();
+  }
+
+  // 3c. Negacao entre ops da migracao de conquistas com principal null.
+  {
+    const tf = timersFake();
+    const ctx = criarContextoConquistas({
+      setTimeout: tf.setTimeout, clearTimeout: tf.clearTimeout,
+      navigator: {onLine: true}, confirm: () => true,
+      firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+    });
+    const setsPrincipal = [];
+    let opsConq = 0;
+    ctx.__set({
+      fbDb: {batch: () => ({set: () => {}, delete: () => {}, commit: async () => {}})},
+      fbDocRef: {set: async d => { setsPrincipal.push(structuredClone(d)); }},
+      fbDocPronto: true, fbUidAtual: 'u_a15_ops_conq',
+      fbConqCol: {doc: id => ({
+        set: async () => {
+          opsConq++;
+          if (opsConq === 2) throw Object.assign(new Error('negado'), {code: 'permission-denied'});
+        },
+        delete: async () => {}
+      })},
+      fbItensCol: {doc: id => ({set: async () => {}, delete: async () => {}})},
+      fbItensPronto: true, itensSeparados: true,
+      ultimoPrincipalRemoto: null, syncBase: null, syncUltimoLocal: null,
+      novos: [structuredClone(itemG1)], edicoes: {}, capas: {}, colecoes: [], perfil: {}, configFontes: {},
+      conquistasSync: {'10': structuredClone(conq10), '20': {n: 'Outro', tot: 3, done: 1, ult: 50}}
+    });
+    ctx.tentarMigrarConquistasSeparadas();
+    await dormir(30);
+    assert.equal(ctx.__get('conqIndisponivel'), true, 'A15-3c: negacao na migracao marca canal indisponivel');
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.equal(setsPrincipal.length, 0,
+      'A15-3c: negacao entre ops nao cria inline sobre orfaos');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-3c: pendente preservado');
+    ctx.desligarSync();
+  }
+
+  // 4a. Principal inexistente + itens negado sem base/marcador: nao cria
+  // legado; com regras ok (canal vazio confirmado) aparelho novo cria.
+  {
+    const tf = timersFake();
+    const hooks = {};
+    const {ctx, setsPrincipal} = contextoFake(tf, hooks, {});
+    ctx.ligarSync('u_a15_orfaos_itens');
+    hooks.doc.ok(snapPrincipalAusente());
+    hooks.conquistas.ok(snapColecao([]));
+    hooks.itens.err({code: 'permission-denied', message: 'itens negado'});
+    await dormir(30);
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.equal(setsPrincipal.length, 0,
+      'A15-4a: itens negado sem base nao cria legado sobre possiveis orfaos (negado nao e vazio)');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-4a: pendente preservado');
+    // Regras corrigidas + online: religa, canais vazios confirmados, cria.
+    ctx.tratarVoltaOnlineFb();
+    hooks.doc.ok(snapPrincipalAusente());
+    hooks.itens.ok(snapColecao([]));
+    hooks.conquistas.ok(snapColecao([]));
+    await dormir(40);
+    await tf.executarAgendados();
+    assert.ok(setsPrincipal.length >= 1, 'A15-4a: aparelho novo legitimo com regras ok cria o principal');
+    assert.equal(ctx.__get('fbPendente'), false, 'A15-4a: criacao limpa o pendente');
+    ctx.desligarSync();
+  }
+
+  // 4b. Principal inexistente + conquistas negadas: nao cria inline;
+  // canal de conquistas ainda sem resposta tambem segura a criacao.
+  {
+    const tf = timersFake();
+    const hooks = {};
+    const {ctx, setsPrincipal} = contextoFake(tf, hooks, {});
+    ctx.ligarSync('u_a15_orfaos_conq');
+    hooks.doc.ok(snapPrincipalAusente());
+    hooks.itens.ok(snapColecao([]));
+    await dormir(30);
+    assert.equal(setsPrincipal.length, 0,
+      'A15-4b: sem resposta do canal de conquistas nao cria principal sobre possiveis orfaos');
+    hooks.conquistas.err({code: 'permission-denied', message: 'conq negado'});
+    await dormir(30);
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.equal(setsPrincipal.length, 0, 'A15-4b: conquistas negadas nao criam inline sobre orfaos');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-4b: pendente preservado');
+    ctx.tratarVoltaOnlineFb();
+    hooks.doc.ok(snapPrincipalAusente());
+    hooks.itens.ok(snapColecao([]));
+    hooks.conquistas.ok(snapColecao([]));
+    await dormir(40);
+    await tf.executarAgendados();
+    assert.ok(setsPrincipal.length >= 1, 'A15-4b: canais vazios confirmados criam o principal');
+    ctx.desligarSync();
+  }
+
+  // 5. Conquistas separadas nao prontas: nao anuncia sem gravar, pendente
+  // e sinal ficam; negacao depois nao prende sem sinal; online escoa.
+  {
+    const tf = timersFake();
+    const hooks = {};
+    const {ctx, setsPrincipal, setsConq} = contextoFake(tf, hooks, {});
+    ctx.ligarSync('u_a15_conq_nao_pronta');
+    hooks.doc.ok(snapPrincipal(structuredClone(principalSep)));
+    hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+    ctx.__set({conquistasSync: {'10': {...conq10, done: 4, ult: 200}}});
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.equal(setsPrincipal.length, 0,
+      'A15-5: nao anuncia conquistasSeparadas sem gravar o documento');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-5: pendente preservado aguardando o canal');
+    hooks.conquistas.err({code: 'permission-denied', message: 'conq negado'});
+    await dormir(30);
+    assert.equal(setsPrincipal.length, 0, 'A15-5: negacao nao grava principal rebaixado');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-5: edicao nao some na negacao');
+    assert.match(ctx.__get('syncUltimoErro'), /Conquistas separadas sem permissão/,
+      'A15-5: sinal visivel do bloqueio');
+    assert.equal(ctx.__get('conqSeparadas'), true, 'A15-5: separado nao desmarcado');
+    ctx.tratarVoltaOnlineFb();
+    hooks.doc.ok(snapPrincipal(structuredClone(principalSep)));
+    hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+    hooks.conquistas.ok(snapColecao([docSnap('10', conq10)]));
+    await dormir(40);
+    await tf.executarAgendados();
+    assert.ok(setsConq.some(s => s.dados && s.dados.done === 4),
+      'A15-5: online grava o documento de conquista pendente');
+    assert.ok(setsPrincipal.some(s => s.conquistasSeparadas === true),
+      'A15-5: principal anuncia separado depois de gravar');
+    assert.equal(ctx.__get('fbPendente'), false, 'A15-5: sucesso limpa o pendente');
+    ctx.desligarSync();
+  }
+});
+
+teste('AUD15-A2: Classe A — migracoes com retry, pendente em guarda/persistencia, sessao/conta, migracao velha e cruzamentos', async () => {
+  const snapPrincipal = dados => ({exists: true, metadata: {fromCache: false, hasPendingWrites: false}, data: () => dados});
+  const snapColecao = (docs = []) => ({docs, docChanges: () => [], metadata: {fromCache: false, hasPendingWrites: false}});
+  const docSnap = (id, dados) => ({id, data: () => structuredClone(dados)});
+  const principalLegado = {escalaNotas: 10, esquema: 2, itensSeparados: false, conquistasSeparadas: false,
+    novos: [], edicoes: {}, capas: {}, colecoes: [], perfil: {}, fontes: {}, conquistas: {}, conquistasCfg: {}, syncMeta: {carimbos: {}}};
+  const principalSep = {escalaNotas: 10, esquema: 3, itensSeparados: true, conquistasSeparadas: true,
+    ordemNovos: ['g1'], ordemColecoes: [], colecoes: [], perfil: {}, fontes: {}, conquistas: {}, conquistasCfg: {}, syncMeta: {carimbos: {}}};
+  const itemG1 = {key: 'g1', id: 'g1', c: 'jogo', t: 'Game 1'};
+  const docItemG1 = {id: 'g1', ord: 0, novo: itemG1, edicao: {s: 'Jogando'}};
+  const conq10 = {n: 'Game 1', tot: 5, done: 3, ult: 100};
+  function timersFake() {
+    const timers = [];
+    let seq = 0;
+    return {
+      timers,
+      setTimeout: (fn, ms) => { const t = {id: ++seq, fn, ms, cancelado: false, executado: false}; timers.push(t); return t.id; },
+      clearTimeout: id => { const t = timers.find(x => x.id === id); if (t) t.cancelado = true; },
+      candidatosRetry: () => timers.filter(t => !t.cancelado && !t.executado && ![0, 800, 2000, 12000].includes(t.ms)),
+      async executarRetry() {
+        const t = this.candidatosRetry()[0];
+        assert.ok(t, 'retry automatico com backoff foi agendado');
+        t.executado = true;
+        t.fn();
+        await dormir(30);
+      },
+      async executarAgendados() {
+        for (const t of timers.filter(x => !x.cancelado && !x.executado && (x.ms === 800 || x.ms === 0))) {
+          t.executado = true;
+          t.fn();
+          await dormir(30);
+        }
+      }
+    };
+  }
+  function contextoFake(tf, hooks, comportamento = {}) {
+    const setsPrincipal = [];
+    const setsConq = [];
+    const fakeDoc = {
+      set: async d => {
+        if (comportamento.principalSet) await comportamento.principalSet(d);
+        setsPrincipal.push(structuredClone(d));
+      },
+      onSnapshot: (o, ok, err) => { hooks.doc = {ok, err}; return () => {}; },
+      collection: nome => ({
+        onSnapshot: (o, ok, err) => { hooks[nome] = {ok, err}; return () => {}; },
+        doc: id => ({
+          set: async d => {
+            if (nome === 'conquistas') {
+              setsConq.push({id, dados: structuredClone(d)});
+              if (comportamento.conqSet) await comportamento.conqSet(id, d);
+            } else if (comportamento.itemSet) await comportamento.itemSet(id, d);
+          },
+          delete: async () => {}
+        })
+      })
+    };
+    const ctx = criarContextoConquistas({
+      setTimeout: tf.setTimeout, clearTimeout: tf.clearTimeout,
+      navigator: {onLine: true}, confirm: comportamento.confirm || (() => true),
+      firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}},
+      ...(comportamento.extra || {})
+    });
+    ctx.__set({
+      fbDb: {
+        collection: () => ({doc: () => fakeDoc}),
+        batch: () => {
+          const ops = [];
+          return {
+            set: (ref, d) => ops.push([ref, d]),
+            delete: () => {},
+            commit: async () => { if (comportamento.batchCommit) await comportamento.batchCommit(ops); }
+          };
+        }
+      },
+      novos: [structuredClone(itemG1)], edicoes: {g1: {s: 'Jogando'}}, capas: {}, colecoes: [], perfil: {}, configFontes: {},
+      conquistasSync: {'10': structuredClone(conq10)}
+    });
+    return {ctx, setsPrincipal, setsConq};
+  }
+
+  // Migracao de conquistas unavailable: retry automatico e retry no online.
+  for (const modo of ['automatico', 'online']) {
+    const tf = timersFake();
+    const hooks = {};
+    let falharConq = true;
+    const {ctx, setsPrincipal} = contextoFake(tf, hooks, {
+      conqSet: async () => {
+        if (falharConq) throw Object.assign(new Error('unavailable'), {code: 'unavailable'});
+      }
+    });
+    ctx.ligarSync('u_a15_mig_conq_' + modo);
+    hooks.itens.ok(snapColecao([]));
+    hooks.conquistas.ok(snapColecao([]));
+    hooks.doc.ok(snapPrincipal(structuredClone(principalLegado)));
+    await dormir(40);
+    assert.equal(ctx.__get('conqSeparadas'), false, 'A15-M1 ' + modo + ': migracao falhou, segue inline');
+    falharConq = false;
+    if (modo === 'automatico') await tf.executarRetry();
+    else { ctx.tratarVoltaOnlineFb(); await dormir(40); }
+    assert.equal(ctx.__get('conqSeparadas'), true,
+      'A15-M1 ' + modo + ': migracao de conquistas tenta de novo e separa');
+    await tf.executarAgendados();
+    assert.ok(setsPrincipal.some(s => s.conquistasSeparadas === true),
+      'A15-M1 ' + modo + ': principal anuncia separado apos migrar');
+    ctx.desligarSync();
+  }
+
+  // Migracao de itens unavailable: legado sincroniza, migracao tenta de
+  // novo sozinha (sem esperar snapshot novo nem throttle de 30s).
+  {
+    const tf = timersFake();
+    const hooks = {};
+    let falharBatch = true;
+    const {ctx, setsPrincipal} = contextoFake(tf, hooks, {
+      batchCommit: async () => {
+        if (falharBatch) throw Object.assign(new Error('unavailable'), {code: 'unavailable'});
+      }
+    });
+    ctx.ligarSync('u_a15_mig_itens');
+    hooks.conquistas.ok(snapColecao([]));
+    hooks.itens.ok(snapColecao([]));
+    hooks.doc.ok(snapPrincipal(structuredClone(principalLegado)));
+    await dormir(40);
+    await tf.executarAgendados();
+    assert.ok(setsPrincipal.some(s => Array.isArray(s.novos) && s.novos.length === 1),
+      'A15-M2: legado sincronizou enquanto a migracao falhava');
+    assert.equal(ctx.__get('itensSeparados'), false);
+    falharBatch = false;
+    await tf.executarRetry();
+    assert.equal(ctx.__get('itensSeparados'), true, 'A15-M2: migracao de itens tenta de novo e separa');
+    await tf.executarAgendados();
+    assert.ok(setsPrincipal.some(s => s.itensSeparados === true),
+      'A15-M2: principal anuncia itens separados apos migrar');
+    ctx.desligarSync();
+  }
+
+  // Pendente em guarda bloqueada: recusar o destrave nao apaga o pendente.
+  {
+    const tf = timersFake();
+    const base10 = {
+      novos: Array.from({length: 10}, (_, i) => ({key: 'k' + i, id: 'k' + i, c: 'jogo', t: 'J' + i})),
+      edicoes: {}, capas: {}, colecoes: [], perfil: {}, fontes: {}
+    };
+    const ctx = criarContextoConquistas({
+      setTimeout: tf.setTimeout, clearTimeout: tf.clearTimeout,
+      navigator: {onLine: true}, confirm: () => false,
+      firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}}
+    });
+    const setsPrincipal = [];
+    ctx.__set({
+      fbDb: {batch: () => ({set: () => {}, delete: () => {}, commit: async () => {}})},
+      fbDocRef: {set: async d => { setsPrincipal.push(structuredClone(d)); }},
+      fbDocPronto: true, fbUidAtual: 'u_a15_guarda',
+      fbItensCol: {doc: id => ({set: async () => {}, delete: async () => {}})},
+      fbItensPronto: true, itensSeparados: false, fbConqPronto: true, conqSeparadas: false,
+      ultimoPrincipalRemoto: structuredClone(principalLegado),
+      syncBase: structuredClone(base10), syncUltimoLocal: structuredClone(base10),
+      novos: [], edicoes: {}, capas: {}, colecoes: [], perfil: {}, configFontes: {},
+      conquistasSync: {}
+    });
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.equal(setsPrincipal.length, 0, 'A15-P1: guarda bloqueou o envio');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-P1: guarda bloqueada preserva fbPendente');
+    ctx.desligarSync();
+  }
+
+  // Pendente em falha de persistencia (dados locais e estado de sync).
+  for (const modo of ['dados', 'sync']) {
+    const tf = timersFake();
+    const hooks = {};
+    const extra = modo === 'dados'
+      ? {chavesNaoPersistidas: () => ['ed'], gravarJSON: () => false}
+      : {gravarVariosRawLocal: () => false};
+    const {ctx, setsPrincipal} = contextoFake(tf, hooks, {extra});
+    ctx.__set({
+      fbDocRef: {set: async d => { setsPrincipal.push(structuredClone(d)); }},
+      fbDocPronto: true, fbUidAtual: 'u_a15_persist_' + modo,
+      fbItensCol: {doc: id => ({set: async () => {}, delete: async () => {}})},
+      fbItensPronto: true, itensSeparados: false, fbConqPronto: true, conqSeparadas: false,
+      ultimoPrincipalRemoto: structuredClone(principalLegado),
+      syncBase: null, syncUltimoLocal: null
+    });
+    ctx.enviarAgora();
+    await dormir(30);
+    assert.equal(ctx.__get('fbPendente'), true,
+      'A15-P2 ' + modo + ': falha de persistencia preserva fbPendente');
+    assert.ok(tf.candidatosRetry().length >= 1,
+      'A15-P2 ' + modo + ': retry automatico agendado apos falha de persistencia');
+    ctx.desligarSync();
+  }
+
+  // Pendente ligado ao dono: sobrevive a desligar/religar do mesmo uid e
+  // ao retry de listener, mas nao vaza pra outra conta.
+  {
+    const tf = timersFake();
+    const hooks = {};
+    const {ctx} = contextoFake(tf, hooks, {});
+    ctx.ligarSync('u_a15_dono');
+    hooks.doc.ok(snapPrincipal(structuredClone(principalLegado)));
+    hooks.itens.ok(snapColecao([]));
+    hooks.conquistas.ok(snapColecao([]));
+    await dormir(30);
+    ctx.agendarEnvio();
+    assert.equal(ctx.__get('fbPendente'), true);
+    ctx.desligarSync();
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-S1: desligar nao apaga pendente do dono');
+    ctx.ligarSync('u_a15_dono');
+    assert.equal(ctx.__get('fbPendente'), true, 'A15-S1: religar mesmo uid mantem pendente');
+    ctx.desligarSync();
+
+    const tf2 = timersFake();
+    const hooks2 = {};
+    const c2 = contextoFake(tf2, hooks2, {});
+    c2.ctx.ligarSync('contaA_a15');
+    hooks2.doc.ok(snapPrincipal(structuredClone(principalLegado)));
+    hooks2.itens.ok(snapColecao([]));
+    hooks2.conquistas.ok(snapColecao([]));
+    await dormir(30);
+    c2.ctx.agendarEnvio();
+    assert.equal(c2.ctx.__get('fbPendente'), true);
+    c2.ctx.__store.delete('hub-sync-uid-v1');
+    c2.ctx.ligarSync('contaB_a15', {preservarPendente: true});
+    assert.equal(c2.ctx.__get('fbPendente'), false,
+      'A15-S1: pendente nao vaza pra sessao de outra conta');
+    c2.ctx.desligarSync();
+
+    const tf3 = timersFake();
+    const hooks3 = {};
+    const c3 = contextoFake(tf3, hooks3, {});
+    c3.ctx.ligarSync('u_a15_retry_listener');
+    hooks3.doc.ok(snapPrincipal(structuredClone(principalLegado)));
+    hooks3.itens.ok(snapColecao([]));
+    hooks3.conquistas.ok(snapColecao([]));
+    await dormir(30);
+    c3.ctx.agendarEnvio();
+    hooks3.doc.err({code: 'unavailable', message: 'transitorio'});
+    const retryListener = tf3.timers.find(t => !t.cancelado && !t.executado && t.ms === 5000);
+    assert.ok(retryListener, 'A15-S1: retry de listener agendado');
+    retryListener.executado = true;
+    retryListener.fn();
+    assert.equal(c3.ctx.__get('fbPendente'), true,
+      'A15-S1: religar por retry nao apaga o pendente');
+    c3.ctx.desligarSync();
+  }
+
+  // Migracao velha terminando depois nao limpa a flag da sessao nova.
+  {
+    const tf = timersFake();
+    const hooks = {};
+    const {ctx} = contextoFake(tf, hooks, {});
+    let resolverSetConq = null;
+    ctx.__set({
+      fbDocRef: {set: async () => {}},
+      fbDocPronto: true, fbUidAtual: 'u_a15_mig_velha',
+      fbConqCol: {doc: id => ({
+        set: () => new Promise(r => { resolverSetConq = r; }),
+        delete: async () => {}
+      })},
+      ultimoPrincipalRemoto: structuredClone(principalLegado)
+    });
+    ctx.tentarMigrarConquistasSeparadas();
+    await dormir(10);
+    assert.ok(resolverSetConq, 'A15-S2: migracao antiga em voo');
+    ctx.ligarSync('u_a15_mig_velha');
+    ctx.__set({conqMigracaoTentada: true});
+    resolverSetConq();
+    await dormir(30);
+    assert.equal(ctx.__get('conqMigracaoTentada'), true,
+      'A15-S2: migracao velha nao limpa flag da sessao nova');
+    assert.equal(ctx.__get('conqSeparadas'), false,
+      'A15-S2: migracao velha nao marca separado na sessao nova');
+    ctx.desligarSync();
+  }
+
+  // Fallback legitimo preservado: principal explicitamente legado +
+  // canais negados sem evidencia de separado = legado/inline integro.
+  {
+    const tf = timersFake();
+    const hooks = {};
+    const negado = async () => { throw Object.assign(new Error('negado'), {code: 'permission-denied'}); };
+    const {ctx, setsPrincipal} = contextoFake(tf, hooks, {
+      conqSet: negado, batchCommit: negado
+    });
+    ctx.ligarSync('u_a15_fallback_legit');
+    hooks.itens.err({code: 'permission-denied', message: 'itens negado'});
+    hooks.conquistas.err({code: 'permission-denied', message: 'conq negado'});
+    hooks.doc.ok(snapPrincipal(structuredClone(principalLegado)));
+    await dormir(40);
+    ctx.enviarAgora();
+    await dormir(40);
+    const legado = setsPrincipal.find(s => Array.isArray(s.novos) && s.novos.length === 1);
+    assert.ok(legado, 'A15-L1: fallback legado envia a biblioteca completa');
+    assert.equal(legado.conquistasSeparadas, false, 'A15-L1: conquistas inline no fallback legitimo');
+    assert.ok(legado.conquistas && legado.conquistas['10'], 'A15-L1: conquista viaja inline');
+    assert.equal(ctx.__get('fbPendente'), false, 'A15-L1: fallback legitimo limpa o pendente');
+    ctx.desligarSync();
+  }
+
+  // Cruzamentos de ordem (conquistas): nenhuma ordem rebaixa separado
+  // com evidencia; legado explicito sem evidencia e o unico fallback.
+  {
+    const cenarios = [
+      ['sep+carregou+negou', 'sep', true, true],
+      ['negou+sep', 'sep', false, true],
+      ['carregou+negou+null', 'null', true, true],
+      ['legado+carregou+negou', 'legado', true, true]
+    ];
+    for (const [nome, tipoPrincipal, carregou, bloqueia] of cenarios) {
+      const tf = timersFake();
+      const hooks = {};
+      const store = new Map();
+      let escritas = 0, ctxRef = null, virouLegado = false;
+      const localStorageHook = {
+        length: 0, key: () => null,
+        getItem: k => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => {
+          store.set(k, String(v));
+          escritas++;
+          if (ctxRef && escritas > 80 && !virouLegado) {
+            virouLegado = true;
+            ctxRef.__set({ultimoPrincipalRemoto: structuredClone(principalLegado)});
+          }
+        },
+        removeItem: k => { store.delete(k); }
+      };
+      const {ctx, setsPrincipal} = contextoFake(tf, hooks, {extra: {store, localStorage: localStorageHook}});
+      ctxRef = ctx;
+      ctx.ligarSync('u_a15_cruz_conq_' + nome);
+      const principal = tipoPrincipal === 'sep' ? principalSep : principalLegado;
+      if (nome === 'negou+sep') {
+        hooks.conquistas.err({code: 'permission-denied', message: 'negado'});
+        hooks.doc.ok(snapPrincipal(structuredClone(principal)));
+        hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+      } else if (nome === 'carregou+negou+null') {
+        hooks.doc.ok(snapPrincipal(structuredClone(principalSep)));
+        hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+        hooks.conquistas.ok(snapColecao([docSnap('10', conq10)]));
+        hooks.conquistas.err({code: 'permission-denied', message: 'negado'});
+        hooks.doc.ok({exists: false, metadata: {fromCache: false, hasPendingWrites: false}});
+      } else {
+        hooks.doc.ok(snapPrincipal(structuredClone(principal)));
+        hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+        if (carregou) hooks.conquistas.ok(snapColecao([docSnap('10', conq10)]));
+        hooks.conquistas.err({code: 'permission-denied', message: 'negado'});
+      }
+      await dormir(30);
+      setsPrincipal.length = 0;
+      escritas = 0;
+      ctx.__set({conquistasSync: {'10': {...conq10, done: 4, ult: 200}}});
+      ctx.enviarAgora();
+      await dormir(30);
+      if (bloqueia) {
+        assert.equal(setsPrincipal.filter(s => s.conquistasSeparadas === false).length, 0,
+          'A15-X conq ' + nome + ': nenhum set rebaixa');
+        assert.equal(ctx.__get('fbPendente'), true, 'A15-X conq ' + nome + ': pendente preservado');
+        assert.ok(escritas < 80, 'A15-X conq ' + nome + ': sem loop');
+      }
+      ctx.desligarSync();
+    }
+  }
+
+  // Cruzamentos de ordem (itens): idem, com escrita de lote negada.
+  {
+    const cenarios = [
+      ['sep+carregou+negou', 'sep'],
+      ['negou+sep', 'sep'],
+      ['carregou+negou+null', 'null'],
+      ['legado+carregou+negou', 'legado']
+    ];
+    for (const [nome, tipoPrincipal] of cenarios) {
+      const tf = timersFake();
+      const hooks = {};
+      const negado = async () => { throw Object.assign(new Error('negado'), {code: 'permission-denied'}); };
+      const {ctx, setsPrincipal} = contextoFake(tf, hooks, {batchCommit: negado});
+      ctx.__set({conquistasSync: {}});
+      ctx.ligarSync('u_a15_cruz_itens_' + nome);
+      const principal = tipoPrincipal === 'sep'
+        ? {...principalSep, conquistasSeparadas: false}
+        : principalLegado;
+      if (nome === 'negou+sep') {
+        hooks.itens.err({code: 'permission-denied', message: 'negado'});
+        hooks.doc.ok(snapPrincipal(structuredClone(principal)));
+        hooks.conquistas.ok(snapColecao([]));
+      } else if (nome === 'carregou+negou+null') {
+        hooks.doc.ok(snapPrincipal(structuredClone({...principalSep, conquistasSeparadas: false})));
+        hooks.conquistas.ok(snapColecao([]));
+        hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+        hooks.itens.err({code: 'permission-denied', message: 'negado'});
+        hooks.doc.ok({exists: false, metadata: {fromCache: false, hasPendingWrites: false}});
+      } else {
+        hooks.doc.ok(snapPrincipal(structuredClone(principal)));
+        hooks.conquistas.ok(snapColecao([]));
+        hooks.itens.ok(snapColecao([docSnap('g1', docItemG1)]));
+        hooks.itens.err({code: 'permission-denied', message: 'negado'});
+      }
+      await dormir(30);
+      setsPrincipal.length = 0;
+      ctx.__set({edicoes: {g1: {s: 'Zerado'}}});
+      ctx.enviarAgora();
+      await dormir(30);
+      assert.equal(setsPrincipal.filter(s => s.itensSeparados === false || Array.isArray(s.novos)).length, 0,
+        'A15-X itens ' + nome + ': nenhum set legado rebaixa');
+      assert.equal(ctx.__get('fbPendente'), true, 'A15-X itens ' + nome + ': pendente preservado');
+      ctx.desligarSync();
+    }
+  }
+});
+
+/* AUD15-B: guarda/salami — combinado de campos, destrave do combinado,
+   acumulador obsoleto, lado legitimo x corrupto, prova de lote viajando,
+   import perfil/fontes/cfg antigo e zerados silenciosos. */
+function aud15Dados(n = 100){
+  return {
+    novos: Array.from({length: n}, (_, i) => ({key: 'i' + i, id: 'i' + i, c: 'jogo', t: 'J' + i})),
+    edicoes: Object.fromEntries(Array.from({length: n}, (_, i) => ['i' + i, {s: 'Na fila', statusEm: 1000}])),
+    capas: Object.fromEntries(Array.from({length: n}, (_, i) => ['i' + i, 'https://c/' + i + '.jpg'])),
+    colecoes: [{id: 'col1', nome: 'C', itens: Array.from({length: n}, (_, i) => 'i' + i)}],
+    perfil: {coresAbas: Object.fromEntries(Array.from({length: n}, (_, i) => ['k' + i, '#a' + i]))},
+    fontes: {ordem: Array.from({length: n}, (_, i) => 'f' + i),
+      on: Object.fromEntries(Array.from({length: n}, (_, i) => ['f' + i, true]))}
+  };
+}
+function aud15Cfg(n = 100){
+  return {ocultos: [], destravados: {}, travados: {}, destravadosId: {}, travadosId: {},
+    removidos: Object.fromEntries(Array.from({length: n}, (_, i) => ['app' + i, 5000 + i])),
+    banners: Object.fromEntries(Array.from({length: n}, (_, i) => ['app' + i, 'https://img/' + i + '.jpg']))};
+}
+
+teste('AUD15-B1: combinado de campos 49+49 (novos.t/edicoes.s/capas/colecoes.itens/perfil/fontes/cfg) alerta; 25+25 livre; multiciclo', () => {
+  const ctx = criarContextoConquistas();
+  const casos = [
+    ['novos', 't', d => { for (let i = 0; i < 49; i++) d.novos[i].t = 'L' + i; },
+      d => { for (let i = 49; i < 98; i++) d.novos[i].t = 'R' + i; }],
+    ['edicoes', 's', d => { for (let i = 0; i < 49; i++) d.edicoes['i' + i].s = ''; },
+      d => { for (let i = 49; i < 98; i++) d.edicoes['i' + i].s = 'Zerado'; }],
+    ['capas', '_capa', d => { for (let i = 0; i < 49; i++) d.capas['i' + i] = ''; },
+      d => { for (let i = 49; i < 98; i++) d.capas['i' + i] = 'https://x/' + i; }],
+    ['colecoes', 'itens', d => { d.colecoes[0].itens = d.colecoes[0].itens.slice(49); },
+      d => { d.colecoes[0].itens = [...d.colecoes[0].itens.slice(0, 49), ...d.colecoes[0].itens.slice(98)]; }],
+    ['perfil', 'coresAbas', d => { for (let i = 0; i < 49; i++) d.perfil.coresAbas['k' + i] = '#000'; },
+      d => { for (let i = 49; i < 98; i++) d.perfil.coresAbas['k' + i] = '#fff'; }],
+    ['fontes', 'on', d => { for (let i = 0; i < 49; i++) d.fontes.on['f' + i] = false; },
+      d => { for (let i = 49; i < 98; i++) d.fontes.on['f' + i] = false; }]
+  ];
+  for (const [secao, campo, mutL, mutR] of casos) {
+    const base = aud15Dados(), loc = structuredClone(base), rem = structuredClone(base);
+    mutL(loc); mutR(rem);
+    const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), loc, rem, {picos: {}});
+    assert.ok(g.alertas.some(a => a.secao === secao && a.combinado && String(a.campo || '').includes(campo)),
+      `B1 ${secao}.${campo} 49+49 disjuntos alerta combinado: ` + JSON.stringify(g.alertas));
+    assert.ok(g.restaurarCampos.filter(rc => rc.secao === secao).length >= 1,
+      `B1 ${secao}.${campo} combinado restaura caminhos da base`);
+  }
+  // cfg-valores (banners) 49+49
+  {
+    const base = aud15Dados(), cfgB = aud15Cfg(), cfgL = structuredClone(cfgB), cfgR = structuredClone(cfgB);
+    for (let i = 0; i < 49; i++) cfgL.banners['app' + i] = '';
+    for (let i = 49; i < 98; i++) cfgR.banners['app' + i] = '';
+    const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), structuredClone(base), structuredClone(base),
+      {baseCfg: cfgB, localCfg: cfgL, remotoCfg: cfgR, picos: {}});
+    assert.ok(g.alertas.some(a => a.secao === 'conquistasCfg.banners' && a.combinado),
+      'B1 banners valores 49+49 alerta combinado: ' + JSON.stringify(g.alertas));
+  }
+  // 25+25 livre (sem falso positivo)
+  {
+    const base = aud15Dados(), loc = structuredClone(base), rem = structuredClone(base);
+    for (let i = 0; i < 25; i++) loc.novos[i].t = 'L' + i;
+    for (let i = 25; i < 50; i++) rem.novos[i].t = 'R' + i;
+    const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), loc, rem, {picos: {}});
+    assert.equal(g.alertas.filter(a => a.secao === 'novos').length, 0, 'B1 25+25 renomeios livre');
+  }
+  // Multiciclo combinado de campos: 20+20, base avanca pro remoto, mais 20+20 = 80/100 alerta
+  {
+    const base = aud15Dados();
+    const loc1 = structuredClone(base), rem1 = structuredClone(base);
+    for (let i = 0; i < 20; i++) loc1.novos[i].t = 'L' + i;
+    for (let i = 20; i < 40; i++) rem1.novos[i].t = 'R' + i;
+    const g1 = ctx.aplicarGuardaEncolhimento(structuredClone(base), loc1, rem1, {picos: {}});
+    assert.equal(g1.alertas.filter(a => a.secao === 'novos').length, 0, 'B1 ciclo1 20+20 livre');
+    const base2 = structuredClone(rem1);
+    const loc2 = structuredClone(loc1), rem2 = structuredClone(rem1);
+    for (let i = 40; i < 60; i++) loc2.novos[i].t = 'L' + i;
+    for (let i = 60; i < 80; i++) rem2.novos[i].t = 'R' + i;
+    const g2 = ctx.aplicarGuardaEncolhimento(base2, loc2, rem2, {picos: g1.picos});
+    assert.ok(g2.alertas.some(a => a.secao === 'novos' && a.combinado),
+      'B1 multiciclo 20+20 + 20+20 alerta combinado: ' + JSON.stringify(g2.alertas));
+  }
+});
+
+teste('AUD15-B2: destrave do combinado nos dois aparelhos (confirmar aceita e viaja; recusar protege sem repetir prompt)', () => {
+  const base = aud15Dados();
+  const loc = structuredClone(base); loc.novos = base.novos.slice(38);
+  loc.edicoes = Object.fromEntries(Object.entries(base.edicoes).slice(38));
+  loc.capas = Object.fromEntries(Object.entries(base.capas).slice(38));
+  const rem = structuredClone(base); rem.novos = [...base.novos.slice(0, 38), ...base.novos.slice(76)];
+  rem.edicoes = Object.fromEntries([...Object.entries(base.edicoes).slice(0, 38), ...Object.entries(base.edicoes).slice(76)]);
+  rem.capas = Object.fromEntries([...Object.entries(base.capas).slice(0, 38), ...Object.entries(base.capas).slice(76)]);
+  const carL = {}, carR = {};
+  for (let i = 0; i < 38; i++) carL['novos|i' + i + '|__excluido'] = 50000;
+  for (let i = 38; i < 76; i++) carR['novos|i' + i + '|__excluido'] = 60000;
+  let prompts = 0;
+  const ctxB = criarContextoConquistas({confirm: () => { prompts++; return true; }});
+  ctxB.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(loc),
+    novos: structuredClone(loc.novos), edicoes: structuredClone(loc.edicoes), capas: structuredClone(loc.capas),
+    colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil), configFontes: structuredClone(base.fontes),
+    syncCarimbos: {...carL}, syncConflitos: [], syncUltimoErro: ''});
+  ctxB.aplicarRemoto({escalaNotas: 10, ...structuredClone(rem), syncMeta: {carimbos: {...carR}}});
+  assert.equal(prompts, 1, 'B2 combinado pede destrave uma vez no recebimento');
+  assert.equal(ctxB.__get('novos').length, 24, 'B2 destrave confirmado aceita 38+38 (restam 24, sem ressuscitar 100)');
+  const carB = ctxB.__get('syncCarimbos');
+  assert.ok(Number(carB['guarda|novos|__destrave']) > 0, 'B2 marcador do destrave combinado cunhado pra viajar');
+  // Outro aparelho (apagou o outro lado): recebe 24 + marcador/tombstones, sem prompt e sem loop
+  const dadosB = ctxB.dadosLocaisSync();
+  const ctxC = criarContextoConquistas({confirm: () => { throw new Error('B2 outro aparelho nao pede destrave de novo'); }});
+  ctxC.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(rem),
+    novos: structuredClone(rem.novos), edicoes: structuredClone(rem.edicoes), capas: structuredClone(rem.capas),
+    colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil), configFontes: structuredClone(base.fontes),
+    syncCarimbos: {...carR}, syncConflitos: [], syncUltimoErro: ''});
+  ctxC.aplicarRemoto({escalaNotas: 10, ...dadosB, syncMeta: {carimbos: {...carB}}});
+  assert.equal(ctxC.__get('novos').length, 24, 'B2 outro aparelho converge em 24 sem ressuscitar');
+  // Recusar: protege (ressuscita) e nao repete o prompt pro mesmo estado
+  let promptsR = 0;
+  const ctxR = criarContextoConquistas({confirm: () => { promptsR++; return false; }});
+  ctxR.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(loc),
+    novos: structuredClone(loc.novos), edicoes: structuredClone(loc.edicoes), capas: structuredClone(loc.capas),
+    colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil), configFontes: structuredClone(base.fontes),
+    syncCarimbos: {...carL}, syncConflitos: [], syncUltimoErro: ''});
+  ctxR.aplicarRemoto({escalaNotas: 10, ...structuredClone(rem), syncMeta: {carimbos: {...carR}}});
+  assert.equal(ctxR.__get('novos').length, 100, 'B2 recusa protege a biblioteca inteira');
+  ctxR.__set({syncBase: structuredClone(base), novos: structuredClone(loc.novos),
+    edicoes: structuredClone(loc.edicoes), capas: structuredClone(loc.capas), syncCarimbos: {...carL}});
+  ctxR.aplicarRemoto({escalaNotas: 10, ...structuredClone(rem), syncMeta: {carimbos: {...carR}}});
+  assert.equal(promptsR, 1, 'B2 recusa nao repete prompt pro mesmo estado combinado');
+});
+
+teste('AUD15-B3: acumulador combinado obsoleto reancora e limpa readicionados (sem prompt falso sem saida)', () => {
+  const ctx = criarContextoConquistas();
+  const base20 = aud15Dados(20);
+  const loc1 = structuredClone(base20), rem1 = structuredClone(base20);
+  loc1.novos = base20.novos.slice(7);
+  rem1.novos = [...base20.novos.slice(0, 7), ...base20.novos.slice(14)];
+  const g1 = ctx.aplicarGuardaEncolhimento(structuredClone(base20), loc1, rem1, {picos: {}});
+  assert.equal(g1.alertas.filter(a => a.secao === 'novos').length, 0, 'B3 7+7 de 20 livre e acumula');
+  // Biblioteca cresce pra 100 (readicionados + novos); apagar 20+20 disjuntos novos e legitimo
+  const base100 = aud15Dados(100);
+  const loc2 = structuredClone(base100), rem2 = structuredClone(base100);
+  loc2.novos = base100.novos.filter((_, i) => i < 20 || i >= 40);
+  rem2.novos = base100.novos.filter((_, i) => i < 40 || i >= 60);
+  const g2 = ctx.aplicarGuardaEncolhimento(structuredClone(base100), loc2, rem2, {picos: g1.picos});
+  assert.equal(g2.alertas.filter(a => a.secao === 'novos').length, 0,
+    'B3 ancora sobe pra 100 e readicionados saem do acumulado: 20+20 livre: ' + JSON.stringify(g2.alertas));
+});
+
+teste('AUD15-B4: lado legitimo (ritmo/destrave) nao imuniza lado corrupto com perda total alta', () => {
+  const ctx = criarContextoConquistas();
+  const DAY = 24 * 3600 * 1000;
+  const base = aud15Dados();
+  const loc = structuredClone(base); loc.novos = base.novos.slice(40);
+  const rem = structuredClone(base); rem.novos = [...base.novos.slice(0, 40), ...base.novos.slice(80)];
+  const carL = {};
+  for (let i = 0; i < 40; i++) carL['novos|i' + i + '|__excluido'] = 10_000_000 + i * DAY;
+  const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), structuredClone(loc), structuredClone(rem),
+    {carimbosLocal: carL, picos: {}});
+  assert.ok(g.alertas.some(a => a.secao === 'novos'),
+    'B4 40 ritmo + 40 sem tombstone (restam 20) alerta: ' + JSON.stringify(g.alertas));
+  // Recebimento recusando destrave: legitimos ficam apagados, corruptos restauram (60)
+  const ctxB = criarContextoConquistas({confirm: () => false});
+  ctxB.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(loc),
+    novos: structuredClone(loc.novos), edicoes: structuredClone(base.edicoes), capas: structuredClone(base.capas),
+    colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil), configFontes: structuredClone(base.fontes),
+    syncCarimbos: {...carL}, syncConflitos: [], syncUltimoErro: ''});
+  ctxB.aplicarRemoto({escalaNotas: 10, ...structuredClone(rem), syncMeta: {carimbos: {}}});
+  assert.equal(ctxB.__get('novos').length, 60,
+    'B4 protecao parcial: 40 legitimos nao ressuscitam, 40 corruptos voltam (60)');
+});
+
+teste('AUD15-B5: prova de lote viaja (envio + doc do item), celular adota massa sem restaurar nem pedir destrave; escopo/expiracao', async () => {
+  const base = aud15Dados();
+  const agora = Date.now();
+  const locPc = structuredClone(base);
+  for (let i = 0; i < 60; i++) { locPc.edicoes['i' + i].s = 'Zerado'; locPc.edicoes['i' + i].statusEm = agora + i; }
+  const ctxPc = criarContextoConquistas({firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}},
+    confirm: () => { throw new Error('B5 massa com prova nao pede destrave no envio'); }});
+  ctxPc.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(base),
+    novos: structuredClone(base.novos), edicoes: structuredClone(locPc.edicoes), capas: structuredClone(base.capas),
+    colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil), configFontes: structuredClone(base.fontes),
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''});
+  ctxPc.registrarProvaAcaoLote(Array.from({length: 60}, (_, i) => `edicoes|i${i}|s`), agora);
+  const carEnvio = ctxPc.carimbosParaEnvio();
+  assert.ok(Number(carEnvio['lote|edicoes|i0|s']) > 0, 'B5 prova de lote nao e removida no envio');
+  const sep = ctxPc.separarItensDados(locPc, carEnvio, {});
+  const docItem = Object.values(sep.docs).find(d => d.id === 'i0');
+  assert.ok(docItem && Number(docItem.carimbos?.['lote|edicoes|i0|s']) > 0,
+    'B5 prova de lote viaja no documento do item');
+  // Celular: base cheia, recebe massa 60/100 com prova -> adota, sem prompt
+  const ctxCel = criarContextoConquistas({confirm: () => { throw new Error('B5 celular nao pede destrave'); }});
+  ctxCel.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(base),
+    novos: structuredClone(base.novos), edicoes: structuredClone(base.edicoes), capas: structuredClone(base.capas),
+    colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil), configFontes: structuredClone(base.fontes),
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''});
+  ctxCel.aplicarRemoto({escalaNotas: 10, ...structuredClone(locPc), syncMeta: {carimbos: carEnvio}});
+  const edCel = ctxCel.__get('edicoes');
+  assert.equal(Object.values(edCel).filter(e => e.s === 'Zerado').length, 60,
+    'B5 celular adota a massa de status (sem restaurar a base)');
+  // Escopo: prova de lote nao cobre renomeio em massa de novos.t
+  const locT = structuredClone(base), carT = {};
+  for (let i = 0; i < 60; i++) { locT.novos[i].t = 'X' + i; carT[`novos|i${i}|t`] = agora; carT[`lote|novos|i${i}|t`] = agora; }
+  const gT = ctxCel.aplicarGuardaEncolhimento(structuredClone(base), locT, structuredClone(base),
+    {carimbosLocal: carT, picos: {}});
+  assert.ok(gT.alertas.some(a => a.secao === 'novos' && a.campo === 't'),
+    'B5 prova de lote fora de escopo (novos.t) nao cobre renomeio em massa');
+  // Expiracao: prova velha nao cobre mudanca nova (carimbo muito depois da prova)
+  const locV = structuredClone(base), carV = {};
+  for (let i = 0; i < 60; i++) {
+    locV.edicoes['i' + i].s = 'Zerado';
+    carV[`edicoes|i${i}|s`] = agora; carV[`lote|edicoes|i${i}|s`] = agora - 30 * 24 * 3600 * 1000;
+  }
+  const gV = ctxCel.aplicarGuardaEncolhimento(structuredClone(base), locV, structuredClone(base),
+    {carimbosLocal: carV, picos: {}});
+  assert.ok(gV.alertas.some(a => a.secao === 'edicoes'),
+    'B5 prova de lote velha nao cobre mudanca nova');
+});
+
+teste('AUD15-B6: massa de status cobre statusEm e corrida de 1ms (carimbo depois da prova)', () => {
+  const ctx = criarContextoConquistas();
+  const base = aud15Dados();
+  const agora = 1_700_000_000_000;
+  const loc = structuredClone(base), car = {};
+  for (let i = 0; i < 60; i++) {
+    loc.edicoes['i' + i].s = 'Zerado';
+    loc.edicoes['i' + i].statusEm = agora + i;
+    car[`edicoes|i${i}|s`] = agora + 1;
+    car[`edicoes|i${i}|statusEm`] = agora + 1;
+    car[`lote|edicoes|i${i}|s`] = agora;
+  }
+  const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), loc, structuredClone(base),
+    {carimbosLocal: car, picos: {}});
+  assert.equal(g.alertas.length, 0,
+    'B6 massa status com prova cobre s+statusEm mesmo com carimbo 1ms depois: ' + JSON.stringify(g.alertas));
+});
+
+teste('AUD15-B7: import/destrave de perfil/fontes com submapa zerado nao pede destrave falso', () => {
+  const base = aud15Dados(10);
+  const ctx = criarContextoConquistas();
+  ctx.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(base),
+    novos: structuredClone(base.novos), edicoes: structuredClone(base.edicoes), capas: structuredClone(base.capas),
+    colecoes: structuredClone(base.colecoes), perfil: {coresAbas: {}}, configFontes: {ordem: [], on: {}},
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''});
+  ctx.syncImportacaoConcluida(50000, {agendar: false});
+  const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), ctx.dadosLocaisSync(), structuredClone(base),
+    {carimbosLocal: ctx.__get('syncCarimbos'), picos: {}});
+  assert.equal(g.alertas.filter(a => a.secao === 'perfil' || a.secao === 'fontes').length, 0,
+    'B7 import zerando submapas perfil/fontes nao alerta: ' + JSON.stringify(g.alertas));
+  // Outro aparelho recebendo destrave/import de submapa zerado
+  const rem = structuredClone(base); rem.perfil = {coresAbas: {}}; rem.fontes = {ordem: [], on: {}};
+  const carR = {'guarda|perfil|__destrave': 50000, 'guarda|fontes|__destrave': 50000,
+    'perfil||coresAbas': 50000, 'fontes||ordem': 50000, 'fontes||on': 50000};
+  const g2 = ctx.aplicarGuardaEncolhimento(structuredClone(base), structuredClone(base), rem,
+    {carimbosRemoto: carR, picos: {}});
+  assert.equal(g2.alertas.filter(a => a.secao === 'perfil' || a.secao === 'fontes').length, 0,
+    'B7 recebimento com marcador de submapa zerado nao alerta/restaura: ' + JSON.stringify(g2.alertas));
+});
+
+teste('AUD15-B8: import de backup antigo (cfg) nao e desfeito no recebimento (carimbos/marcador viajam)', () => {
+  const base = aud15Dados(10);
+  const cfgB = aud15Cfg(20);
+  const cfgImp = structuredClone(cfgB);
+  for (let i = 0; i < 20; i++) cfgImp.banners['app' + i] = '';
+  const tsAntigo = Date.now() - 200 * 24 * 3600 * 1000;
+  const ctx = criarContextoConquistas();
+  ctx.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(base),
+    syncBaseConqCfg: structuredClone(cfgB), syncUltimoCfg: structuredClone(cfgB),
+    conquistasCfg: structuredClone(cfgImp),
+    novos: structuredClone(base.novos), edicoes: structuredClone(base.edicoes), capas: structuredClone(base.capas),
+    colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil), configFontes: structuredClone(base.fontes),
+    syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''});
+  ctx.syncImportacaoConcluida(tsAntigo, {agendar: false});
+  const carEnvio = ctx.carimbosParaEnvio();
+  assert.ok(Number(carEnvio['conquistasCfg.banners|app0']) > 0,
+    'B8 carimbo de valor cfg importado (antigo, mas sujo) viaja no envio');
+  assert.ok(Number(carEnvio['guarda|conquistasCfg.banners|__destrave']) > 0,
+    'B8 marcador de import cfg viaja no envio');
+  const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), structuredClone(base), structuredClone(base),
+    {baseCfg: structuredClone(cfgB), localCfg: structuredClone(cfgB), remotoCfg: structuredClone(cfgImp),
+     carimbosRemoto: carEnvio, picos: {}});
+  assert.equal(g.alertas.filter(a => a.secao === 'conquistasCfg.banners').length, 0,
+    'B8 recebimento nao restaura banners do import antigo: ' + JSON.stringify(g.alertas));
+  assert.equal(g.restaurarCampos.filter(rc => rc.secao === 'conquistasCfg.banners').length, 0,
+    'B8 sem restauracao de banners importados');
+});
+
+teste('AUD15-B9: fontes.ordem zerada restaura, perfil nome/top5/naoDuplicados, cfg removidos valores, ambos iguais e ritmo 3/dia', () => {
+  const ctx = criarContextoConquistas();
+  // fontes.ordem zerada: alerta + restauracao com peso da ordem (mescla nao adota zero)
+  {
+    const base = aud15Dados(10);
+    const ctxB = criarContextoConquistas({confirm: () => false});
+    ctxB.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(base),
+      novos: structuredClone(base.novos), edicoes: structuredClone(base.edicoes), capas: structuredClone(base.capas),
+      colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil),
+      configFontes: structuredClone(base.fontes), syncCarimbos: {}, syncConflitos: [], syncUltimoErro: ''});
+    const rem = structuredClone(base); rem.fontes = {ordem: [], on: structuredClone(base.fontes.on)};
+    ctxB.aplicarRemoto({escalaNotas: 10, ...rem, syncMeta: {carimbos: {'fontes||ordem': Date.now()}}});
+    assert.deepEqual([...ctxB.__get('configFontes').ordem], [...base.fontes.ordem],
+      'B9 fontes.ordem zerada no remoto restaura a ordem da base');
+  }
+  // perfil nome/top5/naoDuplicados zerados silenciosos -> alerta + restaurar
+  {
+    const base = aud15Dados(10);
+    base.perfil = {coresAbas: {jogo: '#111'}, nome: 'Pedro', top5: ['i0', 'i1', 'i2'],
+      naoDuplicados: [{ids: ['i0', 'i1'], n: 'A Múmia'}, {ids: ['i2', 'i3'], n: 'Fable'}]};
+    const rem = structuredClone(base);
+    rem.perfil = {coresAbas: {jogo: '#111'}, nome: '', top5: [], naoDuplicados: []};
+    const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), structuredClone(base), rem, {picos: {}});
+    assert.ok(g.alertas.some(a => a.secao === 'perfil'),
+      'B9 perfil nome/top5/naoDuplicados zerados alerta: ' + JSON.stringify(g.alertas));
+    const camposRest = new Set(g.restaurarCampos.filter(rc => rc.secao === 'perfil').map(rc => rc.campo));
+    assert.ok(camposRest.has('nome') && camposRest.has('top5') && camposRest.has('naoDuplicados'),
+      'B9 restauracao cobre nome/top5/naoDuplicados: ' + [...camposRest].join(','));
+  }
+  // conquistasCfg.removidos valores zerados (chaves ficam)
+  {
+    const base = aud15Dados(10), cfgB = aud15Cfg(20), cfgR = structuredClone(cfgB);
+    for (let i = 0; i < 20; i++) cfgR.removidos['app' + i] = 0;
+    const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), structuredClone(base), structuredClone(base),
+      {baseCfg: cfgB, localCfg: structuredClone(cfgB), remotoCfg: cfgR, picos: {}});
+    assert.ok(g.alertas.some(a => a.secao === 'conquistasCfg.removidos' && a.campo === '_val'),
+      'B9 removidos valores zerados alerta: ' + JSON.stringify(g.alertas));
+  }
+  // Ambos renomeiam pros mesmos valores (carimbados): conflito convergente, nao restaura base
+  {
+    const base = aud15Dados(), loc = structuredClone(base), rem = structuredClone(base), carL = {}, carR = {};
+    for (let i = 0; i < 60; i++) {
+      loc.novos[i].t = 'Igual' + i; rem.novos[i].t = 'Igual' + i;
+      carL[`novos|i${i}|t`] = 50000; carR[`novos|i${i}|t`] = 60000;
+    }
+    const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), loc, rem,
+      {carimbosLocal: carL, carimbosRemoto: carR, picos: {}});
+    assert.equal(g.alertas.filter(a => a.secao === 'novos').length, 0,
+      'B9 ambos renomeiam igual nao alerta: ' + JSON.stringify(g.alertas));
+    assert.equal(g.restaurarCampos.filter(rc => rc.secao === 'novos').length, 0,
+      'B9 ambos renomeiam igual nao restaura base');
+  }
+  // Ritmo sustentado 3/dia por 20 dias (60 exclusoes) nao alerta
+  {
+    const DAY = 24 * 3600 * 1000, H = 3600 * 1000;
+    let base = aud15Dados(), picos = {}, car = {};
+    for (let dia = 0; dia < 20; dia++) {
+      const loc = structuredClone(base);
+      const apagados = loc.novos.slice(0, 3).map(n => n.id);
+      loc.novos = loc.novos.slice(3);
+      apagados.forEach((id, j) => { car[`novos|${id}|__excluido`] = 10_000_000 + dia * DAY + [9, 13, 17][j] * H; });
+      const g = ctx.aplicarGuardaEncolhimento(structuredClone(base), structuredClone(loc), structuredClone(base),
+        {carimbosLocal: {...car}, picos});
+      assert.equal(g.alertas.filter(a => a.secao === 'novos').length, 0,
+        `B9 ritmo 3/dia dia ${dia + 1} nao alerta: ` + JSON.stringify(g.alertas));
+      picos = g.picos; base = loc;
+    }
+  }
+});
+
+teste('AUD15-C1: texto livre — separadores genericos, frases, idiomas, codificacoes, Hawk e passphrase inteira nas 3 copias', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const amostras = [
+    'senha do wifi: WifiFake99', 'senha do wifi WifiFake99', 'senha da conta: ContaFake99',
+    'clave: ClaveFake99', 'llave: LlaveFake99', 'mot de passe: MotFake99', 'passwort: PassFake99',
+    'parola: ParolaFake99', 'chave pix: PixFake99', 'chave pix PixFake99', 'seu código é CodFake99',
+    'código é OutroFake77', 'passphrase alpha beta gamma delta epsilon',
+    'seed phrase alpha beta gamma delta', 'Authorization: Hawk HawkFake99',
+    'Authorization: Signature SigFake99', 'senha&#61;EntFake99', 'senha&#x3d;HexFake99',
+    'senha\\u003dUniFake99', 'senha%253DPctFake99', 'senha%3DPct2Fake99',
+    'https://x.test/?clave=UrlFake99', 'https://x.test/?llave=Url2Fake99',
+    'senha\nNovaFake99', 'token\nTokFake99', 'minha senha é MinhaFake99',
+    'wifi password: Wifi2Fake99', 'clave del wifi: Wifi3Fake99'
+  ];
+  for (const sep of ['-', '–', '—', '|', '/', '\\', '>', '<', '#', '@', '!', '?', '*', '+', '~', '(', ')', '[', ']', '"', "'", ';', '.', ',']) {
+    amostras.push('senha' + sep + 'SepFake99');
+    amostras.push('token' + sep + 'TokSepFake99');
+  }
+  for (const txt of amostras) {
+    const a = ctx.limparUrlSegredoSync(txt);
+    const b = ctx.limparUrlSegredoFb(txt);
+    const c = ctx.limparUrlSegredoEntrada(txt);
+    assert.equal(a, b, 'C1 Sync==Fb: ' + txt);
+    assert.equal(a, c, 'C1 Sync==Entrada: ' + txt);
+    assert.ok(!/Fake99|Fake77|alpha|beta|gamma|delta|epsilon/.test(a), 'C1 vazou em: ' + txt + ' -> ' + a);
+  }
+});
+
+teste('AUD15-C2: titulo legitimo intacto e nome plausivel livre, nome secreto vizinho bloqueado (3 copias)', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const titulos = [
+    'Secret Neighbor', 'Password: The Game', 'Token Economy', 'Game Code:', 'Session: Skate Sim',
+    'The Secret of Monkey Island', 'Token Ring Tutorial', 'Password Game Review', 'Secret Santa',
+    'Code Vein', 'Key to the City', 'Pass the Parcel', 'Cookie Clicker', 'Secret of Mana',
+    'Senha do Cofre', 'Chave de Ouro', 'Código da Vinci', 'Secret - Neighbor', 'Token | Economy',
+    'Password - The Game', 'Auth: The Game', 'Secret: Neighbor Returns', 'Token: Economy Rising',
+    'Astro Bot Rescue Mission', 'Cataloging Handbook', 'SteamWorld Dig', 'Hotline Miami',
+    'Login Story', 'Cookie: The Game', 'Chave: O Tesouro', 'Secret Neighbor 2'
+  ];
+  for (const t of titulos) {
+    for (const fn of [ctx.limparUrlSegredoSync, ctx.limparUrlSegredoFb, ctx.limparUrlSegredoEntrada]) {
+      assert.equal(fn(t), t, 'C2 FP titulo: ' + t + ' -> ' + fn(t));
+    }
+    // Campo t de item legitimo nao e reescrito na entrada
+    const r = ctx.sanitizarDadosEntrada({edicoes: {}, novos: [{key: 'jogo|' + t, id: 'jogo|' + t, c: 'jogo', t}], capas: {}, colecoes: [], perfil: {}, fontes: {}});
+    assert.equal(r.dados.novos[0].t, t, 'C2 campo t reescrito: ' + t);
+  }
+  const plausiveis = ['author', 'authorship', 'secretary', 'secretaria', 'tokenizer', 'passwordless',
+    'cookieJar', 'loginPage', 'gameCode', 'levelCode', 'promoCode', 'codebase', 'keynote',
+    'passage', 'passenger', 'catalog', 'steamId', 'psnId', 'tmdbId', 'accountId', 'customerId',
+    'orderId', 'userName', 'tokenCount', 'secretEnding', 'sessionDuration', 'sessionCount',
+    'passwordPolicy', 'passwordLength', 'authProvider', 'cookieConsent', 'keyboard', 'monkey',
+    'worldSeed', 'publicKey', 'shortcutKey', 'primaryKey', 'foreignKey', 'codigoPostal',
+    'codigoProduto', 'chaveAntiga', 'keyAntiga', 'titulo', 'dolphin', 'shipping', 'pixEnabled'];
+  const secretos = ['clave', 'llave', 'pswd', 'pix', 'accountNumber', 'xlogin', 'motDePasse',
+    'passwort', 'parola', 'chavePix', 'wifiPassword', 'token', 'myToken', 'client_secret',
+    'refresh_token', 'senha', 'senhaWifi', 'apiKey', 'privateKey', 'sessionId', 'cookieValue',
+    'loginUrl', 'userPass', 'dbPass', 'verificationCode', 'codigoAcesso', 'seedPhrase',
+    'passphrase', 'bearer', 'authorization', 'credencial', 'contaNumero', 'bankAccount',
+    'magicLink', 'resetToken', 'igdb', 'tmdb', 'otp', 'pinCode', 'authToken', 'accessKey'];
+  for (const n of plausiveis) {
+    assert.equal(ctx.nomeSegredoSync(n), false, 'C2 nome plausivel bloqueado Sync: ' + n);
+    assert.equal(ctx.nomeSegredoFb(n), false, 'C2 nome plausivel bloqueado Fb: ' + n);
+    assert.equal(ctx.nomeSegredoEntrada(n), false, 'C2 nome plausivel bloqueado Entrada: ' + n);
+  }
+  for (const n of secretos) {
+    assert.equal(ctx.nomeSegredoSync(n), true, 'C2 nome secreto escapou Sync: ' + n);
+    assert.equal(ctx.nomeSegredoFb(n), true, 'C2 nome secreto escapou Fb: ' + n);
+    assert.equal(ctx.nomeSegredoEntrada(n), true, 'C2 nome secreto escapou Entrada: ' + n);
+  }
+});
+
+teste('AUD15-C3: id-segredo de conquistas, psn:/col- estritos, fontes tipo errado e campos id-ish em todas as vias', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/extras.js'), 'utf8'), ctx);
+  for (const id of ['psn:SegFake99', 'psn:token=SegFake99', 'col-token-segfake99', 'col-senha99',
+    'token=SegFake99', 'clave=SegFake99', 'pswd:SegFake99']) {
+    assert.equal(ctx.ehIdSegredoSync(id), true, 'C3 id segredo Sync: ' + id);
+    assert.equal(ctx.ehIdSegredoFb(id), true, 'C3 id segredo Fb: ' + id);
+    assert.equal(ctx.ehIdSegredoEntrada(id), true, 'C3 id segredo Entrada: ' + id);
+  }
+  for (const id of ['psn:NPWR12345_00', 'psn:NPWR1', 'psn:0', 'col-abc123', 'col-tmp', '12345',
+    'jogo|Secret Neighbor', 'm1234abcd']) {
+    assert.equal(ctx.ehIdSegredoSync(id), false, 'C3 id legitimo bloqueado: ' + id);
+  }
+  const secId = 'psn:SegFake99';
+  const conq = {[secId]: {n: 'X', tot: 1, done: 1}, 'psn:NPWR12345_00': {n: 'Y', tot: 2, done: 1}, '100': {n: 'Z', tot: 3, done: 1}};
+  assert.ok(!JSON.stringify(ctx.sanitizarConquistasParaSync(conq)).includes('SegFake99'), 'C3 conquistas sync limpa id segredo');
+  assert.ok(!JSON.stringify(ctx.montarBackup({edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}, conquistas: conq, conquistasCfg: {}})).includes('SegFake99'),
+    'C3 backup limpa id segredo de conquistas');
+  const cfgSec = ctx.normalizarConqCfg({ocultos: [secId, '100'], removidos: {[secId]: 5, '100': 5},
+    banners: {[secId]: 'https://a/b.jpg', '100': 'https://a/c.jpg'},
+    destravados: {[secId]: {'0': 1}, '100': {'0': 1}}});
+  assert.ok(!JSON.stringify(cfgSec).includes('SegFake99'), 'C3 cfg normalizada limpa id segredo');
+  // fontes ordem/on tipo errado nao sai cru no backup nem no envio (fontesSemSegredos)
+  const fontesSujas = {ordem: 'senha=OrdemFake99', on: 'token=OnFake99', extra: {clave: 'ExtraFake99'}};
+  for (const fn of [ctx.fontesSemSegredosEntrada, ctx.fontesSemSegredosFb]) {
+    const out = JSON.stringify(fn(fontesSujas));
+    assert.ok(!out.includes('Fake99'), 'C3 fontes tipo errado vazou: ' + out);
+  }
+  const fontesOk = ctx.fontesSemSegredosEntrada({ordem: ['igdb', 'tmdb', 'clave'], on: {igdb: true, clave: true}});
+  assert.deepEqual([...fontesOk.ordem], ['igdb', 'tmdb'], 'C3 fontes ordem conhecida preservada, secreta fora');
+  // steamId/conqIds/base/tags/video/capa com cara de segredo
+  const r = ctx.sanitizarDadosEntrada({
+    edicoes: {m1: {steamId: 'SegFake99', psnId: 'SegFake99', conqIds: ['100', 'psn:NPWR12345_00', 'psn:SegFake99', 'token=SegFake99'],
+      base: 'psn:SegFake99', tags: ['ok', 'token=SegFake99', 'psn:SegFake99'],
+      video: 'https://v.test/watch?clave=VidFake99', capa: 'https://c.test/x.jpg?senha=CapaFake99'}},
+    novos: [{key: 'm1', id: 'm1', c: 'jogo', t: 'Jogo', steamId: '100', psnId: 'NPWR12345_00'}],
+    capas: {m1: 'https://c.test/x.jpg?clave=Capa2Fake99'}, colecoes: [], perfil: {}, fontes: {}
+  });
+  assert.ok(!JSON.stringify(r.dados).includes('Fake99'), 'C3 campos id-ish vazaram: ' + JSON.stringify(r.dados));
+  assert.equal(r.dados.novos[0].steamId, '100', 'C3 steamId legitimo preservado');
+  assert.equal(r.dados.novos[0].psnId, 'NPWR12345_00', 'C3 psnId legitimo preservado');
+  const bkp = ctx.montarBackup({edicoes: {m1: {steamId: 'SegFake99', conqIds: ['psn:SegFake99'], base: 'token=SegFake99', tags: ['token=SegFake99']}},
+    novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}, conquistas: {}, conquistasCfg: {}});
+  assert.ok(!JSON.stringify(bkp).includes('SegFake99'), 'C3 backup campos id-ish vazaram');
+});
+
+teste('AUD15-C4: truncadas em todas as secoes/vias, meta malformado sinaliza e parcial nunca vira verdade', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const muitosNovos = Array.from({length: 5001}, (_, i) => ({key: 'm' + i, id: 'm' + i, c: 'jogo', t: 'J' + i}));
+  const muitasEd = Object.fromEntries(Array.from({length: 10001}, (_, i) => ['m' + i, {s: 'Na fila'}]));
+  const muitasCapas = Object.fromEntries(Array.from({length: 10001}, (_, i) => ['m' + i, 'https://c/' + i + '.jpg']));
+  const muitosNd = Array.from({length: 501}, (_, i) => ({ids: ['a' + i, 'b' + i]}));
+  const muitasFontes = {ordem: ['igdb'], on: Object.fromEntries(Array.from({length: 65}, (_, i) => ['fonte' + i, true]))};
+  const base = {edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}};
+  assert.ok(ctx.sanitizarDadosEntrada({...base, novos: muitosNovos}).truncadas.includes('novos'), 'C4 novos truncada');
+  assert.ok(ctx.sanitizarDadosEntrada({...base, edicoes: muitasEd}).truncadas.includes('edicoes'), 'C4 edicoes truncada');
+  assert.ok(ctx.sanitizarDadosEntrada({...base, capas: muitasCapas}).truncadas.includes('capas'), 'C4 capas truncada');
+  assert.ok(ctx.sanitizarDadosEntrada({...base, perfil: {naoDuplicados: muitosNd}}).truncadas.includes('perfil'), 'C4 naoDuplicados truncada (perfil)');
+  assert.ok(ctx.sanitizarDadosEntrada({...base, fontes: muitasFontes}).truncadas.includes('fontes'), 'C4 fontes.on truncada');
+  // meta.truncadas malformado nao e ignorado em silencio
+  const mal = ctx.sanitizarDadosEntrada({...base, meta: {truncadas: 'colecoes'}});
+  assert.ok(mal.truncadas.length >= 6, 'C4 meta malformado sinaliza todas: ' + mal.truncadas);
+  // Import truncado preserva local nao-vazio; sobre local vazio adota o parcial sinalizado
+  ctx.__set({novos: [{key: 'loc', id: 'loc', c: 'jogo', t: 'Local'}], edicoes: {}, capas: {}, colecoes: [],
+    perfil: {}, configFontes: {}, conquistasSync: {}, conquistasCfg: {}});
+  const resImp = ctx.aplicarDadosBackup({versao: 2, edicoes: {}, novos: muitosNovos, capas: {}, colecoes: [], perfil: {}, fontes: {}});
+  assert.ok(resImp.truncadas.includes('novos'), 'C4 import retorna truncadas novos');
+  assert.equal(ctx.__get('novos')[0].key, 'loc', 'C4 import truncado nao substitui novos locais');
+  ctx.__set({novos: [], edicoes: {}, capas: {}, colecoes: [], perfil: {}, configFontes: {}, conquistasSync: {}, conquistasCfg: {}});
+  const resImpVazio = ctx.aplicarDadosBackup({versao: 2, edicoes: {}, novos: muitosNovos, capas: {}, colecoes: [], perfil: {}, fontes: {}});
+  assert.ok(resImpVazio.truncadas.includes('novos'), 'C4 import vazio sinaliza truncadas');
+  assert.equal(ctx.__get('novos').length, 5000, 'C4 import truncado sobre local vazio adota parcial (nao descarta tudo)');
+  // Backup sinaliza truncamento proprio (fontes.on acima do teto) em meta.truncadas
+  const bkp = ctx.montarBackup({edicoes: {}, novos: [], capas: {}, colecoes: [], perfil: {},
+    fontes: muitasFontes, conquistas: {}, conquistasCfg: {}});
+  assert.ok(Array.isArray(bkp.meta?.truncadas) && bkp.meta.truncadas.includes('fontes'),
+    'C4 backup meta.truncadas fontes: ' + JSON.stringify(bkp.meta));
+  // Receptor: remoto truncado nao apaga secao local
+  const ctxR = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctxR);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctxR);
+  const locNovos = [{key: 'loc', id: 'loc', c: 'jogo', t: 'Local'}];
+  ctxR.__set({novos: structuredClone(locNovos), edicoes: {}, capas: {}, colecoes: [], perfil: {},
+    configFontes: {}, syncBase: {edicoes: {}, novos: structuredClone(locNovos), capas: {}, colecoes: [], perfil: {}, fontes: {}},
+    syncCarimbos: {}, syncConflitos: []});
+  ctxR.aplicarRemoto({escalaNotas: 10, edicoes: {}, novos: muitosNovos, capas: {}, colecoes: [], perfil: {}, fontes: {}});
+  assert.ok(ctxR.__get('novos').some(n => n.key === 'loc'), 'C4 receptor truncado preserva item local');
+});
+
+teste('AUD15-C5: sem ReDoS/quadratico, achsStr em bytes e essencial gigante nao fura orcamento', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  let t0 = Date.now();
+  ctx.limparUrlSegredoEntrada('_'.repeat(20000) + '=x');
+  ctx.limparUrlSegredoSync('_token' + '_'.repeat(20000) + '=x');
+  ctx.sanitizarDadosEntrada({edicoes: {a: {nota: '_'.repeat(20000) + '=x'}}, novos: [], capas: {}, colecoes: [], perfil: {}, fontes: {}});
+  const dtRedos = Date.now() - t0;
+  assert.ok(dtRedos < 500, 'C5 ReDoS: ' + dtRedos + 'ms');
+  const cols = Array.from({length: 500}, (_, c) => ({id: 'col-abc' + c, nome: 'C' + c,
+    itens: Array.from({length: 2000}, (_, i) => 'it_' + i + '_' + 'x'.repeat(50))}));
+  t0 = Date.now();
+  const meta = {truncadas: []};
+  ctx.sanitizarColecoes(cols, meta);
+  const dtCol = Date.now() - t0;
+  assert.ok(dtCol < 700, 'C5 sanitizarColecoes 500x2000: ' + dtCol + 'ms');
+  assert.ok(meta.truncadas.includes('colecoes'), 'C5 colecoes truncadas sinalizadas');
+  // achsStr: teto em BYTES (caractere multibyte nao fura)
+  const tuplaGrande = [['é'.repeat(400), 'é'.repeat(2000), '', '', 0, 1, 1, '', 'A1']];
+  const muitas = Array.from({length: 300}, (_, i) => ['é'.repeat(400) + i, 'é'.repeat(2000), '', '', 0, 1, 1, '', 'A' + i]);
+  const ent = ctx.sanitizarConquistasParaSync({'100': {n: 'J', tot: 300, done: 1, achsStr: JSON.stringify(muitas)}})['100'];
+  if (ent.achsStr) {
+    assert.ok(new TextEncoder().encode(ent.achsStr).length <= 512 * 1024,
+      'C5 achsStr acima de 512KiB em bytes: ' + new TextEncoder().encode(ent.achsStr).length);
+  }
+  assert.ok(tuplaGrande.length === 1, 'C5 fixture');
+  // Essencial gigante na funcao isolada nao fura o limite
+  const gigante = {escalaNotas: 'x'.repeat(2000000), esquema: 'y'.repeat(2000000),
+    itensSeparados: 'z'.repeat(100000), conquistasSeparadas: true,
+    rev: {cli: 'c'.repeat(100000), seq: 1}, atualizado: 'w'.repeat(100000), novos: []};
+  const orc = ctx.aplicarOrcamentoPrincipal(structuredClone(gigante), 950000, {});
+  assert.ok(ctx.tamanhoFirestoreFb(orc.dados) + 32 <= 950000,
+    'C5 essencial gigante furou orcamento: ' + ctx.tamanhoFirestoreFb(orc.dados));
+  assert.equal(orc.segurouDados, true, 'C5 essencial gigante sinaliza segurouDados');
+});
+
+teste('AUD15-C-FUZZ: matriz nome x formato x via nas 3 copias, titulo intacto e segredo mascarado', () => {
+  const ctx = criarContextoConquistas();
+  vm.runInContext(readFileSync(join(raiz, 'js/ids.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/concluidas.js'), 'utf8'), ctx);
+  const nomes = ['token', 'secret', 'password', 'senha', 'clave', 'llave', 'parola', 'passwort',
+    'pswd', 'chavePix', 'accountNumber', 'xlogin', 'apiKey', 'client_secret', 'credencial',
+    'cookie', 'sessionId', 'refresh_token', 'pix', 'motDePasse'];
+  const seps = ['=', ': ', '-', '–', '|', '/', '#', '@', '?', '*', '~', '(', '[', '"', ';', '\n', ' '];
+  for (const n of nomes) {
+    for (const sep of seps) {
+      const s = n + sep + 'FuzzFake99';
+      const r1 = ctx.limparUrlSegredoSync(s);
+      const r2 = ctx.limparUrlSegredoFb(s);
+      const r3 = ctx.limparUrlSegredoEntrada(s);
+      assert.equal(r1, r2, 'C-FUZZ Sync!=Fb: ' + JSON.stringify(s));
+      assert.equal(r1, r3, 'C-FUZZ Sync!=Entrada: ' + JSON.stringify(s));
+      assert.ok(!r1.includes('FuzzFake99'), 'C-FUZZ vazou: ' + JSON.stringify(s) + ' -> ' + r1);
+    }
+    // Via backup/entrada/cfg/fontes com o nome como campo
+    const obj = {[n]: 'FuzzFake99', titulo: 'Jogo'};
+    assert.ok(!JSON.stringify(ctx.cfgSemSegredosEntrada(obj)).includes('FuzzFake99'), 'C-FUZZ cfg entrada vazou ' + n);
+    assert.ok(!JSON.stringify(ctx.cfgSemSegredosFb(obj)).includes('FuzzFake99'), 'C-FUZZ cfg fb vazou ' + n);
+    assert.ok(!JSON.stringify(ctx.fontesSemSegredosEntrada(obj)).includes('FuzzFake99'), 'C-FUZZ fontes entrada vazou ' + n);
+    assert.ok(!JSON.stringify(ctx.fontesSemSegredosFb(obj)).includes('FuzzFake99'), 'C-FUZZ fontes fb vazou ' + n);
+  }
+  // Titulo x separador generico: palavra de titulo dos dois lados fica intacta
+  for (const sep of [' - ', ' | ', ': ', ' / ', ' # ', ' ~ ']) {
+    for (const [a, b] of [['Secret', 'Neighbor Returns'], ['Token', 'Economy Rising'],
+      ['Password', 'The Game'], ['Session', 'Skate Sim'], ['Cookie', 'Clicker Deluxe'],
+      ['Chave', 'O Tesouro Perdido']]) {
+      const t = a + sep + b;
+      assert.equal(ctx.limparUrlSegredoSync(t), t, 'C-FUZZ FP titulo: ' + t);
+    }
+  }
+});
+
+
+teste('AUD15-B10: cruzamentos — destrave combinado de campo/cfg e lote legitimo x corrupto', () => {
+  const base = aud15Dados();
+  // Campo combinado 38+38 renomeios: confirmar aceita, marcador viaja, outro aparelho converge sem prompt
+  const loc = structuredClone(base), rem = structuredClone(base), carL = {}, carR = {};
+  for (let i = 0; i < 38; i++) { loc.novos[i].t = 'L' + i; carL[`novos|i${i}|t`] = 50000; }
+  for (let i = 38; i < 76; i++) { rem.novos[i].t = 'R' + i; carR[`novos|i${i}|t`] = 60000; }
+  let prompts = 0;
+  const ctxB = criarContextoConquistas({confirm: () => { prompts++; return true; }});
+  ctxB.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(loc),
+    novos: structuredClone(loc.novos), edicoes: structuredClone(base.edicoes), capas: structuredClone(base.capas),
+    colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil), configFontes: structuredClone(base.fontes),
+    syncCarimbos: {...carL}, syncConflitos: [], syncUltimoErro: ''});
+  ctxB.aplicarRemoto({escalaNotas: 10, ...structuredClone(rem), syncMeta: {carimbos: {...carR}}});
+  assert.equal(prompts, 1, 'B10 campo combinado pede destrave uma vez');
+  const titulosB = ctxB.__get('novos').map(n => n.t);
+  assert.ok(titulosB.includes('L0') && titulosB.includes('R38') && titulosB.includes('J99'),
+    'B10 destrave de campo aceita os dois lados');
+  assert.ok(Number(ctxB.__get('syncCarimbos')['guarda|novos|__destrave']) > 0,
+    'B10 marcador do destrave de campo viaja');
+  const ctxC = criarContextoConquistas({confirm: () => { throw new Error('B10 outro aparelho nao pede destrave'); }});
+  ctxC.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(rem),
+    novos: structuredClone(rem.novos), edicoes: structuredClone(base.edicoes), capas: structuredClone(base.capas),
+    colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil), configFontes: structuredClone(base.fontes),
+    syncCarimbos: {...carR}, syncConflitos: [], syncUltimoErro: ''});
+  ctxC.aplicarRemoto({escalaNotas: 10, ...ctxB.dadosLocaisSync(),
+    syncMeta: {carimbos: {...ctxB.__get('syncCarimbos')}}});
+  const titulosC = ctxC.__get('novos').map(n => n.t);
+  assert.ok(titulosC.includes('L0') && titulosC.includes('R38'), 'B10 outro aparelho converge nos renomeios');
+
+  // Lote legitimo 40 (prova) + corrupto 40 disjunto no mesmo campo: alerta; recusar restaura so o corrupto
+  const agora = Date.now();
+  const locLote = structuredClone(base), remCorrupto = structuredClone(base), carLote = {};
+  for (let i = 0; i < 40; i++) {
+    locLote.edicoes['i' + i].s = 'Zerado';
+    carLote[`edicoes|i${i}|s`] = agora; carLote[`lote|edicoes|i${i}|s`] = agora;
+  }
+  for (let i = 40; i < 80; i++) remCorrupto.edicoes['i' + i].s = '';
+  const ctxG = criarContextoConquistas();
+  const gLote = ctxG.aplicarGuardaEncolhimento(structuredClone(base), structuredClone(locLote),
+    structuredClone(remCorrupto), {carimbosLocal: carLote, picos: {}});
+  assert.ok(gLote.alertas.some(a => a.secao === 'edicoes' && a.combinado),
+    'B10 lote legitimo nao imuniza corrupto no mesmo campo: ' + JSON.stringify(gLote.alertas));
+  const ctxD = criarContextoConquistas({confirm: () => false});
+  ctxD.__set({syncBase: structuredClone(base), syncUltimoLocal: structuredClone(locLote),
+    novos: structuredClone(base.novos), edicoes: structuredClone(locLote.edicoes), capas: structuredClone(base.capas),
+    colecoes: structuredClone(base.colecoes), perfil: structuredClone(base.perfil), configFontes: structuredClone(base.fontes),
+    syncCarimbos: {...carLote}, syncConflitos: [], syncUltimoErro: ''});
+  ctxD.aplicarRemoto({escalaNotas: 10, ...structuredClone(remCorrupto), syncMeta: {carimbos: {}}});
+  const edD = ctxD.__get('edicoes');
+  assert.equal(edD.i0.s, 'Zerado', 'B10 lote legitimo preservado na recusa');
+  assert.equal(edD.i40.s, 'Na fila', 'B10 corrupto restaurado na recusa');
+
+  // Cfg combinado 38+38 banners apagados: destrave aceita e restam 24
+  const dadosPeq = aud15Dados(10);
+  const cfgB = aud15Cfg();
+  const cfgL = structuredClone(cfgB), cfgR = structuredClone(cfgB), carCfgL = {}, carCfgR = {};
+  for (let i = 0; i < 38; i++) { delete cfgL.banners['app' + i]; carCfgL[`conquistasCfg.banners|app${i}|__excluido`] = 50000; }
+  for (let i = 38; i < 76; i++) { delete cfgR.banners['app' + i]; carCfgR[`conquistasCfg.banners|app${i}|__excluido`] = 60000; }
+  let promptsCfg = 0;
+  const ctxE = criarContextoConquistas({confirm: () => { promptsCfg++; return true; }});
+  ctxE.__set({syncBase: structuredClone(dadosPeq), syncUltimoLocal: structuredClone(dadosPeq),
+    syncBaseConqCfg: structuredClone(cfgB), syncUltimoCfg: structuredClone(cfgB),
+    conquistasCfg: structuredClone(cfgL),
+    novos: structuredClone(dadosPeq.novos), edicoes: structuredClone(dadosPeq.edicoes),
+    capas: structuredClone(dadosPeq.capas), colecoes: structuredClone(dadosPeq.colecoes),
+    perfil: structuredClone(dadosPeq.perfil), configFontes: structuredClone(dadosPeq.fontes),
+    syncCarimbos: {...carCfgL}, syncConflitos: [], syncUltimoErro: ''});
+  ctxE.aplicarRemoto({escalaNotas: 10, ...structuredClone(dadosPeq),
+    conquistasCfg: structuredClone(cfgR), syncMeta: {carimbos: {...carCfgR}}});
+  assert.equal(promptsCfg, 1, 'B10 cfg combinado pede destrave uma vez');
+  assert.equal(Object.keys(ctxE.__get('conquistasCfg').banners).length, 24,
+    'B10 destrave cfg aceita 38+38 (restam 24 banners)');
+});
+
+teste('AUD15-B11: destrave combinado cfg aninhado (travados/destravados/*Id) confirmar/recusar com/sem tombstones', () => {
+  const dadosPeq = aud15Dados(10);
+  const aninhados = ['destravados', 'travados', 'destravadosId', 'travadosId'];
+  const mkCfg = sub => {
+    const cfg = aud15Cfg();
+    if (aninhados.includes(sub)) {
+      cfg[sub] = Object.fromEntries(Array.from({length: 100}, (_, i) => ['app' + i, {'1': 5000 + i}]));
+    } else if (sub === 'ocultos') {
+      cfg.ocultos = Array.from({length: 100}, (_, i) => 'app' + i);
+    }
+    return cfg;
+  };
+  const apagar = (cfg, sub, de, ate) => {
+    for (let i = de; i < ate; i++) {
+      if (sub === 'ocultos') cfg.ocultos = cfg.ocultos.filter(id => id !== 'app' + i);
+      else if (aninhados.includes(sub)) delete cfg[sub]['app' + i];
+      else delete cfg[sub]['app' + i];
+    }
+  };
+  const contar = (cfg, sub) => sub === 'ocultos' ? cfg.ocultos.length
+    : aninhados.includes(sub)
+      ? Object.values(cfg[sub] || {}).reduce((n, v) => n + Object.keys(v || {}).length, 0)
+      : Object.keys(cfg[sub] || {}).length;
+  const idMarca = (sub, i) => aninhados.includes(sub) ? `app${i}|1` : 'app' + i;
+  const rodar = (sub, {aceitar, tombstones}) => {
+    const cfgB = mkCfg(sub), cfgL = structuredClone(cfgB), cfgR = structuredClone(cfgB);
+    apagar(cfgL, sub, 0, 38); apagar(cfgR, sub, 38, 76);
+    const carL = {}, carR = {};
+    if (tombstones) {
+      for (let i = 0; i < 38; i++) carL[`conquistasCfg.${sub}|${idMarca(sub, i)}|__excluido`] = 50000;
+      for (let i = 38; i < 76; i++) carR[`conquistasCfg.${sub}|${idMarca(sub, i)}|__excluido`] = 60000;
+    }
+    let prompts = 0;
+    const ctx = criarContextoConquistas({confirm: () => { prompts++; return aceitar; }});
+    ctx.__set({syncBase: structuredClone(dadosPeq), syncUltimoLocal: structuredClone(dadosPeq),
+      syncBaseConqCfg: structuredClone(cfgB), syncUltimoCfg: structuredClone(cfgB),
+      conquistasCfg: structuredClone(cfgL),
+      novos: structuredClone(dadosPeq.novos), edicoes: structuredClone(dadosPeq.edicoes),
+      capas: structuredClone(dadosPeq.capas), colecoes: structuredClone(dadosPeq.colecoes),
+      perfil: structuredClone(dadosPeq.perfil), configFontes: structuredClone(dadosPeq.fontes),
+      syncCarimbos: {...carL}, syncConflitos: [], syncUltimoErro: ''});
+    ctx.aplicarRemoto({escalaNotas: 10, ...structuredClone(dadosPeq),
+      conquistasCfg: structuredClone(cfgR), syncMeta: {carimbos: {...carR}}});
+    return {ctx, cfgB, cfgR, carR, prompts, total: contar(ctx.__get('conquistasCfg'), sub)};
+  };
+  for (const sub of [...aninhados, 'banners', 'removidos', 'ocultos']) {
+    for (const tombstones of [false, true]) {
+      const ok = rodar(sub, {aceitar: true, tombstones});
+      assert.equal(ok.prompts, 1, `B11 ${sub} confirmar tomb=${tombstones}: um prompt`);
+      assert.equal(ok.total, 24, `B11 ${sub} confirmar tomb=${tombstones}: restam 24`);
+      // Segundo aparelho (lado remoto) recebe o resultado: sem prompt, sem ressurreicao
+      const ctx2 = criarContextoConquistas({confirm: () => { throw new Error(`B11 ${sub} segundo aparelho nao pede destrave`); }});
+      ctx2.__set({syncBase: structuredClone(dadosPeq), syncUltimoLocal: structuredClone(dadosPeq),
+        syncBaseConqCfg: structuredClone(ok.cfgB), syncUltimoCfg: structuredClone(ok.cfgB),
+        conquistasCfg: structuredClone(ok.cfgR),
+        novos: structuredClone(dadosPeq.novos), edicoes: structuredClone(dadosPeq.edicoes),
+        capas: structuredClone(dadosPeq.capas), colecoes: structuredClone(dadosPeq.colecoes),
+        perfil: structuredClone(dadosPeq.perfil), configFontes: structuredClone(dadosPeq.fontes),
+        syncCarimbos: {...ok.carR}, syncConflitos: [], syncUltimoErro: ''});
+      ctx2.aplicarRemoto({escalaNotas: 10, ...structuredClone(dadosPeq),
+        conquistasCfg: structuredClone(ok.ctx.__get('conquistasCfg')),
+        syncMeta: {carimbos: {...ok.ctx.__get('syncCarimbos')}}});
+      assert.equal(contar(ctx2.__get('conquistasCfg'), sub), 24,
+        `B11 ${sub} tomb=${tombstones}: segundo aparelho converge em 24`);
+      const nao = rodar(sub, {aceitar: false, tombstones});
+      assert.equal(nao.prompts, 1, `B11 ${sub} recusar tomb=${tombstones}: um prompt`);
+      assert.equal(nao.total, 100, `B11 ${sub} recusar tomb=${tombstones}: recusa protege as 100`);
+    }
+  }
+});
+
+teste('AUD15-D: Classe D — duplicata travada, 5 vias concordam na grade, anti-flip maior lista, PT->EN sem fantasma com destrave e fuzz honesto', () => {
+  const ctx = criarContextoConquistas();
+  const mk = (nome, id, done, ts = 0, tipo = '') => [nome, '', '', '', 0, done ? 1 : 0, done ? (ts || 100) : 0, tipo, id || ''];
+  const listaDe = e => e && e.achsStr ? JSON.parse(e.achsStr) : (e && Array.isArray(e.achs) ? e.achs : []);
+  const unicos = arr => {
+    const ids = new Set(); let tot = 0, done = 0;
+    for (const a of arr || []) {
+      if (!Array.isArray(a)) continue;
+      const ak = a[8] ? String(a[8]).trim().toLowerCase() : '';
+      if (ak) { if (!ids.has(ak)) { ids.add(ak); tot++; if (a[5]) done++; } }
+      else { tot++; if (a[5]) done++; }
+    }
+    // done unico com OR entre copias duplicadas
+    const doneIds = new Set(); let d2 = 0;
+    for (const a of arr || []) {
+      if (!Array.isArray(a) || !a[5]) continue;
+      const ak = a[8] ? String(a[8]).trim().toLowerCase() : '';
+      if (ak) { if (!doneIds.has(ak)) { doneIds.add(ak); d2++; } } else d2++;
+    }
+    return {tot, done: d2};
+  };
+  const proj = e => ({
+    tot: e.tot, done: e.done, platina: e.platina ? 1 : 0,
+    rc: e.resumoConfirmado ? 1 : 0, recusa: e.listaRecusada || '',
+    lista: listaDe(e).map(a => [a[0], a[8] || '', a[5] ? 1 : 0])
+  });
+  // As 5 vias sobre a MESMA entrada: canon, merge(self), Curada(self), mapa, overrides, ehPlatinadoConq.
+  const vias = (ent, rot) => {
+    const canon = ctx.canonizarEntradaConquista(structuredClone(ent));
+    const merge = ctx.mesclarEntradaConquista(structuredClone(ent), structuredClone(ent));
+    const curada = ctx.mesclarEntradaConquistaCurada(structuredClone(ent), structuredClone(ent));
+    ctx.__set({conquistasSync: {'901': structuredClone(ent)}, steamLocal: {}});
+    ctx.invalidarCacheConquistas();
+    const mapa = ctx.conquistasMapaRaw()['901'];
+    const ov = ctx.aplicarOverridesJogo('901', mapa);
+    const sanit = ctx.sanitizarConquistasParaSync({'901': structuredClone(ent)})['901'];
+    const saidas = {canon, merge, curada, mapa, ov, sanit};
+    for (const [via, e] of Object.entries(saidas)) {
+      assert.equal(e.tot, canon.tot, `${rot}: tot diverge ${via}=${e.tot} canon=${canon.tot}`);
+      assert.equal(e.done, canon.done, `${rot}: done diverge ${via}=${e.done} canon=${canon.done}`);
+      assert.equal(e.platina ? 1 : 0, canon.platina ? 1 : 0, `${rot}: platina diverge ${via}`);
+      assert.equal(ctx.ehPlatinadoConq({...e, achs: listaDe(e)}), !!canon.platina,
+        `${rot}: ehPlatinadoConq diverge na via ${via}`);
+    }
+    assert.equal(merge.resumoConfirmado ? 1 : 0, canon.resumoConfirmado ? 1 : 0, `${rot}: RC merge!=canon`);
+    assert.equal(mapa.resumoConfirmado ? 1 : 0, canon.resumoConfirmado ? 1 : 0, `${rot}: RC mapa!=canon`);
+    return canon;
+  };
+
+  // 1. Duplicata travada nao apaga platina confirmada (identidade unica coalescida antes do teste de travado)
+  {
+    const lista = [...Array.from({length: 10}, (_, i) => mk('N_' + i, 'ID_' + i, true)), mk('N_0 dup', 'ID_0', false)];
+    const c = vias({n: 'J', tot: 10, done: 10, ult: 100, platina: 1, achsStr: JSON.stringify(lista)}, 'D1 dup travada');
+    assert.equal(c.platina ? 1 : 0, 1); assert.equal(c.tot, 10); assert.equal(c.done, 10);
+    assert.equal(JSON.parse(c.achsStr).length, 10, 'D1: duplicata coalescida na lista canonica');
+    const listaPlat = [...Array.from({length: 10}, (_, i) => mk('N_' + i, 'ID_' + i, true, 100, i === 0 ? 'platinum' : '')),
+      mk('Plat dup', 'ID_0', false, 0, 'platinum')];
+    assert.equal(vias({n: 'J', tot: 10, done: 9, ult: 100, achsStr: JSON.stringify(listaPlat)}, 'D1 dup platinum').platina, 1,
+      'D1: platinum ganho com copia duplicada travada continua platina');
+  }
+
+  // 2. Grade das 5 vias: fronteira +-1, parcial/completa, done=tot/tot-1, flag/RC, platinum def, sem lista, tot absurdo
+  for (const tot of [10, 54]) {
+    const fronteira = Math.ceil(tot * 0.8);
+    for (const len of [0, 1, fronteira - 1, fronteira, fronteira + 1, tot - 1, tot]) {
+      if (len < 0 || len > tot) continue;
+      for (const travadas of [0, 1]) {
+        if (len === 0 && travadas) continue;
+        const lista = Array.from({length: len}, (_, i) => mk('N_' + i, 'ID_' + i, i < len - travadas));
+        const vis = unicos(lista).done;
+        for (const done of [...new Set([vis, tot - 1, tot])]) {
+          for (const platina of [0, 1]) for (const rc of [0, 1]) {
+            const ent = {n: 'G', tot, done, ult: 100,
+              ...(platina ? {platina: 1} : {}), ...(rc ? {resumoConfirmado: 1} : {}),
+              ...(len ? {achsStr: JSON.stringify(lista)} : {})};
+            const c = vias(ent, `D2 grade tot=${tot} len=${len} trav=${travadas} done=${done} plat=${platina} rc=${rc}`);
+            if (rc && platina) assert.equal(c.platina ? 1 : 0, 1, 'D2: platina confirmada (RC) nunca some');
+            if (len === tot && travadas === 0) assert.equal(c.platina ? 1 : 0, 1, 'D2: completa toda desbloqueada e platina');
+            if (!rc && travadas && len >= fronteira && done >= tot) {
+              assert.equal(c.platina ? 1 : 0, 0, 'D2: fantasma plausivel nao e platina');
+              assert.equal(c.tot, len, 'D2: fantasma cura tot pra lista');
+              assert.equal(c.done, vis, 'D2: fantasma cura done pro visivel');
+            }
+            if (!rc && travadas && len === tot && done < tot && platina) {
+              assert.equal(c.platina ? 1 : 0, 0, 'D2: completa done<tot com travado apaga flag em todas as vias (mapa incluso)');
+            }
+            assert.ok(c.done >= vis || (!rc && travadas && len >= fronteira && done >= tot),
+              'D2: done nao cai abaixo do visivel unico fora da cura de fantasma');
+            assert.ok(c.tot >= unicos(lista).tot, 'D2: tot nao fica abaixo dos unicos da lista');
+            assert.ok(c.done <= c.tot, 'D2: done<=tot');
+          }
+        }
+      }
+    }
+  }
+  // Platinum def travado em parcial contradiz flag; ganho confirma mesmo com DLC travado
+  {
+    const parcialPlatTrav = [mk('Plat', 'ID_P', false, 0, 'platinum'), ...Array.from({length: 4}, (_, i) => mk('N_' + i, 'ID_' + i, true))];
+    assert.equal(vias({n: 'J', tot: 10, done: 9, ult: 100, platina: 1, achsStr: JSON.stringify(parcialPlatTrav)}, 'D2 plat def travado parcial').platina ? 1 : 0, 1,
+      'D2: platina parcial/DLC nao some (invariante AUD14), mesmo com def platinum travada na parcial');
+    const parcialPlatGanho = [mk('Plat', 'ID_P', true, 100, 'platinum'), ...Array.from({length: 4}, (_, i) => mk('N_' + i, 'ID_' + i, i < 3))];
+    assert.equal(vias({n: 'J', tot: 10, done: 9, ult: 100, achsStr: JSON.stringify(parcialPlatGanho)}, 'D2 plat ganho').platina ? 1 : 0, 1);
+    const absurdo = vias({n: 'J', tot: 9999, done: 5, ult: 100,
+      achsStr: JSON.stringify(Array.from({length: 10}, (_, i) => mk('N_' + i, 'ID_' + i, i < 5)))}, 'D2 tot absurdo com lista');
+    assert.equal(absurdo.tot, 10, 'D2: tot absurdo com lista cura pra lista');
+    assert.equal(absurdo.done, 5);
+  }
+
+  // 3. Anti-flip contra maior lista vista + tot inflado legado: remescla nao encolhe, converge e e idempotente
+  {
+    const comp20 = Array.from({length: 20}, (_, i) => mk('A_' + i, 'API_A_' + i, i < 15));
+    const comp18 = Array.from({length: 18}, (_, i) => mk('A_' + i, 'API_A_' + i, i < 16));
+    const inflado = {n: 'J', tot: 24, done: 15, ult: 100, achsStr: JSON.stringify(comp20)};
+    const outra = {n: 'J', tot: 18, done: 16, ult: 200, achsStr: JSON.stringify(comp18)};
+    const ab = ctx.mesclarEntradaConquista(inflado, outra);
+    const ba = ctx.mesclarEntradaConquista(outra, inflado);
+    assert.equal(unicos(JSON.parse(ab.achsStr)).tot, 20, 'D3: maior lista vista (20) nao encolhe pra 18');
+    assert.equal(ab.tot, 20, 'D3: tot inflado legado nao vira fantasma');
+    assert.equal(ab.done, 16, 'D3: done nao cai');
+    assert.deepEqual(proj(ab), proj(ba), 'D3: convergencia total AB=BA');
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(ab, outra)), proj(ab), 'D3: remescla com outra idempotente');
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(ab, inflado)), proj(ab), 'D3: remescla com inflado idempotente');
+    // Parcial incompativel com tot maior nao infla nem oscila
+    const parc24 = {n: 'J', tot: 24, done: 12, ult: 200,
+      achsStr: JSON.stringify(Array.from({length: 12}, (_, i) => mk('B_' + i, 'API_B_' + i, true)))};
+    const e20 = {n: 'J', tot: 20, done: 15, ult: 100, achsStr: JSON.stringify(comp20)};
+    const m1 = ctx.mesclarEntradaConquista(e20, parc24);
+    assert.equal(m1.tot, 20); assert.equal(JSON.parse(m1.achsStr).length, 20);
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(m1, parc24)), proj(m1), 'D3: parcial tot24 remescla estavel');
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(parc24, e20)), proj(m1), 'D3: parcial tot24 converge');
+  }
+
+  // 4. PT->EN com DLC inicio/meio/fim: sequencia prova o DLC e adota; sem sequencia, sem fantasma + destrave no reimport
+  for (const pos of [0, 5, 10]) {
+    const pt = Array.from({length: 10}, (_, i) => mk('PT_' + i, '', i < 5));
+    const en = Array.from({length: 10}, (_, i) => mk('EN_' + i, 'API_' + i, false));
+    en.splice(pos, 0, mk('DLC', 'API_DLC', false));
+    const ePt = {n: 'J', tot: 10, done: 5, ult: 100, achsStr: JSON.stringify(pt)};
+    const eEn = {n: 'J', tot: 11, done: 0, ult: 200, achsStr: JSON.stringify(en)};
+    const m = ctx.mesclarEntradaConquista(ePt, eEn);
+    const lm = JSON.parse(m.achsStr);
+    assert.equal(lm.length, 11, `D4 pos=${pos}: adota lista EN com DLC`);
+    assert.equal(m.tot, 11); assert.equal(m.done, 5);
+    assert.equal(lm.find(a => a[8] === 'API_DLC')[5], 0, `D4 pos=${pos}: DLC nao recebe desbloqueio`);
+    assert.equal(lm.filter(a => a[5]).length, 5, `D4 pos=${pos}: 5 donos transferem pros itens da sequencia`);
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(m, eEn)), proj(m), `D4 pos=${pos}: reimport estavel`);
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(eEn, ePt)), proj(m), `D4 pos=${pos}: converge`);
+  }
+  {
+    const pt = Array.from({length: 10}, (_, i) => mk('PT_' + i, '', i < 5));
+    const enIds = ['XQ_A', 'XQ_B', 'DLC_X', 'XQ_C', 'XQ_D', 'XQ_E', 'XQ_F', 'XQ_G', 'XQ_H', 'XQ_I', 'XQ_J'];
+    const en = enIds.map((id, i) => mk('EN_' + i, id, false));
+    const ePt = {n: 'J', tot: 10, done: 5, ult: 100, achsStr: JSON.stringify(pt)};
+    const eEn = {n: 'J', tot: 11, done: 0, ult: 200, achsStr: JSON.stringify(en)};
+    const m1 = ctx.mesclarEntradaConquista(ePt, eEn);
+    assert.equal(m1.tot, 10, 'D4 sem sequencia: sem tot fantasma (10 sobre lista de 10)');
+    assert.equal(JSON.parse(m1.achsStr).length, 10);
+    assert.equal(m1.done, 5);
+    assert.ok(m1.listaRecusada, 'D4 sem sequencia: recusa registrada pra destrave futuro');
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(m1, eEn)), proj(m1),
+      'D4: sync repetido com mesmo ult nao destrava sozinho (idempotente)');
+    const reimport = {...eEn, ult: 300};
+    const m2 = ctx.mesclarEntradaConquistaCurada(m1, reimport);
+    assert.equal(JSON.parse(m2.achsStr).length, 11, 'D4: reimport (ult novo) destrava e adota EN');
+    assert.equal(m2.tot, 11); assert.equal(m2.done, 5, 'D4: done preservado via resumo no destrave');
+    assert.equal(m2.resumoConfirmado, 1, 'D4: destrave marca resumoConfirmado');
+    assert.ok(!m2.listaRecusada, 'D4: marcador limpo apos destrave');
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(m2, ePt)), proj(m2),
+      'D4: adotada nao volta pra PT ao remesclar com o lado antigo');
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(m2, reimport)), proj(m2), 'D4: pos-destrave estavel');
+  }
+  // Superset com DLC no inicio do segmento: sequencia das ancoras prova os sem-identidade
+  {
+    const ant = Array.from({length: 20}, (_, i) => i < 10 ? mk('PT_' + i, 'API_' + i, true) : mk('PT_' + i, '', i < 15));
+    const sup = [
+      ...Array.from({length: 10}, (_, i) => mk('EN_' + i, 'API_' + i, false)),
+      ...Array.from({length: 4}, (_, i) => mk('DLC_' + i, 'API_DLC_' + i, false)),
+      ...Array.from({length: 10}, (_, i) => mk('EN_' + (10 + i), 'API_' + (10 + i), false))
+    ];
+    const m = ctx.mesclarEntradaConquista(
+      {n: 'S', tot: 20, done: 15, ult: 100, achsStr: JSON.stringify(ant)},
+      {n: 'S', tot: 24, done: 0, ult: 200, achsStr: JSON.stringify(sup)});
+    const lm = JSON.parse(m.achsStr);
+    assert.equal(lm.length, 24, 'D4 superset: adota 24');
+    assert.equal(m.tot, 24); assert.equal(m.done, 15);
+    assert.equal(lm.filter(a => a[5]).length, 15, 'D4 superset: 15 donos na lista (sem subconta)');
+    assert.equal(lm.filter(a => String(a[8]).startsWith('API_DLC') && a[5]).length, 0, 'D4 superset: DLC travado');
+  }
+
+  // 5. Ambas completas: maior vence, done via resumoConfirmado, estavel nas duas ordens e remesclas
+  {
+    const l54 = Array.from({length: 54}, (_, i) => mk('G_' + i, 'A_' + i, i < 40));
+    const l60 = [...Array.from({length: 25}, (_, i) => mk('G_' + i, 'A_' + i, false)),
+      ...Array.from({length: 35}, (_, i) => mk('N_' + i, 'B_' + i, false))];
+    const e54 = {n: 'J', tot: 54, done: 40, ult: 200, achsStr: JSON.stringify(l54)};
+    const e60 = {n: 'J', tot: 60, done: 0, ult: 300, achsStr: JSON.stringify(l60)};
+    const ab = ctx.mesclarEntradaConquista(e54, e60);
+    assert.equal(JSON.parse(ab.achsStr).length, 60);
+    assert.equal(ab.tot, 60); assert.equal(ab.done, 40, 'D5: done nao cai (resumo)');
+    assert.equal(ab.resumoConfirmado, 1, 'D5: subconta da lista marcada resumoConfirmado');
+    for (let i = 0; i < 25; i++) {
+      assert.equal(JSON.parse(ab.achsStr).find(a => a[8] === 'A_' + i)[5], 1, 'D5: dono casado A_' + i + ' presente e desbloqueado');
+    }
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(e60, e54)), proj(ab), 'D5: converge');
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(ab, e54)), proj(ab), 'D5: remescla 54 estavel');
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(ab, e60)), proj(ab), 'D5: remescla 60 estavel');
+  }
+
+  // 6. Tot absurdo nao congela adocao futura; ramo latente do wrapper sem ReferenceError
+  {
+    const absurdo = {n: 'J', tot: 9999, done: 9999, ult: 100, platina: 1,
+      achsStr: JSON.stringify(Array.from({length: 10}, (_, i) => mk('N_' + i, 'ID_' + i, i < 5)))};
+    const completa11 = {n: 'J', tot: 11, done: 5, ult: 200,
+      achsStr: JSON.stringify(Array.from({length: 11}, (_, i) => mk('EN_' + i, 'API_' + i, i < 5)))};
+    const m = ctx.mesclarEntradaConquista(absurdo, completa11);
+    assert.equal(m.tot, 11, 'D6: tot absurdo nao congela (adota completa 11)');
+    assert.equal(JSON.parse(m.achsStr).length, 11);
+    assert.equal(m.done, 5, 'D6: done absurdo curado pro visivel');
+    assert.equal(m.platina ? 1 : 0, 0, 'D6: platina absurda nao confirma');
+    assert.equal(typeof ctx.canonListaConqSync, 'function', 'D6: desempate do wrapper definido (sem ReferenceError latente)');
+  }
+
+  // 7. FUZZ HONESTO deterministico: resumo-sem-lista, vazia, tot absurdo, PT x EN, superset repetido,
+  //    fronteira +-1, travados, duplicados, ambas completas, platinum def, RC e aparelho antigo (sem RC)
+  const rnd = rngAud13(20261217);
+  const randInt = n => Math.floor(rnd() * n);
+  const decisaoDe = e => ctx.decisaoConquistaSync(e, e.achsStr ? JSON.parse(e.achsStr) : null);
+  for (let it = 0; it < 1500; it++) {
+    const totBase = 5 + randInt(56);
+    const fronteira = Math.ceil(totBase * 0.8);
+    const fazerLado = () => {
+      const modo = randInt(12);
+      let tam = totBase;
+      if (modo === 1) tam = Math.max(0, fronteira - 1);
+      else if (modo === 2) tam = fronteira;
+      else if (modo === 3) tam = Math.min(totBase, fronteira + 1);
+      else if (modo === 4) tam = Math.max(1, randInt(totBase));
+      else if (modo === 5) tam = totBase + 1 + randInt(6); // completa maior (DLC)
+      const semId = modo === 6;
+      const arr = [];
+      for (let i = 0; i < tam; i++) {
+        const dup = modo === 7 && i > 0 && rnd() < 0.3;
+        const idx = dup ? randInt(i) : i;
+        const done = rnd() < 0.55;
+        arr.push(mk((semId ? 'PT_' : 'N_') + idx, semId ? '' : 'ID_' + idx, done, 100 + idx,
+          i === 0 && rnd() < 0.3 ? 'platinum' : ''));
+      }
+      if (modo === 8 && tam > 2) arr.splice(randInt(arr.length), 0, mk('DLC_INS', 'DLC_X', false));
+      const u = unicos(arr);
+      let tot = totBase;
+      if (modo === 5) tot = tam;
+      else if (modo === 9) tot = totBase + 4; // tot inflado sobre lista menor
+      else if (modo === 10) tot = 9999; // absurdo
+      const platina = rnd() < 0.3 ? 1 : 0;
+      let done = u.done;
+      const sorteio = rnd();
+      if (sorteio < 0.25) done = Math.min(tot, u.done + randInt(Math.max(1, tot - u.done + 1)));
+      else if (sorteio < 0.4) done = tot; // fantasma/resumo cheio
+      else if (sorteio < 0.5) done = Math.max(0, tot - 1);
+      const ent = {n: 'F', tot, done, ult: 100 + randInt(50),
+        ...(platina ? {platina: 1} : {}),
+        ...(rnd() < 0.3 && done > u.done ? {resumoConfirmado: 1} : {})};
+      if (modo === 11) { /* resumo sem lista */ }
+      else if (modo === 0 && rnd() < 0.2) ent.achsStr = '[]'; // vazia
+      else ent.achsStr = JSON.stringify(arr);
+      return {ent, arr: ent.achsStr && ent.achsStr !== '[]' ? arr : []};
+    };
+    const A = fazerLado(), B = fazerLado();
+    const ab = ctx.mesclarEntradaConquista(structuredClone(A.ent), structuredClone(B.ent));
+    const ba = ctx.mesclarEntradaConquista(structuredClone(B.ent), structuredClone(A.ent));
+    const lAB = listaDe(ab), uAB = unicos(lAB);
+    const rot = `Fuzz15 it=${it} A=${JSON.stringify(A.ent).slice(0, 160)} B=${JSON.stringify(B.ent).slice(0, 160)}`;
+
+    assert.deepEqual(proj(ab), proj(ba), rot + ': convergencia total AB=BA');
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(structuredClone(ab), structuredClone(B.ent))), proj(ab),
+      rot + ': remescla com B idempotente');
+    assert.deepEqual(proj(ctx.mesclarEntradaConquista(structuredClone(ab), structuredClone(A.ent))), proj(ab),
+      rot + ': remescla com A idempotente');
+    assert.ok(ab.done <= ab.tot, rot + ': done<=tot');
+    assert.ok(ab.tot >= uAB.tot, rot + ': tot nao abaixo dos unicos da lista final');
+    assert.ok(ab.done >= uAB.done, rot + ': done nao abaixo do visivel unico final');
+
+    const decA = decisaoDe(A.ent), decB = decisaoDe(B.ent);
+    // done nunca cai abaixo do visivel de cada lado nem do resumo confirmado de cada lado
+    assert.ok(ab.done >= Math.max(unicos(A.arr).done, unicos(B.arr).done),
+      rot + `: done caiu abaixo do visivel (${ab.done})`);
+    for (const [dec, lado] of [[decA, 'A'], [decB, 'B']]) {
+      if (dec.confirmado && !dec.fantasma && !dec.absurdo) {
+        assert.ok(ab.done >= Math.min(dec.done, ab.tot) || ab.done >= dec.done,
+          rot + `: done confirmado do lado ${lado} caiu ${dec.done}->${ab.done}`);
+        if (dec.platina) assert.equal(ab.platina ? 1 : 0, 1, rot + `: platina confirmada do lado ${lado} sumiu`);
+      }
+    }
+    // tot nunca infla/fantasma: teto = maior tot confirmado/completa ou unicos finais
+    const semContradicaoTot = !decA.completaReal && !decB.completaReal && !ab.listaRecusada;
+    const tetoTot = Math.max(uAB.tot,
+      ...[decA, decB].filter(d => !d.absurdo && (d.confirmado || d.completaReal)).map(d => d.tot),
+      ...(semContradicaoTot ? [A.ent, B.ent].filter(e => e.tot <= 2000).map(e => e.tot) : []));
+    assert.ok(ab.tot <= tetoTot, rot + `: tot fantasma/inflado ${ab.tot} > teto ${tetoTot}`);
+    // maior lista vista: so nao adota com recusa registrada (e ai tot nao e fantasma)
+    const maiorVista = Math.max(unicos(A.arr).tot, unicos(B.arr).tot);
+    if (uAB.tot < maiorVista) {
+      const ladoMaiorVista = unicos(A.arr).tot >= unicos(B.arr).tot ? A : B;
+      const apiMaiorVista = ladoMaiorVista.arr.filter(x => x[8]).length;
+      const apiFinal = lAB.filter(x => x[8]).length;
+      if (!ab.listaRecusada) {
+        assert.ok(apiFinal > apiMaiorVista,
+          rot + `: lista encolheu ${uAB.tot}<${maiorVista} sem recusa nem migracao de identidade`);
+        continue;
+      }
+      assert.ok(ab.tot <= Math.max(uAB.tot, tetoTot), rot + ': recusa sem tot fantasma');
+      // destrave: reimport do lado maior com ult novo adota a maior lista sem perder done
+      const ladoMaior = unicos(A.arr).tot >= unicos(B.arr).tot ? A : B;
+      const reimport = {...structuredClone(ladoMaior.ent), ult: (ladoMaior.ent.ult || 0) + 1000};
+      const destravado = ctx.mesclarEntradaConquistaCurada(structuredClone(ab), reimport);
+      assert.ok(unicos(listaDe(destravado)).tot >= maiorVista,
+        rot + ': destrave no reimport adota maior lista');
+      assert.ok(destravado.done >= ab.done, rot + ': destrave nao perde done');
+    }
+    // dono com identidade: presente na final => desbloqueado; ausente => resumoConfirmado cobre o done
+    const finalPorId = new Map();
+    for (const a of lAB) if (a[8]) finalPorId.set(String(a[8]).toLowerCase(), (finalPorId.get(String(a[8]).toLowerCase()) || false) || !!a[5]);
+    for (const lado of [A, B]) {
+      for (const a of lado.arr) {
+        const ak = a[8] ? String(a[8]).toLowerCase() : '';
+        if (!ak || !a[5]) continue;
+        if (finalPorId.has(ak)) assert.equal(finalPorId.get(ak), true, rot + `: dono ${ak} travou na final`);
+        else assert.ok(ab.resumoConfirmado || ab.listaRecusada,
+          rot + `: dono ${ak} ausente sem resumoConfirmado nem recusa registrada`);
+      }
+    }
+    // 5 vias sobre o resultado
+    const cAb = ctx.canonizarEntradaConquista(structuredClone(ab));
+    assert.equal(cAb.tot, ab.tot, rot + ': canon(resultado) tot');
+    assert.equal(cAb.done, ab.done, rot + ': canon(resultado) done');
+    assert.equal(cAb.platina ? 1 : 0, ab.platina ? 1 : 0, rot + ': canon(resultado) platina');
+    assert.equal(ctx.ehPlatinadoConq({...ab, achs: lAB}), !!ab.platina, rot + ': ehPlatinadoConq(resultado)');
+    ctx.__set({conquistasSync: {'902': structuredClone(ab)}, steamLocal: {}});
+    ctx.invalidarCacheConquistas();
+    const mapaAb = ctx.conquistasMapaRaw()['902'];
+    assert.equal(mapaAb.tot, ab.tot, rot + ': mapa(resultado) tot');
+    assert.equal(mapaAb.done, ab.done, rot + ': mapa(resultado) done');
+    assert.equal(mapaAb.platina ? 1 : 0, ab.platina ? 1 : 0, rot + ': mapa(resultado) platina');
+    const ovAb = ctx.aplicarOverridesJogo('902', mapaAb);
+    assert.equal(ovAb.platina ? 1 : 0, ab.platina ? 1 : 0, rot + ': overrides(resultado) platina');
+    assert.equal(ovAb.done, ab.done, rot + ': overrides(resultado) done');
+    assert.equal(ovAb.tot, ab.tot, rot + ': overrides(resultado) tot');
+  }
+});
+
+teste('AUD15-ADV2: titulo subtitulo uma palavra intacto, senha forte mascara, dup x sem-id idempotente', () => {
+  const ctx = criarContextoConquistas();
+  for (const t of ['Code: Realize', 'Cookie: Clicker', 'Chave: Mestra', 'Secret: Code', 'Session: Skate']) {
+    assert.equal(ctx.limparValoresSegredoSync(t), t, 'titulo intacto: ' + t);
+  }
+  assert.ok(!ctx.limparValoresSegredoSync('senha: ValorFake').includes('ValorFake'), 'senha forte mascara');
+  assert.ok(!ctx.limparValoresSegredoSync('password: ValorFake').includes('ValorFake'), 'password forte mascara');
+  const mk = (nome, id, done) => [nome, '', '', '', 0, done ? 1 : 0, done ? 100 : 0, '', id || ''];
+  const en = [];
+  for (let i = 0; i < 10; i++) en.push(mk('Ach ' + i, 'ID_' + i, i % 2 === 0));
+  en.push(mk('Ach 0', 'ID_0', true), mk('Ach 2', 'ID_2', true));
+  const pt = [];
+  for (let i = 0; i < 10; i++) pt.push(mk('Conq ' + i, '', i % 2 === 1));
+  const ent = lista => ({tot: 10, done: 5, ult: 1000, achsStr: JSON.stringify(lista)});
+  const m1 = ctx.mesclarEntradaConquista(ent(en), ent(pt));
+  const m2 = ctx.mesclarEntradaConquista(m1, ent(pt));
+  const m3 = ctx.mesclarEntradaConquista(ent(pt), ent(en));
+  assert.equal(m1.done, 10, 'dup x sem-id: uniao completa na 1a mescla');
+  assert.equal(m1.platina, 1, 'dup x sem-id: platina na 1a mescla');
+  assert.equal(m2.done, m1.done, 'remescla idempotente done');
+  assert.equal(m2.tot, m1.tot, 'remescla idempotente tot');
+  assert.equal(m3.done, m1.done, 'ordem invertida converge done');
+  assert.equal(m3.tot, m1.tot, 'ordem invertida converge tot');
 });
 
 rodarTestes();
