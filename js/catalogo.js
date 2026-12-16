@@ -429,11 +429,24 @@ function renderGrid(){
   }
   document.getElementById('count').textContent =
     `${L.length} ${L.length === 1 ? 'item' : 'itens'}${st.cat !== 'todos' ? ' em ' + CATS[st.cat].label : ''}`;
-  el.innerHTML = L.length
-    ? L.map(card).join('')
-    : (!ITEMS.length
-        ? `<div class="empty glass"><b>Seu catálogo está vazio</b>Comece adicionando sua primeira mídia ou entre com sua conta Google para sincronizar entre dispositivos.<div class="keys-actions" style="justify-content:center;margin-top:16px"><div class="group"><button class="btn primary" type="button" data-empty-novo>+ Adicionar mídia</button><button class="btn" type="button" data-empty-login>${fbCfg ? 'Entrar com Google' : 'Sincronização'}</button></div></div></div>`
-        : `<div class="empty glass"><b>Nada por aqui</b>Ajuste a busca ou troque os filtros.</div>`);
+  let emptyHtml = '';
+  if (!L.length) {
+    if (!ITEMS.length) {
+      emptyHtml = `<div class="empty glass"><b>Seu catálogo está vazio</b>Comece adicionando sua primeira mídia ou entre com sua conta Google para sincronizar entre dispositivos.<div class="keys-actions" style="justify-content:center;margin-top:16px"><div class="group"><button class="btn primary" type="button" data-empty-novo>+ Adicionar mídia</button><button class="btn" type="button" data-empty-login>${fbCfg ? 'Entrar com Google' : 'Sincronização'}</button></div></div></div>`;
+    } else if ((st.q || st.tag || st.onde || st.notaFiltro) && (st.grp !== 'todos' || st.tipo !== 'todos')) {
+      const outros = ITEMS.filter(i => doCat(i) && casaBusca(i));
+      if (outros.length) {
+        const sts = [...new Set(outros.map(atual))];
+        const temDlc = st.cat === 'jogo' && outros.some(i => ehDlc(i) && ocultarDlcNoFiltro('todos'));
+        emptyHtml = `<div class="empty glass"><b>Nada neste filtro (${esc(st.grp === 'todos' ? st.tipo : st.grp)})</b>Encontrado ${outros.length === 1 ? 'em' : `(${outros.length}) em`}: ${sts.map(s => `<b>${esc(s)}</b>`).join(', ')}${temDlc ? ' (inclui DLC)' : ''}.<div class="keys-actions" style="justify-content:center;margin-top:16px"><div class="group"><button class="btn primary" type="button" data-empty-todos>Mostrar em Todos</button></div></div></div>`;
+      } else {
+        emptyHtml = '<div class="empty glass"><b>Nada por aqui</b>Ajuste a busca ou troque os filtros.</div>';
+      }
+    } else {
+      emptyHtml = '<div class="empty glass"><b>Nada por aqui</b>Ajuste a busca ou troque os filtros.</div>';
+    }
+  }
+  el.innerHTML = L.length ? L.map(card).join('') : emptyHtml;
   prepararFadeCapas(el);
 }
 
@@ -2442,6 +2455,8 @@ window.addEventListener('resize', () => { if (cardMenuKey) fecharCardMenu(); });
 gridEl.addEventListener('click', e => {
   const elEmptyNovo = e.target.closest('[data-empty-novo]');
   if (elEmptyNovo) { abrirNovo(); return; }
+  const elEmptyTodos = e.target.closest('[data-empty-todos]');
+  if (elEmptyTodos) { st.grp = 'todos'; st.tipo = 'todos'; render(); return; }
   const elEmptyLogin = e.target.closest('[data-empty-login]');
   if (elEmptyLogin) {
     if (fbAuth) {

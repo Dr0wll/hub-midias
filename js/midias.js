@@ -754,6 +754,20 @@ function abrirForm(key){
   if (!i) document.getElementById('n-t')?.focus();
 }
 
+function encontrarMidiaDuplicada(key, c, titulo){
+  const norm = String(titulo || '').trim().toLowerCase();
+  if (!norm) return null;
+  const ehNaoDup = o => !!(key && typeof saoNaoDuplicados === 'function' && saoNaoDuplicados(key, o.key));
+  return ITEMS.find(o => o.key !== key && !ehNaoDup(o) && o.c === c && o.t.trim().toLowerCase() === norm) || null;
+}
+function exibirErroDuplicada(errEl, dupItem){
+  if (!errEl || !dupItem) return;
+  const stDup = atual(dupItem) || '';
+  const tipoDup = ehDlc(dupItem) ? 'DLC · ' : '';
+  errEl.dataset.dup = '1';
+  errEl.innerHTML = `Já existe uma mídia com esse título nesta categoria${stDup ? ` (${tipoDup}${esc(stDup)})` : ''}. <button type="button" class="link" style="margin-left:6px" data-abrir-dup="${esc(dupItem.key)}">Abrir existente</button>`;
+}
+
 function montarCamposFormulario(root, i, opts = {}){
   const key = i ? i.key : null;
   const editando = !!i;
@@ -877,7 +891,6 @@ function montarCamposFormulario(root, i, opts = {}){
       </div>`;
 
   const saveOpts = { onSaved: opts.onSaved };
-  const msgDup = 'Já existe uma mídia com esse título nesta categoria.';
   const plusSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
   const montarForcar = () => {
     const atualBtn = document.getElementById('n-forcar');
@@ -896,23 +909,30 @@ function montarCamposFormulario(root, i, opts = {}){
     });
   };
   let dupAtiva = false;
-  const ehNaoDup = o => !!(key && typeof saoNaoDuplicados === 'function' && saoNaoDuplicados(key, o.key));
   const atualizarDuplicada = () => {
     const t = document.getElementById('n-t').value.trim();
     const c = document.getElementById('n-c').value;
-    const dup = !!t && ITEMS.some(o => o.key !== key && !ehNaoDup(o) && o.c === c && o.t.trim().toLowerCase() === t.toLowerCase());
+    const dupItem = encontrarMidiaDuplicada(key, c, t);
     const errEl = document.getElementById('n-erro');
     const forcarBtn = document.getElementById('n-forcar');
-    if (dup) {
-      if (!errEl.textContent || errEl.textContent === msgDup) errEl.textContent = msgDup;
+    if (dupItem) {
+      if (!errEl.textContent || errEl.dataset.dup === '1') exibirErroDuplicada(errEl, dupItem);
       if (!dupAtiva || forcarBtn.hidden) montarForcar();
       dupAtiva = true;
     } else {
-      if (errEl.textContent === msgDup) errEl.textContent = '';
+      if (errEl.dataset.dup === '1') { errEl.textContent = ''; delete errEl.dataset.dup; }
       forcarBtn.hidden = true;
       dupAtiva = false;
     }
   };
+  document.getElementById('n-erro')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-abrir-dup]');
+    if (!b) return;
+    const dupKey = b.dataset.abrirDup;
+    const dlg = document.getElementById('novo');
+    if (dlg && dlg.open) dlg.close();
+    if (typeof abrir === 'function') abrir(dupKey);
+  });
   document.getElementById('n-c').addEventListener('change', () => { atualizarCamposForm(i, key, root); buscarSugestoes(); atualizarDuplicada(); });
   document.getElementById('n-tipo').addEventListener('change', () => { buscarSugestoes(); atualizarCampoBase(i, key); });
   document.getElementById('n-s').addEventListener('change', () => atualizarCampoEa());
@@ -1425,12 +1445,19 @@ function atualizarCamposForm(i, key, rootEl){
 }
 
 function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}){
-  const erro = msg => { document.getElementById('n-erro').textContent = msg; return false; };
+  const erro = msg => {
+    const el = document.getElementById('n-erro');
+    if (el) { delete el.dataset.dup; el.textContent = msg; }
+    return false;
+  };
   const t = document.getElementById('n-t').value.trim();
   const c = document.getElementById('n-c').value;
   if (!t) return erro('Informe o título.');
-  const ehNaoDup = o => !!(key && typeof saoNaoDuplicados === 'function' && saoNaoDuplicados(key, o.key));
-  if (!forcarDuplicada && ITEMS.some(o => o.key !== key && !ehNaoDup(o) && o.c === c && o.t.trim().toLowerCase() === t.toLowerCase())) return erro('Já existe uma mídia com esse título nesta categoria.');
+  const dupItem = !forcarDuplicada ? encontrarMidiaDuplicada(key, c, t) : null;
+  if (dupItem) {
+    exibirErroDuplicada(document.getElementById('n-erro'), dupItem);
+    return false;
+  }
   const tOrd = document.getElementById('n-tord')?.value.trim() || null;
   const nv = document.getElementById('n-n').value;
   const n = nv === '' ? null : parseFloat(nv);

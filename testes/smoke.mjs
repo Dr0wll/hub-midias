@@ -421,4 +421,58 @@ teste('Saude permite marcar midias com nomes iguais como nao copias, persiste pl
   assert.deepEqual(scrollCalls, [[0, 480]], 'preserva a posicao de rolagem');
 });
 
+teste('aviso de duplicata exibe status/Abrir existente e busca filtrada sugere Mostrar em Todos', () => {
+  const store = new Map();
+  const els = {
+    grid: {addEventListener: () => {}, innerHTML: '', querySelectorAll: () => []},
+    count: {textContent: ''},
+    'n-erro': {dataset: {}, textContent: '', innerHTML: '', addEventListener: () => {}},
+    'n-t': {value: 'PUKEY GODDESS SHOT TRICK'},
+    'n-c': {value: 'jogo'}
+  };
+  const ctx = {
+    console, Intl, Set, Map, Array, Object, String, Number, Math, Date, JSON, RegExp, encodeURIComponent, decodeURIComponent,
+    navigator: {onLine: true, userAgent: 'Mozilla/5.0'},
+    setTimeout, clearTimeout, requestAnimationFrame: fn => fn(),
+    document: {
+      getElementById: id => els[id] || null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}}
+    },
+    localStorage: {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: k => { store.delete(k); }
+    },
+    addEventListener: () => {},
+    capas: {},
+    esc: s => String(s ?? ''),
+    conquistasAtivo: () => false
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/catalogo.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/midias.js'), 'utf8'), ctx);
+
+  vm.runInContext(`
+    novos = [{key: 'k_pukey', c: 'jogo', t: 'PUKEY GODDESS SHOT TRICK', s: 'No aguardo'}];
+    recarregarItens();
+    st.cat = 'jogo';
+    st.grp = 'Na fila';
+    st.q = 'PUKEY';
+    renderGrid();
+  `, ctx);
+  assert.ok(els.grid.innerHTML.includes('No aguardo'), 'informa onde a midia foi encontrada');
+  assert.ok(els.grid.innerHTML.includes('data-empty-todos'), 'exibe botao Mostrar em Todos');
+
+  const ok = vm.runInContext("salvarItem(null, null, false)", ctx);
+  assert.equal(ok, false);
+  assert.equal(els['n-erro'].dataset.dup, '1');
+  assert.ok(els['n-erro'].innerHTML.includes('No aguardo'), 'aviso de duplicata mostra o status');
+  assert.ok(els['n-erro'].innerHTML.includes('data-abrir-dup="k_pukey"'), 'aviso de duplicata inclui Abrir existente');
+});
+
 rodar();
