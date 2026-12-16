@@ -49,6 +49,74 @@ try {
 } catch(e){}
 const PERFIL_KEY = 'hub-midias-perfil-v1';
 let perfil = lerJSON(PERFIL_KEY, {});
+function chaveParNaoDup(k1, k2){
+  const a = String(k1 || '').trim(), b = String(k2 || '').trim();
+  if (!a || !b || a === b) return '';
+  return a < b ? `${a}\0${b}` : `${b}\0${a}`;
+}
+function lerParesNaoDuplicados(){
+  const pares = new Set();
+  const lista = Array.isArray(perfil?.naoDuplicados) ? perfil.naoDuplicados : [];
+  for (const ent of lista) {
+    if (!ent) continue;
+    if (typeof ent === 'object' && !Array.isArray(ent) && ent.a && ent.b) {
+      const ch = chaveParNaoDup(ent.a, ent.b);
+      if (ch) pares.add(ch);
+    } else {
+      const ids = Array.isArray(ent) ? ent : (Array.isArray(ent.ids) ? ent.ids : null);
+      if (!ids || ids.length < 2) continue;
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = i + 1; j < ids.length; j++) {
+          const ch = chaveParNaoDup(ids[i], ids[j]);
+          if (ch) pares.add(ch);
+        }
+      }
+    }
+  }
+  return pares;
+}
+function saoNaoDuplicados(k1, k2, paresOpt){
+  const ch = chaveParNaoDup(k1, k2);
+  if (!ch) return false;
+  return (paresOpt || lerParesNaoDuplicados()).has(ch);
+}
+function salvarParesNaoDuplicados(paresSet){
+  if (!perfil || typeof perfil !== 'object' || Array.isArray(perfil)) perfil = {};
+  const arr = [...paresSet].sort().map(ch => {
+    const [a, b] = ch.split('\0');
+    return {a, b};
+  });
+  if (arr.length) perfil.naoDuplicados = arr;
+  else delete perfil.naoDuplicados;
+  gravarJSON(PERFIL_KEY, perfil);
+}
+function marcarNaoDuplicados(keys){
+  const uniq = [...new Set((keys || []).map(k => String(k || '').trim()).filter(Boolean))];
+  if (uniq.length < 2) return false;
+  const pares = lerParesNaoDuplicados();
+  for (let i = 0; i < uniq.length; i++) {
+    for (let j = i + 1; j < uniq.length; j++) {
+      const ch = chaveParNaoDup(uniq[i], uniq[j]);
+      if (ch) pares.add(ch);
+    }
+  }
+  salvarParesNaoDuplicados(pares);
+  return true;
+}
+function desmarcarNaoDuplicados(keys){
+  const uniq = [...new Set((keys || []).map(k => String(k || '').trim()).filter(Boolean))];
+  if (uniq.length < 2) return false;
+  const pares = lerParesNaoDuplicados();
+  let mudou = false;
+  for (let i = 0; i < uniq.length; i++) {
+    for (let j = i + 1; j < uniq.length; j++) {
+      const ch = chaveParNaoDup(uniq[i], uniq[j]);
+      if (ch && pares.delete(ch)) mudou = true;
+    }
+  }
+  if (mudou) salvarParesNaoDuplicados(pares);
+  return mudou;
+}
 let ITEMS = [];
 function recarregarItens(){
   ITEMS = novos

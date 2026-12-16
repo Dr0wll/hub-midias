@@ -302,29 +302,90 @@ function card(i){
   </article>`;
 }
 
+function gruposDuplicadosSaude(base){
+  const porNome = new Map();
+  for (const it of (base || [])) {
+    const norm = String(it?.t || '').trim().toLowerCase();
+    if (!norm) continue;
+    if (!porNome.has(norm)) porNome.set(norm, []);
+    porNome.get(norm).push(it);
+  }
+  const pares = typeof lerParesNaoDuplicados === 'function' ? lerParesNaoDuplicados() : new Set();
+  const ehNaoDup = (k1, k2) => typeof saoNaoDuplicados === 'function' && saoNaoDuplicados(k1, k2, pares);
+  const pendentes = [];
+  const ignorados = [];
+  for (const arr of porNome.values()) {
+    if (arr.length < 2) continue;
+    const ativos = arr.filter(i => arr.some(o => o !== i && !ehNaoDup(i.key, o.key)));
+    const titulo = String(arr[0].t || '').trim();
+    if (ativos.length >= 2) {
+      pendentes.push({titulo, itens: ativos, keys: ativos.map(x => x.key)});
+    } else {
+      ignorados.push({titulo, itens: arr, keys: arr.map(x => x.key)});
+    }
+  }
+  pendentes.sort((a, b) => cmpOrd(a.titulo, b.titulo));
+  ignorados.sort((a, b) => cmpOrd(a.titulo, b.titulo));
+  return {
+    pendentes,
+    ignorados,
+    totalItens: pendentes.reduce((s, g) => s + g.itens.length, 0)
+  };
+}
+
 function renderGrid(){
   const L = lista();
   const el = document.getElementById('grid');
   if (st.cat === 'saude') {
-    const q = st.q.trim().toLowerCase();
     const base = ITEMS.filter(casaBusca);
+    const dupInfo = gruposDuplicadosSaude(base);
     const grupos = [
       ['Sem capa', base.filter(i => !capaDe(i))],
       ['Concluídos sem nota', base.filter(i => grupo(i) === 'concluido' && i.n == null)],
       ['No aguardo sem data', base.filter(i => atual(i) === 'No aguardo' && !i.l)],
-      ['Possíveis duplicados', base.filter(i => base.some(o => o !== i && o.t.trim().toLowerCase() === i.t.trim().toLowerCase()))]
+      ['Possíveis duplicados', dupInfo.pendentes.flatMap(g => g.itens), dupInfo]
     ];
     const total = grupos.reduce((a, [, l]) => a + l.length, 0);
     document.getElementById('count').textContent = `${total} ${total === 1 ? 'pendência' : 'pendências'}`;
-    el.innerHTML = grupos.map(([titulo, itens]) => {
-      const open = itens.length > 0;
+    el.innerHTML = grupos.map(([titulo, itens, dups]) => {
+      const open = dups ? dups.pendentes.length > 0 : itens.length > 0;
+      let corpoHtml = '';
+      if (dups) {
+        const pendHtml = dups.pendentes.length
+          ? dups.pendentes.map(g => {
+              const keysAttr = esc(g.keys.map(encodeURIComponent).join('|'));
+              return `<div class="saude-dup-grp">
+                <div class="saude-dup-head">
+                  <span class="saude-dup-tit">${esc(g.titulo)} <span class="acc-count">${g.itens.length}</span></span>
+                  <button class="btn saude-dup-btn" type="button" data-saude-nao-dup="${keysAttr}">Não são cópias</button>
+                </div>
+                <div class="grid">${g.itens.map(card).join('')}</div>
+              </div>`;
+            }).join('')
+          : '<p class="saude-vazio">Nada aqui.</p>';
+        const ignHtml = dups.ignorados.length
+          ? `<div class="saude-dup-ign">
+              <div class="saude-dup-ign-tit">Marcados como diferentes (${dups.ignorados.length})</div>
+              <div class="saude-dup-ign-list">${dups.ignorados.map(g => {
+                const keysAttr = esc(g.keys.map(encodeURIComponent).join('|'));
+                return `<div class="saude-dup-ign-row">
+                  <span>${esc(g.titulo)} <small>(${g.itens.length})</small></span>
+                  <button class="link" type="button" data-saude-desfazer-dup="${keysAttr}">Desfazer</button>
+                </div>`;
+              }).join('')}</div>
+            </div>`
+          : '';
+        corpoHtml = pendHtml + ignHtml;
+      } else {
+        corpoHtml = itens.length ? `<div class="grid">${itens.map(card).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>';
+      }
       return `<div class="acc saude-acc${open ? ' is-open' : ''}">
         <button class="acc-head" type="button" data-acc-toggle aria-expanded="${open}">
           <span class="acc-title">${esc(titulo)} <span class="acc-count">${itens.length}</span></span>
           <svg class="acc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
-          ${itens.length ? `<div class="grid">${itens.map(card).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>'}
+          ${corpoHtml}
         </div></div></div>
       </div>`;
     }).join('');
@@ -2368,6 +2429,26 @@ gridEl.addEventListener('click', e => {
   limparCardPeek();
   if (st.cat === 'conquistas' && typeof conquistasClique === 'function' && conquistasClique(e)) return;
   if (st.cat === 'concluidas' && conclClique(e)) return;
+  const btnNaoDup = e.target.closest('[data-saude-nao-dup]');
+  if (btnNaoDup) {
+    const keys = (btnNaoDup.dataset.saudeNaoDup || '').split('|').map(x => { try { return decodeURIComponent(x); } catch { return x; } }).filter(Boolean);
+    if (typeof marcarNaoDuplicados === 'function' && marcarNaoDuplicados(keys)) {
+      feedbackUI('tap');
+      render();
+      toast('Marcado como mídias diferentes (não são cópias).');
+    }
+    return;
+  }
+  const btnDesfDup = e.target.closest('[data-saude-desfazer-dup]');
+  if (btnDesfDup) {
+    const keys = (btnDesfDup.dataset.saudeDesfazerDup || '').split('|').map(x => { try { return decodeURIComponent(x); } catch { return x; } }).filter(Boolean);
+    if (typeof desmarcarNaoDuplicados === 'function' && desmarcarNaoDuplicados(keys)) {
+      feedbackUI('tap');
+      render();
+      toast('Voltou para possíveis duplicados.');
+    }
+    return;
+  }
   if (st.sel) { const o2 = e.target.closest('[data-key]'); if (o2) alternarSel(o2.dataset.key); return; }
   const o = e.target.closest('[data-key]');
   if (o) abrir(o.dataset.key, o.querySelector('.cover') || o.closest('.card'));

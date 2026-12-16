@@ -259,4 +259,134 @@ teste('botao de paginas extras no topo entre Notificacoes e Configuracoes', () =
   }
 });
 
+teste('sincronizarConquistasTudo atualiza Steam (com reautorizacao) e PSN juntos com toast unico', async () => {
+  let permChamado = 0, escaneou = 0, enviou = 0;
+  const ctxPc = criarCtxSync({
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ok: true, titles: [{id: 'NPWR1', name: 'Uncharted 2', tot: 45, done: 45, ult: 1700000000, platform: 'PS4'}]})
+    })
+  });
+  ctxPc.__set({
+    steamPermEstado: 'prompt',
+    steamDirHandle: {requestPermission: async () => { permChamado++; return 'granted'; }},
+    conquistasSync: {'psn:NPWR1': {n: 'Uncharted 2', tot: 45, done: 45, ult: 1700000000, psn: 1, plat: 'PS4', achsStr: JSON.stringify([['Platina', '', 'p.png', '', 0, 1, 1700000000, 'platinum']])}},
+    conquistasCfg: {ocultos: [], destravados: {}, travados: {}, banners: {}, psnWorker: 'https://psn.example', psnKey: '', prioridade: 'steam'},
+    fbDocRef: {get: async () => ({exists: false})},
+    fbConqCol: {get: async () => ({docs: []})},
+    escanearPastaSteam: async () => {
+      escaneou++;
+      ctxPc.__set({steamScanInfo: {lendo: false, ultimoEm: Date.now(), jogos: 12, erro: ''}});
+      ctxPc.agendarEnvio();
+      return true;
+    },
+    enviarAgora: () => { enviou++; }
+  });
+  const resPc = await ctxPc.sincronizarConquistasTudo();
+  assert.equal(resPc.ok, true);
+  assert.equal(permChamado, 1, 'reautoriza pasta Steam em prompt');
+  assert.equal(escaneou, 1, 'le pasta Steam no PC');
+  assert.equal(enviou, 1, 'envia alteracoes para nuvem');
+  assert.equal(ctxPc.__toasts.length, 1, 'emite um unico toast resumo');
+  assert.ok(ctxPc.__toasts[0].includes('Steam (12 jogos)') && ctxPc.__toasts[0].includes('PlayStation (1 jogos)'), 'toast inclui Steam e PSN');
+
+  const ctxMob = criarCtxSync({
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ok: true, titles: [{id: 'NPWR2', name: 'Uncharted 3', tot: 40, done: 20, ult: 1700001000, platform: 'PS4'}]})
+    })
+  });
+  ctxMob.__set({
+    conquistasSync: {'psn:NPWR2': {n: 'Uncharted 3', tot: 40, done: 20, ult: 1700001000, psn: 1, plat: 'PS4', achsStr: JSON.stringify([['T1', '', 't.png', '', 0, 1, 1700001000, 'bronze']])}},
+    conquistasCfg: {ocultos: [], destravados: {}, travados: {}, banners: {}, psnWorker: 'https://psn.example', psnKey: '', prioridade: 'steam'},
+    fbDocRef: {get: async () => ({exists: false})},
+    fbConqCol: {
+      get: async () => ({
+        docs: [{id: '1086940', data: () => ({n: "Baldur's Gate 3", tot: 54, done: 50, ult: 1700009000})}]
+      })
+    }
+  });
+  const resMob = await ctxMob.sincronizarConquistasTudo();
+  assert.equal(resMob.ok, true);
+  assert.equal(ctxMob.__get('conquistasSync')['1086940'].done, 50, 'celular puxou Steam da nuvem');
+  assert.equal(ctxMob.__get('conquistasSync')['psn:NPWR2'].tot, 40, 'celular sincronizou PSN');
+  assert.equal(ctxMob.__toasts.length, 1, 'emite um unico toast no celular');
+  assert.ok(ctxMob.__toasts[0].includes('Steam/nuvem') && ctxMob.__toasts[0].includes('PlayStation (1 jogos)'), 'toast no celular inclui Steam e PSN');
+});
+
+teste('Saude permite marcar midias com nomes iguais como nao copias, persiste plano e aceita desfazer', () => {
+  const store = new Map();
+  const noopEl = {addEventListener: () => {}, hidden: false, style: {}, dataset: {}, value: '', textContent: '', innerHTML: ''};
+  const ctx = {
+    console, Intl, Set, Map, Array, Object, String, Number, Math, Date, JSON, RegExp, encodeURIComponent, decodeURIComponent,
+    navigator: {onLine: true, userAgent: 'Mozilla/5.0'},
+    setTimeout, clearTimeout, requestAnimationFrame: fn => fn(),
+    document: {
+      getElementById: id => (id === 'grid' ? noopEl : null),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      documentElement: {dataset: {}, style: {setProperty: () => {}, removeProperty: () => {}}}
+    },
+    localStorage: {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: k => { store.delete(k); }
+    },
+    addEventListener: () => {},
+    esc: s => String(s ?? ''),
+    conquistasAtivo: () => false
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/core.js'), 'utf8'), ctx);
+  vm.runInContext(readFileSync(join(raiz, 'js/catalogo.js'), 'utf8'), ctx);
+
+  vm.runInContext(`
+    novos = [
+      {key: 'k1', c: 'jogo', t: 'God of War', s: 'Platinado'},
+      {key: 'k2', c: 'jogo', t: 'God of War', s: 'Zerado'}
+    ];
+    recarregarItens();
+  `, ctx);
+
+  let dup = vm.runInContext('gruposDuplicadosSaude(ITEMS)', ctx);
+  assert.equal(dup.pendentes.length, 1);
+  assert.equal(dup.totalItens, 2);
+
+  vm.runInContext("marcarNaoDuplicados(['k1', 'k2'])", ctx);
+  const pf = JSON.parse(store.get('hub-midias-perfil-v1'));
+  assert.deepEqual(pf.naoDuplicados, [{a: 'k1', b: 'k2'}], 'salva como pares {a, b} sem arrays aninhados');
+  assert.equal(vm.runInContext("saoNaoDuplicados('k1', 'k2') && saoNaoDuplicados('k2', 'k1')", ctx), true);
+
+  dup = vm.runInContext('gruposDuplicadosSaude(ITEMS)', ctx);
+  assert.equal(dup.pendentes.length, 0);
+  assert.equal(dup.totalItens, 0);
+  assert.equal(dup.ignorados.length, 1);
+
+  vm.runInContext(`
+    novos.push({key: 'k3', c: 'jogo', t: 'God of War', s: 'Na fila'});
+    recarregarItens();
+  `, ctx);
+  dup = vm.runInContext('gruposDuplicadosSaude(ITEMS)', ctx);
+  assert.equal(dup.pendentes.length, 1, 'terceira copia nao fica escondida');
+  assert.ok(dup.pendentes[0].keys.includes('k3'));
+
+  vm.runInContext(`
+    novos = novos.filter(x => x.key !== 'k3');
+    recarregarItens();
+    desmarcarNaoDuplicados(['k1', 'k2']);
+  `, ctx);
+  dup = vm.runInContext('gruposDuplicadosSaude(ITEMS)', ctx);
+  assert.equal(dup.pendentes.length, 1);
+  assert.equal(dup.totalItens, 2);
+  assert.equal(vm.runInContext('perfil.naoDuplicados', ctx), undefined);
+
+  vm.runInContext("perfil = {naoDuplicados: [{ids: ['k1', 'k2']}]};", ctx);
+  assert.equal(vm.runInContext("saoNaoDuplicados('k1', 'k2')", ctx), true, 'compatibilidade com formato legado {ids}');
+  assert.equal(vm.runInContext('gruposDuplicadosSaude(ITEMS).totalItens', ctx), 0);
+});
+
 rodar();

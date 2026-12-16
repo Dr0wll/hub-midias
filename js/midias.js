@@ -896,10 +896,11 @@ function montarCamposFormulario(root, i, opts = {}){
     });
   };
   let dupAtiva = false;
+  const ehNaoDup = o => !!(key && typeof saoNaoDuplicados === 'function' && saoNaoDuplicados(key, o.key));
   const atualizarDuplicada = () => {
     const t = document.getElementById('n-t').value.trim();
     const c = document.getElementById('n-c').value;
-    const dup = !!t && ITEMS.some(o => o.key !== key && o.c === c && o.t.trim().toLowerCase() === t.toLowerCase());
+    const dup = !!t && ITEMS.some(o => o.key !== key && !ehNaoDup(o) && o.c === c && o.t.trim().toLowerCase() === t.toLowerCase());
     const errEl = document.getElementById('n-erro');
     const forcarBtn = document.getElementById('n-forcar');
     if (dup) {
@@ -1428,7 +1429,8 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
   const t = document.getElementById('n-t').value.trim();
   const c = document.getElementById('n-c').value;
   if (!t) return erro('Informe o título.');
-  if (!forcarDuplicada && ITEMS.some(o => o.key !== key && o.c === c && o.t.trim().toLowerCase() === t.toLowerCase())) return erro('Já existe uma mídia com esse título nesta categoria.');
+  const ehNaoDup = o => !!(key && typeof saoNaoDuplicados === 'function' && saoNaoDuplicados(key, o.key));
+  if (!forcarDuplicada && ITEMS.some(o => o.key !== key && !ehNaoDup(o) && o.c === c && o.t.trim().toLowerCase() === t.toLowerCase())) return erro('Já existe uma mídia com esse título nesta categoria.');
   const tOrd = document.getElementById('n-tord')?.value.trim() || null;
   const nv = document.getElementById('n-n').value;
   const n = nv === '' ? null : parseFloat(nv);
