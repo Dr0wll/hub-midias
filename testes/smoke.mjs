@@ -336,6 +336,7 @@ teste('Saude permite marcar midias com nomes iguais como nao copias, persiste pl
       removeItem: k => { store.delete(k); }
     },
     addEventListener: () => {},
+    capas: {},
     esc: s => String(s ?? ''),
     conquistasAtivo: () => false
   };
@@ -387,6 +388,37 @@ teste('Saude permite marcar midias com nomes iguais como nao copias, persiste pl
   vm.runInContext("perfil = {naoDuplicados: [{ids: ['k1', 'k2']}]};", ctx);
   assert.equal(vm.runInContext("saoNaoDuplicados('k1', 'k2')", ctx), true, 'compatibilidade com formato legado {ids}');
   assert.equal(vm.runInContext('gruposDuplicadosSaude(ITEMS).totalItens', ctx), 0);
+
+  // Testa atualizarDuplicadosSaudeNoDOM sem recriar #grid nem zerar scrollY
+  const dupBody = {innerHTML: 'antes', querySelectorAll: () => []};
+  const dupCount = {textContent: '2'};
+  const dupTog = {attrs: {}, setAttribute(k, v){ this.attrs[k] = v; }};
+  const dupAcc = {
+    classList: {add: () => {}, toggle: () => {}, contains: () => true},
+    querySelector: sel => sel === '.acc-body' ? dupBody : (sel === '.acc-head .acc-count' ? dupCount : (sel === '[data-acc-toggle]' ? dupTog : null))
+  };
+  const countEl = {textContent: ''};
+  let gridRefill = 0;
+  let scrollCalls = [];
+  Object.defineProperty(noopEl, 'innerHTML', {get: () => '', set: () => { gridRefill++; }});
+  noopEl.querySelector = sel => (sel === '.saude-acc[data-saude-sec="duplicados"]' ? dupAcc : null);
+  noopEl.querySelectorAll = () => [];
+  ctx.scrollY = 480;
+  ctx.innerHeight = 800;
+  ctx.scrollTo = (x, y) => scrollCalls.push([x, y]);
+  ctx.document.documentElement.scrollHeight = 2200;
+  ctx.document.getElementById = id => (id === 'grid' ? noopEl : (id === 'count' ? countEl : null));
+  vm.runInContext(`
+    st.cat = 'saude';
+    render = () => { throw new Error('nao deveria chamar render completo'); };
+    marcarNaoDuplicados(['k1', 'k2']);
+    atualizarDuplicadosSaudeNoDOM();
+  `, ctx);
+  assert.equal(gridRefill, 0, 'nao recria #grid inteiro');
+  assert.equal(dupCount.textContent, '0', 'atualiza contador do acordeao no lugar');
+  assert.ok(dupBody.innerHTML.includes('data-saude-desfazer-dup'), 'atualiza corpo do acordeao no lugar');
+  assert.ok(countEl.textContent.includes('pendência'), 'atualiza contador geral da pagina');
+  assert.deepEqual(scrollCalls, [[0, 480]], 'preserva a posicao de rolagem');
 });
 
 rodar();

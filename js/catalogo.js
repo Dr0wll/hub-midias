@@ -333,53 +333,88 @@ function gruposDuplicadosSaude(base){
   };
 }
 
+function renderCorpoDuplicadosSaude(dups){
+  const pendHtml = dups.pendentes.length
+    ? dups.pendentes.map(g => {
+        const keysAttr = esc(g.keys.map(encodeURIComponent).join('|'));
+        return `<div class="saude-dup-grp">
+          <div class="saude-dup-head">
+            <span class="saude-dup-tit">${esc(g.titulo)} <span class="acc-count">${g.itens.length}</span></span>
+            <button class="btn saude-dup-btn" type="button" data-saude-nao-dup="${keysAttr}">Não são cópias</button>
+          </div>
+          <div class="grid">${g.itens.map(card).join('')}</div>
+        </div>`;
+      }).join('')
+    : '<p class="saude-vazio">Nada aqui.</p>';
+  const ignHtml = dups.ignorados.length
+    ? `<div class="saude-dup-ign">
+        <div class="saude-dup-ign-tit">Marcados como diferentes (${dups.ignorados.length})</div>
+        <div class="saude-dup-ign-list">${dups.ignorados.map(g => {
+          const keysAttr = esc(g.keys.map(encodeURIComponent).join('|'));
+          return `<div class="saude-dup-ign-row">
+            <span>${esc(g.titulo)} <small>(${g.itens.length})</small></span>
+            <button class="link" type="button" data-saude-desfazer-dup="${keysAttr}">Desfazer</button>
+          </div>`;
+        }).join('')}</div>
+      </div>`
+    : '';
+  return pendHtml + ignHtml;
+}
+
+function atualizarDuplicadosSaudeNoDOM(){
+  if (st.cat !== 'saude') { render(); return; }
+  const el = document.getElementById('grid');
+  const acc = el?.querySelector('.saude-acc[data-saude-sec="duplicados"]');
+  const body = acc?.querySelector('.acc-body');
+  if (!acc || !body) { render(); return; }
+  const prevY = window.scrollY;
+  const base = ITEMS.filter(casaBusca);
+  const dupInfo = gruposDuplicadosSaude(base);
+  body.innerHTML = renderCorpoDuplicadosSaude(dupInfo);
+  prepararFadeCapas(body);
+  const cntAcc = acc.querySelector('.acc-head .acc-count');
+  if (cntAcc) cntAcc.textContent = String(dupInfo.totalItens);
+  acc.classList.add('is-open');
+  acc.querySelector('[data-acc-toggle]')?.setAttribute('aria-expanded', 'true');
+  const semCapa = base.filter(i => !capaDe(i)).length;
+  const semNota = base.filter(i => grupo(i) === 'concluido' && i.n == null).length;
+  const semData = base.filter(i => atual(i) === 'No aguardo' && !i.l).length;
+  const total = semCapa + semNota + semData + dupInfo.totalItens;
+  const countEl = document.getElementById('count');
+  if (countEl) countEl.textContent = `${total} ${total === 1 ? 'pendência' : 'pendências'}`;
+  requestAnimationFrame(() => {
+    const docEl = document.documentElement;
+    const maxY = Math.max(0, (docEl?.scrollHeight || 0) - (window.innerHeight || 0));
+    window.scrollTo(0, Math.min(prevY, maxY));
+  });
+}
+
 function renderGrid(){
   const L = lista();
   const el = document.getElementById('grid');
   if (st.cat === 'saude') {
     const base = ITEMS.filter(casaBusca);
     const dupInfo = gruposDuplicadosSaude(base);
+    const abertoPrev = new Map();
+    el.querySelectorAll?.('.saude-acc[data-saude-sec]')?.forEach(a => {
+      abertoPrev.set(a.dataset.saudeSec, a.classList.contains('is-open'));
+    });
     const grupos = [
-      ['Sem capa', base.filter(i => !capaDe(i))],
-      ['Concluídos sem nota', base.filter(i => grupo(i) === 'concluido' && i.n == null)],
-      ['No aguardo sem data', base.filter(i => atual(i) === 'No aguardo' && !i.l)],
-      ['Possíveis duplicados', dupInfo.pendentes.flatMap(g => g.itens), dupInfo]
+      ['sem-capa', 'Sem capa', base.filter(i => !capaDe(i))],
+      ['sem-nota', 'Concluídos sem nota', base.filter(i => grupo(i) === 'concluido' && i.n == null)],
+      ['sem-data', 'No aguardo sem data', base.filter(i => atual(i) === 'No aguardo' && !i.l)],
+      ['duplicados', 'Possíveis duplicados', dupInfo.pendentes.flatMap(g => g.itens), dupInfo]
     ];
-    const total = grupos.reduce((a, [, l]) => a + l.length, 0);
+    const total = grupos.reduce((a, [,, l]) => a + l.length, 0);
     document.getElementById('count').textContent = `${total} ${total === 1 ? 'pendência' : 'pendências'}`;
-    el.innerHTML = grupos.map(([titulo, itens, dups]) => {
-      const open = dups ? dups.pendentes.length > 0 : itens.length > 0;
-      let corpoHtml = '';
-      if (dups) {
-        const pendHtml = dups.pendentes.length
-          ? dups.pendentes.map(g => {
-              const keysAttr = esc(g.keys.map(encodeURIComponent).join('|'));
-              return `<div class="saude-dup-grp">
-                <div class="saude-dup-head">
-                  <span class="saude-dup-tit">${esc(g.titulo)} <span class="acc-count">${g.itens.length}</span></span>
-                  <button class="btn saude-dup-btn" type="button" data-saude-nao-dup="${keysAttr}">Não são cópias</button>
-                </div>
-                <div class="grid">${g.itens.map(card).join('')}</div>
-              </div>`;
-            }).join('')
-          : '<p class="saude-vazio">Nada aqui.</p>';
-        const ignHtml = dups.ignorados.length
-          ? `<div class="saude-dup-ign">
-              <div class="saude-dup-ign-tit">Marcados como diferentes (${dups.ignorados.length})</div>
-              <div class="saude-dup-ign-list">${dups.ignorados.map(g => {
-                const keysAttr = esc(g.keys.map(encodeURIComponent).join('|'));
-                return `<div class="saude-dup-ign-row">
-                  <span>${esc(g.titulo)} <small>(${g.itens.length})</small></span>
-                  <button class="link" type="button" data-saude-desfazer-dup="${keysAttr}">Desfazer</button>
-                </div>`;
-              }).join('')}</div>
-            </div>`
-          : '';
-        corpoHtml = pendHtml + ignHtml;
-      } else {
-        corpoHtml = itens.length ? `<div class="grid">${itens.map(card).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>';
-      }
-      return `<div class="acc saude-acc${open ? ' is-open' : ''}">
+    el.innerHTML = grupos.map(([secId, titulo, itens, dups]) => {
+      const open = abertoPrev.has(secId)
+        ? abertoPrev.get(secId)
+        : (dups ? dups.pendentes.length > 0 : itens.length > 0);
+      const corpoHtml = dups
+        ? renderCorpoDuplicadosSaude(dups)
+        : (itens.length ? `<div class="grid">${itens.map(card).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>');
+      return `<div class="acc saude-acc${open ? ' is-open' : ''}" data-saude-sec="${secId}">
         <button class="acc-head" type="button" data-acc-toggle aria-expanded="${open}">
           <span class="acc-title">${esc(titulo)} <span class="acc-count">${itens.length}</span></span>
           <svg class="acc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
@@ -2434,7 +2469,7 @@ gridEl.addEventListener('click', e => {
     const keys = (btnNaoDup.dataset.saudeNaoDup || '').split('|').map(x => { try { return decodeURIComponent(x); } catch { return x; } }).filter(Boolean);
     if (typeof marcarNaoDuplicados === 'function' && marcarNaoDuplicados(keys)) {
       feedbackUI('tap');
-      render();
+      atualizarDuplicadosSaudeNoDOM();
       toast('Marcado como mídias diferentes (não são cópias).');
     }
     return;
@@ -2444,7 +2479,7 @@ gridEl.addEventListener('click', e => {
     const keys = (btnDesfDup.dataset.saudeDesfazerDup || '').split('|').map(x => { try { return decodeURIComponent(x); } catch { return x; } }).filter(Boolean);
     if (typeof desmarcarNaoDuplicados === 'function' && desmarcarNaoDuplicados(keys)) {
       feedbackUI('tap');
-      render();
+      atualizarDuplicadosSaudeNoDOM();
       toast('Voltou para possíveis duplicados.');
     }
     return;
