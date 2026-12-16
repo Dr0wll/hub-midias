@@ -1,5 +1,12 @@
 /* ---------- construção dos controles ---------- */
 let ultimaCatCatalogo = 'jogo';
+function atualizarBotoesTopo(){
+  const abConq = document.getElementById('abrirConquistas');
+  if (abConq) {
+    const ativo = typeof conquistasAtivo === 'function' && conquistasAtivo();
+    abConq.hidden = !ativo;
+  }
+}
 function montarCategorias(){
   const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Audiovisual','Audiovisual'],['livro','Leitura','Leitura']];
   const catsEl = document.getElementById('cats');
@@ -16,6 +23,7 @@ function montarCategorias(){
       render();
     });
   }
+  atualizarBotoesTopo();
 }
 function atualizarIndicador(seg, selector){
   if (!seg) return;
@@ -157,48 +165,38 @@ function montarBusca(){
 
 /* ---------- lista ---------- */
 const ocultarNaGrade = i => st.cat === 'jogo' && ehDlc(i) && ocultarDlcNoFiltro(st.grp) && !st.q && !st.tag && !st.onde && !st.notaFiltro;
-/* Ordem completa cacheada por (ITEMS, ord, dir): filtrar preserva a
-   ordem, entao busca/filtro por tecla nao reordena 3.000+ itens.
-   ITEMS e recriado a cada recarregarItens(), o que invalida o cache. */
-let _listaOrdemCache = null;
-function itensOrdenados(){
-  const chaveCache = st.ord + '|' + st.dir + '|' + (st.ord === 'adicao' ? st.grp : '');
-  const c = _listaOrdemCache;
-  if (c && c.items === ITEMS && c.chave === chaveCache) return c.ordenados;
+function lista(){
+  let L = ITEMS.filter(i => doCat(i) && !ocultarNaGrade(i));
+  if (st.grp !== 'todos') {
+    const f = (FILTROS_POR_CAT[st.cat] || []).find(x => x[0] === st.grp);
+    if (f) L = L.filter(i => f[1].includes(atual(i)));
+  }
+  if (st.tipo && st.tipo !== 'todos') L = L.filter(i => tipoOf(i) === st.tipo);
+  L = L.filter(casaBusca);
   const ordemStatus = i => { const k = (STATUS_POR_CAT[i.c] || []).indexOf(atual(i)); return k < 0 ? 99 : k; };
   const ordemPrio = i => ({alta: 1, media: 2, baixa: 3}[i.prio] || null);
   const chave = {titulo:i => tituloOrd(i), nota:i => i.n, lancamento:i => i.l, conclusao:i => i.k, status:ordemStatus, prioridade:ordemPrio, adicao:i => st.grp !== 'todos' ? (Number(i.statusEm || 0) || Number(i.adicionadoEm || 0)) : Number(i.adicionadoEm || 0)}[st.ord];
   const faixaLanc = i => ehEa(i) ? 1 : (i.l ? 0 : 2);
-  const decorada = ITEMS.map(i => ({i, x: chave(i), tit: tituloOrd(i), faixa: st.ord === 'lancamento' ? faixaLanc(i) : 0}));
-  decorada.sort((A, B) => {
-    if (st.ord === 'lancamento' && A.faixa !== B.faixa) return A.faixa - B.faixa;
-    const x = A.x, y = B.x;
+  return L.sort((a, b) => {
+    if (st.ord === 'lancamento') {
+      const fa = faixaLanc(a), fb = faixaLanc(b);
+      if (fa !== fb) return fa - fb;
+    }
+    const x = chave(a), y = chave(b);
     const xv = x == null || x === '', yv = y == null || y === '';
-    if (xv && yv) return cmpOrd(A.tit, B.tit);
+    if (xv && yv) return cmpOrd(tituloOrd(a), tituloOrd(b));
     if (xv) return 1;
     if (yv) return -1;
-    const cmp = typeof x === 'number' ? x - y : cmpOrd(String(x), String(y));
-    if (cmp === 0) return cmpOrd(A.tit, B.tit);
-    return st.dir === 'desc' ? -cmp : cmp;
+    const c = typeof x === 'number' ? x - y : cmpOrd(String(x), String(y));
+    if (c === 0) return cmpOrd(tituloOrd(a), tituloOrd(b));
+    return st.dir === 'desc' ? -c : c;
   });
-  const ordenados = decorada.map(d => d.i);
-  _listaOrdemCache = {items: ITEMS, chave: chaveCache, ordenados};
-  return ordenados;
-}
-function lista(){
-  const f = st.grp !== 'todos' ? (FILTROS_POR_CAT[st.cat] || []).find(x => x[0] === st.grp) : null;
-  return itensOrdenados().filter(i =>
-    doCat(i) && !ocultarNaGrade(i)
-    && (!f || f[1].includes(atual(i)))
-    && (!st.tipo || st.tipo === 'todos' || tipoOf(i) === st.tipo)
-    && casaBusca(i));
 }
 
 const hojeISO = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const jaSaiu = i => atual(i) === 'No aguardo' && !ehEa(i) && !!i.l && i.l.length === 10 && i.l <= hojeISO();
 const SAIU_KEY = 'hub-midias-saiu-v1';
-let jaAvisados = typeof lerJSONEsperado === 'function' ? lerJSONEsperado(SAIU_KEY, [], 'array') : lerJSON(SAIU_KEY, []);
-if (!Array.isArray(jaAvisados)) jaAvisados = [];
+let jaAvisados = lerJSON(SAIU_KEY, []);
 function verificarLancamentos(){
   const novos = ITEMS.filter(i => jaSaiu(i) && !jaAvisados.includes(i.key));
   novos.forEach(i => { notificar(`“${i.t}” já saiu. Atualize o status se já jogou ou assistiu.`, i.key); jaAvisados.push(i.key); });
@@ -210,7 +208,6 @@ const trofeuSVG = TROFEU_SVG;
 const platinaSVG = (sz = 26) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.6 14.8 7 21.5l5-2.3 5 2.3-1.6-6.7" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" opacity=".82"/><circle cx="12" cy="9.5" r="6.5" fill="color-mix(in srgb,currentColor 16%,transparent)" stroke="currentColor" stroke-width="1.65"/><circle cx="12" cy="9.5" r="4.3" stroke="currentColor" stroke-width=".9" opacity=".35"/><path d="M12 6.5l.88 1.78 1.96.29-1.42 1.38.34 1.95L12 10.98l-1.76.92.34-1.95-1.42-1.38 1.96-.29L12 6.5z" fill="currentColor"/></svg>`;
 
 function card(i){
-  if (!i || typeof i !== 'object' || !Object.hasOwn(CATS, i.c) || i.c === 'todos' || typeof i.t !== 'string' || !i.t.trim()) return '';
   const c = CATS[i.c], s2 = atual(i);
   const capa = capaDe(i);
   const cadeado = i.travado ? '<span class="lock" title="Bloqueado contra atualizações automáticas">🔒</span>' : '';
@@ -252,147 +249,43 @@ function card(i){
   </article>`;
 }
 
-/* Render parcial: biblioteca de 3.000+ nao monta todos os cards de uma
-   vez (DOM + imagens travavam a tecla). Mostra um lote e o resto sob
-   demanda; trocar busca/filtro/ordem volta pro primeiro lote. */
-const GRID_LOTE = 240;
-let gridLimite = GRID_LOTE, gridAssinatura = '', gridRenderizado = 0;
-typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('grade', () => { gridLimite += GRID_LOTE; renderGrid(true); });
-/* Saude tambem em lote (240 por secao): sem isto, 3.200 sem capa montava
-   3.200 cards a cada tecla da busca. Limite por secao, reset na busca. */
-let saudeLimites = {}, saudeAssinatura = '';
-const SAUDE_LOTE = 120; // 4 secoes x 240 = 960 cards de uma vez; 120/secao basta
-function renderGrid(anexar = false){
+function renderGrid(){
+  const L = lista();
   const el = document.getElementById('grid');
   if (st.cat === 'saude') {
-    gridRenderizado = 0;
-    if (saudeAssinatura !== st.q) { saudeAssinatura = st.q; saudeLimites = {}; }
-    const limiteSecao = titulo => saudeLimites[titulo] || SAUDE_LOTE;
-    const maisHtml = (titulo, restantes) => {
-      if (restantes <= 0) return '';
-      typeof registrarLoteInfinito === 'function' && registrarLoteInfinito('saude:' + titulo, () => {
-        if (st.cat !== 'saude') return; // sentinela de vista que ja saiu
-        saudeLimites[titulo] = (saudeLimites[titulo] || SAUDE_LOTE) + SAUDE_LOTE;
-        renderGrid();
-      });
-      return (typeof sentinelaLoteHtml === 'function' ? sentinelaLoteHtml('saude:' + titulo) : '')
-        + `<div style="text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-saude-mais="${esc(titulo)}">Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>`;
-    };
-    const base = ITEMS.filter(i => i && i.t && CATS[i.c] && casaBusca(i));
-    const marcasDup = (typeof perfil !== 'undefined' && perfil) ? perfil.naoDuplicados : undefined;
-    /* Normaliza as marcas uma vez pro render inteiro (grupos + poda). */
-    const marcasNormRender = typeof normalizarNaoDuplicados === 'function'
-      ? (normalizarNaoDuplicados(marcasDup) || []) : [];
-    const gruposDup = typeof gruposPossiveisDuplicados === 'function'
-      ? gruposPossiveisDuplicados(base, marcasNormRender, true) : [];
-    const dupItens = gruposDup.flat();
+    const q = st.q.trim().toLowerCase();
+    const base = ITEMS.filter(casaBusca);
     const grupos = [
       ['Sem capa', base.filter(i => !capaDe(i))],
       ['Concluídos sem nota', base.filter(i => grupo(i) === 'concluido' && i.n == null)],
       ['No aguardo sem data', base.filter(i => atual(i) === 'No aguardo' && !i.l)],
-      ['Possíveis duplicados', dupItens]
+      ['Possíveis duplicados', base.filter(i => base.some(o => o !== i && o.t.trim().toLowerCase() === i.t.trim().toLowerCase()))]
     ];
     const total = grupos.reduce((a, [, l]) => a + l.length, 0);
     document.getElementById('count').textContent = `${total} ${total === 1 ? 'pendência' : 'pendências'}`;
-    const accHtml = (titulo, qtd, corpo) => {
-      /* Estado guardado por titulo vence o padrao: lote/busca
-         re-renderiza tudo sem reabrir secao fechada (nem fechar a
-         aberta), entao a leitura nao desloca. Sem toque do usuario,
-         o padrao segue sendo aberta quando ha pendencia. */
-      const open = typeof estadoAccordion === 'function'
-        ? estadoAccordion(titulo, qtd > 0) : qtd > 0;
-      return `<div class="acc saude-acc${open ? ' is-open' : ''}" data-acc-titulo="${esc(titulo)}">
+    el.innerHTML = grupos.map(([titulo, itens]) => {
+      const open = itens.length > 0;
+      return `<div class="acc saude-acc${open ? ' is-open' : ''}">
         <button class="acc-head" type="button" data-acc-toggle aria-expanded="${open}">
-          <span class="acc-title">${esc(titulo)} <span class="acc-count">${qtd}</span></span>
+          <span class="acc-title">${esc(titulo)} <span class="acc-count">${itens.length}</span></span>
           <svg class="acc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
-        <div class="acc-panel"><div class="acc-inner"><div class="acc-body">${corpo}</div></div></div>
+        <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
+          ${itens.length ? `<div class="grid">${itens.map(card).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>'}
+        </div></div></div>
       </div>`;
-    };
-    const cardsHtml = itens => `<div class="grid">${itens.map(i => { try { return card(i); } catch { return ''; } }).join('')}</div>`;
-    const secaoCardsHtml = (titulo, itens) => {
-      const visiveis = itens.slice(0, limiteSecao(titulo));
-      return cardsHtml(visiveis) + maisHtml(titulo, itens.length - visiveis.length);
-    };
-    /* Duplicados: o lote conta cards entre os grupos (grupo grande e
-       cortado no meio, cabecalho segue com o total do grupo). */
-    let dupCorpo = '<p class="saude-vazio">Nada aqui.</p>';
-    if (gruposDup.length) {
-      let orcamento = limiteSecao('Possíveis duplicados');
-      const partes = [];
-      for (const g of gruposDup) {
-        if (orcamento <= 0) break;
-        const visiveis = g.slice(0, orcamento);
-        orcamento -= visiveis.length;
-        const ids = g.map(i => String(i.key || i.id));
-        partes.push(`<div class="saude-dup-grupo">
-          <div class="saude-dup-cab"><b>${esc(g[0].t)}</b><span>${g.length} mídias com o mesmo nome</span>
-          <button type="button" class="btn" data-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Não são duplicados</button></div>
-          ${cardsHtml(visiveis)}
-        </div>`);
-      }
-      dupCorpo = partes.join('') + maisHtml('Possíveis duplicados', dupItens.length - (limiteSecao('Possíveis duplicados') - orcamento));
-    }
-    // Marcados como não duplicados: lista discreta pra poder desfazer.
-    const porId = new Map(ITEMS.map(i => [String(i.key || i.id), i]));
-    const marcasValidas = (typeof podarMarcasNaoDuplicados === 'function'
-      ? podarMarcasNaoDuplicados(marcasNormRender, [...porId.keys()]) : [])
-      /* Secao de marcados respeita a busca, como as outras. */
-      .filter(marca => marca.ids.some(id => {
-        const it = porId.get(id);
-        return it && casaBusca(it);
-      }));
-    const marcasVisiveis = marcasValidas.slice(0, limiteSecao('Marcados como não duplicados'));
-    const marcasCorpo = marcasVisiveis.map(marca => {
-      const ids = marca.ids;
-      const primeiro = porId.get(ids[0]);
-      return `<div class="saude-dup-marca"><span><b>${esc(primeiro?.t || ids[0])}</b><small>${ids.length} mídias marcadas como diferentes</small></span>
-        <button type="button" class="btn" data-desfazer-nao-duplicados="${esc(encodeURIComponent(JSON.stringify(ids)))}">Desfazer</button></div>`;
-    }).join('') + maisHtml('Marcados como não duplicados', marcasValidas.length - marcasVisiveis.length);
-    el.innerHTML = grupos.map(([titulo, itens]) => accHtml(titulo, itens.length,
-      titulo === 'Possíveis duplicados' ? dupCorpo
-        : (itens.length ? secaoCardsHtml(titulo, itens) : '<p class="saude-vazio">Nada aqui.</p>'))).join('')
-      + (marcasValidas.length ? accHtml('Marcados como não duplicados', marcasValidas.length, marcasCorpo) : '');
+    }).join('');
     prepararFadeCapas(el);
-    if (typeof ativarSentinelasLote === 'function') ativarSentinelasLote(el);
     return;
   }
-  const L = lista();
   document.getElementById('count').textContent =
     `${L.length} ${L.length === 1 ? 'item' : 'itens'}${st.cat !== 'todos' ? ' em ' + CATS[st.cat].label : ''}`;
-  const assinatura = [st.cat, st.grp, st.tipo, st.q, st.tag, st.onde, st.notaFiltro, st.ord, st.dir].join('|');
-  if (assinatura !== gridAssinatura) { gridAssinatura = assinatura; gridLimite = GRID_LOTE; gridRenderizado = 0; }
-  const visiveis = L.slice(0, gridLimite);
-  const restantes = L.length - visiveis.length;
-  const maisFooterHtml = restantes > 0
-    ? (typeof sentinelaLoteHtml === 'function' ? sentinelaLoteHtml('grade', 'grid-column:1/-1;') : '')
-      + `<div data-grid-more-wrap style="grid-column:1/-1;text-align:center;padding:18px 0 6px"><button class="btn" type="button" data-grid-mais>Mostrar mais (${restantes} ${restantes === 1 ? 'restante' : 'restantes'})</button></div>`
-    : '';
-  const podeAnexar = anexar === true && L.length > 0 && gridRenderizado > 0 && gridRenderizado < visiveis.length
-    && typeof el.insertAdjacentHTML === 'function' && typeof el.querySelectorAll === 'function';
-  if (podeAnexar) {
-    el.querySelector('[data-lote-sentinela="grade"]')?.remove();
-    el.querySelector('[data-grid-more-wrap]')?.remove();
-    const novosHtml = visiveis.slice(gridRenderizado).map(i => { try { return card(i); } catch (e) { if (typeof registrarErroApp === 'function') registrarErroApp('card', e); return ''; } }).join('')
-      + maisFooterHtml;
-    const inicioIdx = gridRenderizado;
-    el.insertAdjacentHTML('beforeend', novosHtml);
-    gridRenderizado = visiveis.length;
-    if (el.children && el.children.length > inicioIdx) {
-      for (let idx = inicioIdx; idx < el.children.length; idx++) prepararFadeCapas(el.children[idx]);
-    } else prepararFadeCapas(el);
-    if (typeof ativarSentinelasLote === 'function') ativarSentinelasLote(el);
-    return;
-  }
-  gridRenderizado = visiveis.length;
   el.innerHTML = L.length
-    ? visiveis.map(i => { try { return card(i); } catch (e) { if (typeof registrarErroApp === 'function') registrarErroApp('card', e); return ''; } }).join('')
-      + maisFooterHtml
+    ? L.map(card).join('')
     : (!ITEMS.length
         ? `<div class="empty glass"><b>Seu catálogo está vazio</b>Comece adicionando sua primeira mídia ou entre com sua conta Google para sincronizar entre dispositivos.<div class="keys-actions" style="justify-content:center;margin-top:16px"><div class="group"><button class="btn primary" type="button" data-empty-novo>+ Adicionar mídia</button><button class="btn" type="button" data-empty-login>${fbCfg ? 'Entrar com Google' : 'Sincronização'}</button></div></div></div>`
         : `<div class="empty glass"><b>Nada por aqui</b>Ajuste a busca ou troque os filtros.</div>`);
   prepararFadeCapas(el);
-  if (typeof ativarSentinelasLote === 'function') ativarSentinelasLote(el);
 }
 
 /* ---------- painéis ---------- */
@@ -471,8 +364,8 @@ function renderStats(){
     const notas = base.map(i => i.n).filter(n => n != null);
     media = notas.length ? (notas.reduce((a,b) => a+b, 0) / notas.length).toFixed(1).replace('.', ',') : '—';
     pct = total ? Math.round(concl / total * 100) : 0;
-    titulo = st.cat === 'saude' ? 'Saúde' : (st.cat === 'concluidas' ? 'Concluídas' : (st.cat === 'diagnostico' ? 'Diagnóstico' : CATS[st.cat].label));
-    corCat = {jogo:'var(--jogo)', audiovisual:'var(--av)', livro:'var(--livro)', saude:'var(--ink-2)', concluidas:'var(--jogo)', diagnostico:'var(--ink-2)'}[st.cat] || 'var(--jogo)';
+    titulo = st.cat === 'saude' ? 'Saúde' : (st.cat === 'concluidas' ? 'Concluídas' : CATS[st.cat].label);
+    corCat = {jogo:'var(--jogo)', audiovisual:'var(--av)', livro:'var(--livro)', saude:'var(--ink-2)', concluidas:'var(--jogo)'}[st.cat] || 'var(--jogo)';
   }
 
   renderTextType(document.getElementById('tituloCat'), titulo);
@@ -489,7 +382,6 @@ function renderStats(){
   prog.style.strokeDashoffset = window.__anelPronto ? C * (1 - pct / 100) : C;
 }
 
-let _ctrlItemsRef = null, _ctrlStatusSig = '', _ctrlTipoSig = '';
 function renderControles(){
   document.querySelectorAll('[data-cat]').forEach(b => {
     const k = b.dataset.cat;
@@ -501,36 +393,26 @@ function renderControles(){
     const nh = b.querySelector('.n-h');
     if (nh) nh.textContent = cnt;
   });
-  const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'conquistas' || st.cat === 'diagnostico';
+  if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
+  const catItens = ITEMS.filter(doCat);
+  const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'conquistas';
   const stSel = document.getElementById('statusSel');
   const stWrap = stSel.closest('.csel') || stSel;
   stWrap.style.display = ocultaStatus ? 'none' : '';
-  const itemsMudou = _ctrlItemsRef !== ITEMS;
-  if (itemsMudou) _ctrlItemsRef = ITEMS;
-  const sigStatus = `${st.cat}|${st.tipo}|${st.grp}`;
-  const precisaStatus = itemsMudou || sigStatus !== _ctrlStatusSig || !stSel.options?.length || stSel.value !== st.grp;
-  let catItens = null;
-  if (precisaStatus) {
-    _ctrlStatusSig = sigStatus;
-    catItens = ITEMS.filter(doCat);
-    const porTipo = i => (!st.tipo || st.tipo === 'todos' || tipoOf(i) === st.tipo);
-    const filtros = [['todos', 'Todos', null, null], ...(FILTROS_POR_CAT[st.cat] || []).map(([k, s]) => [k, k, STATUS_COR[s.length === 1 ? s[0] : 'Zerado'], s])];
-    stSel.innerHTML = filtros.map(([k, l, cor, s]) => {
-      const oc = st.cat === 'jogo' && ocultarDlcNoFiltro(k);
-      const n = catItens.filter(i => porTipo(i) && !(oc && ehDlc(i)) && (!s || s.includes(atual(i)))).length;
-      return `<option value="${esc(k)}" data-cnt="${n}"${cor ? ` data-cor="${esc(cor)}"` : ''}${k === st.grp ? ' selected' : ''}>${esc(l)}</option>`;
-    }).join('');
-    stSel.value = st.grp;
-    sincronizarSelect(stSel);
-  }
+  const porTipo = i => (!st.tipo || st.tipo === 'todos' || tipoOf(i) === st.tipo);
+  const filtros = [['todos', 'Todos', null, null], ...(FILTROS_POR_CAT[st.cat] || []).map(([k, s]) => [k, k, STATUS_COR[s.length === 1 ? s[0] : 'Zerado'], s])];
+  stSel.innerHTML = filtros.map(([k, l, cor, s]) => {
+    const oc = st.cat === 'jogo' && ocultarDlcNoFiltro(k);
+    const n = catItens.filter(i => porTipo(i) && !(oc && ehDlc(i)) && (!s || s.includes(atual(i)))).length;
+    return `<option value="${esc(k)}" data-cnt="${n}"${cor ? ` data-cor="${esc(cor)}"` : ''}${k === st.grp ? ' selected' : ''}>${esc(l)}</option>`;
+  }).join('');
+  stSel.value = st.grp;
+  sincronizarSelect(stSel);
   const tipoBar = document.getElementById('tipoBar');
   if (tipoBar) {
     const tipos = (st.cat === 'audiovisual' || st.cat === 'livro') ? (OPCOES_TIPO[st.cat] || []) : [];
     tipoBar.hidden = !tipos.length;
-    const sigTipo = `${st.cat}|${st.grp}|${st.tipo}`;
-    if (tipos.length && (itemsMudou || sigTipo !== _ctrlTipoSig || !tipoBar.children?.length)) {
-      _ctrlTipoSig = sigTipo;
-      if (!catItens) catItens = ITEMS.filter(doCat);
+    if (tipos.length) {
       const grpFiltro = st.grp === 'todos' ? null : (FILTROS_POR_CAT[st.cat] || []).find(x => x[0] === st.grp)?.[1];
       const baseTipo = catItens.filter(i => !grpFiltro || grpFiltro.includes(atual(i)));
       tipoBar.innerHTML = [['todos', 'Todos'], ...tipos.map(t => [t, t])].map(([val, lbl]) => {
@@ -562,11 +444,10 @@ function animarVista(vistaId){
 function render(){
   if (st.cat === 'conquistas' && !conquistasAtivo()) st.cat = ultimaCatCatalogo || 'jogo';
   salvarVista();
+  if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   const conclOn = st.cat === 'concluidas';
-  const diagOn = st.cat === 'diagnostico';
-  const saudeOn = st.cat === 'saude';
   const conqOn = st.cat === 'conquistas';
-  if (!conqOn && st.cat !== 'saude' && st.cat !== 'concluidas' && !diagOn) ultimaCatCatalogo = st.cat;
+  if (!conqOn && st.cat !== 'saude' && st.cat !== 'concluidas') ultimaCatCatalogo = st.cat;
   if (!conclOn) ultimoGraficoId = '';
   const vistaId = st.cat + '|';
   document.getElementById('hero').style.display = '';
@@ -583,13 +464,13 @@ function render(){
   const tnWrap = document.getElementById('toggleNomesWrap');
   const conqAddBtn = document.getElementById('conqAddBtn');
   const conqSyncBtn = document.getElementById('conqSyncBtn');
-  catTools.hidden = conclOn || conqOn || diagOn || saudeOn;
+  catTools.hidden = conclOn || conqOn;
   if (conqTools) conqTools.hidden = !conqOn;
   const barTopEl = document.querySelector('#barra .bar-top');
   if (barTopEl) barTopEl.classList.toggle('is-conq-bar', conqOn);
   const tipoBarEl = document.getElementById('tipoBar');
   if (tipoBarEl) tipoBarEl.hidden = !(st.cat === 'audiovisual' || st.cat === 'livro');
-  if (sep) sep.style.display = (conclOn || diagOn || saudeOn) ? 'none' : '';
+  if (sep) sep.style.display = conclOn ? 'none' : '';
   if (conqOn) {
     const ehMob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     stWrap.style.display = 'none';
@@ -598,7 +479,7 @@ function render(){
     if (dlBtn) dlBtn.hidden = true;
     if (tnWrap) tnWrap.hidden = true;
     if (conqAddBtn) conqAddBtn.hidden = false;
-    if (conqSyncBtn) conqSyncBtn.hidden = ehMob && !conquistasCfg.psnWorker;
+    if (conqSyncBtn) conqSyncBtn.hidden = ehMob && !conquistasCfg.psnWorker && !(typeof fbDocRef !== 'undefined' && fbDocRef);
     document.getElementById('massa').hidden = true;
     document.getElementById('count').style.display = '';
     renderControles();
@@ -622,34 +503,6 @@ function render(){
     document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
     renderStats();
     renderConcluidas();
-    requestAnimationFrame(atualizarIndicadores);
-    animarVista(vistaId);
-    return;
-  }
-  if (diagOn) {
-    stWrap.style.display = 'none';
-    ad.hidden = true;
-    if (dlBtn) dlBtn.hidden = true;
-    if (tnWrap) tnWrap.hidden = true;
-    document.getElementById('massa').hidden = true;
-    document.getElementById('count').style.display = 'none';
-    document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
-    renderStats();
-    if (typeof renderDiagnostico === 'function') renderDiagnostico();
-    requestAnimationFrame(atualizarIndicadores);
-    animarVista(vistaId);
-    return;
-  }
-  if (saudeOn) {
-    stWrap.style.display = 'none';
-    ad.hidden = true;
-    if (dlBtn) dlBtn.hidden = true;
-    if (tnWrap) tnWrap.hidden = true;
-    document.getElementById('massa').hidden = true;
-    document.getElementById('count').style.display = '';
-    document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
-    renderStats();
-    renderGrid();
     requestAnimationFrame(atualizarIndicadores);
     animarVista(vistaId);
     return;
@@ -841,7 +694,7 @@ async function atualizarDatas(){
   const mudancas = []; let semFonte = 0, n = 0;
   for (const i of alvos){
     n++; document.getElementById('count').textContent = `Atualizando datas: ${n} de ${alvos.length}…`;
-    const ids = fontesAplicaveis(i).filter(id => Object.hasOwn(FONTES, id) && FONTES[id].data);
+    const ids = fontesAplicaveis(i).filter(id => FONTES[id].data);
     if (!ids.length) { semFonte++; continue; }
     const nova = (await buscarEmFontes(i, ids, 'data'))?.url || '';
     const atualData = i.l || '';
@@ -1044,11 +897,10 @@ async function buscarOpcoesCapa(i){
     lista.push({u: url, thumb: th, fb: fb || '', fonte, grupo: grupo || fonte, titulo: titulo || i.t});
   };
   const workerBase = typeof hubWorkerBase === 'function' ? hubWorkerBase() : '';
-  const workerOrigemOk = !!(workerBase && typeof workerConfirmadoParaChaves === 'function' && workerConfirmadoParaChaves(workerBase));
   const sh = typeof steamHeroInfoDe === 'function' ? steamHeroInfoDe(i) : null;
   const steamAppIdInicial = sh ? sh.appId : '';
   const tarefas = [];
-  if (i.c === 'jogo' && workerBase && workerOrigemOk && chaves.sgdb) {
+  if (i.c === 'jogo' && workerBase && chaves.sgdb) {
     tarefas.push((async () => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
@@ -1056,7 +908,7 @@ async function buscarOpcoesCapa(i){
         const qs = new URLSearchParams({limit: '12', q: i.t || ''});
         if (steamAppIdInicial) qs.set('steamId', steamAppIdInicial);
         const r = await fetch(`${workerBase}/sgdb/grids?${qs.toString()}`, {
-          headers: typeof hubWorkerHeaders === 'function' ? hubWorkerHeaders({'X-SGDB-Key': chaves.sgdb}, workerBase) : {'X-SGDB-Key': chaves.sgdb},
+          headers: typeof hubWorkerHeaders === 'function' ? hubWorkerHeaders({'X-SGDB-Key': chaves.sgdb}) : {'X-SGDB-Key': chaves.sgdb},
           signal: ctrl.signal
         });
         if (r.status === 404) {
@@ -1091,7 +943,7 @@ async function buscarOpcoesCapa(i){
         try {
           const qs = new URLSearchParams({q: i.t || ''});
           const r = await fetch(`${workerBase}/steam/media?${qs.toString()}`, {
-            headers: typeof hubWorkerHeaders === 'function' ? hubWorkerHeaders(null, workerBase) : {},
+            headers: typeof hubWorkerHeaders === 'function' ? hubWorkerHeaders() : {},
             signal: ctrl.signal
           });
           if (r.status === 404) return;
@@ -1126,7 +978,7 @@ async function buscarOpcoesCapa(i){
       } finally { clearTimeout(timer); }
     })());
   }
-  ids.filter(id => Object.hasOwn(FONTES, id) && FONTES[id].sugerir).forEach(id => {
+  ids.filter(id => FONTES[id].sugerir).forEach(id => {
     tarefas.push((async () => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
@@ -1568,8 +1420,7 @@ function abrirDetalhesDlg(key){
     rows.push(`<div class="det-meta-row"><span class="det-lbl">IDs</span><span class="det-val">${idBits.join(' · ')}</span></div>`);
   }
   if (i.travado) rows.push(`<div class="det-meta-row"><span class="det-lbl">Atualizações</span><span class="det-val">🔒 Bloqueadas automaticamente</span></div>`);
-  const videoUrl = urlSegura(i.video);
-  if (videoUrl) rows.push(`<div class="det-meta-row"><span class="det-lbl">Gameplay</span><span class="det-val"><a class="link" href="${esc(videoUrl)}" target="_blank" rel="noopener">Abrir vídeo →</a></span></div>`);
+  if (i.video) rows.push(`<div class="det-meta-row"><span class="det-lbl">Gameplay</span><span class="det-val"><a class="link" href="${esc(i.video)}" target="_blank" rel="noopener">Abrir vídeo →</a></span></div>`);
 
   box.innerHTML = `
     <div class="head">
@@ -1646,8 +1497,7 @@ function preencherSheet(key){
   if (i.n != null) titleSideChips.push(`<span class="det-chip det-chip-nota">★ ${fmtNota(i.n)}</span>`);
 
   const actsBtns = [];
-  const videoUrlHero = urlSegura(i.video);
-  if (videoUrlHero) actsBtns.push(`<a class="btn" href="${esc(videoUrlHero)}" target="_blank" rel="noopener">Ver gameplay</a>`);
+  if (i.video) actsBtns.push(`<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>`);
 
   const conqHtml = (() => {
     if (i.c !== 'jogo') return '';
@@ -1666,7 +1516,7 @@ function preencherSheet(key){
     const temSteamId = ids.some(x => !(typeof ehJogoPsn === 'function' && ehJogoPsn(x)));
     const prioId = (typeof idPrincipalConquistaDe === 'function' ? idPrincipalConquistaDe(i) : ids[0]) || null;
     const mapaC = typeof conquistasMapa === 'function' ? conquistasMapa(true) : {};
-    const ach = prioId ? ((Object.hasOwn(mapaC, prioId) ? mapaC[prioId] : null) || (typeof conquistaDe === 'function' ? conquistaDe(prioId) : null)) : null;
+    const ach = prioId ? (mapaC[prioId] || (typeof conquistaDe === 'function' ? conquistaDe(prioId) : null)) : null;
     const faltaSteamBtn = (ids.length && !temSteamId)
       ? `<button class="ach-svc-pill" type="button" data-buscar-conq-jogo="${esc(key)}" title="Buscar pelo nome do jogo na Steam">+ Buscar Steam</button>`
       : '';
@@ -1704,8 +1554,8 @@ function preencherSheet(key){
       if (eh100) subBits.push('100% concluído');
       else if (ehPlat) subBits.push(`Platinado · faltam ${faltam} (DLC)`);
       else subBits.push(`Faltam ${faltam}`);
-      const desbloq = temLista && typeof topRecentesConq === 'function'
-        ? topRecentesConq(ach.achs, 12)
+      const desbloq = temLista
+        ? ach.achs.filter(a => a && a[5]).sort((a, b) => Number(b[6] || 0) - Number(a[6] || 0))
         : [];
       const maxIcons = dlcsHtml ? 6 : 12;
       const previewImgs = [];
@@ -1788,9 +1638,7 @@ function preencherSheet(key){
 
   sheet.innerHTML = `
     <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}${fundoFlipSalvo ? ' is-flipped-x' : ''}">
-      <div class="det-hero-media">
-        ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
-      </div>
+      ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
       <div class="det-hero-top">
         <div class="det-hero-menu-wrap">
           <button class="det-hero-btn det-hero-gear" type="button" data-hero-menu-btn aria-expanded="false" aria-haspopup="menu" aria-label="Opções da mídia" title="Detalhes, edição, capa e fundo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -1955,18 +1803,14 @@ function preencherSheet(key){
     if (!heroMenu) return;
     setHeroMenuOpen(heroMenu.hidden);
   });
-  if (!sheet._heroMenuClickBound) {
-    sheet._heroMenuClickBound = true;
-    sheet.addEventListener('click', e => {
-      const hm = document.getElementById('det-hero-menu');
-      if (!hm || hm.hidden) return;
+  sheet.addEventListener('click', e => {
+    if (heroMenu && !heroMenu.hidden) {
       if (e.target.closest('[data-hero-menu-btn]')) return;
-      if (e.target.closest('#det-hero-menu button') || !hm.contains(e.target)) {
-        hm.hidden = true;
-        sheet.querySelector('[data-hero-menu-btn]')?.setAttribute('aria-expanded', 'false');
+      if (e.target.closest('#det-hero-menu button') || !heroMenu.contains(e.target)) {
+        setHeroMenuOpen(false);
       }
-    });
-  }
+    }
+  });
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
   sheet.querySelector('[data-detalhes]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirDetalhesDlg(key); });
   sheet.querySelector('[data-det-editar]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirForm(key); });
@@ -2157,9 +2001,6 @@ function keysNavegacaoModal(){
   if (cur && ehDlc(cur) && cur.base) {
     return dlcsDe(cur.base).map(x => x.key);
   }
-  /* Com render parcial, a navegacao do modal segue a lista inteira,
-     nao so os cards montados. */
-  if (document.querySelector('[data-grid-mais]')) return lista().map(x => x.key);
   const vis = [...new Set([...document.querySelectorAll('#grid [data-key]')].map(el => el.dataset.key).filter(Boolean))];
   if (vis.length) return vis;
   return lista().map(x => x.key);
@@ -2266,7 +2107,7 @@ function abrirConqCardMenu(appId, clientX, clientY){
   const pct = ent.tot ? Math.round((ent.done / ent.tot) * 100) : 0;
   const oculto = (conquistasCfg.ocultos || []).includes(sid);
   const temLista = Array.isArray(ent.achs) && ent.achs.length > 0;
-  const temBannerManual = Boolean(conquistasCfg.banners && Object.hasOwn(conquistasCfg.banners, sid) && conquistasCfg.banners[sid]);
+  const temBannerManual = Boolean(conquistasCfg.banners && conquistasCfg.banners[sid]);
   const ehPsn = ehJogoPsn(sid);
   const metaTxt = ehPsn ? `${ent.plat || 'PSN'} · ${idPsnLimpo(sid)}` : `AppID ${sid}`;
   m.innerHTML = `
@@ -2425,15 +2266,6 @@ document.addEventListener('pointerdown', e => {
   if (cardMenuKey && Date.now() > cardPeekSuppressClick && !e.target.closest('#cardMenu')) fecharCardMenu();
 });
 document.addEventListener('keydown', e => {
-  /* span/div role=button: Enter/Espaco ativam como botao de verdade. */
-  if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.closest) {
-    const rb = e.target.closest('[role="button"]');
-    if (rb && rb.tagName !== 'BUTTON' && !rb.closest('input, textarea, select')) {
-      e.preventDefault();
-      rb.click();
-      return;
-    }
-  }
   if (e.key === 'Escape') {
     const hm = document.getElementById('det-hero-menu');
     if (hm && !hm.hidden) {
@@ -2459,39 +2291,6 @@ document.addEventListener('keydown', e => {
 window.addEventListener('scroll', () => { if (cardMenuKey) fecharCardMenu(); }, {passive: true});
 window.addEventListener('resize', () => { if (cardMenuKey) fecharCardMenu(); });
 gridEl.addEventListener('click', e => {
-  const btnNaoDup = e.target.closest('[data-nao-duplicados],[data-desfazer-nao-duplicados]');
-  if (btnNaoDup) {
-    let ids = [];
-    try { ids = JSON.parse(decodeURIComponent(btnNaoDup.dataset.naoDuplicados || btnNaoDup.dataset.desfazerNaoDuplicados || '[]')); } catch {}
-    if (Array.isArray(ids) && ids.length >= 2 && typeof perfil !== 'undefined') {
-      const marcar = btnNaoDup.hasAttribute('data-nao-duplicados');
-      /* Busca filtrada mostra subconjunto: marcar vale pro conjunto
-         completo de homonimos, nao so pros visiveis. */
-      if (marcar && typeof tituloHomonimoNorm === 'function') {
-        const primeiro = ITEMS.find(i => String(i.key || i.id) === String(ids[0]));
-        if (primeiro) {
-          const completos = ITEMS
-            .filter(i => i.c === primeiro.c
-              && tituloHomonimoNorm(i.t) === tituloHomonimoNorm(primeiro.t))
-            .map(i => String(i.key || i.id));
-          if (completos.length > ids.length) ids = completos;
-        }
-      }
-      perfil.naoDuplicados = marcar
-        ? marcarNaoDuplicados(perfil.naoDuplicados, ids)
-        : desmarcarNaoDuplicados(perfil.naoDuplicados, ids);
-      gravarJSON(PERFIL_KEY, perfil);
-      const cobriu = !marcar || (typeof grupoCobertoNaoDuplicado === 'function'
-        && grupoCobertoNaoDuplicado(ids.map(String), perfil.naoDuplicados));
-      toast(!cobriu
-        ? (ids.length > 500 || ids.join('').length > 30000
-          ? 'Grupo grande demais pra marcar (teto de tamanho da marca); ele continua apontado.'
-          : 'Teto de marcas atingido; desfaça alguma marca antiga pra marcar esta.')
-        : marcar ? 'Marcados como não duplicados.' : 'Marca removida; voltam a ser apontados se tiverem o mesmo nome.');
-      render();
-    }
-    return;
-  }
   const elEmptyNovo = e.target.closest('[data-empty-novo]');
   if (elEmptyNovo) { abrirNovo(); return; }
   const elEmptyLogin = e.target.closest('[data-empty-login]');
@@ -2510,14 +2309,6 @@ gridEl.addEventListener('click', e => {
         setTimeout(() => document.getElementById('fb-entrar')?.focus(), 80);
       }
     }
-    return;
-  }
-  if (e.target.closest('[data-grid-mais]')) { gridLimite += GRID_LOTE; renderGrid(true); return; }
-  const btnSaudeMais = e.target.closest('[data-saude-mais]');
-  if (btnSaudeMais) {
-    const titulo = btnSaudeMais.dataset.saudeMais;
-    saudeLimites[titulo] = (saudeLimites[titulo] || SAUDE_LOTE) + SAUDE_LOTE;
-    renderGrid();
     return;
   }
   if (Date.now() < cardPeekSuppressClick) { e.preventDefault(); e.stopPropagation(); return; }

@@ -14,9 +14,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=59">
-<link rel="stylesheet" href="css/conquistas.css?v=9">
-<link rel="stylesheet" href="css/extras.css?v=5">
+<link rel="stylesheet" href="css/base.css?v=60">
+<link rel="stylesheet" href="css/conquistas.css?v=10">
 </head>
 <body>
 <div id="authGate" class="auth-gate" hidden>
@@ -36,10 +35,6 @@
     </div>
     <div class="acoes">
       <button id="sino" class="btn quadrado" type="button" aria-label="Notificações" title="Notificações"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
-      <span class="extras-wrap">
-        <button id="extrasBtn" class="btn quadrado" type="button" aria-label="Páginas extras" title="Páginas extras" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button>
-        <span id="extrasMenu" class="extras-menu" role="menu" aria-label="Páginas extras" hidden></span>
-      </span>
       <button id="abrirConfig" class="btn quadrado" type="button" aria-label="Configurações" title="Configurações"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="sync-dot" id="syncDot" data-state="off" aria-hidden="true"></span></button>
     </div>
   </header>
@@ -110,7 +105,6 @@
         <option value="nome">Título</option>
       </select>
       <div class="tools-right">
-        <button id="conqUniversalBtn" class="btn conq-universal-btn" type="button" title="Sincronizar conquistas da Steam e da PlayStation de todos os jogos"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Sincronização universal</span></button>
         <button id="conqListaDir" class="btn" type="button">↓ Decrescente</button>
         <button id="conqListaLimpar" class="link" type="button">Limpar filtros</button>
       </div>
@@ -300,7 +294,11 @@
           <p class="hint">Por padrão, Na fila, Jogando e No aguardo continuam mostrando DLCs. Buscas, coleções e o modal do jogo base sempre exibem todas.</p>
           <label class="switch" style="margin-top:12px"><input type="checkbox" role="switch" id="pref-feedback"> Sons e vibrações sutis</label>
           <p class="hint">Feedback sonoro discreto e vibração leve no celular ao concluir mídias, dar nota 10 e interagir.</p>
-          <p class="hint" style="margin-top:12px">Saúde da biblioteca, Concluídas por mês, Conquistas e Diagnóstico ficam no menu de pontinhos, ao lado do ícone de configurações.</p>
+          <div class="keys-actions" style="margin-top:12px"><div class="group">
+            <button class="btn" id="abrirSaude" type="button">Ver saúde da biblioteca</button>
+            <button class="btn" id="abrirConcluidas" type="button">Concluídas por mês</button>
+            <button class="btn" id="abrirConquistas" type="button" hidden>Conquistas</button>
+          </div></div>
         </div></div></div>
       </div>
 
@@ -375,7 +373,6 @@
         </button>
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
           <p class="hint" id="fb-status" style="margin-top:0">Carregando…</p>
-          <p class="hint" id="hub-versao" style="margin-top:2px">Versão do Hub: 2026.12.14-42</p>
           <div class="keys-actions" style="margin-top:12px"><div class="group">
             <button class="btn" id="fb-entrar" type="button">Entrar com Google</button>
             <button class="link" id="fb-sair" type="button">Sair</button>
@@ -422,71 +419,72 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="js/persistencia.js?v=7"></script>
 <script>
-/* Boot: a camada de persistência (IndexedDB) hidrata o cache em memória
-   antes do resto do app carregar, pra todo o código continuar síncrono.
-   Se o IndexedDB falhar antes da migração, hubPersistenciaPronto resolve
-   no modo localStorage e o app carrega do mesmo jeito.
-   Se persistencia.js FALHAR ao carregar (ou vier de outra versão, cache
-   misturado) com o marcador de migração presente, os dados moram no
-   IndexedDB e esta página não sabe lê-los: NÃO cai em pré-migração
-   vazia. Marca a camada ausente (o core bloqueia leitura/escrita das
-   chaves grandes e o sync) e mostra o erro na tela. */
 (function(){
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  }
   var arquivos = [
-    'js/core.js?v=35', 'js/catalogo.js?v=60', 'js/midias.js?v=27',
-    'js/firebase.js?v=55', 'js/concluidas.js?v=32', 'js/conquistas.js?v=38',
-    'js/ids.js?v=10', 'js/syncmerge.js?v=33', 'js/extras.js?v=28', 'js/app.js?v=11'
+    'js/core.js?v=36', 'js/catalogo.js?v=61', 'js/midias.js?v=28',
+    'js/firebase.js?v=56', 'js/concluidas.js?v=33', 'js/conquistas.js?v=39',
+    'js/app.js?v=12'
   ];
+  var carregou = false;
   var carregar = function(){
+    if (carregou) return;
+    carregou = true;
     arquivos.forEach(function(src){
       var el = document.createElement('script');
       el.src = src;
-      el.async = false; // ordem de execução = ordem da lista
+      el.async = false;
       document.body.appendChild(el);
     });
   };
-  var camadaOk = window.hubPersistenciaPronto
-    && window.HubPersistencia && window.HubPersistencia.versao >= 3;
-  if (camadaOk) {
-    hubPersistenciaPronto.then(carregar, carregar);
-    return;
-  }
-  var marcador = null;
-  try { marcador = localStorage.getItem('hub-persistencia-idb-v1'); } catch (e) {}
-  var bloquearSemCamada = function() {
-    window.__hubPersistenciaAusente = true;
-    window.__erroArmazenamento = 'A camada de armazenamento local não carregou (ou veio de outra versão) '
-      + 'e os dados moram no IndexedDB. Não vou abrir vazio nem sincronizar por cima da nuvem; recarregue a página.';
-    try {
-      var aviso = document.createElement('div');
-      aviso.id = 'hubPersistenciaAviso';
-      aviso.setAttribute('role', 'alert');
-      aviso.style.cssText = 'position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;'
-        + 'transform:translateX(-50%);z-index:60;max-width:min(560px,calc(100vw - 24px));'
-        + 'background:#13151d;color:#e6e8ee;border:1px solid #d8b25c;border-radius:14px;'
-        + 'padding:12px 16px;font-size:.9rem;line-height:1.45;box-shadow:0 20px 44px -10px rgba(0,0,0,.95)';
-      aviso.textContent = window.__erroArmazenamento;
-      document.body.appendChild(aviso);
-    } catch (e) {}
+  var precisaIdb = false;
+  try {
+    precisaIdb = !!(window.indexedDB && (localStorage.getItem('hub-persistencia-idb-v1') || !localStorage.getItem('hub-midias-novos-v1')));
+  } catch (e) {}
+  if (!precisaIdb) { carregar(); return; }
+  var timer = setTimeout(carregar, 2000);
+  var finalizar = function(){
+    clearTimeout(timer);
+    ['hub-persistencia-idb-v1','hub-sync-base-v1','hub-sync-base-conqcfg-v1','hub-sync-carimbos-v1','hub-sync-conflitos-v1'].forEach(function(k){
+      try { localStorage.removeItem(k); } catch (e) {}
+    });
     carregar();
   };
-  if (marcador) { bloquearSemCamada(); return; }
-  /* Sem marcador: LS limpo com banco cheio tambem nao abre vazio.
-     So carrega como pre-migracao se o banco comprovadamente nao existe;
-     sem como comprovar, bloqueia (seguro). */
-  if (window.indexedDB && indexedDB.databases) {
-    indexedDB.databases().then(function(dbs) {
-      var existe = (dbs || []).some(function(d) { return d && d.name === 'hub-midias-persistencia-v1'; });
-      if (existe) bloquearSemCamada();
-      else carregar();
-    }, bloquearSemCamada);
-  } else if (window.indexedDB) {
-    bloquearSemCamada();
-  } else {
-    carregar();
-  }
+  try {
+    var req = indexedDB.open('hub-midias-persistencia-v1');
+    req.onerror = finalizar;
+    req.onblocked = finalizar;
+    req.onsuccess = function(){
+      var db = req.result;
+      try {
+        if (!db.objectStoreNames.contains('kv')) { try { db.close(); } catch (e) {} finalizar(); return; }
+        var tx = db.transaction('kv', 'readonly');
+        var st = tx.objectStore('kv');
+        var cur = st.openCursor();
+        var mapa = {};
+        cur.onsuccess = function(ev){
+          var c = ev.target.result;
+          if (c) { mapa[c.key] = c.value; c.continue(); return; }
+          var ordem = [
+            'hub-midias-novos-v1','hub-midias-edicoes-v1','hub-midias-capas-v1',
+            'hub-midias-colecoes-v1','hub-midias-perfil-v1','hub-midias-fontes-v1',
+            'hub-midias-conq-cfg-v1','hub-midias-fundos-v1','hub-midias-prefs-v1',
+            'hub-midias-notif-v1','hub-midias-saiu-v1','hub-midias-conquistas-v1'
+          ];
+          ordem.forEach(function(k){
+            if (mapa[k] == null) return;
+            try { if (localStorage.getItem(k) === null) localStorage.setItem(k, String(mapa[k])); } catch (e) {}
+          });
+          try { db.close(); } catch (e) {}
+          finalizar();
+        };
+        cur.onerror = function(){ try { db.close(); } catch (e) {} finalizar(); };
+      } catch (e) { try { db.close(); } catch (err) {} finalizar(); }
+    };
+  } catch (e) { finalizar(); }
 })();
 </script>
 </body>

@@ -23,13 +23,6 @@
 .conq-banner-bar i{display:block;height:100%;border-radius:inherit;background:var(--plat);transition:width 240ms var(--ease-out)}
 @keyframes conqSpin{to{transform:rotate(360deg)}}
 #conqSyncBtn.is-busy svg{animation:conqSpin .9s linear infinite}
-.conq-universal-btn{display:inline-flex;align-items:center;gap:7px;flex:none;color:var(--plat)}
-.conq-universal-btn svg{flex:none}
-.conq-universal-btn.is-busy svg{animation:conqSpin .9s linear infinite}
-.conq-universal-btn:disabled{opacity:.65;cursor:wait}
-@media (max-width:640px){
-  .conq-universal-btn{grid-column:1/-1;justify-content:center;width:100%}
-}
 .conq-filtros{display:flex;flex-wrap:wrap;gap:6px}
 .conq-rows{grid-column:1/-1;display:grid;gap:10px}
 .conq-row{

@@ -1,12 +1,8 @@
 /* ---------- chaves e capas ---------- */
 const KEYS_KEY = 'hub-midias-chaves-v1', CAPAS_KEY = 'hub-midias-capas-v1', FUNDOS_KEY = 'hub-midias-fundos-v1';
-const lerObjMidias = (k) => {
-  const v = typeof lerJSONEsperado === 'function' ? lerJSONEsperado(k, {}, 'objeto') : lerJSON(k, {});
-  return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
-};
-let chaves = lerObjMidias(KEYS_KEY);
-let capas = lerObjMidias(CAPAS_KEY);
-let fundosCache = lerObjMidias(FUNDOS_KEY);
+let chaves = lerJSON(KEYS_KEY, {});
+let capas = lerJSON(CAPAS_KEY, {});
+let fundosCache = lerJSON(FUNDOS_KEY, {});
 Object.keys(capas).forEach(k => { if (capas[k] === '') delete capas[k]; });
 Object.keys(fundosCache).forEach(k => { if (fundosCache[k] === '') delete fundosCache[k]; });
 let ocupado = false;
@@ -90,9 +86,8 @@ const FONTES = {
     }},
   igdb: {nome:'IGDB (via proxy)', tipos:['Jogo','DLC'], precisa:'Client ID e token da IGDB', ok:() => !!(chaves.igdbId && chaves.igdbTok),
     busca: async (i, s) => {
-      const gid = parseInt(i.g, 10);
-      if (Number.isFinite(gid) && gid > 0) {
-        const res = await igdbQuery(`fields cover.image_id; where id = ${gid};`, s);
+      if (i.g != null) {
+        const res = await igdbQuery(`fields cover.image_id; where id = ${i.g};`, s);
         const img = res?.[0]?.cover?.image_id;
         if (img) return `https://images.igdb.com/igdb/image/upload/t_cover_big_2x/${img}.jpg`;
       }
@@ -154,9 +149,8 @@ FONTES.omdb.data = async (i, s) => {
   return isNaN(d) ? '' : isoLocal(d);
 };
 FONTES.igdb.data = async (i, s) => {
-  const gid = parseInt(i.g, 10);
-  if (Number.isFinite(gid) && gid > 0) {
-    const res = await igdbQuery(`fields first_release_date; where id = ${gid};`, s);
+  if (i.g != null) {
+    const res = await igdbQuery(`fields first_release_date; where id = ${i.g};`, s);
     const ts = res?.[0]?.first_release_date;
     if (ts) return isoLocal(new Date(ts * 1000));
   }
@@ -267,16 +261,10 @@ function fundoDe(i){
 }
 
 function hubWorkerBase(){
-  const raw = String((typeof conquistasCfg !== 'undefined' && conquistasCfg?.psnWorker) || '').trim().replace(/\/+$/, '');
-  if (typeof urlWorkerSegura === 'function') return urlWorkerSegura(raw);
-  if (/^https:\/\//i.test(raw) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/.*)?$/i.test(raw)) return raw;
-  return '';
+  return String((typeof conquistasCfg !== 'undefined' && conquistasCfg?.psnWorker) || '').trim().replace(/\/+$/, '');
 }
-function hubWorkerHeaders(extra, urlAlvo){
-  const url = urlAlvo || hubWorkerBase();
-  const confirmado = typeof workerConfirmadoParaChaves === 'function' ? workerConfirmadoParaChaves(url) : false;
-  if (!confirmado) return {};
-  const base = typeof headersPsnWorker === 'function' ? headersPsnWorker(url) : {};
+function hubWorkerHeaders(extra){
+  const base = typeof headersPsnWorker === 'function' ? headersPsnWorker() : {};
   return Object.assign({}, base, extra || {});
 }
 
@@ -306,8 +294,7 @@ async function buscarOpcoesFundo(i){
   const workerBase = hubWorkerBase();
   const steamAppIdInicial = sh ? sh.appId : '';
   const tarefas = [];
-  const workerOrigemOk = !!(workerBase && typeof workerConfirmadoParaChaves === 'function' && workerConfirmadoParaChaves(workerBase));
-  if (i.c === 'jogo' && workerBase && workerOrigemOk && chaves.sgdb) {
+  if (i.c === 'jogo' && workerBase && chaves.sgdb) {
     tarefas.push((async () => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
@@ -315,7 +302,7 @@ async function buscarOpcoesFundo(i){
         const qs = new URLSearchParams({limit: '12', q: i.t || ''});
         if (steamAppIdInicial) qs.set('steamId', steamAppIdInicial);
         const r = await fetch(`${workerBase}/sgdb/heroes?${qs.toString()}`, {
-          headers: hubWorkerHeaders({'X-SGDB-Key': chaves.sgdb}, workerBase),
+          headers: hubWorkerHeaders({'X-SGDB-Key': chaves.sgdb}),
           signal: ctrl.signal
         });
         if (r.status === 404) {
@@ -340,7 +327,7 @@ async function buscarOpcoesFundo(i){
         const qs = new URLSearchParams({q: i.t || ''});
         if (steamAppIdInicial) qs.set('steamId', steamAppIdInicial);
         const r = await fetch(`${workerBase}/steam/media?${qs.toString()}`, {
-          headers: hubWorkerHeaders(null, workerBase),
+          headers: hubWorkerHeaders(),
           signal: ctrl.signal
         });
         if (r.status === 404) {
@@ -369,9 +356,8 @@ async function buscarOpcoesFundo(i){
       const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
       try {
         let game = null;
-        const gid = parseInt(i.g, 10);
-        if (Number.isFinite(gid) && gid > 0) {
-          const r = await igdbQuery(`fields name,artworks.image_id,screenshots.image_id; where id = ${gid};`, ctrl.signal);
+        if (i.g != null) {
+          const r = await igdbQuery(`fields name,artworks.image_id,screenshots.image_id; where id = ${i.g};`, ctrl.signal);
           game = r?.[0] || null;
         }
         if (!game) {
@@ -471,12 +457,10 @@ async function buscarFundoAuto(i){
   if (!i || i.fundo || fundosCache[i.key] !== undefined || steamHeroInfoDe(i) || _fundosEmVoo.has(i.key)) return;
   _fundosEmVoo.add(i.key);
   try {
-    const {itens, falhas} = await buscarOpcoesFundo(i);
+    const {itens} = await buscarOpcoesFundo(i);
     const hit = itens[0]?.u || null;
-    if (hit || (falhas.length === 0 && (typeof navigator === 'undefined' || navigator.onLine !== false))) {
-      fundosCache[i.key] = hit;
-      gravarJSON(FUNDOS_KEY, fundosCache);
-    }
+    fundosCache[i.key] = hit;
+    gravarJSON(FUNDOS_KEY, fundosCache);
     if (hit && typeof modalKey !== 'undefined' && modalKey === i.key && modalAberto()) {
       const hero = document.querySelector('#sheet .det-hero');
       const img = hero?.querySelector('.det-hero-img');
@@ -493,35 +477,19 @@ async function buscarFundoAuto(i){
 
 const FONTES_PADRAO = ['tmdb','omdb','igdb','jikan','anilist','mangadex','openlibrary','googlebooks'];
 
-let configFontes = lerObjMidias(FONTES_KEY);
+let configFontes = lerJSON(FONTES_KEY, {});
 function normalizarFontes(){
-  if (!configFontes || typeof configFontes !== 'object' || Array.isArray(configFontes)) configFontes = {};
-  const fonteIdOk = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(id)
-    && !['tostring', 'constructor', 'prototype', 'valueof', 'hasownproperty'].includes(id.toLowerCase());
-  const rawOn = (configFontes.on && typeof configFontes.on === 'object' && !Array.isArray(configFontes.on)) ? configFontes.on : {};
-  /* fontes.on com teto de contagem (conhecidas primeiro): entrada
-     absurda nao recria documento principal >1 MiB. */
-  const cleanOn = {};
-  for (const id of [...FONTES_PADRAO, ...Object.keys(rawOn)]) {
-    if (Object.hasOwn(cleanOn, id) || !Object.hasOwn(rawOn, id) || !fonteIdOk(id)) continue;
-    if (Object.keys(cleanOn).length >= 64) break;
-    cleanOn[id] = !!rawOn[id];
-  }
-  configFontes.on = cleanOn;
-  /* Fonte desconhecida (versão mais nova) permanece na ordem: aparelho
-     antigo não apaga fonte nova nem o campo desconhecido de fontes. */
-  const salvas = [...new Set((Array.isArray(configFontes.ordem) ? configFontes.ordem : []).filter(fonteIdOk))].slice(0, 40);
+  configFontes.on = configFontes.on || {};
+  const salvas = (configFontes.ordem || []).filter(id => FONTES[id]);
   configFontes.ordem = [...salvas, ...FONTES_PADRAO.filter(id => !salvas.includes(id))];
 }
 normalizarFontes();
 const gravarFontes = () => gravarJSON(FONTES_KEY, configFontes);
 const fontesAplicaveis = i => configFontes.ordem.filter(id =>
-  Object.hasOwn(FONTES, id) && FONTES[id].tipos.includes(tipoOf(i)) && configFontes.on[id] !== false && FONTES[id].ok());
+  FONTES[id].tipos.includes(tipoOf(i)) && configFontes.on[id] !== false && FONTES[id].ok());
 
 let ultimoErroFonte = '';
-let ultimoBuscaTeveErro = false;
 async function buscarEmFontes(i, ids, metodo = 'busca'){
-  ultimoBuscaTeveErro = false;
   for (const id of ids){
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
@@ -531,7 +499,6 @@ async function buscarEmFontes(i, ids, metodo = 'busca'){
       if (url) return {url, fonte: FONTES[id].nome};
     } catch (err) {
       clearTimeout(timer);
-      ultimoBuscaTeveErro = true;
       ultimoErroFonte = `${FONTES[id].nome}: ${err.name === 'AbortError' ? 'mais de 10 s' : err.message}`;
     }
   }
@@ -540,7 +507,7 @@ async function buscarEmFontes(i, ids, metodo = 'busca'){
 
 async function sugerirMidias(termo, cat, tipo){
   const tipoAtual = cat === 'jogo' ? 'Jogo' : tipo;
-  const ids = configFontes.ordem.filter(id => Object.hasOwn(FONTES, id) && FONTES[id].sugerir && FONTES[id].tipos.includes(tipoAtual) && configFontes.on[id] !== false && FONTES[id].ok());
+  const ids = configFontes.ordem.filter(id => FONTES[id].sugerir && FONTES[id].tipos.includes(tipoAtual) && configFontes.on[id] !== false && FONTES[id].ok());
   const falhas = [];
   const porFonte = await Promise.all(ids.map(async id => {
     const tentar = async (ultima) => {
@@ -567,7 +534,7 @@ async function sugerirMidias(termo, cat, tipo){
 async function buscarCapasPendentes(){
   if (ocupado) return;
   const btn = document.getElementById('buscarCapas'), ks = document.getElementById('kstatus');
-  const pend = ITEMS.filter(i => !Object.hasOwn(capas, i.key) && !i.capa && !i.travado);
+  const pend = ITEMS.filter(i => capas[i.key] === undefined && !i.capa && !i.travado);
   if (!pend.length) { ks.textContent = 'Nenhuma capa pendente.'; return; }
   ocupado = true; btn.disabled = true; ultimoErroFonte = '';
   const cont = {ok:0, nao:0, semFonte:0};
@@ -578,8 +545,7 @@ async function buscarCapasPendentes(){
     if (!ids.length) { cont.semFonte++; continue; }
     const achou = await buscarEmFontes(i, ids);
     if (achou) { capas[i.key] = {u: achou.url, f: achou.fonte}; cont.ok++; }
-    else if (!ultimoBuscaTeveErro && (typeof navigator === 'undefined' || navigator.onLine !== false)) { capas[i.key] = null; cont.nao++; }
-    else cont.nao++;
+    else { capas[i.key] = null; cont.nao++; }
     feitos++;
     if (feitos % 10 === 0) { gravarJSON(CAPAS_KEY, capas); render(); }
     await new Promise(r => setTimeout(r, 150));
@@ -593,7 +559,6 @@ async function buscarCapasPendentes(){
 
 /* ----- lista de fontes arrastável (to-do reorder FLIP + checkbox check) ----- */
 function linhaFonte(id){
-  if (!Object.hasOwn(FONTES, id)) return '';
   const f = FONTES[id], on = configFontes.on[id] !== false;
   const status = f.ok() ? 'pronta' : (f.precisa ? 'falta ' + f.precisa : 'sem chave');
   return `<li class="fonte" data-id="${id}">
@@ -611,9 +576,7 @@ function montarFontes(){
   document.getElementById('fontes').innerHTML = configFontes.ordem.map(linhaFonte).join('');
 }
 function salvarOrdemDoDOM(){
-  const doDom = [...document.querySelectorAll('#fontes li.fonte')].map(li => li.dataset.id);
-  const desconhecidas = (configFontes.ordem || []).filter(id => !Object.hasOwn(FONTES, id) && !doDom.includes(id));
-  configFontes.ordem = [...doDom, ...desconhecidas];
+  configFontes.ordem = [...document.querySelectorAll('#fontes li.fonte')].map(li => li.dataset.id);
   gravarFontes();
 }
 function animarFlipFontes(ol, mutarDOM, ignorarEl){
@@ -722,17 +685,9 @@ function iniciarChaves(){
     };
     gravarJSON(KEYS_KEY, chaves);
     montarFontes();
-    let msgChaves = 'Chaves salvas neste navegador (chaves de API não sincronizam).';
-    const workerAtual = typeof hubWorkerBase === 'function' ? hubWorkerBase() : '';
-    if (chaves.sgdb && workerAtual && typeof workerConfirmadoParaChaves === 'function' && !workerConfirmadoParaChaves(workerAtual)) {
-      if (typeof confirmarOrigemWorkerManual === 'function' && confirmarOrigemWorkerManual(workerAtual, true)) {
-        if (typeof definirOrigemConfirmadaWorker === 'function') definirOrigemConfirmadaWorker(workerAtual);
-        msgChaves += ' Origem do Worker confirmada para a chave SGDB.';
-      } else {
-        msgChaves += ' A chave SGDB NÃO será enviada ao Worker até você confirmar a origem dele.';
-      }
-    }
-    document.getElementById('kstatus').textContent = msgChaves;
+    document.getElementById('kstatus').textContent = (typeof fbUser !== 'undefined' && fbUser)
+      ? 'Chaves salvas e sincronizadas na sua conta.'
+      : 'Chaves salvas neste navegador.';
   });
   document.getElementById('apagarChaves').addEventListener('click', () => {
     chaves = {}; gravarJSON(KEYS_KEY, chaves);
@@ -741,7 +696,9 @@ function iniciarChaves(){
       if (el) el.value = '';
     });
     montarFontes();
-    document.getElementById('kstatus').textContent = 'Chaves apagadas deste navegador.';
+    document.getElementById('kstatus').textContent = (typeof fbUser !== 'undefined' && fbUser)
+      ? 'Chaves apagadas da sua conta.'
+      : 'Chaves apagadas deste navegador.';
   });
   document.getElementById('buscarCapas').addEventListener('click', buscarCapasPendentes);
   document.getElementById('mostrarChaves').addEventListener('click', e => {
@@ -836,7 +793,7 @@ function montarCamposFormulario(root, i, opts = {}){
             <label id="lbl-motivo" class="full" style="display:none">Motivo (opcional)<input id="n-motivo" class="field" type="text" maxlength="140" placeholder="Por que parou ou pausou?" value="${esc(i && i.motivo ? i.motivo : '')}"></label>
             <div class="full form-nota-wrap">
               <span>Nota</span>
-              <input type="hidden" id="n-n" value="${esc(i && i.n != null ? i.n : '')}">
+              <input type="hidden" id="n-n" value="${i && i.n != null ? i.n : ''}">
               <div id="n-rating"></div>
             </div>
             <div class="novo-dates-3 full">
@@ -894,7 +851,7 @@ function montarCamposFormulario(root, i, opts = {}){
               <div id="n-steam-sug" class="sug base-sug" hidden></div>
             </div>
             <label id="lbl-psn">ID PlayStation / PSN<input id="n-psnid" class="field" type="text" placeholder="ex.: NPWR25054_00" value="${esc(i && typeof idsConquistaDe === 'function' ? idPsnLimpo(idsConquistaDe(i).find(x => ehJogoPsn(x)) || '') : '')}"></label>
-            <label id="lbl-g">ID da IGDB (capa)<input id="n-g" class="field" type="number" min="1" value="${esc(i && i.g != null ? i.g : '')}"></label>
+            <label id="lbl-g">ID da IGDB (capa)<input id="n-g" class="field" type="number" min="1" value="${i && i.g != null ? i.g : ''}"></label>
             <label id="lbl-conq-prio">Prioridade de conquistas<select id="n-conq-prio" class="field">
               <option value=""${!i || !i.conqPrio ? ' selected' : ''}>Padrão das configurações</option>
               <option value="steam"${i && i.conqPrio === 'steam' ? ' selected' : ''}>Steam primeiro</option>
@@ -1190,29 +1147,23 @@ function parseLinhaLote(linha){
 
 async function buscarCapasLote(keys){
   if (!Array.isArray(keys) || !keys.length) return;
-  const pends = keys.map(k => ITEMS.find(x => x.key === k)).filter(i => i && !Object.hasOwn(capas, i.key) && !i.capa && !i.travado);
+  const pends = keys.map(k => ITEMS.find(x => x.key === k)).filter(i => i && capas[i.key] === undefined && !i.capa && !i.travado);
   if (!pends.length) return;
   let achadas = 0, feitas = 0;
-  const camCapasLote = [];
   for (const it of pends) {
     const ids = fontesAplicaveis(it);
     if (ids.length) {
       const achou = await buscarEmFontes(it, ids);
-      if (achou) { capas[it.key] = {u: achou.url, f: achou.fonte}; achadas++; camCapasLote.push(`capas|${it.key}|`); }
-      else if (!ultimoBuscaTeveErro && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-        capas[it.key] = null;
-        camCapasLote.push(`capas|${it.key}|`);
-      }
+      if (achou) { capas[it.key] = {u: achou.url, f: achou.fonte}; achadas++; }
+      else capas[it.key] = null;
     }
     feitas++;
     if (feitas % 4 === 0) {
-      if (camCapasLote.length && typeof registrarProvaAcaoLote === 'function') registrarProvaAcaoLote(camCapasLote);
       gravarJSON(CAPAS_KEY, capas);
       render();
     }
     if (feitas < pends.length) await new Promise(r => setTimeout(r, 150));
   }
-  if (camCapasLote.length && typeof registrarProvaAcaoLote === 'function') registrarProvaAcaoLote(camCapasLote);
   gravarJSON(CAPAS_KEY, capas);
   render();
   toast(achadas ? `${achadas} capa${achadas === 1 ? '' : 's'} encontrada${achadas === 1 ? '' : 's'} para os novos itens.` : 'Nenhuma capa encontrada automaticamente nas fontes ativas.');
@@ -1337,7 +1288,6 @@ function abrirFormLote(){
       } else {
         const nk = 'n' + (baseTs + idx).toString(36) + idx.toString(36) + Math.random().toString(36).slice(2, 5);
         const novoObj = {
-          id: nk,
           key: nk,
           t: it.t,
           tOrd: null,
@@ -1565,7 +1515,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
     edicoes[key] = dados;
   } else {
     const nk = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    novos.push({id: nk, key: nk, ...dados, adicionadoEm: Date.now()});
+    novos.push({key: nk, ...dados, adicionadoEm: Date.now()});
     gravarJSON(NOVOS_KEY, novos);
     if (colDestinoId) {
       const col = colecoes.find(x => x.id === colDestinoId);

@@ -183,8 +183,7 @@ async function fetchAllTitles(env) {
   let offset = 0;
   const limit = 800;
 
-  let paginasTitulos = 0;
-  while (offset !== null && all.length < 4000 && paginasTitulos++ < 20) {
+  while (offset !== null && all.length < 4000) {
     const data = await psnFetchJson(`/users/me/trophyTitles?limit=${limit}&offset=${offset}`, env);
     const list = Array.isArray(data?.trophyTitles) ? data.trophyTitles : [];
     for (const t of list) {
@@ -212,11 +211,8 @@ async function fetchAllTitles(env) {
         ult: Number.isFinite(ultMs) && ultMs > 0 ? Math.floor(ultMs / 1000) : 0
       });
     }
-    const next = Number(data?.nextOffset);
-    /* Pagina vazia com nextOffset nao trunca: segue pro proximo offset
-       (guardado por next > offset e teto de paginas). nextOffset pode
-       vir string da API — Number() aceita os dois sem truncar. */
-    if (Number.isFinite(next) && next > offset) {
+    const next = data?.nextOffset;
+    if (typeof next === "number" && next > offset && list.length > 0) {
       offset = next;
     } else {
       offset = null;
@@ -228,55 +224,19 @@ async function fetchAllTitles(env) {
 async function fetchTitleTrophies(id, svc, env) {
   const cleanId = encodeURIComponent(id);
   const cleanSvc = encodeURIComponent(svc);
-  /* Pagina alem de 1000 (limit sozinho cortava jogo gigante); para se a
-     pagina repetir os mesmos trophyIds (API sem offset) ou no teto. */
-  const buscarPaginas = async base => {
-    const todos = [];
-    const vistos = new Set();
-    for (let pagina = 0; pagina < 5; pagina++) {
-      const qs = `npServiceName=${cleanSvc}&limit=1000&offset=${pagina * 1000}`;
-      const data = await psnFetchJson(`${base}?${qs}`, env);
-      const lista = Array.isArray(data?.trophies) ? data.trophies : [];
-      let novos = 0;
-      const chavesPagina = new Set();
-      for (const t of lista) {
-        const chave = (t && t.trophyId !== undefined && t.trophyId !== null)
-          ? 'id:' + String(t.trophyId)
-          : 'nome:' + String((t && (t.trophyName || t.name)) || '') + '|' + String((t && t.trophyType) || '');
-        /* Duplicado dentro da pagina fica (earned OR depois); pagina
-           repetida inteira (offset ignorado) nao anexa de novo. */
-        if (!vistos.has(chave)) novos++;
-        chavesPagina.add(chave);
-        if (pagina === 0 || !vistos.has(chave) || novos > 0) todos.push(t);
-      }
-      chavesPagina.forEach(c => vistos.add(c));
-      if (lista.length < 1000 || novos === 0) break;
-      const total = Number(data?.totalItemCount);
-      if (Number.isFinite(total) && total > 0 && todos.length >= total) break;
-    }
-    return todos;
-  };
-  const [defs, userList] = await Promise.all([
-    buscarPaginas(`/npCommunicationIds/${cleanId}/trophyGroups/all/trophies`),
-    buscarPaginas(`/users/me/npCommunicationIds/${cleanId}/trophyGroups/all/trophies`)
+  const qs = `npServiceName=${cleanSvc}&limit=1000`;
+
+  const [defsData, userData] = await Promise.all([
+    psnFetchJson(`/npCommunicationIds/${cleanId}/trophyGroups/all/trophies?${qs}`, env),
+    psnFetchJson(`/users/me/npCommunicationIds/${cleanId}/trophyGroups/all/trophies?${qs}`, env)
   ]);
+
+  const defs = Array.isArray(defsData?.trophies) ? defsData.trophies : [];
+  const userList = Array.isArray(userData?.trophies) ? userData.trophies : [];
   const userMap = new Map();
   for (const u of userList) {
     if (u && u.trophyId !== undefined && u.trophyId !== null) {
-      const chave = String(u.trophyId);
-      const prev = userMap.get(chave);
-      if (!prev) { userMap.set(chave, u); continue; }
-      /* trophyId duplicado: earned = OR (a ultima copia nao apaga um
-         desbloqueio), data = a mais antiga entre as ganhas. */
-      const datas = [prev, u]
-        .filter(x => x.earned && x.earnedDateTime)
-        .map(x => x.earnedDateTime)
-        .sort();
-      userMap.set(chave, {
-        ...prev, ...u,
-        earned: !!(prev.earned || u.earned),
-        earnedDateTime: datas[0] || prev.earnedDateTime || u.earnedDateTime
-      });
+      userMap.set(String(u.trophyId), u);
     }
   }
 
@@ -295,65 +255,17 @@ async function fetchTitleTrophies(id, svc, env) {
     const nome = String(d.trophyName || (d.trophyHidden ? "Troféu oculto" : `Troféu #${d.trophyId}`)).trim();
     const desc = String(d.trophyDetail || "").trim();
     const tipo = String(d.trophyType || "").toLowerCase();
-    /* a[8] = identidade estável do troféu (mesma posição do api_name da
-       Steam no Hub): sem ela, listas PSN só casam por nome/índice e uma
-       lista curta podia inflar o total. O prefixo evita colidir com um
-       api_name numérico se as listas um dia se misturarem. */
-    const identidade = (d.trophyId !== undefined && d.trophyId !== null && String(d.trophyId).trim() !== "")
-      ? `psn:${String(d.trophyId).trim()}`
-      : "";
-    const row = [nome, desc, ico, ico, d.trophyHidden ? 1 : 0, earned, earnedTs, tipo];
-    if (identidade) row.push(identidade);
-    return row;
+    return [nome, desc, ico, ico, d.trophyHidden ? 1 : 0, earned, earnedTs, tipo];
   });
-
-  /* Definicao duplicada do mesmo trophyId vira uma linha so (earned OR,
-     data mais antiga); sem identidade, nada e fundido. */
-  const achsUnicas = [];
-  const posPorIdentidade = new Map();
-  for (const row of achs) {
-    const identidade = row[8] || "";
-    if (!identidade || !posPorIdentidade.has(identidade)) {
-      if (identidade) posPorIdentidade.set(identidade, achsUnicas.length);
-      achsUnicas.push(row);
-      continue;
-    }
-    const atual = achsUnicas[posPorIdentidade.get(identidade)];
-    /* Platina so na 2a copia promove a linha unica (tipo nao fica no
-       bronze da 1a copia e o plat do retorno nao perde). */
-    if (row[7] === 'platinum') atual[7] = 'platinum';
-    if (row[5] && !atual[5]) { atual[5] = 1; atual[6] = row[6]; }
-    else if (row[5] && atual[5] && row[6] && (!atual[6] || row[6] < atual[6])) atual[6] = row[6];
-    for (let i = 0; i < row.length; i++) if (!atual[i] && row[i]) atual[i] = row[i];
-    /* Duplicado com nome oculto na 1a copia: nome/descricao reais da
-       copia seguinte vencem o generico. */
-    if ((atual[0] === 'Troféu oculto' || !atual[0]) && row[0] && row[0] !== 'Troféu oculto') {
-      atual[0] = row[0];
-      if (row[1]) atual[1] = row[1];
-      atual[4] = row[4];
-    }
-  }
-  /* Earned sem definicao correspondente nao some: entra como linha
-     oculta com identidade (done conta, tot acompanha). */
-  const idsDefinidos = new Set(defs.map(d => String(d && d.trophyId)));
-  for (const [chave, u] of userMap) {
-    if (idsDefinidos.has(chave) || !u.earned) continue;
-    const earnedMs = u.earnedDateTime ? Date.parse(u.earnedDateTime) : NaN;
-    achsUnicas.push(['Troféu oculto', '', '', '', 1, 1,
-      Number.isFinite(earnedMs) && earnedMs > 0 ? Math.floor(earnedMs / 1000) : 0,
-      String(u.trophyType || '').toLowerCase(), `psn:${chave}`]);
-  }
-  const doneUnico = achsUnicas.filter(a => a[5]).length;
-  const ultUnico = achsUnicas.reduce((m, a) => Math.max(m, Number(a[6] || 0)), 0);
 
   return {
     id,
     svc,
-    done: doneUnico,
-    tot: achsUnicas.length,
-    plat: achsUnicas.some(a => a[5] && a[7] === 'platinum') ? 1 : 0,
-    ult: ultUnico,
-    achs: achsUnicas
+    done,
+    tot: achs.length,
+    plat: achs.some(a => a[5] && a[7] === 'platinum') ? 1 : 0,
+    ult,
+    achs
   };
 }
 
@@ -362,9 +274,7 @@ function normTitle(s) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    /* Letras/numeros unicode: titulo japones/coreano nao vira vazio
-       (casava com qualquer busca). */
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
 
@@ -588,7 +498,7 @@ export default {
           hasKey: Boolean(expectedKey),
           hasKv: Boolean(env.PSN_KV),
           hasSgdbKey: Boolean(String(env.SGDB_KEY || "").trim()),
-          features: ["psn", "sgdb", "sgdb-grids", "steam", "trophy-id"],
+          features: ["psn", "sgdb", "sgdb-grids", "steam"],
           npssoUpdatedAt: upd ? Number(upd) : 0
         });
       }
