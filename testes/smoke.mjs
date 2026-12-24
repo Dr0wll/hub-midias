@@ -475,4 +475,218 @@ teste('aviso de duplicata exibe status/Abrir existente e busca filtrada sugere M
   assert.ok(els['n-erro'].innerHTML.includes('data-abrir-dup="k_pukey"'), 'aviso de duplicata inclui Abrir existente');
 });
 
+
+teste('sync: midia adicionada antes do primeiro snapshot nao some e sobe na hora (sem esperar conquistas)', async () => {
+  const ctx = criarCtxSync();
+  let onDocSnap = null;
+  const envios = [];
+  const fakeDocRef = {
+    set: async d => { envios.push(d); },
+    onSnapshot: cb => { onDocSnap = cb; return () => {}; },
+    collection: nome => nome === 'conquistas'
+      ? {
+          onSnapshot: () => () => {},
+          doc: () => ({set: () => new Promise(() => {}), delete: async () => {}}) /* conquista travada */
+        }
+      : {get: async () => ({empty: true, docs: []})}
+  };
+  ctx.__set({
+    fbDb: {collection: () => ({doc: () => fakeDocRef})},
+    firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}},
+    novos: [{key: 'n_local', c: 'jogo', t: 'Adicionado Cedo', s: 'Na fila'}],
+    conquistasSync: {'1086940': {n: "Baldur's Gate 3", tot: 54, done: 49, ult: 1700000999}}
+  });
+  ctx.ligarSync('u_cedo');
+  try {
+    ctx.agendarEnvio('hub-midias-novos-v1'); /* adicionou antes de sincronizar */
+    await onDocSnap({
+      exists: true,
+      metadata: {hasPendingWrites: false, fromCache: false},
+      data: () => ({
+        escalaNotas: 10, edicoes: {}, capas: {}, chaves: {}, perfil: {}, colecoes: [],
+        fontes: {ordem: ['igdb'], on: {igdb: true}},
+        conquistasCfg: {ocultos: []}, conquistasSeparadas: true,
+        novos: [{key: 'n_remoto', c: 'jogo', t: 'Ja Estava Na Nuvem', s: 'Zerado'}],
+        rev: {cli: 'outro-aparelho', seq: 3}
+      })
+    });
+    const chaves = ctx.__get('novos').map(n => n.key).sort();
+    assert.equal(chaves.join(','), 'n_local,n_remoto', 'merge mantem local e remoto');
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(envios.length, 1, 'subiu sem debounce de 800ms e sem esperar a conquista travada');
+    assert.equal(envios[0].novos.map(n => n.key).sort().join(','), 'n_local,n_remoto', 'envio leva as duas midias');
+  } finally {
+    ctx.desligarSync();
+  }
+});
+
+teste('sync: snapshot remoto durante envio em andamento nao e descartado nem sobrescrito', async () => {
+  const ctx = criarCtxSync();
+  let onDocSnap = null;
+  const envios = [];
+  let liberarPrimeiro = null;
+  const fakeDocRef = {
+    set: d => {
+      envios.push(d);
+      if (envios.length === 1) return new Promise(r => { liberarPrimeiro = r; });
+      return Promise.resolve();
+    },
+    onSnapshot: cb => { onDocSnap = cb; return () => {}; },
+    collection: nome => nome === 'conquistas'
+      ? {onSnapshot: () => () => {}, doc: () => ({set: async () => {}, delete: async () => {}})}
+      : {get: async () => ({empty: true, docs: []})}
+  };
+  const item = (key, t) => ({key, c: 'jogo', t, s: 'Na fila'});
+  const docRemoto = novos => ({
+    exists: true,
+    metadata: {hasPendingWrites: false, fromCache: false},
+    data: () => ({
+      escalaNotas: 10, edicoes: {}, capas: {}, chaves: {}, perfil: {}, colecoes: [],
+      fontes: {ordem: ['igdb'], on: {igdb: true}},
+      conquistasCfg: {ocultos: []}, conquistasSeparadas: true,
+      novos, rev: {cli: 'outro-aparelho', seq: 1}
+    })
+  });
+  ctx.__set({
+    fbDb: {collection: () => ({doc: () => fakeDocRef})},
+    firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}},
+    novos: [item('a', 'A')]
+  });
+  ctx.ligarSync('u_voo');
+  try {
+    await onDocSnap(docRemoto([item('a', 'A')]));
+    ctx.__set({novos: [item('a', 'A'), item('b', 'B local')]});
+    ctx.agendarEnvio('hub-midias-novos-v1');
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(envios.length, 1, 'primeiro envio em andamento');
+    /* Outro aparelho adicionou C enquanto B subia. */
+    await onDocSnap(docRemoto([item('a', 'A'), item('c', 'C remoto')]));
+    assert.equal(ctx.__get('novos').map(n => n.key).sort().join(','), 'a,b,c', 'merge em voo mantem B e C');
+    liberarPrimeiro();
+    await new Promise(r => setTimeout(r, 40));
+    assert.ok(envios.length >= 2, 'reenvia o mesclado apos o envio em andamento');
+    assert.equal(envios[envios.length - 1].novos.map(n => n.key).sort().join(','), 'a,b,c',
+      'ultimo envio nao apaga C nem B');
+  } finally {
+    ctx.desligarSync();
+  }
+});
+
+teste('sync: falha de envio tenta de novo sozinha e merge respeita exclusao local', async () => {
+  const ctx = criarCtxSync();
+  let onDocSnap = null;
+  let tentativas = 0;
+  const fakeDocRef = {
+    set: async () => { tentativas++; if (tentativas === 1) throw new Error('rede caiu'); },
+    onSnapshot: cb => { onDocSnap = cb; return () => {}; },
+    collection: nome => nome === 'conquistas'
+      ? {onSnapshot: () => () => {}, doc: () => ({set: async () => {}, delete: async () => {}})}
+      : {get: async () => ({empty: true, docs: []})}
+  };
+  ctx.__set({
+    fbDb: {collection: () => ({doc: () => fakeDocRef})},
+    firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}},
+    novos: [{key: 'a', c: 'jogo', t: 'A', s: 'Na fila'}]
+  });
+  ctx.ligarSync('u_retry');
+  try {
+    await onDocSnap({
+      exists: true,
+      metadata: {hasPendingWrites: false, fromCache: false},
+      data: () => ({
+        escalaNotas: 10, edicoes: {}, capas: {}, chaves: {}, perfil: {}, colecoes: [],
+        fontes: {ordem: ['igdb'], on: {igdb: true}},
+        conquistasCfg: {ocultos: []}, conquistasSeparadas: true,
+        novos: [{key: 'a', c: 'jogo', t: 'A', s: 'Na fila'}],
+        rev: {cli: 'outro-aparelho', seq: 1}
+      })
+    });
+    ctx.__set({fbRetryMs: 5, novos: [{key: 'a', c: 'jogo', t: 'A', s: 'Na fila'}, {key: 'b', c: 'jogo', t: 'B', s: 'Na fila'}]});
+    ctx.agendarEnvio('hub-midias-novos-v1');
+    await new Promise(r => setTimeout(r, 80));
+    assert.equal(tentativas, 2, 'retry automatico apos falha');
+    assert.equal(ctx.__get('fbPendente'), false, 'fila limpa apos retry');
+  } finally {
+    ctx.desligarSync();
+  }
+  /* Exclusao local com remoto inalterado nao ressuscita; edicao remota entra. */
+  const mesclado = ctx.mesclarListaSync(
+    [{key: 'a', t: 'A'}, {key: 'b', t: 'B'}],
+    [{key: 'a', t: 'A'}],
+    [{key: 'a', t: 'A editado'}, {key: 'b', t: 'B'}],
+    n => n.key
+  );
+  assert.equal(JSON.stringify(mesclado), JSON.stringify([{key: 'a', t: 'A editado'}]));
+});
+
+teste('menu da midia fica fora do hero (sem corte no celular)', () => {
+  const catalogo = readFileSync(join(raiz, 'js/catalogo.js'), 'utf8');
+  const css = readFileSync(join(raiz, 'css/base.css'), 'utf8');
+  assert.ok(!catalogo.includes('det-hero-menu-wrap'), 'menu nao volta para dentro do hero');
+  const iHeroFecha = catalogo.indexOf('</div>\n    <div class="det-hero-menu"');
+  const iBody = catalogo.indexOf('<div class="det-body">');
+  assert.ok(iHeroFecha > -1 && iBody > iHeroFecha, 'menu e filho da sheet, entre hero e corpo');
+  assert.ok(css.includes('.det-hero-menu{\n  position:absolute;top:62px;right:64px;z-index:30;'),
+    'menu posicionado sob a engrenagem, acima do corpo');
+  assert.ok(css.includes('.det-hero-menu{top:54px;right:58px}'), 'posicao mobile do menu');
+});
+
+
+teste('sync: envio em transacao mescla com o que outro aparelho gravou e lapide exclui de verdade', async () => {
+  const ctx = criarCtxSync();
+  let onDocSnap = null;
+  const envios = [];
+  const item = (key, t) => ({key, c: 'jogo', t, s: 'Na fila'});
+  const docCompleto = novos => ({
+    escalaNotas: 10, edicoes: {}, capas: {}, chaves: {}, perfil: {}, colecoes: [],
+    fontes: {ordem: ['igdb'], on: {igdb: true}},
+    conquistasCfg: {ocultos: []}, conquistasSeparadas: true,
+    novos, rev: {cli: 'outro-aparelho', seq: 1}
+  });
+  let servidor = docCompleto([item('a', 'A')]);
+  const fakeDocRef = {
+    set: async d => { envios.push(d); servidor = d; },
+    onSnapshot: cb => { onDocSnap = cb; return () => {}; },
+    collection: nome => nome === 'conquistas'
+      ? {onSnapshot: () => () => {}, doc: () => ({set: async () => {}, delete: async () => {}})}
+      : {get: async () => ({empty: true, docs: []})}
+  };
+  ctx.__set({
+    fbDb: {
+      collection: () => ({doc: () => fakeDocRef}),
+      runTransaction: async fn => fn({
+        get: async () => ({exists: true, data: () => servidor}),
+        set: (ref, d) => { envios.push(d); servidor = d; }
+      })
+    },
+    firebase: {firestore: {FieldValue: {serverTimestamp: () => 'TS'}}},
+    novos: [item('a', 'A')]
+  });
+  ctx.ligarSync('u_tx');
+  try {
+    await onDocSnap({exists: true, metadata: {hasPendingWrites: false, fromCache: false}, data: () => docCompleto([item('a', 'A')])});
+    /* Outro aparelho gravou C direto no servidor; aqui adicionamos B. */
+    servidor = docCompleto([item('a', 'A'), item('c', 'C remoto')]);
+    ctx.__set({novos: [item('a', 'A'), item('b', 'B local')]});
+    ctx.agendarEnvio('hub-midias-novos-v1');
+    await new Promise(r => setTimeout(r, 40));
+    assert.equal(envios.length, 1, 'um envio em transacao');
+    assert.equal(envios[0].novos.map(n => n.key).sort().join(','), 'a,b,c', 'transacao nao apaga C');
+    assert.equal(ctx.__get('novos').map(n => n.key).sort().join(','), 'a,b,c', 'C incorporado ao local');
+  } finally {
+    ctx.desligarSync();
+  }
+  /* Lápide: exclusão local vence remoto que ainda tem a mídia; sem lápide,
+     ausência no remoto (aparelho velho) não apaga a mídia local. */
+  const base = {edicoes: {}, novos: [item('a', 'A')], capas: {}, chaves: {}, fontes: {}, perfil: {}, colecoes: [], conquistasCfg: {}};
+  const comLapide = ctx.mesclarEstadosSync(base,
+    {...base, novos: [], edicoes: {a: {removido: true, removidoEm: 1}}},
+    {...base, conquistasSeparadas: true}, false);
+  assert.equal(comLapide.novos.length, 0, 'lapide mantem exclusao');
+  const semLapide = ctx.mesclarEstadosSync(base,
+    {...base},
+    {...base, novos: [], conquistasSeparadas: true}, false);
+  assert.equal(semLapide.novos.map(n => n.key).join(','), 'a', 'ausencia no remoto nao apaga local');
+});
+
 rodar();

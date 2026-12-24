@@ -17,7 +17,7 @@ const NOVOS_KEY = 'hub-midias-novos-v1', EDICOES_KEY = 'hub-midias-edicoes-v1', 
 function lerJSON(k, d){ try { return JSON.parse(localStorage.getItem(k) || JSON.stringify(d)); } catch(e){ return d; } }
 function gravarJSON(k, v){
   try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){}
-  if ((SYNC_KEYS_LIST || []).includes(k) && typeof agendarEnvio === 'function') agendarEnvio();
+  if ((SYNC_KEYS_LIST || []).includes(k) && typeof agendarEnvio === 'function') agendarEnvio(k);
 }
 function migrarNotasObjeto(ed, nv){
   let mudou = false;

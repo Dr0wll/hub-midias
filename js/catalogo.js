@@ -1802,17 +1802,7 @@ function preencherSheet(key){
     <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}${fundoFlipSalvo ? ' is-flipped-x' : ''}">
       ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
       <div class="det-hero-top">
-        <div class="det-hero-menu-wrap">
-          <button class="det-hero-btn det-hero-gear" type="button" data-hero-menu-btn aria-expanded="false" aria-haspopup="menu" aria-label="Opções da mídia" title="Detalhes, edição, capa e fundo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-          <div class="det-hero-menu" id="det-hero-menu" role="menu" hidden>
-            <button class="det-hero-mi" type="button" role="menuitem" data-detalhes><span>ⓘ</span>Detalhes</button>
-            <button class="det-hero-mi" type="button" role="menuitem" data-det-editar><span>✎</span>Editar mídia</button>
-            <div class="det-hero-msep" aria-hidden="true"></div>
-            <button class="det-hero-mi" type="button" role="menuitem" data-buscar-capa><span>🖼</span>Alterar capa</button>
-            <button class="det-hero-mi" type="button" role="menuitem" data-buscar-fundo><span>🖼</span>Alterar plano de fundo</button>
-            ${fundo.url ? '<button class="det-hero-mi" type="button" role="menuitem" data-pos-fundo aria-pressed="false"><span>↕</span>Ajustar posição do fundo</button>' : ''}
-          </div>
-        </div>
+        <button class="det-hero-btn det-hero-gear" type="button" data-hero-menu-btn aria-expanded="false" aria-haspopup="menu" aria-label="Opções da mídia" title="Detalhes, edição, capa e fundo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         <button class="x det-hero-x" type="button" data-fechar aria-label="Fechar">✕</button>
       </div>
       ${fundo.url ? `<div class="det-hero-posbar" id="det-hero-posbar" hidden>
@@ -1823,6 +1813,14 @@ function preencherSheet(key){
         <button type="button" class="det-hero-btn" data-pos-reset>Padrão</button>
         <button type="button" class="det-hero-btn is-save" data-pos-ok>✓ Salvar</button>
       </div>` : ''}
+    </div>
+    <div class="det-hero-menu" id="det-hero-menu" role="menu" hidden>
+      <button class="det-hero-mi" type="button" role="menuitem" data-detalhes><span>ⓘ</span>Detalhes</button>
+      <button class="det-hero-mi" type="button" role="menuitem" data-det-editar><span>✎</span>Editar mídia</button>
+      <div class="det-hero-msep" aria-hidden="true"></div>
+      <button class="det-hero-mi" type="button" role="menuitem" data-buscar-capa><span>🖼</span>Alterar capa</button>
+      <button class="det-hero-mi" type="button" role="menuitem" data-buscar-fundo><span>🖼</span>Alterar plano de fundo</button>
+      ${fundo.url ? '<button class="det-hero-mi" type="button" role="menuitem" data-pos-fundo aria-pressed="false"><span>↕</span>Ajustar posição do fundo</button>' : ''}
     </div>
     <div class="det-body">
       <div class="det det-stage">
@@ -1876,7 +1874,7 @@ function preencherSheet(key){
       else if (cfb) { heroImg.dataset.cfb = ''; heroBox.classList.add('is-blur'); heroImg.src = cfb; }
       else { heroImg.remove(); heroBox.classList.add('is-empty'); }
     });
-    const posBtn = heroBox.querySelector('[data-pos-fundo]');
+    const posBtn = sheet.querySelector('[data-pos-fundo]');
     const posBar = document.getElementById('det-hero-posbar');
     const posRng = document.getElementById('det-hero-pos-rng');
     const posVal = document.getElementById('det-hero-pos-val');

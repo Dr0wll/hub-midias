@@ -1575,7 +1575,9 @@ function removerItem(key){
   if (!i) return;
   novos = novos.filter(n => n.key !== key);
   gravarJSON(NOVOS_KEY, novos);
-  delete edicoes[key];
+  /* Lápide: sem ela, o merge de sincronização não distingue "excluí aqui"
+     de "outro aparelho ainda não tinha essa mídia" e a exclusão voltaria. */
+  edicoes[key] = {removido: true, removidoEm: Date.now()};
   gravarEdicoes();
   st.selecionados.delete(key);
   let colMudou = false;
