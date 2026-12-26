@@ -13,6 +13,7 @@ iniciarVoltarTopo();
 iniciarGestosModal();
 iniciarDuelo();
 montarCategorias();
+iniciarFiltrosRecolhiveis();
 montarBusca();
 melhorarSelects(document);
 restaurarEstadoInicial();
