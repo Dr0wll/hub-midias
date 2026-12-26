@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://securetoken.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=68">
+<link rel="stylesheet" href="css/base.css?v=69">
 <link rel="stylesheet" href="css/conquistas.css?v=12">
 </head>
 <body>
@@ -70,6 +70,7 @@
       <select id="statusSel" class="field larg" aria-label="Status"></select>
       <label class="sr" for="conqFiltroSel">Filtrar conquistas</label>
       <select id="conqFiltroSel" class="field larg" aria-label="Filtro de conquistas"></select>
+      <button id="filtrosTog" class="btn filtros-tog" type="button" aria-expanded="false" aria-controls="barra">Filtros</button>
       <div class="bar-top-right">
         <button id="atualizarDatas" class="btn" type="button" hidden>Atualizar datas</button>
         <label class="mini-nome-tog" id="toggleNomesWrap" title="Ative para ocultar os nomes nos cards">
@@ -437,9 +438,9 @@
     navigator.serviceWorker.register('sw.js').catch(function(){});
   }
   var arquivos = [
-    'js/core.js?v=38', 'js/catalogo.js?v=66', 'js/midias.js?v=31',
+    'js/core.js?v=38', 'js/catalogo.js?v=67', 'js/midias.js?v=31',
     'js/firebase.js?v=57', 'js/concluidas.js?v=33', 'js/conquistas.js?v=40',
-    'js/app.js?v=12'
+    'js/app.js?v=13'
   ];
   var carregou = false;
   var carregar = function(){

@@ -59,6 +59,24 @@ function iniciarExtrasMenu(){
     if (e.key === 'Escape' && !menu.hidden) fechar(true);
   });
 }
+function iniciarFiltrosRecolhiveis(){
+  const barra = document.getElementById('barra');
+  const btn = document.getElementById('filtrosTog');
+  if (!barra || !btn || btn.dataset.bound) return;
+  btn.dataset.bound = '1';
+  let aberto = false;
+  try { aberto = localStorage.getItem('hub-filtros-abertos-v1') === '1'; } catch {}
+  const aplicar = () => {
+    barra.classList.toggle('filtros-abertos', aberto);
+    btn.setAttribute('aria-expanded', String(aberto));
+  };
+  aplicar();
+  btn.addEventListener('click', () => {
+    aberto = !aberto;
+    try { localStorage.setItem('hub-filtros-abertos-v1', aberto ? '1' : '0'); } catch {}
+    aplicar();
+  });
+}
 function montarCategorias(){
   const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Audiovisual','Audiovisual'],['livro','Leitura','Leitura']];
   const catsEl = document.getElementById('cats');
@@ -1660,6 +1678,11 @@ function preencherSheet(key){
 
   const actsBtns = [];
   if (i.video) actsBtns.push(`<a class="btn" href="${esc(i.video)}" target="_blank" rel="noopener">Ver gameplay</a>`);
+  const progUn = (i.prog && i.prog.un) || (typeof progPadraoUn === 'function' ? progPadraoUn(i) : 'h');
+  const progRot = {ep:'+1 Ep.', cap:'+1 Cap.', pag:'+1 Pág.', ed:'+1 Ed.', min:'+1 min', h:'+0,5h'}[progUn] || '+1';
+  if (sAtual !== 'Concluído' && typeof fmtProg === 'function' && fmtProg(i)) {
+    actsBtns.push(`<button class="btn" type="button" data-prog-mais title="Avançar progresso sem abrir a edição">${progRot} · ${esc(fmtProg(i))}</button>`);
+  }
 
   const conqHtml = (() => {
     if (i.c !== 'jogo') return '';
@@ -1974,6 +1997,22 @@ function preencherSheet(key){
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
   sheet.querySelector('[data-detalhes]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirDetalhesDlg(key); });
   sheet.querySelector('[data-det-editar]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirForm(key); });
+  sheet.querySelector('[data-prog-mais]')?.addEventListener('click', () => {
+    const atualIt = ITEMS.find(x => x.key === key);
+    if (!atualIt || !atualIt.prog) return;
+    const un = atualIt.prog.un || progPadraoUn(atualIt);
+    const passo = un === 'h' ? 0.5 : 1;
+    const tot = atualIt.prog.total != null ? Number(atualIt.prog.total) : null;
+    let novoAtual = (Number(atualIt.prog.atual) || 0) + passo;
+    if (tot != null && tot > 0) novoAtual = Math.min(tot, novoAtual);
+    edicoes[key] = {...(edicoes[key] || {}), prog: {...atualIt.prog, un, atual: novoAtual}};
+    gravarEdicoes();
+    recarregarItens();
+    render();
+    preencherSheet(key);
+    const depois = ITEMS.find(x => x.key === key);
+    toast(depois && fmtProg(depois) ? `Progresso: ${fmtProg(depois)}` : 'Progresso atualizado.');
+  });
   const flipCard = document.getElementById('det-flip');
   const flipFront = flipCard.querySelector('.flip-front');
   const flipHint = flipFront.querySelector('.flip-hint');

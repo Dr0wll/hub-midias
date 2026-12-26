@@ -2528,3 +2528,37 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   .count{margin:7px 2px 0;font-size:.76rem}
   .grid{margin-top:6px}
 }
+
+/* ---------- cor só onde informa + tipografia quieta + capas suaves ----------
+   Cards mantêm a moldura (decisão do Pedro: sem moldura poluía).
+   Estrela, badges e destaques viram branco/cinza; cor fica no status. */
+.nota-capa .est,.col-chip .est,.retro-top-nota{color:var(--ink)}
+.det-chip-nota{color:var(--ink);border-color:var(--edge-2)}
+.pr-star.is-on{color:#f5f5f5}
+.cm-nota[aria-pressed="true"]{background:#f5f5f5;border-color:#f5f5f5;color:#0a0a0a}
+.badge-dlc,.badge-ea{background:rgba(255,255,255,.07);border-color:var(--edge-2);color:var(--ink-2)}
+.dlc-link-btn{color:var(--ink);background:rgba(255,255,255,.07)}
+.switch input:checked{background:#f5f5f5;border-color:#f5f5f5}
+.switch input:checked::after{background:#0a0a0a}
+.sheet h2,.keys h2,.fontes-box h3,.duelo-champ h3,.auth-gate-card h2{
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:650;letter-spacing:-.01em;
+}
+.count,.det-info-item,.ach-det-sub{font-variant-numeric:tabular-nums}
+.cover{background:#141414}
+.cover img{animation:capaEntra 240ms ease-out}
+@keyframes capaEntra{from{opacity:0}to{opacity:1}}
+/* filtros recolhíveis: botão só existe no celular */
+.filtros-tog{display:none}
+@media (max-width:640px){
+  .filtros-tog{display:inline-flex;align-items:center;min-height:30px;padding:4px 12px;font-size:.76rem}
+  .bar-top{grid-template-columns:minmax(0,1fr) auto}
+  #filtrosTog{grid-column:2;grid-row:2;justify-self:end}
+  #barra:not(.filtros-abertos) .bar-top>.csel,
+  #barra:not(.filtros-abertos) .bar-top-right,
+  #barra:not(.filtros-abertos) .tools>.csel,
+  #barra:not(.filtros-abertos) .tools-right,
+  #barra:not(.filtros-abertos) .tipo-bar{display:none}
+  #barra:not(.filtros-abertos) #cats{grid-column:1;grid-row:1}
+  #barra:not(.filtros-abertos) #filtrosTog{grid-column:2;grid-row:1;align-self:center}
+  #barra.filtros-abertos #filtrosTog{background:#f5f5f5;border-color:#f5f5f5;color:#0a0a0a}
+}
