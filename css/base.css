@@ -2500,3 +2500,31 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   .count{margin:9px 2px 0;font-size:.78rem}
   .grid{margin-top:8px}
 }
+
+/* topo enxuto, segunda passada: hero vira faixa fina e a barra perde a caixa */
+@media (max-width:640px){
+  .topbar{margin-bottom:6px}
+  .topbar .btn{min-height:32px;padding:5px 10px}
+  .topbar .btn.quadrado{width:32px;height:32px}
+  .hero{padding:8px 14px;gap:8px;border-radius:14px}
+  h1{font-size:1.05rem}
+  .ring{width:46px;height:46px;padding:2px}
+  .ring .trk,.ring .prog{stroke-width:9}
+  .ring-val b{font-size:.62rem}
+  #mediaRing{display:none}
+  .toolbar{background:transparent;border:0;padding:0;margin-top:8px;gap:5px;border-radius:0}
+  .bar-top{gap:5px}
+  .seg .pill{min-height:29px;padding:3px 6px;font-size:.76rem}
+  .mini-nome-tog{height:30px}
+  #dueloBtn,#colNovaBtn,#conqAddBtn{width:30px;height:30px}
+  #conqSyncBtn.is-mobile-on:not([hidden]){width:30px;height:30px}
+  .tools{gap:5px;padding-top:0;border-top:0}
+  .tools .field,.tools .btn,.tools .csel{min-height:32px}
+  #barra .field,#barra .csel-trigger,#barra .btn{min-height:32px;padding:4px 10px;font-size:.78rem}
+  #barra .busca{padding:4px 11px;font-size:.78rem}
+  .csel-trigger{min-height:32px;padding:4px 10px;font-size:.78rem}
+  #limparFiltros,#colListaLimpar,#conqListaLimpar,
+  #selecionarBtn,#colListaReordBtn{min-height:26px;padding:3px 10px;font-size:.74rem}
+  .count{margin:7px 2px 0;font-size:.76rem}
+  .grid{margin-top:6px}
+}
