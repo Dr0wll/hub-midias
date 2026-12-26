@@ -2462,3 +2462,41 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   .det,.det-stage{grid-template-columns:80px minmax(0,1fr);margin-top:-46px}
   .det-dates-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* ---------- topo enxuto: hero + barra de filtros ----------
+   A barra ocupava metade da tela no celular. Mesmos controles,
+   alturas e respiros menores; a grade aparece bem mais cedo. */
+.toolbar{border-radius:16px}
+@media (max-width:640px){
+  .wrap{padding-top:10px}
+  .topbar{margin-bottom:8px}
+  .topbar .btn{min-height:36px;padding:6px 11px}
+  .topbar .btn.quadrado{width:36px;height:36px}
+  .hero{padding:12px 16px;gap:10px;border-radius:16px}
+  h1{font-size:1.22rem}
+  .ring{width:64px;height:64px;padding:3px}
+  .ring .trk,.ring .prog{stroke-width:8}
+  .ring-val b{font-size:.72rem}
+  #mediaRing{font-size:.58rem}
+  .toolbar{padding:8px;margin-top:10px;gap:6px;border-radius:16px}
+  .bar-top{gap:6px}
+  .seg{padding:2px}
+  .seg-ind{top:2px;bottom:2px}
+  .seg .pill{min-height:31px;padding:4px 6px;font-size:.78rem}
+  .mini-nome-tog{height:32px}
+  #dueloBtn,#colNovaBtn,#conqAddBtn{width:32px;height:32px}
+  #conqSyncBtn.is-mobile-on:not([hidden]){width:32px;height:32px}
+  .tools{gap:6px;padding-top:6px}
+  .tools .field,.tools .btn,.tools .csel{min-height:34px}
+  #barra .field,#barra .csel-trigger,#barra .btn{min-height:34px;padding:5px 11px;font-size:.8rem}
+  #barra .busca{padding:5px 12px;font-size:.8rem}
+  .csel-trigger{min-height:34px;padding:5px 11px;font-size:.8rem}
+  #limparFiltros,#colListaLimpar,#conqListaLimpar,
+  #selecionarBtn,#colListaReordBtn{
+    min-height:30px;padding:4px 11px;font-size:.76rem;justify-self:stretch;text-align:center;
+  }
+  .tipo-bar{gap:5px;padding-top:6px;margin-top:0}
+  .tipo-pill{font-size:.72rem;padding:3px 8px}
+  .count{margin:9px 2px 0;font-size:.78rem}
+  .grid{margin-top:8px}
+}
