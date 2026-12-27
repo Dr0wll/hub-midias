@@ -2674,3 +2674,14 @@ dialog#novo .det-acts-sec{padding:10px 12px}
 @media (max-width:640px){
   dialog#novo .sheet{padding-bottom:0}
 }
+
+/* barra inferior: três abas dividem a largura, sem contagem;
+   e a busca grudada precisa do pai transparente pra acompanhar a rolagem */
+@media (max-width:640px){
+  #cats{right:58px;flex-wrap:nowrap}
+  #cats .pill{flex:1 1 0;min-width:0;padding:4px 2px;font-size:.8rem}
+  #cats .pill .n,#cats .pill .n-h{display:none}
+  #novoBtn{width:46px;height:46px;min-height:46px}
+  #barra{display:contents}
+  .bar-top{margin-bottom:8px}
+}
