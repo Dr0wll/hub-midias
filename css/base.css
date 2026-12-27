@@ -2728,3 +2728,16 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   .hero .ring{margin:0;width:40px;height:40px;padding:2px}
   .ring-val b{font-size:.56rem}
 }
+
+/* + vira botão flutuante sobre a grade, à direita; a barra de
+   categorias volta a ocupar a largura toda, com fundo contínuo */
+@media (max-width:640px){
+  #cats{left:0;right:0;width:auto}
+  #novoBtn{
+    right:12px;bottom:calc(124px + env(safe-area-inset-bottom,0px));
+    width:52px;height:52px;min-height:52px;
+    box-shadow:0 6px 20px rgba(0,0,0,.55);
+  }
+  .to-top{right:auto;left:12px}
+  #massa:not([hidden]) ~ #voltarTopo{bottom:calc(230px + env(safe-area-inset-bottom,0px))}
+}
