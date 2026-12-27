@@ -2572,3 +2572,20 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   #barra.filtros-abertos #filtrosTog{grid-column:3;grid-row:2;justify-self:end;align-self:center}
   #barra.filtros-abertos .mini-nome-tog span{display:none}
 }
+
+/* botão Filtros mora ao lado da busca: não sai do lugar ao abrir/fechar */
+@media (max-width:640px){
+  #barra .bar-top{grid-template-columns:minmax(0,1fr) auto}
+  #barra #cats{grid-column:1/-1;grid-row:1}
+  #barra.filtros-abertos .bar-top{grid-template-columns:minmax(0,1fr) auto}
+  #barra.filtros-abertos .bar-top>.csel{grid-column:1;grid-row:2}
+  #barra.filtros-abertos .bar-top-right{grid-column:2;grid-row:2}
+  #barra.filtros-abertos .mini-nome-tog span{display:inline}
+  #catTools{grid-template-columns:minmax(0,1fr) auto}
+  #catTools>.busca-wrap{grid-column:1;grid-row:1;width:auto}
+  #catTools #filtrosTog{grid-column:2;grid-row:1;align-self:stretch;min-height:32px}
+  #catTools>.csel{grid-column:1;grid-row:2}
+  #catTools #ordemDir{grid-column:2;grid-row:2}
+  #catTools #limparFiltros{grid-column:1;grid-row:3}
+  #catTools #selecionarBtn{grid-column:2;grid-row:3}
+}
