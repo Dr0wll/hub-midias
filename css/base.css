@@ -2926,3 +2926,8 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   #novoBtn{left:7px;width:38px;height:38px;min-height:38px}
   #voltarTopo{right:7px;width:38px;height:38px;min-height:38px}
 }
+
+/* + no mesmo tom escuro do voltar-ao-topo */
+@media (max-width:640px){
+  #novoBtn{background:#171717;border:1px solid #2a2a2a;color:#f5f5f5}
+}
