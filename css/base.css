@@ -2798,3 +2798,77 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   body:has(#barra.filtros-abertos) #novoBtn,
   body:has(#barra.filtros-abertos) #voltarTopo{display:none}
 }
+
+/* painéis inferiores reorganizados: um grupo por linha, busca+Filtros
+   ancorados embaixo (o botão não foge do dedo ao abrir/fechar),
+   superfícies sólidas e controles com o mesmo desenho */
+@media (max-width:640px){
+  #catTools,#conqTools{
+    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+    grid-auto-flow:row dense;gap:8px;padding:10px;
+    background:#050505;border-top:1px solid #262626;
+  }
+  #barra.filtros-abertos #catTools{
+    border-radius:18px 18px 0 0;box-shadow:0 -18px 40px rgba(0,0,0,.55);
+  }
+  #catTools .tools-right,#conqTools .tools-right{display:contents}
+  #catTools>label.sr,#conqTools>label.sr{position:absolute;width:1px;height:1px;overflow:hidden}
+  #catTools .field,#catTools .btn,#catTools .link,#catTools .csel-trigger,
+  #conqTools .field,#conqTools .btn,#conqTools .link,#conqTools .csel-trigger{
+    min-height:42px;border-radius:12px;background:#141414;
+    border:1px solid #262626;color:#f5f5f5;font-size:.84rem;
+  }
+  #catTools .csel,#conqTools .csel{width:100%;min-width:0}
+  #catTools .csel-trigger,#conqTools .csel-trigger{width:100%}
+  /* linha 1: status + exibição */
+  #catTools>.csel:has(>#statusSel){grid-column:1/3;grid-row:auto;order:1}
+  #catTools #toggleNomesWrap{
+    grid-column:3/4;grid-row:auto;order:2;height:42px;border-radius:12px;
+    background:#141414;border:1px solid #262626;justify-content:center;
+    padding:0 8px;font-size:.8rem;color:#d4d4d4;
+  }
+  #catTools #dueloBtn{
+    grid-column:4/5;grid-row:auto;order:3;width:100%;height:42px;min-height:42px;
+    border-radius:12px;justify-self:stretch;gap:6px;
+  }
+  #catTools #dueloBtn::after{content:"Duelo";font-size:.8rem}
+  /* linha 2: ordenação */
+  #catTools>.csel:not(:has(>#statusSel)){grid-column:1/3;grid-row:auto;order:4}
+  #catTools #ordemDir{grid-column:3/5;grid-row:auto;order:5;min-width:0}
+  /* tipos e ação contextual, quando existirem */
+  #catTools .tipo-bar{grid-column:1/-1;grid-row:auto;order:6;margin:0;padding:0;border:0}
+  #catTools #atualizarDatas{grid-column:1/-1;grid-row:auto;order:7;width:100%}
+  /* linha de ações: limpar discreto, selecionar em destaque leve */
+  #catTools #limparFiltros{
+    grid-column:1/3;grid-row:auto;order:8;margin-top:2px;
+    background:transparent;color:#a3a3a3;
+  }
+  #catTools #selecionarBtn{grid-column:3/5;grid-row:auto;order:9;margin-top:2px;background:#1f1f1f}
+  /* busca + Filtros sempre na última linha, colados nas categorias */
+  #catTools>.busca-wrap{grid-column:1/4;grid-row:auto;order:10;width:auto;margin-top:4px}
+  #barra.filtros-abertos #catTools #filtrosTog,
+  #barra:not(.filtros-abertos) #catTools #filtrosTog{
+    grid-column:4/5;grid-row:auto;order:11;align-self:stretch;justify-self:stretch;
+    min-height:42px;margin-top:4px;padding:0 6px;
+  }
+  #catTools .busca,#conqTools .busca{background:#0d0d0d}
+  #catTools .csel:has(>#statusSel) .csel-label::before{content:"Status · ";color:#8a8a8a;font-weight:500}
+  #catTools .csel:has(>#ord) .csel-label::before,
+  #conqTools .csel:has(>#conqListaOrd) .csel-label::before{content:"Ordenar · ";color:#8a8a8a;font-weight:500}
+  /* conquistas: mesma lógica, busca por último */
+  #conqTools>.csel{grid-column:1/3;grid-row:auto;order:1}
+  #conqTools #conqListaDir{grid-column:3/5;grid-row:auto;order:2;min-width:0}
+  #conqTools #conqListaLimpar{grid-column:1/-1;grid-row:auto;order:3;background:transparent;color:#a3a3a3}
+  #conqTools>.busca-wrap{grid-column:1/-1;grid-row:auto;order:4;width:auto;margin-top:4px}
+  /* um painel por vez: ações em massa substituem o de filtros */
+  body:has(#massa:not([hidden])) #catTools{visibility:hidden}
+  .massa{
+    bottom:calc(58px + env(safe-area-inset-bottom,0px));
+    width:calc(100vw - 20px);max-width:none;border-radius:16px;padding:10px;
+    background:#0d0d0d;border:1px solid #262626;
+  }
+}
+@media (max-width:640px){
+  /* sugestões da busca também abrem pra cima, fora das barras */
+  #catTools .sug{top:auto;bottom:100%;margin:0 0 6px}
+}
