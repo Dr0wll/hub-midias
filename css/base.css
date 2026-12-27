@@ -2747,3 +2747,9 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   #novoBtn{right:auto;left:12px;width:46px;height:46px;min-height:46px}
   .to-top{left:auto;right:12px}
 }
+
+/* + flutuante discreto sobre as capas; opaco ao tocar */
+@media (max-width:640px){
+  #novoBtn{opacity:.55}
+  #novoBtn:active{opacity:1}
+}
