@@ -64,6 +64,11 @@ function iniciarFiltrosRecolhiveis(){
   const btn = document.getElementById('filtrosTog');
   if (!barra || !btn || btn.dataset.bound) return;
   btn.dataset.bound = '1';
+  // tipos moram dentro da grade de ferramentas: no celular o painel
+  // inteiro fica embaixo e cresce pra cima, tipos inclusos
+  const tipoBar = document.getElementById('tipoBar');
+  const catTools = document.getElementById('catTools');
+  if (tipoBar && catTools && tipoBar.parentElement !== catTools) catTools.appendChild(tipoBar);
   let aberto = false;
   try { aberto = localStorage.getItem('hub-filtros-abertos-v1') === '1'; } catch {}
   const aplicar = () => {
