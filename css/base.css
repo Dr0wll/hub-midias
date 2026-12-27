@@ -2715,3 +2715,7 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   #massa:not([hidden]) ~ #voltarTopo{bottom:calc(230px + env(safe-area-inset-bottom,0px))}
   #toast{bottom:calc(124px + env(safe-area-inset-bottom,0px))}
 }
+@media (max-width:640px){
+  /* anel fica ao lado do título, sem passar atrás dos ícones */
+  .hero{justify-content:flex-start;gap:10px;padding-right:120px}
+}
