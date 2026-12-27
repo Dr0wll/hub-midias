@@ -235,3 +235,13 @@ dialog#conqDlg .sheet{width:min(700px,calc(100vw - 24px));position:relative;over
   .conq-row:hover{background:#0e0e0e;border-color:var(--edge-2);transform:none;box-shadow:none}
   .conq-row:hover .conq-row-cover .fg{transform:none}
 }
+
+/* celular: folha de conquistas ocupa a largura toda, sem faixa
+   sobrando na lateral direita */
+@media (max-width:640px){
+  dialog#conqDlg{width:100vw;max-width:100vw;margin:auto auto 0}
+  dialog#conqDlg .sheet{
+    width:100%;max-width:100%;box-sizing:border-box;
+    border-radius:20px 20px 0 0;
+  }
+}
