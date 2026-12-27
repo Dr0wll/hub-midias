@@ -2753,3 +2753,16 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   #novoBtn{opacity:.55}
   #novoBtn:active{opacity:1}
 }
+
+/* + opaco de novo; barra de categorias mais baixa */
+@media (max-width:640px){
+  #novoBtn{opacity:1;bottom:calc(116px + env(safe-area-inset-bottom,0px))}
+  #cats{height:calc(50px + env(safe-area-inset-bottom,0px));padding:5px 6px calc(5px + env(safe-area-inset-bottom,0px))}
+  #cats .seg-ind{top:5px;bottom:calc(5px + env(safe-area-inset-bottom,0px))}
+  #cats .pill{min-height:38px;font-size:.78rem}
+  #catTools,#conqTools{bottom:calc(50px + env(safe-area-inset-bottom,0px))}
+  .wrap{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+  .to-top{bottom:calc(114px + env(safe-area-inset-bottom,0px))}
+  .massa{bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+  #toast{bottom:calc(116px + env(safe-area-inset-bottom,0px))}
+}
