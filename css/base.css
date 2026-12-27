@@ -2947,3 +2947,9 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   #catTools .csel-opt-txt,#conqTools .csel-opt-txt{flex:1 1 auto}
   #catTools .csel-cnt,#conqTools .csel-cnt{flex:none;text-align:right}
 }
+
+/* sem a linha de contagem acima da grade no celular */
+@media (max-width:640px){
+  #count{display:none}
+  .grid{margin-top:8px}
+}
