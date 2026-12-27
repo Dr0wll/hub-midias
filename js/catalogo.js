@@ -69,6 +69,31 @@ function iniciarFiltrosRecolhiveis(){
   const tipoBar = document.getElementById('tipoBar');
   const catTools = document.getElementById('catTools');
   if (tipoBar && catTools && tipoBar.parentElement !== catTools) catTools.appendChild(tipoBar);
+  // no celular, status/Nome/duelo/atualizar moram no painel de baixo
+  // junto do resto dos filtros; no desktop voltam pra barra do topo
+  const barTop = barra.querySelector('.bar-top');
+  const barTopRight = barra.querySelector('.bar-top-right');
+  const statusSel = document.getElementById('statusSel');
+  const conqFiltroSel = document.getElementById('conqFiltroSel');
+  const extras = ['atualizarDatas','toggleNomesWrap','dueloBtn']
+    .map(id => document.getElementById(id)).filter(Boolean);
+  if (barTop && barTopRight && statusSel && catTools) {
+    const mq = window.matchMedia('(max-width:640px)');
+    const posicionar = () => {
+      const statusNode = statusSel.closest('.csel') || statusSel;
+      statusNode.classList.add('status-movel');
+      if (mq.matches) {
+        catTools.append(statusNode, ...extras);
+      } else {
+        const conqNode = conqFiltroSel
+          ? (conqFiltroSel.closest('.csel') || conqFiltroSel) : null;
+        barTop.insertBefore(statusNode, conqNode);
+        barTopRight.prepend(...extras);
+      }
+    };
+    posicionar();
+    if (mq.addEventListener) mq.addEventListener('change', posicionar);
+  }
   let aberto = false;
   try { aberto = localStorage.getItem('hub-filtros-abertos-v1') === '1'; } catch {}
   const aplicar = () => {
