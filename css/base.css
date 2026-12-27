@@ -2611,3 +2611,13 @@ dialog#novo .det-acts-sec{padding:10px 12px}
     grid-column:4/5;grid-row:1;align-self:stretch;justify-self:stretch;
   }
 }
+
+/* aproveita as laterais no celular: margem fina e grade mais larga */
+@media (max-width:640px){
+  .wrap{padding-left:6px;padding-right:6px}
+  .grid{gap:6px}
+  html[data-densidade="compacto"] .grid{gap:5px}
+  html[data-densidade="grande"] .grid{gap:8px}
+  .card-frame{padding:4px}
+  .count{margin-left:2px}
+}
