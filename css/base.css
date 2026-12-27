@@ -2791,3 +2791,10 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   #catTools .csel .csel-drop,#conqTools .csel .csel-drop{top:auto;bottom:100%}
   #catTools .csel.is-open .csel-drop,#conqTools .csel.is-open .csel-drop{margin-top:0;margin-bottom:6px}
 }
+
+/* flutuantes nunca sobre o painel aberto: com Filtros aberto, o +
+   e o voltar-ao-topo somem e voltam ao fechar o painel */
+@media (max-width:640px){
+  body:has(#barra.filtros-abertos) #novoBtn,
+  body:has(#barra.filtros-abertos) #voltarTopo{display:none}
+}
