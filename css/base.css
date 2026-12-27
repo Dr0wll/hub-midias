@@ -2719,3 +2719,12 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   /* anel fica ao lado do título, sem passar atrás dos ícones */
   .hero{justify-content:flex-start;gap:10px;padding-right:120px}
 }
+
+/* .seg tinha width:100% e ignorava o right da barra inferior,
+   passando atrás do +; anel menor com número proporcional */
+@media (max-width:640px){
+  #cats{width:auto;right:58px}
+  .hero .hero-main{flex:none}
+  .hero .ring{margin:0;width:40px;height:40px;padding:2px}
+  .ring-val b{font-size:.56rem}
+}
