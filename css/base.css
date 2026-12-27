@@ -2766,3 +2766,8 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   .massa{bottom:calc(110px + env(safe-area-inset-bottom,0px))}
   #toast{bottom:calc(116px + env(safe-area-inset-bottom,0px))}
 }
+
+/* indicador de porcentagem removido no mobile */
+@media (max-width:640px){
+  .hero .ring{display:none}
+}
