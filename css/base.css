@@ -2931,3 +2931,19 @@ dialog#novo .det-acts-sec{padding:10px 12px}
 @media (max-width:640px){
   #novoBtn{background:#171717;border:1px solid #2a2a2a;color:#f5f5f5}
 }
+
+/* lista do seletor do painel mais larga que o botão: nome e
+   número cabem sem corte; no botão, o número sai (ele já está
+   na lista e na contagem acima da grade) */
+@media (max-width:640px){
+  #catTools .csel:not(.csel-inline) .csel-drop,
+  #conqTools .csel:not(.csel-inline) .csel-drop{
+    left:0;right:auto;width:min(260px,calc(100vw - 20px));max-width:calc(100vw - 20px);
+  }
+  #catTools .csel-list,#conqTools .csel-list{border:1px solid #262626}
+  #catTools .csel-trigger,#conqTools .csel-trigger{padding-left:10px;padding-right:10px}
+  #catTools .csel-label,#conqTools .csel-label{gap:6px}
+  #catTools .csel-label .csel-cnt{display:none}
+  #catTools .csel-opt-txt,#conqTools .csel-opt-txt{flex:1 1 auto}
+  #catTools .csel-cnt,#conqTools .csel-cnt{flex:none;text-align:right}
+}
