@@ -2741,3 +2741,9 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   .to-top{right:auto;left:12px}
   #massa:not([hidden]) ~ #voltarTopo{bottom:calc(230px + env(safe-area-inset-bottom,0px))}
 }
+
+/* + flutuante à esquerda e menor; voltar ao topo à direita */
+@media (max-width:640px){
+  #novoBtn{right:auto;left:12px;width:46px;height:46px;min-height:46px}
+  .to-top{left:auto;right:12px}
+}
