@@ -2562,3 +2562,13 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   #barra:not(.filtros-abertos) #filtrosTog{grid-column:2;grid-row:1;align-self:center}
   #barra.filtros-abertos #filtrosTog{background:#f5f5f5;border-color:#f5f5f5;color:#0a0a0a}
 }
+
+/* correção: botão Filtros aberto não pode cair sobre Nome/duelo */
+@media (max-width:640px){
+  #barra.filtros-abertos .bar-top{grid-template-columns:minmax(0,1fr) auto auto}
+  #barra.filtros-abertos #cats{grid-column:1/-1;grid-row:1}
+  #barra.filtros-abertos .bar-top>.csel{grid-column:1;grid-row:2}
+  #barra.filtros-abertos .bar-top-right{grid-column:2;grid-row:2}
+  #barra.filtros-abertos #filtrosTog{grid-column:3;grid-row:2;justify-self:end;align-self:center}
+  #barra.filtros-abertos .mini-nome-tog span{display:none}
+}
