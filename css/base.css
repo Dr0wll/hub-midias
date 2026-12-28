@@ -552,10 +552,9 @@ textarea.field{min-height:84px;line-height:1.45;border-radius:14px;padding:10px 
 html[data-sem-nomes="1"] .card{contain-intrinsic-size:auto 258px}
 html[data-sem-nomes="1"] .card .body h3{display:none}
 html[data-sem-nomes="1"] .card .body{min-height:0;padding:6px 8px 8px}
-html[data-sem-nomes="1"] .card .body:not(:has(.meta,.prog-card,.data-lanc)){display:none}
-html[data-sem-nomes="1"] .card:not(:has(.meta,.prog-card,.data-lanc)) .card-frame{border-radius:var(--r)}
+html[data-sem-nomes="1"] .card .body:not(:has(.meta,.data-lanc)){display:none}
+html[data-sem-nomes="1"] .card:not(:has(.meta,.data-lanc)) .card-frame{border-radius:var(--r)}
 html[data-sem-nomes="1"] .card .body .data-lanc,
-html[data-sem-nomes="1"] .card .body .prog-card,
 html[data-sem-nomes="1"] .card .body .meta{margin-top:0}
 .body .meta{margin-top:6px}
 .meta{display:flex;gap:5px;flex-wrap:nowrap;align-items:center;height:24px;overflow:hidden}
@@ -2997,3 +2996,16 @@ dialog#novo .det-acts-sec{padding:10px 12px}
     padding-bottom:calc(286px + env(safe-area-inset-bottom,0px));
   }
 }
+
+/* Progresso (capitulos/eps/horas) sobre a capa, na parte de baixo:
+   nao ocupa altura no corpo do card. */
+.cover .prog-card{
+  position:absolute;left:0;right:0;bottom:0;z-index:3;pointer-events:none;
+  margin:0;padding:16px 8px 7px;display:grid;gap:4px;
+  background:linear-gradient(to top,rgba(0,0,0,.82),rgba(0,0,0,.45) 55%,transparent);
+  color:#fff;font-size:.72rem;font-weight:600;line-height:1.15;
+  text-shadow:0 1px 3px rgba(0,0,0,.8);font-variant-numeric:tabular-nums;
+}
+.cover .prog-card-bar{height:3px;border-radius:99px;background:rgba(255,255,255,.28);overflow:hidden}
+.cover .prog-card-bar i{display:block;height:100%;border-radius:inherit;background:#fff}
+@media (max-width:640px){.cover .prog-card{font-size:.66rem;padding:14px 7px 6px}}
