@@ -2984,3 +2984,16 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   #catTools .csel-list,#conqTools .csel-list{background:#111;border:1px solid var(--edge-2);border-radius:14px}
   #catTools .sug{background:#111;border:1px solid var(--edge-2);border-radius:14px}
 }
+
+/* respiro no fim da página acompanha a altura do painel inferior:
+   conquistas (painel permanente de 3 linhas) e seleção em massa
+   são mais altos que a busca fechada, e sem isto os últimos itens
+   ficam atrás do painel mesmo rolando até o fim */
+@media (max-width:640px){
+  body:has(#conqTools:not([hidden])) .wrap{
+    padding-bottom:calc(232px + env(safe-area-inset-bottom,0px));
+  }
+  body:has(#massa:not([hidden])) .wrap{
+    padding-bottom:calc(286px + env(safe-area-inset-bottom,0px));
+  }
+}
