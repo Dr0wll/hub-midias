@@ -147,7 +147,7 @@ const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','priorid
 const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
 let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, ...lerJSON(PREFS_KEY, {})};
 const conquistasAtivo = () => !!prefs.conquistasAtivo;
-const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Hub';
+const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Trove';
 const tituloOrd = i => (i && i.tOrd && i.tOrd.trim()) || (i ? i.t : '');
 const COLLATOR_ORD = new Intl.Collator('pt-BR', {numeric: true});
 const normOrd = s => String(s == null ? '' : s).replace(/\s*&\s*/g, ' e ').replace(/\s+/g, ' ').trim();
