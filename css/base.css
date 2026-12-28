@@ -2953,3 +2953,34 @@ dialog#novo .det-acts-sec{padding:10px 12px}
   #count{display:none}
   .grid{margin-top:8px}
 }
+
+/* mobile no mesmo estilo do PC, sem mexer nas posições:
+   superfícies e bordas dos mesmos tokens, controles em pílula */
+@media (max-width:640px){
+  #catTools,#conqTools{background:var(--surface);border-top:1px solid var(--edge)}
+  #barra.filtros-abertos #catTools{border-radius:18px 18px 0 0}
+  #catTools .field,#conqTools .field,#catTools .csel-trigger,#conqTools .csel-trigger{
+    background:#050505;border:1px solid var(--edge);border-radius:999px;color:var(--ink);
+  }
+  #catTools .field:focus,#conqTools .field:focus{background:#0d0d0d;border-color:var(--edge-3)}
+  #catTools .btn,#conqTools .btn{
+    background:var(--surface-2);border:1px solid var(--edge);border-radius:999px;color:var(--ink);
+  }
+  #catTools .link,#conqTools .link{
+    background:transparent;border:1px solid var(--edge);border-radius:999px;color:var(--ink-2);
+  }
+  #catTools #toggleNomesWrap{
+    background:rgba(255,255,255,.045);border:1px solid transparent;border-radius:999px;color:var(--ink-3);
+  }
+  #catTools #toggleNomesWrap:has(input:checked){background:rgba(255,255,255,.08);color:var(--ink-2)}
+  #catTools #limparFiltros,#conqTools #conqListaLimpar{background:transparent;color:var(--ink-2)}
+  #catTools #selecionarBtn{background:var(--surface-2)}
+  #barra.filtros-abertos #catTools #filtrosTog{background:#f5f5f5;border-color:#f5f5f5;color:#0a0a0a}
+  #cats{background:#050505;border-top:1px solid var(--edge)}
+  #cats .seg-ind{background:#222;border:1px solid var(--edge-2);border-radius:999px}
+  #cats .pill{border-radius:999px}
+  #novoBtn,#voltarTopo{background:var(--glass-btn);border:1px solid var(--edge);color:var(--ink)}
+  .massa{background:#111;border:1px solid var(--edge-2);border-radius:18px}
+  #catTools .csel-list,#conqTools .csel-list{background:#111;border:1px solid var(--edge-2);border-radius:14px}
+  #catTools .sug{background:#111;border:1px solid var(--edge-2);border-radius:14px}
+}
