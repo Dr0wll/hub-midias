@@ -160,11 +160,11 @@ code{
 @keyframes platBrilho{
   0%,100%{
     background-position:0% 50%;
-    box-shadow:0 0 0 1.5px rgba(0,0,0,.9),0 0 7px 1px rgba(164,202,255,.48);
+    box-shadow:0 0 0 1px rgba(0,0,0,.75),0 0 5px rgba(185,213,255,.52);
   }
   50%{
     background-position:100% 50%;
-    box-shadow:0 0 0 1.5px rgba(0,0,0,.9),0 0 11px 2px rgba(204,226,255,.8);
+    box-shadow:0 0 0 1px rgba(0,0,0,.75),0 0 8px 1px rgba(210,232,255,.78);
   }
 }
 
@@ -781,9 +781,9 @@ h1{
 .card-bar{
   display:flex;align-items:center;justify-content:space-between;gap:6px;
   min-height:19px;margin:0;padding:0 2px;pointer-events:none;
-  min-width:0;overflow:hidden;
+  min-width:0;overflow:visible;
 }
-.card-bar-l{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:hidden}
+.card-bar-l{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow:visible}
 .body{
   flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;
   padding:2px 9px 10px;min-height:46px;
