@@ -1914,14 +1914,16 @@ function htmlDetalheExtra(d){
   if (d.classificacao) fatos.push(['Classificação', iconeClassInd(d.classificacao), true]);
   if (d.pais) fatos.push(['País', d.pais]);
   if (d.idioma) fatos.push([d.rotuloIdioma || 'Idioma original', d.idioma]);
+  if (d.idiomasJogo) {
+    const semPtEn = !d.idiomasJogo.pt.audio && !d.idiomasJogo.pt.legenda && !d.idiomasJogo.en.audio && !d.idiomasJogo.en.legenda;
+    const valor = semPtEn && d.idiomasJogo.outros.length
+      ? esc(d.idiomasJogo.outros.join(', '))
+      : `Português: áudio ${d.idiomasJogo.pt.audio ? '✓' : '✕'} · legenda ${d.idiomasJogo.pt.legenda ? '✓' : '✕'}<br>Inglês: áudio ${d.idiomasJogo.en.audio ? '✓' : '✕'} · legenda ${d.idiomasJogo.en.legenda ? '✓' : '✕'}`;
+    fatos.push(['Idiomas', valor, true]);
+  }
   if (fatos.length) sec.push(`<div class="det-extra-sec"><div class="det-fatos">${fatos.map(([k, v, html]) => `<div class="det-fato"><span>${esc(k)}</span><b>${html ? v : esc(v)}</b></div>`).join('')}</div></div>`);
   if (d.elenco?.length) sec.push(`<div class="det-extra-sec"><h4>Elenco</h4><div class="det-elenco">${d.elenco.map(c => `<div class="det-ator">${c.foto ? `<img src="${esc(c.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="det-ator-ph"></span>'}<b>${esc(c.nome)}</b>${c.personagem ? `<small>${esc(c.personagem)}</small>` : ''}</div>`).join('')}</div></div>`);
   if (d.temporadas?.length) sec.push(`<div class="det-extra-sec"><h4>Temporadas</h4><div class="det-temps">${d.temporadas.map(t => `<div class="det-temp"><b>${esc(t.nome)}</b><span>${t.eps} episódio${t.eps === 1 ? '' : 's'}${t.ano ? ` · ${esc(t.ano)}` : ''}</span></div>`).join('')}</div></div>`);
-  if (d.idiomasJogo) {
-    const linha = (nome, v) => `<div class="det-temp"><b>${nome}</b><span>Áudio ${v.audio ? '✓' : '✕'} · Legenda ${v.legenda ? '✓' : '✕'}</span></div>`;
-    const semPtEn = !d.idiomasJogo.pt.audio && !d.idiomasJogo.pt.legenda && !d.idiomasJogo.en.audio && !d.idiomasJogo.en.legenda;
-    sec.push(`<div class="det-extra-sec"><h4>Idiomas</h4><div class="det-temps">${linha('Português', d.idiomasJogo.pt)}${linha('Inglês', d.idiomasJogo.en)}${semPtEn && d.idiomasJogo.outros.length ? `<div class="det-temp"><b>Disponíveis</b><span>${esc(d.idiomasJogo.outros.join(', '))}</span></div>` : ''}</div></div>`);
-  }
   if (d.onde?.length) sec.push(`<div class="det-extra-sec"><h4>${esc(d.rotuloOnde || 'Onde assistir')}</h4><div class="det-onde">${d.onde.map(o => `<span class="det-prov">${o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${esc(o.nome)}</span>`).join('')}</div></div>`);
   return sec.length ? `<div class="det-extra">${sec.join('')}</div>` : '';
 }
