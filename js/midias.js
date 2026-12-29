@@ -847,6 +847,10 @@ function montarCamposFormulario(root, i, opts = {}){
           <div class="novo-grid">
             <label>Tags (vírgula)<input id="n-tags" class="field" type="text" placeholder="ex.: favorito, co-op" value="${esc(i && i.tags ? i.tags.join(', ') : '')}"></label>
             <label>Link de gameplay<input id="n-video" class="field" type="url" placeholder="https://…" value="${esc(i && i.video ? i.video : '')}"></label>
+            <label>Duração estimada (h)<input id="n-horas" class="field" type="number" min="0" step="0.5" placeholder="ex.: 12" value="${i && i.horasEst != null ? esc(i.horasEst) : ''}"></label>
+            <label>Preço pago (R$)<input id="n-preco" class="field" type="number" min="0" step="0.01" placeholder="ex.: 99.90" value="${i && i.preco != null ? esc(i.preco) : ''}"></label>
+            <label>Origem / Loja<input id="n-origem" class="field" type="text" placeholder="ex.: Steam, Game Pass, Presente" value="${esc(i && i.origemCompra ? i.origemCompra : '')}"></label>
+            <label class="switch" style="align-self:end;padding-bottom:6px"><input type="checkbox" role="switch" id="n-novatemp"${i && i.novaTemp ? ' checked' : ''}> Nova temp./sequência</label>
             ${!editando ? `<label class="full">Link da capa (opcional, sobrescreve a busca automática)<input id="n-capa" class="field" type="url" placeholder="https://…" value="${esc(i && i.capa ? i.capa : '')}"></label>` : `<div class="full det-acts-sec">
               <label class="switch"><input type="checkbox" role="switch" id="n-travado"${i && i.travado ? ' checked' : ''}> Bloquear atualizações automáticas</label>
             </div>`}
@@ -1512,29 +1516,49 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
   }
   const prevStatus = prevIt ? atual(prevIt) : null;
   const statusEm = (key && prevStatus && prevStatus !== sVal) ? Date.now() : (prevIt && prevIt.statusEm ? prevIt.statusEm : null);
+  const horasRaw = document.getElementById('n-horas')?.value.trim();
+  const horasEst = horasRaw !== undefined && horasRaw !== '' && Number.isFinite(Number(horasRaw)) && Number(horasRaw) >= 0 ? Number(horasRaw) : (document.getElementById('n-horas') ? null : (prevIt?.horasEst ?? null));
+  const precoRaw = document.getElementById('n-preco')?.value.trim();
+  const preco = precoRaw !== undefined && precoRaw !== '' && Number.isFinite(Number(precoRaw)) && Number(precoRaw) >= 0 ? Number(precoRaw) : (document.getElementById('n-preco') ? null : (prevIt?.preco ?? null));
+  const origemEl = document.getElementById('n-origem');
+  const origemCompra = origemEl ? (origemEl.value.trim() || null) : (prevIt?.origemCompra || null);
+  const novaTempEl = document.getElementById('n-novatemp');
+  const novaTemp = novaTempEl ? !!novaTempEl.checked : !!prevIt?.novaTemp;
+  const prevEd = (key && edicoes[key]) ? edicoes[key] : null;
   const dados = {
     t, tOrd, c,
     tipo: tipoEscolhido,
     base: baseJogo,
     s: sVal,
     statusEm,
+    ultimaInteracao: Date.now(),
     ea, prio, motivo,
     n, l, ini, k,
     g: c === 'jogo' && gv ? parseInt(gv, 10) : null,
     ...conqPatch,
     capa: capa || null,
-    capaFit: key && edicoes[key] && edicoes[key].capaFit === 'cover' ? 'cover' : null,
-    capaPos: key && edicoes[key] && edicoes[key].capaPos != null ? edicoes[key].capaPos : null,
-    capaPosX: key && edicoes[key] && edicoes[key].capaPosX != null ? edicoes[key].capaPosX : null,
+    capaFit: prevEd && prevEd.capaFit === 'cover' ? 'cover' : null,
+    capaPos: prevEd && prevEd.capaPos != null ? prevEd.capaPos : null,
+    capaPosX: prevEd && prevEd.capaPosX != null ? prevEd.capaPosX : null,
     tags,
     onde,
     video: video || null,
-    travado: travEl ? !!travEl.checked : (key && edicoes[key] ? !!edicoes[key].travado : false),
-    notas: key && edicoes[key] && edicoes[key].notas != null ? edicoes[key].notas : null,
-    fundo: key && edicoes[key] && edicoes[key].fundo ? edicoes[key].fundo : null,
-    fundoPos: key && edicoes[key] && edicoes[key].fundoPos != null ? edicoes[key].fundoPos : null,
-    fundoFlip: key && edicoes[key] && edicoes[key].fundoFlip ? true : null,
-    prog: progSalvar
+    horasEst,
+    preco,
+    origemCompra,
+    novaTemp: novaTemp || null,
+    travado: travEl ? !!travEl.checked : (prevEd ? !!prevEd.travado : false),
+    notas: prevEd && prevEd.notas != null ? prevEd.notas : null,
+    fundo: prevEd && prevEd.fundo ? prevEd.fundo : null,
+    fundoPos: prevEd && prevEd.fundoPos != null ? prevEd.fundoPos : null,
+    fundoFlip: prevEd && prevEd.fundoFlip ? true : null,
+    prog: progSalvar,
+    rejogadas: prevEd && Array.isArray(prevEd.rejogadas) ? prevEd.rejogadas : (Array.isArray(prevIt?.rejogadas) ? prevIt.rejogadas : null),
+    diario: prevEd && Array.isArray(prevEd.diario) ? prevEd.diario : (Array.isArray(prevIt?.diario) ? prevIt.diario : null),
+    epsVistos: prevEd && prevEd.epsVistos && typeof prevEd.epsVistos === 'object' ? prevEd.epsVistos : (prevIt?.epsVistos || null),
+    generosExtra: prevEd && Array.isArray(prevEd.generosExtra) ? prevEd.generosExtra : (Array.isArray(prevIt?.generosExtra) ? prevIt.generosExtra : null),
+    devExtra: prevEd && Array.isArray(prevEd.devExtra) ? prevEd.devExtra : (Array.isArray(prevIt?.devExtra) ? prevIt.devExtra : null),
+    estudioExtra: prevEd && Array.isArray(prevEd.estudioExtra) ? prevEd.estudioExtra : (Array.isArray(prevIt?.estudioExtra) ? prevIt.estudioExtra : null)
   };
   const prevTags = new Set(((prevIt?.tags) || []).map(x => x.toLowerCase()));
   const tagsParaRegistrar = key ? tags.filter(t => !prevTags.has(t.toLowerCase())) : tags;
@@ -1573,6 +1597,11 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
 function removerItem(key){
   const i = ITEMS.find(x => x.key === key);
   if (!i) return;
+  const snapNovo = novos.find(n => n.key === key);
+  const snapNovoCopy = snapNovo ? JSON.parse(JSON.stringify(snapNovo)) : null;
+  const hadEd = Object.prototype.hasOwnProperty.call(edicoes, key);
+  const snapEdCopy = hadEd ? JSON.parse(JSON.stringify(edicoes[key])) : null;
+  const snapCols = (colecoes || []).filter(c => Array.isArray(c.itens) && c.itens.includes(key)).map(c => c.id);
   novos = novos.filter(n => n.key !== key);
   gravarJSON(NOVOS_KEY, novos);
   /* Lápide: sem ela, o merge de sincronização não distingue "excluí aqui"
@@ -1594,6 +1623,26 @@ function removerItem(key){
   const modalDlg = document.getElementById('modal');
   if (modalDlg && modalDlg.open) fecharDialogo(modalDlg);
   render();
-  toast(`“${i.t}” excluído.`);
+  toast(`“${i.t}” excluído.`, {
+    onUndo: () => {
+      if (snapNovoCopy && !novos.some(n => n.key === key)) {
+        novos.push(snapNovoCopy);
+        gravarJSON(NOVOS_KEY, novos);
+      }
+      if (hadEd) edicoes[key] = snapEdCopy;
+      else delete edicoes[key];
+      gravarEdicoes();
+      if (snapCols.length) {
+        (colecoes || []).forEach(c => {
+          if (snapCols.includes(c.id) && Array.isArray(c.itens) && !c.itens.includes(key)) c.itens.push(key);
+        });
+        gravarJSON(COLECOES_KEY, colecoes);
+      }
+      recarregarItens();
+      if (typeof reconstruirConquistasSync === 'function') reconstruirConquistasSync(true);
+      render();
+      toast(`“${i.t}” restaurado.`);
+    }
+  });
 }
 

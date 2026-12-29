@@ -7,7 +7,7 @@ function atualizarBotoesTopo(){
   const exConq = document.getElementById('extrasConquistas');
   if (exConq) exConq.hidden = !ativo;
   const exBtn = document.getElementById('extrasBtn');
-  if (exBtn) exBtn.classList.toggle('is-on', st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'conquistas');
+  if (exBtn) exBtn.classList.toggle('is-on', st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'conquistas' || st.cat === 'colecoes');
   const exMenu = document.getElementById('extrasMenu');
   if (exMenu) {
     exMenu.querySelectorAll('[data-extra-cat]').forEach(b => {
@@ -46,7 +46,7 @@ function iniciarExtrasMenu(){
       render();
       return;
     }
-    if (cat === 'saude' || cat === 'concluidas') {
+    if (cat === 'saude' || cat === 'concluidas' || cat === 'colecoes') {
       st.cat = cat;
       st.grp = 'todos';
       render();
@@ -75,7 +75,7 @@ function iniciarFiltrosRecolhiveis(){
   const barTopRight = barra.querySelector('.bar-top-right');
   const statusSel = document.getElementById('statusSel');
   const conqFiltroSel = document.getElementById('conqFiltroSel');
-  const extras = ['atualizarDatas','toggleNomesWrap','dueloBtn']
+  const extras = ['atualizarDatas','toggleNomesWrap','dueloBtn','roletaBtn','modoListaBtn']
     .map(id => document.getElementById(id)).filter(Boolean);
   if (barTop && barTopRight && statusSel && catTools) {
     const mq = window.matchMedia('(max-width:640px)');
@@ -109,6 +109,11 @@ function iniciarFiltrosRecolhiveis(){
 }
 function montarCategorias(){
   const ordem = [['jogo','Jogos','Jogos'],['audiovisual','Audiovisual','Audiovisual'],['livro','Leitura','Leitura']];
+  const pin = (typeof prefs !== 'undefined' && prefs && prefs.dockExtra) ? prefs.dockExtra : '';
+  const extraLabels = {concluidas:['Concluídas','Concl.'], conquistas:['Conquistas','Conq.'], colecoes:['Listas','Listas'], saude:['Saúde','Saúde']};
+  if (pin && extraLabels[pin] && (pin !== 'conquistas' || (typeof conquistasAtivo === 'function' && conquistasAtivo()))) {
+    ordem.push([pin, extraLabels[pin][0], extraLabels[pin][1]]);
+  }
   const catsEl = document.getElementById('cats');
   catsEl.innerHTML = '<span class="seg-ind" aria-hidden="true"></span>' + ordem.map(([k, l, s]) =>
     `<button class="pill" type="button" data-cat="${k}" aria-pressed="false"><span class="pill-roll"><span class="pill-lbl"><span class="cat-full">${esc(l)}</span><span class="cat-short">${esc(s)}</span><span class="n"></span></span><span class="pill-lbl-h" aria-hidden="true"><span class="cat-full">${esc(l)}</span><span class="cat-short">${esc(s)}</span><span class="n-h"></span></span></span><span class="pill-dot" aria-hidden="true"></span></button>`
@@ -117,7 +122,7 @@ function montarCategorias(){
     catsEl.dataset.bound = '1';
     catsEl.addEventListener('click', e => {
       const b = e.target.closest('[data-cat]'); if (!b) return;
-      ultimaCatCatalogo = b.dataset.cat;
+      if (['jogo','audiovisual','livro'].includes(b.dataset.cat)) ultimaCatCatalogo = b.dataset.cat;
       salvarVista();
       aplicarVistaCat(b.dataset.cat);
       render();
@@ -152,8 +157,33 @@ function ondesTodas(){
 }
 function atualizarSugestoes(){
   const inp = document.getElementById('q'), box = document.getElementById('tagsSug');
+  if (!inp || !box) return;
   const v = inp.value;
-  if (!v || !/^[#@*]/.test(v)) { box.hidden = true; return; }
+  if (!v) {
+    const recentes = Array.isArray(prefs?.buscasRecentes) ? prefs.buscasRecentes.slice(0, 6) : [];
+    const tagCount = new Map();
+    ITEMS.forEach(i => (i.tags || []).forEach(t => tagCount.set(t, (tagCount.get(t) || 0) + 1)));
+    const topTags = [...tagCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
+    const ops = [
+      ['nota>=9', 'Nota 9 ou maior'],
+      ['sem:capa', 'Sem capa'],
+      ['sem:nota', 'Sem nota'],
+      ['horas<=10', 'Até 10h'],
+      ['concl:' + new Date().getFullYear(), 'Concluídas este ano']
+    ];
+    let html = '';
+    if (recentes.length) {
+      html += '<div class="sug-head">Buscas recentes</div>' + recentes.map(r => `<button type="button" role="option" data-busca-rec="${esc(r)}"><span>${esc(r)}</span><small>recente</small></button>`).join('');
+    }
+    if (topTags.length) {
+      html += '<div class="sug-head">Tags populares</div>' + topTags.map(t => `<button type="button" role="option" data-tag="${esc(t)}"><span>#${esc(t)}</span><small>${tagCount.get(t)}</small></button>`).join('');
+    }
+    html += '<div class="sug-head">Operadores rápidos</div>' + ops.map(([c, d]) => `<button type="button" role="option" data-busca-rec="${esc(c)}"><span><code>${esc(c)}</code></span><small>${esc(d)}</small></button>`).join('');
+    box.innerHTML = html;
+    box.hidden = false;
+    return;
+  }
+  if (!/^[#@*]/.test(v)) { box.hidden = true; return; }
   const modo = v[0];
   const termo = v.slice(1).trim();
   if (modo === '#') {
@@ -207,16 +237,28 @@ function montarBusca(){
   });
   inp.addEventListener('keydown', e => {
     if (e.key === 'Escape') document.getElementById('tagsSug').hidden = true;
+    if (e.key === 'Enter' && inp.value.trim()) {
+      if (typeof registrarBuscaRecente === 'function') registrarBuscaRecente(inp.value.trim());
+      document.getElementById('tagsSug').hidden = true;
+    }
   });
   inp.addEventListener('blur', () => setTimeout(() => { document.getElementById('tagsSug').hidden = true; }, 150));
   inp.addEventListener('focus', () => atualizarSugestoes());
   document.getElementById('tagsSug').addEventListener('click', e => {
+    const bRec = e.target.closest('[data-busca-rec]');
     const bTag = e.target.closest('[data-tag]');
     const bOnde = e.target.closest('[data-onde]');
     const bNota = e.target.closest('[data-nota]');
-    if (!bTag && !bOnde && !bNota) return;
+    if (!bRec && !bTag && !bOnde && !bNota) return;
     st.tag = ''; st.onde = ''; st.ondeExact = false; st.notaFiltro = ''; st.q = '';
-    if (bTag) {
+    if (bRec) {
+      const r = bRec.dataset.buscaRec;
+      inp.value = r;
+      if (r.startsWith('#')) st.tag = r.slice(1).trim();
+      else if (r.startsWith('@')) st.onde = r.slice(1).trim();
+      else if (r.startsWith('*')) st.notaFiltro = r.slice(1).trim();
+      else st.q = r;
+    } else if (bTag) {
       st.tag = bTag.dataset.tag;
       inp.value = '#' + st.tag;
     } else if (bOnde) {
@@ -227,6 +269,7 @@ function montarBusca(){
       st.notaFiltro = bNota.dataset.nota;
       inp.value = '*' + st.notaFiltro;
     }
+    if (typeof registrarBuscaRecente === 'function' && inp.value.trim()) registrarBuscaRecente(inp.value.trim());
     document.getElementById('tagsSug').hidden = true;
     render();
   });
@@ -276,7 +319,17 @@ function lista(){
   L = L.filter(casaBusca);
   const ordemStatus = i => { const k = (STATUS_POR_CAT[i.c] || []).indexOf(atual(i)); return k < 0 ? 99 : k; };
   const ordemPrio = i => ({alta: 1, media: 2, baixa: 3}[i.prio] || null);
-  const chave = {titulo:i => tituloOrd(i), nota:i => i.n, lancamento:i => i.l, conclusao:i => i.k, status:ordemStatus, prioridade:ordemPrio, adicao:i => st.grp !== 'todos' ? (Number(i.statusEm || 0) || Number(i.adicionadoEm || 0)) : Number(i.adicionadoEm || 0)}[st.ord];
+  const chave = {
+    titulo:i => tituloOrd(i),
+    nota:i => i.n,
+    lancamento:i => i.l,
+    conclusao:i => i.k,
+    status:ordemStatus,
+    prioridade:ordemPrio,
+    adicao:i => st.grp !== 'todos' ? (Number(i.statusEm || 0) || Number(i.adicionadoEm || 0)) : Number(i.adicionadoEm || 0),
+    interacao:i => Number(i.ultimaInteracao || i.statusEm || i.adicionadoEm || 0),
+    tempoFila:i => grupo(i) === 'fila' ? Number(i.statusEm || i.adicionadoEm || 0) : null
+  }[st.ord] || (i => tituloOrd(i));
   const faixaLanc = i => ehEa(i) ? 1 : (i.l ? 0 : 2);
   return L.sort((a, b) => {
     if (st.ord === 'lancamento') {
@@ -296,6 +349,15 @@ function lista(){
 
 const hojeISO = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const jaSaiu = i => atual(i) === 'No aguardo' && !ehEa(i) && !!i.l && i.l.length === 10 && i.l <= hojeISO();
+function contagemRegressivaLanc(i){
+  if (atual(i) !== 'No aguardo' || ehEa(i) || !i.l || i.l.length !== 10) return '';
+  const hoje = new Date(hojeISO() + 'T00:00:00');
+  const alvo = new Date(i.l + 'T00:00:00');
+  const diff = Math.round((alvo - hoje) / 86400000);
+  if (diff === 0) return 'Hoje!';
+  if (diff > 0 && diff <= 365) return `em ${diff}d`;
+  return '';
+}
 const SAIU_KEY = 'hub-midias-saiu-v1';
 let jaAvisados = lerJSON(SAIU_KEY, []);
 function verificarLancamentos(){
@@ -313,8 +375,9 @@ function card(i){
   const capa = capaDe(i);
   const cadeado = i.travado ? '<span class="lock" title="Bloqueado contra atualizações automáticas">🔒</span>' : '';
   const isEa = ehEa(i);
+  const cntLanc = contagemRegressivaLanc(i);
   const dataLanc = st.grp === 'No aguardo'
-    ? `<div class="data-lanc${isEa ? ' is-ea' : ''}">${isEa ? (i.l ? `Early Access · ${esc(fmtData(i.l))}` : 'Early Access') : (i.l ? esc(fmtData(i.l)) : 'Data a confirmar')}</div>`
+    ? `<div class="data-lanc${isEa ? ' is-ea' : ''}">${isEa ? (i.l ? `Early Access · ${esc(fmtData(i.l))}` : 'Early Access') : (i.l ? `${esc(fmtData(i.l))}${cntLanc ? ` · <strong class="lanc-cnt">${esc(cntLanc)}</strong>` : ''}` : 'Data a confirmar')}</div>`
     : '';
   const mostraMeta = st.cat === 'todos' || prefs.mostrarMeta;
   const badges = mostraMeta ? `<span class="badge">${esc(tipoOf(i))}</span>${i.l ? `<span class="badge ghost">${esc(i.l.slice(0,4))}</span>` : ''}` : '';
@@ -325,6 +388,9 @@ function card(i){
   const dlcs = (i.c === 'jogo' && !ehDlc(i)) ? dlcsDe(i.key) : [];
   const dlcBadge = dlcs.length
     ? `<span class="dlc-cards" title="${dlcs.length} DLC${dlcs.length > 1 ? 's' : ''} vinculada${dlcs.length > 1 ? 's' : ''}" role="img" aria-label="${dlcs.length} DLC${dlcs.length > 1 ? 's' : ''}"><svg viewBox="0 0 32 24" aria-hidden="true"><rect x="10" y="3.5" width="12" height="16.5" rx="2.4" transform="rotate(-18 16 20)" fill="rgba(22,27,42,.92)" stroke="rgba(255,255,255,.58)" stroke-width="1.35"/><rect x="10" y="3.5" width="12" height="16.5" rx="2.4" transform="rotate(18 16 20)" fill="rgba(22,27,42,.92)" stroke="rgba(255,255,255,.58)" stroke-width="1.35"/><rect x="9.5" y="3" width="13" height="17.5" rx="2.5" fill="rgba(14,18,28,.96)" stroke="rgba(255,255,255,.88)" stroke-width="1.45"/><text x="16" y="12" text-anchor="middle" dominant-baseline="central" fill="#f5f7fb" font-size="${dlcs.length > 9 ? 8.5 : 10}" font-weight="700" font-family="inherit">${dlcs.length}</text></svg></span>`
+    : '';
+  const seqAlert = (i.novaTemp || dlcs.some(d => atual(d) === 'No aguardo'))
+    ? '<span class="seq-alert-dot" title="Nova temporada, sequência ou DLC aguardando" aria-label="Novidade vinculada"></span>'
     : '';
   const progTxt = (grupo(i) === 'andamento' || grupo(i) === 'pausado') ? fmtProg(i) : '';
   const progObj = progTxt ? i.prog : null;
@@ -337,13 +403,39 @@ function card(i){
   return `<article class="card${st.selecionados.has(i.key) ? ' selecionado' : ''}${Number(i.n) === 10 ? ' nota-10' : ''}" style="--tint:${c.tint}">
     <button class="open" type="button" data-key="${esc(i.key)}" aria-label="Abrir ${esc(i.t)}" title="${esc(i.t)}">
       <div class="card-frame">
-        <div class="cover${capa ? ' has-img' : ''}">${capa ? '' : `<span class="cat-pad">${esc(c.label)}</span>`}${capaHTML(capa, false, i)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span>${progHtml}</div>
-        <div class="card-bar"><span class="card-bar-l"><span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}${jaSaiu(i) ? ' saiu' : ''}" style="--c:${jaSaiu(i) ? '#f5c542' : (STATUS_COR[s2] || '#7b8190')}" title="${jaSaiu(i) ? 'Já saiu: atualize o status' : (isEa ? 'No aguardo · Early Access' : esc(s2))}" role="img" aria-label="${jaSaiu(i) ? 'Já saiu' : (isEa ? 'Status: No aguardo · Early Access' : 'Status: ' + esc(s2))}"></span>${eaPill}${prioPill}${dlcBadge}</span>${i.n != null ? `<span class="nota-capa"><span class="est">★</span>${fmtNota(i.n)}</span>` : ''}</div>
+        <div class="cover${capa ? ' has-img is-loading' : ''}">${capa ? '' : `<span class="cat-pad">${esc(c.label)}</span>`}${capaHTML(capa, false, i)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span>${progHtml}</div>
+        <div class="card-bar"><span class="card-bar-l"><span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}${jaSaiu(i) ? ' saiu' : ''}" style="--c:${jaSaiu(i) ? '#f5c542' : (STATUS_COR[s2] || '#7b8190')}" title="${jaSaiu(i) ? 'Já saiu: atualize o status' : (isEa ? 'No aguardo · Early Access' : esc(s2))}" role="img" aria-label="${jaSaiu(i) ? 'Já saiu' : (isEa ? 'Status: No aguardo · Early Access' : 'Status: ' + esc(s2))}"></span><span class="status-micro">${esc(jaSaiu(i) ? 'Saiu' : s2)}</span>${eaPill}${prioPill}${dlcBadge}${seqAlert}</span>${i.n != null ? `<span class="nota-capa"><span class="est">★</span>${fmtNota(i.n)}</span>` : ''}</div>
       </div>
       <div class="body">
         <h3>${esc(i.t)}</h3>
         ${meta}
         ${dataLanc}
+      </div>
+    </button>
+  </article>`;
+}
+function cardLista(i){
+  const c = CATS[i.c], s2 = atual(i);
+  const capa = capaDe(i);
+  const cor = jaSaiu(i) ? '#f5c542' : (STATUS_COR[s2] || '#7b8190');
+  const ano = i.l ? i.l.slice(0, 4) : '';
+  const cntLanc = contagemRegressivaLanc(i);
+  const progTxt = fmtProg(i);
+  const info = [tipoOf(i), ano, i.onde || '', progTxt || '', cntLanc || ''].filter(Boolean).join(' · ');
+  const seqAlert = i.novaTemp ? '<span class="seq-alert-dot" title="Nova temporada/sequência"></span>' : '';
+  return `<article class="card card-row${st.selecionados.has(i.key) ? ' selecionado' : ''}${Number(i.n) === 10 ? ' nota-10' : ''}" data-swipe-key="${esc(i.key)}" style="--tint:${c.tint}">
+    <div class="swipe-bg swipe-bg-l" aria-hidden="true"><span>✓ Concluir</span></div>
+    <div class="swipe-bg swipe-bg-r" aria-hidden="true"><span>⋯ Opções</span></div>
+    <button class="open row-open" type="button" data-key="${esc(i.key)}" aria-label="Abrir ${esc(i.t)}">
+      <div class="row-thumb cover${capa ? ' has-img is-loading' : ''}">${capaHTML(capa, false, i)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>
+      <div class="row-main">
+        <div class="row-tit-line"><h3>${esc(i.t)}</h3>${seqAlert}</div>
+        <div class="row-sub">${esc(info || c.label)}</div>
+      </div>
+      <div class="row-meta">
+        <span class="row-status"><span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}" style="--c:${cor}"></span><span>${esc(jaSaiu(i) ? 'Saiu' : s2)}</span></span>
+        ${i.horasEst ? `<span class="row-horas">${esc(i.horasEst)}h</span>` : ''}
+        ${i.n != null ? `<span class="row-nota"><span class="est">★</span>${fmtNota(i.n)}</span>` : '<span class="row-nota is-empty">—</span>'}
       </div>
     </button>
   </article>`;
@@ -387,7 +479,10 @@ function renderCorpoDuplicadosSaude(dups){
         return `<div class="saude-dup-grp">
           <div class="saude-dup-head">
             <span class="saude-dup-tit">${esc(g.titulo)} <span class="acc-count">${g.itens.length}</span></span>
-            <button class="btn saude-dup-btn" type="button" data-saude-nao-dup="${keysAttr}">Não são cópias</button>
+            <div class="saude-dup-acts">
+              ${g.itens.length >= 2 ? `<button class="btn saude-dup-btn is-merge" type="button" data-saude-mesclar="${keysAttr}">Mesclar</button>` : ''}
+              <button class="btn saude-dup-btn" type="button" data-saude-nao-dup="${keysAttr}">Não são cópias</button>
+            </div>
           </div>
           <div class="grid">${g.itens.map(card).join('')}</div>
         </div>`;
@@ -439,6 +534,8 @@ function atualizarDuplicadosSaudeNoDOM(){
 function renderGrid(){
   const L = lista();
   const el = document.getElementById('grid');
+  const usaLista = !!(typeof prefs !== 'undefined' && prefs && prefs.modoLista) && st.cat !== 'saude' && st.cat !== 'concluidas' && st.cat !== 'conquistas' && st.cat !== 'colecoes';
+  if (el && el.classList) el.classList.toggle('is-list', usaLista);
   if (st.cat === 'saude') {
     const base = ITEMS.filter(casaBusca);
     const dupInfo = gruposDuplicadosSaude(base);
@@ -446,21 +543,28 @@ function renderGrid(){
     el.querySelectorAll?.('.saude-acc[data-saude-sec]')?.forEach(a => {
       abertoPrev.set(a.dataset.saudeSec, a.classList.contains('is-open'));
     });
+    const scanHtml = typeof renderCorpoCapasQuebradas === 'function'
+      ? renderCorpoCapasQuebradas()
+      : '<p class="saude-vazio">Scanner indisponível.</p>';
+    const scanCount = typeof contarCapasQuebradas === 'function' ? contarCapasQuebradas() : 0;
     const grupos = [
       ['sem-capa', 'Sem capa', base.filter(i => !capaDe(i))],
       ['sem-nota', 'Concluídos sem nota', base.filter(i => grupo(i) === 'concluido' && i.n == null)],
       ['sem-data', 'No aguardo sem data', base.filter(i => atual(i) === 'No aguardo' && !i.l)],
-      ['duplicados', 'Possíveis duplicados', dupInfo.pendentes.flatMap(g => g.itens), dupInfo]
+      ['duplicados', 'Possíveis duplicados', dupInfo.pendentes.flatMap(g => g.itens), dupInfo],
+      ['capas-quebradas', 'Capas quebradas ou pesadas', {length: scanCount}, null, scanHtml]
     ];
     const total = grupos.reduce((a, [,, l]) => a + l.length, 0);
     document.getElementById('count').textContent = `${total} ${total === 1 ? 'pendência' : 'pendências'}`;
-    el.innerHTML = grupos.map(([secId, titulo, itens, dups]) => {
+    el.innerHTML = grupos.map(([secId, titulo, itens, dups, customHtml]) => {
       const open = abertoPrev.has(secId)
         ? abertoPrev.get(secId)
-        : (dups ? dups.pendentes.length > 0 : itens.length > 0);
-      const corpoHtml = dups
-        ? renderCorpoDuplicadosSaude(dups)
-        : (itens.length ? `<div class="grid">${itens.map(card).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>');
+        : (customHtml ? scanCount > 0 : (dups ? dups.pendentes.length > 0 : itens.length > 0));
+      const corpoHtml = customHtml
+        ? customHtml
+        : (dups
+          ? renderCorpoDuplicadosSaude(dups)
+          : (itens.length ? `<div class="grid">${itens.map(card).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>'));
       return `<div class="acc saude-acc${open ? ' is-open' : ''}" data-saude-sec="${secId}">
         <button class="acc-head" type="button" data-acc-toggle aria-expanded="${open}">
           <span class="acc-title">${esc(titulo)} <span class="acc-count">${itens.length}</span></span>
@@ -495,12 +599,13 @@ function renderGrid(){
   }
   // Grade em lotes de 50: so os primeiros entram no DOM; ao chegar perto
   // do fim (sentinela com margem), o proximo lote e anexado. Vale PC e celular.
-  const assinatura = [st.cat, st.grp, st.tipo, st.q, st.tag, st.onde, st.notaFiltro, st.extra, st.ord, st.dir].join('|');
+  const assinatura = [st.cat, st.grp, st.tipo, st.q, st.tag, st.onde, st.notaFiltro, st.extra, st.ord, st.dir, usaLista ? 'L' : 'G'].join('|');
   if (assinatura !== gradeAssinatura) { gradeAssinatura = assinatura; gradeMostrados = 0; }
   gradeItens = L;
   gradeMostrados = Math.min(Math.max(gradeMostrados, GRADE_LOTE), L.length);
+  const fnCard = usaLista ? cardLista : card;
   el.innerHTML = L.length
-    ? L.slice(0, gradeMostrados).map(card).join('') + (gradeMostrados < L.length ? '<div class="grade-sentinela" aria-hidden="true"></div>' : '')
+    ? L.slice(0, gradeMostrados).map(fnCard).join('') + (gradeMostrados < L.length ? '<div class="grade-sentinela" aria-hidden="true"></div>' : '')
     : emptyHtml;
   prepararFadeCapas(el);
   observarSentinelaGrade(el);
@@ -521,7 +626,8 @@ function observarSentinelaGrade(el){
     gradeMostrados = Math.min(gradeMostrados + GRADE_LOTE, gradeItens.length);
     if (gradeMostrados === ini) { gradeObs.disconnect(); sent.remove(); return; }
     const frag = document.createElement('div');
-    frag.innerHTML = gradeItens.slice(ini, gradeMostrados).map(card).join('');
+    const usaLista = !!(typeof prefs !== 'undefined' && prefs && prefs.modoLista) && st.cat !== 'saude' && st.cat !== 'concluidas' && st.cat !== 'conquistas' && st.cat !== 'colecoes';
+    frag.innerHTML = gradeItens.slice(ini, gradeMostrados).map(usaLista ? cardLista : card).join('');
     const novos = [...frag.children];
     novos.forEach(n => el.insertBefore(n, sent));
     prepararFadeCapas(el);
@@ -598,6 +704,15 @@ function renderStats(){
     pct = totTot ? Math.round(doneTot / totTot * 100) : 0;
     ringSub = totTot ? `<span class="ring-conq">${trofeuSVG(11)}<span>${doneTot.toLocaleString('pt-BR')}</span></span>` : '';
     ringTitle = totTot ? `${doneTot.toLocaleString('pt-BR')} de ${totTot.toLocaleString('pt-BR')} conquistas` : '';
+  } else if (st.cat === 'colecoes') {
+    titulo = 'Listas';
+    corCat = 'var(--ink-2)';
+    const cols = Array.isArray(colecoes) ? colecoes : [];
+    const totalItens = new Set(cols.flatMap(c => c.itens || [])).size;
+    pct = cols.length ? 100 : 0;
+    media = '—';
+    ringSub = cols.length ? `${cols.length} lista${cols.length === 1 ? '' : 's'}` : '';
+    ringTitle = `${totalItens} mídia${totalItens === 1 ? '' : 's'} em ${cols.length} lista${cols.length === 1 ? '' : 's'}`;
   } else {
     const base = ITEMS.filter(i => doCat(i) && (!st.tipo || st.tipo === 'todos' || tipoOf(i) === st.tipo) && !ocultarNaGrade(i) && casaBusca(i));
     const total = base.length;
@@ -630,14 +745,16 @@ function renderControles(){
     b.setAttribute('aria-pressed', String(k === st.cat));
     const cnt = k === 'conquistas'
       ? (typeof conquistasMapa === 'function' ? (Object.keys(conquistasMapa()).length || '') : '')
-      : ((k === 'saude' || k === 'concluidas') ? '' : ITEMS.filter(i => i.c === k && !(k === 'jogo' && ocultarDlcNoFiltro('todos') && ehDlc(i))).length);
+      : k === 'colecoes'
+        ? ((Array.isArray(colecoes) && colecoes.length) || '')
+        : ((k === 'saude' || k === 'concluidas') ? '' : ITEMS.filter(i => i.c === k && !(k === 'jogo' && ocultarDlcNoFiltro('todos') && ehDlc(i))).length);
     b.querySelector('.n').textContent = cnt;
     const nh = b.querySelector('.n-h');
     if (nh) nh.textContent = cnt;
   });
   if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   const catItens = ITEMS.filter(doCat);
-  const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'conquistas';
+  const ocultaStatus = st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'conquistas' || st.cat === 'colecoes';
   const stSel = document.getElementById('statusSel');
   const stWrap = stSel.closest('.csel') || stSel;
   stWrap.style.display = ocultaStatus ? 'none' : '';
@@ -690,7 +807,8 @@ function render(){
   if (typeof atualizarBotoesTopo === 'function') atualizarBotoesTopo();
   const conclOn = st.cat === 'concluidas';
   const conqOn = st.cat === 'conquistas';
-  if (!conqOn && st.cat !== 'saude' && st.cat !== 'concluidas') ultimaCatCatalogo = st.cat;
+  const colOn = st.cat === 'colecoes';
+  if (!conqOn && !colOn && st.cat !== 'saude' && st.cat !== 'concluidas') ultimaCatCatalogo = st.cat;
   if (!conclOn) ultimoGraficoId = '';
   const vistaId = st.cat + '|';
   document.getElementById('hero').style.display = '';
@@ -704,27 +822,32 @@ function render(){
   const conqFiltroWrap = conqFiltroSel ? (conqFiltroSel.closest('.csel') || conqFiltroSel) : null;
   const ad = document.getElementById('atualizarDatas');
   const dlBtn = document.getElementById('dueloBtn');
+  const rolBtn = document.getElementById('roletaBtn');
+  const mlBtn = document.getElementById('modoListaBtn');
   const tnWrap = document.getElementById('toggleNomesWrap');
   const conqAddBtn = document.getElementById('conqAddBtn');
   const conqSyncBtn = document.getElementById('conqSyncBtn');
-  catTools.hidden = conclOn || conqOn;
+  catTools.hidden = conclOn || conqOn || colOn;
   if (conqTools) conqTools.hidden = !conqOn;
   const barTopEl = document.querySelector('#barra .bar-top');
   if (barTopEl) barTopEl.classList.toggle('is-conq-bar', conqOn);
   const tipoBarEl = document.getElementById('tipoBar');
   if (tipoBarEl) tipoBarEl.hidden = !(st.cat === 'audiovisual' || st.cat === 'livro');
-  if (sep) sep.style.display = conclOn ? 'none' : '';
+  if (sep) sep.style.display = (conclOn || colOn) ? 'none' : '';
   if (conqOn) {
     const ehMob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     stWrap.style.display = 'none';
     if (conqFiltroWrap) conqFiltroWrap.style.display = '';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
+    if (rolBtn) rolBtn.hidden = true;
+    if (mlBtn) mlBtn.hidden = true;
     if (tnWrap) tnWrap.hidden = true;
     if (conqAddBtn) conqAddBtn.hidden = false;
     if (conqSyncBtn) conqSyncBtn.hidden = ehMob && !conquistasCfg.psnWorker && !(typeof fbDocRef !== 'undefined' && fbDocRef);
     document.getElementById('massa').hidden = true;
     document.getElementById('count').style.display = '';
+    if (typeof renderPresetsBar === 'function') renderPresetsBar(true);
     renderControles();
     if (typeof renderControlesConquistas === 'function') renderControlesConquistas();
     renderStats();
@@ -740,20 +863,45 @@ function render(){
     stWrap.style.display = 'none';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
+    if (rolBtn) rolBtn.hidden = true;
+    if (mlBtn) mlBtn.hidden = true;
     if (tnWrap) tnWrap.hidden = true;
     document.getElementById('massa').hidden = true;
     document.getElementById('count').style.display = 'none';
-    document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', 'false'));
+    document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cat === 'concluidas')));
+    if (typeof renderPresetsBar === 'function') renderPresetsBar(true);
     renderStats();
     renderConcluidas();
     requestAnimationFrame(atualizarIndicadores);
     animarVista(vistaId);
     return;
   }
+  if (colOn) {
+    stWrap.style.display = 'none';
+    ad.hidden = true;
+    if (dlBtn) dlBtn.hidden = true;
+    if (rolBtn) rolBtn.hidden = true;
+    if (mlBtn) mlBtn.hidden = true;
+    if (tnWrap) tnWrap.hidden = true;
+    document.getElementById('massa').hidden = true;
+    document.getElementById('count').style.display = 'none';
+    const gridEl = document.getElementById('grid');
+    if (gridEl && gridEl.classList) gridEl.classList.remove('is-list');
+    document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cat === 'colecoes')));
+    if (typeof renderPresetsBar === 'function') renderPresetsBar(true);
+    renderStats();
+    if (typeof renderColecoesView === 'function') renderColecoesView();
+    requestAnimationFrame(atualizarIndicadores);
+    animarVista(vistaId);
+    return;
+  }
   stWrap.style.display = '';
   if (dlBtn) dlBtn.hidden = st.cat === 'saude';
+  if (rolBtn) rolBtn.hidden = st.cat === 'saude';
+  if (mlBtn) mlBtn.hidden = st.cat === 'saude';
   if (tnWrap) tnWrap.hidden = st.cat === 'saude';
   document.getElementById('count').style.display = '';
+  if (typeof renderPresetsBar === 'function') renderPresetsBar(st.cat === 'saude');
   renderControles();
   renderStats();
   renderGrid();
@@ -1651,6 +1799,15 @@ function abrirDetalhesDlg(key){
   if (i.onde) rows.push(`<div class="det-meta-row"><span class="det-lbl">Onde</span><span class="det-val">${esc(i.onde)}</span></div>`);
   if (sAtual === 'Na fila' && i.prio && prioMap[i.prio]) rows.push(`<div class="det-meta-row"><span class="det-lbl">Prioridade</span><span class="det-val">${esc(prioMap[i.prio])}</span></div>`);
   if (progTxt) rows.push(`<div class="det-meta-row"><span class="det-lbl">Progresso</span><span class="det-val">${esc(progTxt)}</span></div>`);
+  if (i.horasEst != null && i.horasEst > 0) rows.push(`<div class="det-meta-row"><span class="det-lbl">Duração est.</span><span class="det-val">${esc(String(i.horasEst).replace('.', ','))}h</span></div>`);
+  if (i.preco != null && Number(i.preco) >= 0) {
+    const precoFmt = Number(i.preco).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+    const horasBase = (i.prog && i.prog.un === 'h' && Number(i.prog.atual) > 0) ? Number(i.prog.atual) : (Number(i.horasEst) > 0 ? Number(i.horasEst) : 0);
+    const cph = (horasBase > 0 && Number(i.preco) > 0) ? ` · ${(Number(i.preco) / horasBase).toLocaleString('pt-BR', {style:'currency', currency:'BRL'})}/h` : '';
+    rows.push(`<div class="det-meta-row"><span class="det-lbl">Preço pago</span><span class="det-val">${esc(precoFmt)}${esc(cph)}${i.origemCompra ? ` <small class="det-orig">(${esc(i.origemCompra)})</small>` : ''}</span></div>`);
+  } else if (i.origemCompra) {
+    rows.push(`<div class="det-meta-row"><span class="det-lbl">Origem</span><span class="det-val">${esc(i.origemCompra)}</span></div>`);
+  }
   if ((sAtual === 'Pausado' || sAtual === 'Abandonado') && i.motivo) rows.push(`<div class="det-meta-row"><span class="det-lbl">Motivo</span><span class="det-val">“${esc(i.motivo)}”</span></div>`);
   if (i.tOrd && i.tOrd !== i.t) rows.push(`<div class="det-meta-row"><span class="det-lbl">Ordenação</span><span class="det-val">${esc(i.tOrd)}</span></div>`);
   if (i.tags && i.tags.length) rows.push(`<div class="det-meta-row"><span class="det-lbl">Tags</span><span class="det-val det-dlg-tags">${i.tags.map(t => `<span class="det-info-tag">#${esc(t)}</span>`).join('')}</span></div>`);
@@ -1906,7 +2063,7 @@ function iconeClassInd(valor){
   return `<span class="classind classind-${nota.toLowerCase()}" title="Classificação indicativa: ${nota === 'L' ? 'Livre' : nota + ' anos'}">${nota}</span>`;
 }
 
-function htmlDetalheExtra(d){
+function htmlDetalheExtra(d, item){
   if (!d) return '';
   const sec = [];
   if (d.sinopse) sec.push(`<div class="det-extra-sec"><h4>Sinopse</h4><p class="det-sinopse">${esc(d.sinopse)}</p></div>`);
@@ -1930,8 +2087,31 @@ function htmlDetalheExtra(d){
     fatos.push(['Idiomas', valor, true, 'det-fato-largo']);
   }
   if (fatos.length) sec.push(`<div class="det-extra-sec"><div class="det-fatos">${fatos.map(([k, v, html, cls]) => `<div class="det-fato${cls ? ' ' + cls : ''}"><span>${esc(k)}</span><b>${html ? v : esc(v)}</b></div>`).join('')}</div></div>`);
-  if (d.elenco?.length) sec.push(`<div class="det-extra-sec"><h4>Elenco</h4><div class="det-elenco">${d.elenco.map(c => `<div class="det-ator">${c.foto ? `<img src="${esc(c.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="det-ator-ph"></span>'}<b>${esc(c.nome)}</b>${c.personagem ? `<small>${esc(c.personagem)}</small>` : ''}</div>`).join('')}</div></div>`);
-  if (d.temporadas?.length) sec.push(`<div class="det-extra-sec"><h4>Temporadas</h4><div class="det-temps">${d.temporadas.map(t => `<div class="det-temp"><b>${esc(t.nome)}</b><span>${t.eps} episódio${t.eps === 1 ? '' : 's'}${t.ano ? ` · ${esc(t.ano)}` : ''}</span></div>`).join('')}</div></div>`);
+  if (d.elenco?.length) sec.push(`<div class="det-extra-sec"><h4>Elenco</h4><div class="det-elenco-wrap"><div class="det-elenco">${d.elenco.map(c => `<div class="det-ator">${c.foto ? `<img src="${esc(c.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="det-ator-ph"></span>'}<b>${esc(c.nome)}</b>${c.personagem ? `<small>${esc(c.personagem)}</small>` : ''}</div>`).join('')}</div></div></div>`);
+  if (d.temporadas?.length) {
+    const it = item || (typeof modalKey !== 'undefined' && modalKey ? ITEMS.find(x => x.key === modalKey) : null);
+    const epsVistos = (it && it.epsVistos && typeof it.epsVistos === 'object') ? it.epsVistos : {};
+    sec.push(`<div class="det-extra-sec"><h4>Temporadas</h4><div class="det-temps">${d.temporadas.map((t, idx) => {
+      const tNum = String(t.numero || t.season_number || (idx + 1));
+      const totalEp = Math.max(0, Math.min(200, Number(t.eps) || 0));
+      const mapaT = epsVistos[tNum] && typeof epsVistos[tNum] === 'object' ? epsVistos[tNum] : {};
+      const vistosCnt = Object.keys(mapaT).filter(ep => mapaT[ep]).length;
+      const temGrid = totalEp > 0 && it;
+      const pctT = totalEp > 0 ? Math.round((vistosCnt / totalEp) * 100) : 0;
+      return `<div class="det-temp${temGrid ? ' is-checkable' : ''}" data-temp-num="${esc(tNum)}">
+        <div class="det-temp-head">
+          <b>${esc(t.nome)}</b>
+          <span>${temGrid ? `${vistosCnt}/${totalEp}` : `${t.eps} episódio${t.eps === 1 ? '' : 's'}`}${t.ano ? ` · ${esc(t.ano)}` : ''}</span>
+        </div>
+        ${temGrid ? `<div class="det-temp-bar"><i style="width:${pctT}%"></i></div>
+        <div class="det-temp-eps">${Array.from({length: totalEp}, (_, eIdx) => {
+          const epN = String(eIdx + 1);
+          const on = !!mapaT[epN];
+          return `<button type="button" class="ep-chk${on ? ' is-on' : ''}" data-ep-toggle="${esc(tNum)}:${epN}" aria-pressed="${on}" title="Episódio ${epN}">${epN}</button>`;
+        }).join('')}</div>` : ''}
+      </div>`;
+    }).join('')}</div></div>`);
+  }
   if (d.onde?.length) sec.push(`<div class="det-extra-sec"><h4>${esc(d.rotuloOnde || 'Onde assistir')}</h4><div class="det-onde">${d.onde.map(o => `<span class="det-prov">${o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${esc(o.nome)}</span>`).join('')}</div></div>`);
   return sec.length ? `<div class="det-extra">${sec.join('')}</div>` : '';
 }
@@ -1980,6 +2160,21 @@ document.addEventListener('click', e => {
   toast(`Filtrando por ${{genero:'gênero', dev:'desenvolvedora/autor', estudio:'estúdio/editora'}[campo] || campo}: ${resto.join('|')}`);
 });
 
+function conectarFadeElenco(root){
+  if (!root) return;
+  root.querySelectorAll('.det-elenco-wrap').forEach(wrap => {
+    const sc = wrap.querySelector('.det-elenco');
+    if (!sc || sc.dataset.fadeBound) return;
+    sc.dataset.fadeBound = '1';
+    const upd = () => {
+      wrap.classList.toggle('has-more-r', sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 4);
+      wrap.classList.toggle('has-more-l', sc.scrollLeft > 4);
+    };
+    sc.addEventListener('scroll', upd, {passive: true});
+    requestAnimationFrame(upd);
+  });
+}
+
 async function carregarDetalheExtra(i){
   const box = document.getElementById('det-extra');
   if (!box) return;
@@ -1988,10 +2183,12 @@ async function carregarDetalheExtra(i){
   try { cache = JSON.parse(localStorage.getItem(DET_EXTRA_KEY) || '{}'); } catch {}
   const guardado = cache[chaveCache];
   if (guardado && guardado.d && Date.now() - guardado.t < 7 * 24 * 3600 * 1000) {
-    box.innerHTML = htmlDetalheExtra(guardado.d);
+    box.innerHTML = htmlDetalheExtra(guardado.d, i);
+    conectarFadeElenco(box);
     persistirExtra(i, guardado.d);
     return;
   }
+  box.innerHTML = `<div class="det-skel" aria-hidden="true"><div class="skel-line w-40"></div><div class="skel-line w-90"></div><div class="skel-line w-85"></div><div class="skel-line w-60"></div></div>`;
   try {
     const d = i.c === 'jogo' ? await buscarExtraJogo(i)
       : i.c === 'audiovisual' ? await buscarExtraTMDB(i)
@@ -2002,9 +2199,15 @@ async function carregarDetalheExtra(i){
       try { localStorage.setItem(DET_EXTRA_KEY, JSON.stringify(cache)); } catch {}
     }
     const atual = document.getElementById('det-extra');
-    if (atual) atual.innerHTML = htmlDetalheExtra(d);
+    if (atual) {
+      atual.innerHTML = htmlDetalheExtra(d, i);
+      conectarFadeElenco(atual);
+    }
     persistirExtra(i, d);
-  } catch {}
+  } catch {
+    const atual = document.getElementById('det-extra');
+    if (atual && atual.querySelector('.det-skel')) atual.innerHTML = '';
+  }
 }
 
 function preencherSheet(key){
@@ -2184,12 +2387,60 @@ function preencherSheet(key){
     ? `<div class="det-split${(dlcsHtml && conqHtml) ? ' is-pair' : ''}">${dlcsHtml}${conqHtml}</div>`
     : '';
 
+  const rejogadas = Array.isArray(i.rejogadas) ? i.rejogadas : [];
+  const diario = Array.isArray(i.diario) ? i.diario : [];
+  const verboRej = i.c === 'livro' ? 'Releitura' : (i.c === 'audiovisual' ? 'Rewatch' : 'Rejogada');
+  const rejogadasHtml = `<div class="det-extra-sec det-rej-box">
+    <div class="det-sec-head">
+      <h4>${verboRej}s <span class="acc-count">${rejogadas.length}</span></h4>
+      <button type="button" class="btn det-mini-btn" data-rej-add-toggle>+ Registrar ${verboRej.toLowerCase()}</button>
+    </div>
+    <form class="det-inline-form" id="detRejForm" hidden>
+      <input type="date" id="rej-data" class="field" value="${hojeISO()}">
+      <input type="number" id="rej-nota" class="field" min="1" max="10" step="0.5" placeholder="Nota">
+      <input type="text" id="rej-obs" class="field" placeholder="Observação curta (opcional)" maxlength="120">
+      <button type="submit" class="btn primary det-mini-btn">Salvar</button>
+    </form>
+    ${rejogadas.length ? `<div class="det-rej-list">${rejogadas.map((r, idx) => `<div class="det-rej-row"><span class="det-rej-dt">${esc(r.data ? fmtData(r.data) : '—')}</span>${r.nota != null ? `<span class="det-rej-n">★ ${fmtNota(r.nota)}</span>` : ''}<span class="det-rej-obs">${esc(r.obs || '')}</span><button type="button" class="link det-row-rm" data-rej-rm="${idx}" aria-label="Remover">✕</button></div>`).join('')}</div>` : '<p class="det-empty-sub">Nenhum registro ainda.</p>'}
+  </div>`;
+  const diarioHtml = `<div class="det-extra-sec det-diario-box">
+    <div class="det-sec-head">
+      <h4>Diário de progresso <span class="acc-count">${diario.length}</span></h4>
+      <button type="button" class="btn det-mini-btn" data-diario-add-toggle>+ Nova nota</button>
+    </div>
+    <form class="det-inline-form" id="detDiarioForm" hidden>
+      <input type="date" id="diario-data" class="field" value="${hojeISO()}">
+      <input type="text" id="diario-texto" class="field" placeholder="Ex.: Cap. 3 — chefe épico…" maxlength="240" required>
+      <button type="submit" class="btn primary det-mini-btn">Adicionar</button>
+    </form>
+    ${diario.length ? `<div class="det-diario-list">${diario.slice().reverse().map(entry => `<div class="det-diario-row"><span class="det-diario-dt">${esc(entry.data ? fmtData(entry.data) : '—')}</span><span class="det-diario-txt">${esc(entry.texto || '')}</span><button type="button" class="link det-row-rm" data-diario-rm="${esc(entry.id)}" aria-label="Remover">✕</button></div>`).join('')}</div>` : '<p class="det-empty-sub">Anote marcos, episódios ou sessões aqui.</p>'}
+  </div>`;
+
   sheet.innerHTML = `
+    <div class="sheet-grabber" aria-hidden="true"><span></span></div>
+    <div class="det-sticky-bar" id="det-sticky-bar" aria-hidden="true">
+      <div class="det-sticky-l">
+        <span class="dot-chip" style="--c:${corSt}"></span>
+        <strong class="det-sticky-tit">${esc(i.t)}</strong>
+        ${i.n != null ? `<span class="det-sticky-nota">★ ${fmtNota(i.n)}</span>` : ''}
+      </div>
+      <div class="det-sticky-r">
+        <button type="button" class="det-sticky-btn" data-sticky-prev aria-label="Anterior">‹</button>
+        <button type="button" class="det-sticky-btn" data-sticky-next aria-label="Próxima">›</button>
+        <button type="button" class="det-sticky-btn" data-sticky-fechar aria-label="Fechar">✕</button>
+      </div>
+    </div>
     <div class="det-hero${fundo.blur ? ' is-blur' : ''}${!fundo.url ? ' is-empty' : ''}${fundoFlipSalvo ? ' is-flipped-x' : ''}">
       ${fundo.url ? `<img class="det-hero-img" src="${esc(fundo.url)}" data-fb="${esc(fundo.fallback || '')}" data-cfb="${esc(fundo.coverFallback || '')}" style="object-position:center ${fundoPos}%" alt="" decoding="async" referrerpolicy="no-referrer">` : ''}
       <div class="det-hero-top">
-        <button class="det-hero-btn det-hero-gear" type="button" data-hero-menu-btn aria-expanded="false" aria-haspopup="menu" aria-label="Opções da mídia" title="Detalhes, edição, capa e fundo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-        <button class="x det-hero-x" type="button" data-fechar aria-label="Fechar">✕</button>
+        <div class="det-hero-nav">
+          <button class="det-hero-btn det-hero-nav-btn" type="button" data-nav-prev aria-label="Mídia anterior" title="Anterior (←)">‹</button>
+          <button class="det-hero-btn det-hero-nav-btn" type="button" data-nav-next aria-label="Próxima mídia" title="Próxima (→)">›</button>
+        </div>
+        <div class="det-hero-top-r">
+          <button class="det-hero-btn det-hero-gear" type="button" data-hero-menu-btn aria-expanded="false" aria-haspopup="menu" aria-label="Opções da mídia" title="Detalhes, edição, capa e fundo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+          <button class="x det-hero-x" type="button" data-fechar aria-label="Fechar">✕</button>
+        </div>
       </div>
       ${fundo.url ? `<div class="det-hero-posbar" id="det-hero-posbar" hidden>
         <span class="det-hero-pos-hint">Arraste o fundo</span>
@@ -2203,6 +2454,8 @@ function preencherSheet(key){
     <div class="det-hero-menu" id="det-hero-menu" role="menu" hidden>
       <button class="det-hero-mi" type="button" role="menuitem" data-detalhes><span>ⓘ</span>Detalhes</button>
       <button class="det-hero-mi" type="button" role="menuitem" data-det-editar><span>✎</span>Editar mídia</button>
+      <button class="det-hero-mi" type="button" role="menuitem" data-det-colecoes><span>▤</span>Adicionar a lista…</button>
+      ${capa ? '<button class="det-hero-mi" type="button" role="menuitem" data-zoom-capa><span>⊕</span>Ampliar capa</button>' : ''}
       <div class="det-hero-msep" aria-hidden="true"></div>
       <button class="det-hero-mi" type="button" role="menuitem" data-buscar-capa><span>🖼</span>Alterar capa</button>
       <button class="det-hero-mi" type="button" role="menuitem" data-buscar-fundo><span>🖼</span>Alterar plano de fundo</button>
@@ -2249,11 +2502,28 @@ function preencherSheet(key){
         <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
         ${splitHtml}
         <div id="det-extra"></div>
+        <div class="det-logs-grid">${rejogadasHtml}${diarioHtml}</div>
       </div>
     </div>`;
+  const stickyBar = document.getElementById('det-sticky-bar');
+  if (stickyBar && !sheet.dataset.stickyBound) {
+    sheet.dataset.stickyBound = '1';
+    sheet.addEventListener('scroll', () => {
+      const sb = document.getElementById('det-sticky-bar');
+      if (!sb) return;
+      const show = sheet.scrollTop > 180;
+      sb.classList.toggle('is-visible', show);
+      sb.setAttribute('aria-hidden', String(!show));
+    }, {passive: true});
+  }
   const heroBox = sheet.querySelector('.det-hero');
   const heroImg = sheet.querySelector('.det-hero-img');
   if (heroBox && heroImg) {
+    heroImg.addEventListener('click', e => {
+      if (heroBox.classList.contains('is-repositioning')) return;
+      if (e.target.closest('button, input, .det-hero-posbar, .det-hero-top')) return;
+      if (typeof abrirLightbox === 'function') abrirLightbox(heroImg.currentSrc || heroImg.src, i.t);
+    });
     heroImg.addEventListener('error', () => {
       const fb = heroImg.dataset.fb || '';
       const cfb = heroImg.dataset.cfb || '';
@@ -2338,6 +2608,7 @@ function preencherSheet(key){
     heroBox.addEventListener('pointercancel', endDragPos);
   }
   if (typeof buscarFundoAuto === 'function') buscarFundoAuto(i);
+  if (typeof atualizarAmbientGlow === 'function') atualizarAmbientGlow(capa);
   carregarDetalheExtra(i);
   const heroMenuBtn = sheet.querySelector('[data-hero-menu-btn]');
   const heroMenu = document.getElementById('det-hero-menu');
@@ -2351,14 +2622,104 @@ function preencherSheet(key){
     if (!heroMenu) return;
     setHeroMenuOpen(heroMenu.hidden);
   });
-  sheet.addEventListener('click', e => {
+  sheet.querySelector('[data-nav-prev]')?.addEventListener('click', () => navegarModal(-1));
+  sheet.querySelector('[data-nav-next]')?.addEventListener('click', () => navegarModal(1));
+  sheet.querySelector('[data-sticky-prev]')?.addEventListener('click', () => navegarModal(-1));
+  sheet.querySelector('[data-sticky-next]')?.addEventListener('click', () => navegarModal(1));
+  sheet.querySelector('[data-sticky-fechar]')?.addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
+  sheet.querySelector('[data-det-colecoes]')?.addEventListener('click', () => {
+    setHeroMenuOpen(false);
+    if (typeof abrirPickerColecoes === 'function') abrirPickerColecoes(key);
+  });
+  sheet.querySelector('[data-zoom-capa]')?.addEventListener('click', () => {
+    setHeroMenuOpen(false);
+    if (typeof abrirLightbox === 'function' && capa) abrirLightbox(capa, i.t);
+  });
+  sheet.querySelector('[data-rej-add-toggle]')?.addEventListener('click', () => {
+    const f = document.getElementById('detRejForm');
+    if (f) f.hidden = !f.hidden;
+  });
+  document.getElementById('detRejForm')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const dt = document.getElementById('rej-data')?.value || hojeISO();
+    const ntRaw = document.getElementById('rej-nota')?.value.trim();
+    const nt = ntRaw ? Number(ntRaw) : null;
+    const obs = (document.getElementById('rej-obs')?.value || '').trim();
+    const curEd = edicoes[key] || {};
+    const listaR = Array.isArray(curEd.rejogadas) ? [...curEd.rejogadas] : [...rejogadas];
+    listaR.push({data: dt, nota: Number.isFinite(nt) ? nt : null, obs});
+    edicoes[key] = {...curEd, rejogadas: listaR, ultimaInteracao: Date.now()};
+    gravarEdicoes(); recarregarItens(); preencherSheet(key);
+    toast(`${verboRej} registrada!`);
+  });
+  sheet.querySelectorAll('[data-rej-rm]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.rejRm);
+      const curEd = edicoes[key] || {};
+      const listaR = (Array.isArray(curEd.rejogadas) ? [...curEd.rejogadas] : [...rejogadas]).filter((_, k) => k !== idx);
+      edicoes[key] = {...curEd, rejogadas: listaR.length ? listaR : null};
+      gravarEdicoes(); recarregarItens(); preencherSheet(key);
+    });
+  });
+  sheet.querySelector('[data-diario-add-toggle]')?.addEventListener('click', () => {
+    const f = document.getElementById('detDiarioForm');
+    if (f) f.hidden = !f.hidden;
+  });
+  document.getElementById('detDiarioForm')?.addEventListener('submit', e => {
+    e.preventDefault();
+    const dt = document.getElementById('diario-data')?.value || hojeISO();
+    const texto = (document.getElementById('diario-texto')?.value || '').trim();
+    if (!texto) return;
+    const curEd = edicoes[key] || {};
+    const listaD = Array.isArray(curEd.diario) ? [...curEd.diario] : [...diario];
+    listaD.push({id: 'd' + Date.now().toString(36), data: dt, texto});
+    edicoes[key] = {...curEd, diario: listaD, ultimaInteracao: Date.now()};
+    gravarEdicoes(); recarregarItens(); preencherSheet(key);
+    toast('Entrada adicionada ao diário.');
+  });
+  sheet.querySelectorAll('[data-diario-rm]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idRm = btn.dataset.diarioRm;
+      const curEd = edicoes[key] || {};
+      const listaD = (Array.isArray(curEd.diario) ? [...curEd.diario] : [...diario]).filter(x => x.id !== idRm);
+      edicoes[key] = {...curEd, diario: listaD.length ? listaD : null};
+      gravarEdicoes(); recarregarItens(); preencherSheet(key);
+    });
+  });
+  sheet.onclick = e => {
     if (heroMenu && !heroMenu.hidden) {
       if (e.target.closest('[data-hero-menu-btn]')) return;
       if (e.target.closest('#det-hero-menu button') || !heroMenu.contains(e.target)) {
         setHeroMenuOpen(false);
       }
     }
-  });
+    const epBtn = e.target.closest?.('[data-ep-toggle]');
+    if (epBtn) {
+      const [tNum, epN] = epBtn.dataset.epToggle.split(':');
+      const curEd = edicoes[key] || {};
+      const mapa = JSON.parse(JSON.stringify((curEd.epsVistos && typeof curEd.epsVistos === 'object') ? curEd.epsVistos : (ITEMS.find(x => x.key === key)?.epsVistos || {})));
+      if (!mapa[tNum] || typeof mapa[tNum] !== 'object') mapa[tNum] = {};
+      const novo = !mapa[tNum][epN];
+      if (novo) mapa[tNum][epN] = 1;
+      else delete mapa[tNum][epN];
+      if (!Object.keys(mapa[tNum]).length) delete mapa[tNum];
+      edicoes[key] = {...curEd, epsVistos: Object.keys(mapa).length ? mapa : null, ultimaInteracao: Date.now()};
+      gravarEdicoes();
+      recarregarItens();
+      epBtn.classList.toggle('is-on', novo);
+      epBtn.setAttribute('aria-pressed', String(novo));
+      const tempCard = epBtn.closest('.det-temp');
+      if (tempCard) {
+        const total = tempCard.querySelectorAll('.ep-chk').length;
+        const feitos = tempCard.querySelectorAll('.ep-chk.is-on').length;
+        const sp = tempCard.querySelector('.det-temp-head span');
+        if (sp) sp.textContent = `${feitos}/${total}`;
+        const bar = tempCard.querySelector('.det-temp-bar i');
+        if (bar) bar.style.width = `${total ? Math.round((feitos / total) * 100) : 0}%`;
+      }
+      feedbackUI('tap');
+    }
+  };
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
   sheet.querySelector('[data-detalhes]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirDetalhesDlg(key); });
   sheet.querySelector('[data-det-editar]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirForm(key); });
@@ -2500,6 +2861,7 @@ function abrir(key, origemEl){
   const vaiMorph = !reduced && origemEl && origemEl.isConnected && flipCard && sheet;
   if (vaiMorph) m.classList.add('morph-open');
   if (!m.open) m.showModal();
+  if (typeof registrarModalNoHistorico === 'function') registrarModalNoHistorico(m);
   if (sheet) sheet.scrollTop = 0;
   if (vaiMorph) {
     const src = origemEl.getBoundingClientRect();
@@ -2653,6 +3015,7 @@ function abrirCardMenu(key, clientX, clientY){
         </div>
       </div>` : ''}
     <button type="button" class="cm-act${sAtual === 'No aguardo' ? ' is-accent' : ''}" data-cm-atualizar-data><span>↻ Atualizar data</span>${i.l ? `<small class="cm-act-sub">${esc(fmtData(i.l))}</small>` : ''}</button>
+    <button type="button" class="cm-act" data-cm-colecoes><span>▤ Adicionar a lista…</span></button>
     <div class="cm-foot">
       <button type="button" class="link" data-cm-editar>Editar mídia</button>
       <button type="button" class="link" data-cm-abrir>Detalhes</button>
@@ -2765,6 +3128,12 @@ document.getElementById('cardMenu')?.addEventListener('click', e => {
       feedbackUI('tap');
       toast(adicionou ? `Tag #${tag} adicionada.` : `Tag #${tag} removida.`);
     }
+    return;
+  }
+  if (e.target.closest('[data-cm-colecoes]')) {
+    const k = cardMenuKey;
+    fecharCardMenu();
+    if (typeof abrirPickerColecoes === 'function' && k) abrirPickerColecoes(k);
     return;
   }
   if (e.target.closest('[data-cm-editar]')) {

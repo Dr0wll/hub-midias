@@ -143,9 +143,9 @@ const FILTROS_POR_CAT = {
 const VISTAS_KEY = 'hub-midias-vistas-v1';
 const PREFS_KEY = 'hub-midias-prefs-v1';
 const FILTRO_PADRAO = {grp:'todos', tipo:'todos', ord:'titulo', dir:'asc', q:'', tag:'', onde:'', ondeExact:false, notaFiltro:'', extra:''};
-const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','prioridade','adicao'];
+const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','prioridade','adicao','interacao','tempoFila'];
 const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, ...lerJSON(PREFS_KEY, {})};
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], buscasRecentes: [], modoLista: false, mostrarStatusTexto: false, dockExtra: '', ultimoBackupEm: 0, feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, ...lerJSON(PREFS_KEY, {})};
 const conquistasAtivo = () => !!prefs.conquistasAtivo;
 const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Trove';
 const tituloOrd = i => (i && i.tOrd && i.tOrd.trim()) || (i ? i.t : '');
@@ -188,6 +188,13 @@ function registrarTagRecente(tag){
   prefs.tagsRecentes = [t, ...atual.filter(x => x.toLowerCase() !== t.toLowerCase())].slice(0, 4);
   gravarJSON(PREFS_KEY, prefs);
 }
+function registrarBuscaRecente(termo){
+  const t = String(termo || '').trim();
+  if (!t || t.length < 2) return;
+  const atualLista = Array.isArray(prefs.buscasRecentes) ? prefs.buscasRecentes : [];
+  prefs.buscasRecentes = [t, ...atualLista.filter(x => x.toLowerCase() !== t.toLowerCase())].slice(0, 5);
+  gravarJSON(PREFS_KEY, prefs);
+}
 function tagsRecentesParaMenu(){
   const seen = new Set();
   const res = [];
@@ -227,21 +234,35 @@ function concluirHoje(key){
   if (!i) return;
   const stConcl = CATS[i.c]?.concl || 'Zerado';
   const hoje = hojeISO();
-  const patch = {s: stConcl, k: hoje};
-  if (atual(i) !== stConcl) patch.statusEm = Date.now();
+  const prevEd = edicoes[key] ? JSON.parse(JSON.stringify(edicoes[key])) : null;
+  const agora = Date.now();
+  const patch = {s: stConcl, k: hoje, ultimaInteracao: agora};
+  if (atual(i) !== stConcl) patch.statusEm = agora;
   edicoes[key] = {...(edicoes[key] || {}), ...patch};
   gravarEdicoes();
   recarregarItens();
   render();
   if (modalKey === key && modalAberto()) preencherSheet(key);
   feedbackUI('concluir');
-  toast(`“${i.t}” marcado como ${stConcl.toLowerCase()} em ${fmtData(hoje)}.`);
+  toast(`“${i.t}” marcado como ${stConcl.toLowerCase()} em ${fmtData(hoje)}.`, {
+    onUndo: () => {
+      if (prevEd) edicoes[key] = prevEd;
+      else delete edicoes[key];
+      gravarEdicoes();
+      recarregarItens();
+      render();
+      if (modalKey === key && modalAberto()) preencherSheet(key);
+      toast('Alteração desfeita.');
+    }
+  });
 }
-function aplicarTema(){
-  document.documentElement.dataset.tema = 'oled';
+function aplicarTema(temaOpt){
+  const t = ['oled', 'graphite', 'paper'].includes(temaOpt || prefs.tema) ? (temaOpt || prefs.tema) : 'oled';
+  document.documentElement.dataset.tema = t;
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.content = '#000000';
+  if (metaTheme) metaTheme.content = t === 'paper' ? '#f5f5f4' : (t === 'graphite' ? '#121214' : '#000000');
   aplicarCoresAbas((perfil && perfil.coresAbas) || prefs.coresAbas);
+  if (typeof atualizarFaviconDinamico === 'function') atualizarFaviconDinamico();
 }
 const ocultarDlcsLista = () => Array.isArray(prefs.ocultarDlcsEm) ? prefs.ocultarDlcsEm : OCULTAR_DLCS_PADRAO;
 const ocultarDlcNoFiltro = grp => !!(prefs.ocultarDlcs && ocultarDlcsLista().includes(grp));
@@ -286,7 +307,7 @@ function aplicarOrdemStatus(cat, grp){
   sincronizarCamposToolbar();
 }
 function aplicarVistaCat(cat){
-  const catsValidas = ['jogo','audiovisual','livro','conquistas','concluidas','saude'];
+  const catsValidas = ['jogo','audiovisual','livro','colecoes','conquistas','concluidas','saude'];
   let alvo = catsValidas.includes(cat) ? cat : 'jogo';
   if (alvo === 'conquistas' && !conquistasAtivo()) alvo = 'jogo';
   st.cat = alvo;
@@ -338,9 +359,16 @@ function capaHTML(capa, eager = false, item = null){
 function prepararFadeCapas(root){
   if (!root) return;
   root.querySelectorAll('.cover img, .conq-row-cover img').forEach(img => {
-    if (img.complete && img.naturalWidth > 0) return;
+    const cov = img.closest ? img.closest('.cover') : null;
+    if (img.complete && img.naturalWidth > 0) {
+      if (cov) cov.classList.remove('is-loading');
+      return;
+    }
     img.classList.add('is-fade');
-    const fim = () => img.classList.remove('is-fade');
+    const fim = () => {
+      img.classList.remove('is-fade');
+      if (cov) cov.classList.remove('is-loading');
+    };
     img.addEventListener('load', fim, {once: true});
     img.addEventListener('error', fim, {once: true});
   });
@@ -451,6 +479,72 @@ function interpretarNotaFiltro(raw){
   if (mEq) return {tipo:'eq', v:Number(mEq[1])};
   return {tipo:'txt', q:s};
 }
+function interpretarOperadoresBusca(raw){
+  const tokens = String(raw || '').trim().match(/(?:[^\s"]+|"[^"]*")+/g) || [];
+  const ops = [];
+  const texto = [];
+  for (const tkRaw of tokens) {
+    const tk = tkRaw.replace(/^"(.*)"$/, '$1');
+    const m = /^([a-zA-Zçãõáéíóúâêô]+)(>=|<=|>|<|:)(.+)$/.exec(tk);
+    if (!m) { texto.push(tk); continue; }
+    const k = normBusca(m[1]);
+    const op = m[2];
+    const vRaw = String(m[3] || '').replace(/^"(.*)"$/, '$1').trim();
+    const v = normBusca(vRaw);
+    if (['nota', 'ano', 'concl', 'concluido', 'sem', 'horas', 'dur', 'tag', 'onde', 'status', 'tipo'].includes(k)) {
+      ops.push({k, op, v, vRaw});
+    } else {
+      texto.push(tk);
+    }
+  }
+  return {ops, texto: texto.join(' ').trim()};
+}
+function casaOperadorBusca(i, {k, op, v, vRaw}){
+  const cmpNum = (val, target) => {
+    if (val == null || Number.isNaN(val) || Number.isNaN(target)) return false;
+    if (op === '>=') return val >= target;
+    if (op === '<=') return val <= target;
+    if (op === '>') return val > target;
+    if (op === '<') return val < target;
+    return val === target;
+  };
+  if (k === 'nota') {
+    if (v === 'sem' || v === 'none' || v === 'null') return i.n == null;
+    if (i.n == null) return false;
+    const target = Number(vRaw.replace(',', '.'));
+    if (Number.isFinite(target)) return cmpNum(Number(i.n), target);
+    return casaTexto(NOTA_TXT(Number(i.n)), vRaw);
+  }
+  if (k === 'ano') {
+    const target = Number(vRaw);
+    const anoItem = i.l ? Number(String(i.l).slice(0, 4)) : NaN;
+    return Number.isFinite(target) && Number.isFinite(anoItem) ? cmpNum(anoItem, target) : false;
+  }
+  if (k === 'concl' || k === 'concluido') {
+    const dt = String(i.k || '').trim();
+    if (!dt) return false;
+    if (/^\d{4}$/.test(vRaw)) return dt.startsWith(vRaw);
+    return dt.includes(vRaw);
+  }
+  if (k === 'sem') {
+    if (v === 'capa') return !(typeof capaDe === 'function' ? capaDe(i) : '');
+    if (v === 'nota') return i.n == null;
+    if (v === 'data' || v === 'concl') return !i.k && grupo(i) === 'concluido';
+    if (v === 'tag' || v === 'tags') return !(i.tags && i.tags.length);
+    if (v === 'onde') return !i.onde || !String(i.onde).trim();
+    return false;
+  }
+  if (k === 'horas' || k === 'dur') {
+    const h = i.horasEst != null && i.horasEst !== '' ? Number(i.horasEst) : NaN;
+    const target = Number(vRaw.replace(',', '.'));
+    return Number.isFinite(h) && Number.isFinite(target) ? cmpNum(h, target) : false;
+  }
+  if (k === 'tag') return (i.tags || []).some(t => casaTexto(t, vRaw));
+  if (k === 'onde') return v === 'sem' ? (!i.onde || !String(i.onde).trim()) : casaTexto(i.onde || '', vRaw);
+  if (k === 'status') return casaTexto(atual(i) || '', vRaw);
+  if (k === 'tipo') return casaTexto(tipoOf(i) || '', vRaw);
+  return true;
+}
 const casaBusca = i => {
   if (st.extra) {
     const [campo, ...resto] = st.extra.split('|');
@@ -473,14 +567,39 @@ const casaBusca = i => {
     return casaTexto(NOTA_TXT(Number(i.n)), f.q);
   }
   const q = st.q.trim();
-  return !q || casaTexto(i.t, q) || (!!i.tOrd && casaTexto(i.tOrd, q));
+  if (!q) return true;
+  if (/[><:]/.test(q)) {
+    const {ops, texto} = interpretarOperadoresBusca(q);
+    if (ops.length) {
+      if (!ops.every(o => casaOperadorBusca(i, o))) return false;
+      return !texto || casaTexto(i.t, texto) || (!!i.tOrd && casaTexto(i.tOrd, texto));
+    }
+  }
+  return casaTexto(i.t, q) || (!!i.tOrd && casaTexto(i.tOrd, q));
 };
-const doCat = i => st.cat === 'todos' || st.cat === 'saude' || st.cat === 'concluidas' || i.c === st.cat;
+const doCat = i => st.cat === 'todos' || st.cat === 'saude' || st.cat === 'concluidas' || st.cat === 'colecoes' || i.c === st.cat;
 
-function toast(msg){
+function toast(msg, opts = null){
   const t = document.getElementById('toast');
-  t.textContent = msg; t.classList.add('on');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2600);
+  if (!t) return;
+  const o = (opts && typeof opts === 'object') ? opts : null;
+  const dur = (o && Number(o.duration)) || (o && typeof o.onUndo === 'function' ? 5200 : 2600);
+  if (o && typeof o.onUndo === 'function') {
+    t.classList.add('has-undo');
+    t.innerHTML = `<span class="toast-msg">${esc(msg)}</span><button type="button" class="toast-undo">${esc(o.undoLabel || 'Desfazer')}</button>`;
+    const btn = t.querySelector('.toast-undo');
+    if (btn) btn.addEventListener('click', () => {
+      clearTimeout(toast._t);
+      t.classList.remove('on', 'has-undo');
+      try { o.onUndo(); } catch {}
+    }, {once: true});
+  } else {
+    t.classList.remove('has-undo');
+    t.textContent = msg;
+  }
+  t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('on', 'has-undo'), dur);
 }
 
 let modalOrigemEl = null, modalHiddenEl = null, modalKey = null;
@@ -506,6 +625,7 @@ function limparGhostModal(){
 }
 function fecharDialogo(dlg){
   if (!dlg || !dlg.open || dlg.classList.contains('is-closing')) return;
+  if (typeof onDialogoFechouHist === 'function') onDialogoFechouHist(dlg);
   clearTimeout(dlg._openT);
   if (dlg.id === 'modal') {
     dlg.querySelectorAll('.morph-ghost').forEach(g => g.remove());

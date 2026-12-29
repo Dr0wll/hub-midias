@@ -6,10 +6,10 @@
 <title>Trove</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg?v=2">
 <meta name="theme-color" content="#000000">
-<script>(function(){try{document.documentElement.dataset.tema='oled';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content='#000000';var p=JSON.parse(localStorage.getItem('hub-midias-prefs-v1')||'{}');if(p&&p.ocultarNomes)document.documentElement.dataset.semNomes='1';var pf=JSON.parse(localStorage.getItem('hub-midias-perfil-v1')||'{}');var ca=(pf&&pf.coresAbas)||(p&&p.coresAbas)||{};var ks=['jogo','av','livro','col','plat'];for(var i=0;i<ks.length;i++){var v=ca[ks[i]];if(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))document.documentElement.style.setProperty('--'+ks[i],v);}}catch(e){document.documentElement.dataset.tema='oled';}})();</script>
+<script>(function(){try{var p=JSON.parse(localStorage.getItem('hub-midias-prefs-v1')||'{}');var t=(p&&['oled','graphite','paper'].indexOf(p.tema)>=0)?p.tema:'oled';document.documentElement.dataset.tema=t;var tc=t==='paper'?'#f5f5f4':(t==='graphite'?'#121214':'#000000');var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=tc;if(p&&p.ocultarNomes)document.documentElement.dataset.semNomes='1';if(p&&p.modoLista)document.documentElement.dataset.modoLista='1';if(p&&p.mostrarStatusTexto)document.documentElement.dataset.statusTexto='1';var pf=JSON.parse(localStorage.getItem('hub-midias-perfil-v1')||'{}');var ca=(pf&&pf.coresAbas)||(p&&p.coresAbas)||{};var ks=['jogo','av','livro','col','plat'];for(var i=0;i<ks.length;i++){var v=ca[ks[i]];if(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))document.documentElement.style.setProperty('--'+ks[i],v);}}catch(e){document.documentElement.dataset.tema='oled';}})();</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.json?v=4">
+<link rel="manifest" href="manifest.json?v=5">
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://www.gstatic.com">
@@ -18,11 +18,15 @@
 <link rel="preconnect" href="https://securetoken.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/base.css?v=105">
-<link rel="stylesheet" href="css/conquistas.css?v=15">
-<link rel="stylesheet" href="css/trove.css?v=18">
+<link rel="stylesheet" href="css/base.css?v=106">
+<link rel="stylesheet" href="css/conquistas.css?v=16">
+<link rel="stylesheet" href="css/trove.css?v=19">
+<link rel="stylesheet" href="css/extras.css?v=1">
 </head>
 <body>
+<div id="ambientGlow" class="ambient-glow" aria-hidden="true"></div>
+<div id="offlineBar" class="offline-bar" role="status" hidden>Modo offline · alterações salvas localmente</div>
+<div id="ptrInd" class="ptr-ind" aria-hidden="true" hidden>Puxe para sincronizar…</div>
 <div id="authGate" class="auth-gate" hidden>
   <div class="auth-gate-card">
     <h2 id="authGateTitle">Acesso restrito</h2>
@@ -35,15 +39,17 @@
 </div>
 <main class="wrap">
   <header class="topbar">
-    <div class="marca"><img src="icon-192.png" alt=""><span>Trove</span></div>
+    <div class="marca"><img src="icon-192.png" alt=""><span>Trove</span><button id="syncPopBtn" class="sync-pop-btn" type="button" aria-label="Status da sincronização" title="Status da sincronização"><span class="sync-dot-inline" id="syncDotInline" data-state="off" aria-hidden="true"></span></button></div>
     <div class="acoes">
       <button id="novoBtn" class="btn quadrado" type="button" aria-label="Adicionar mídia" title="Adicionar mídia"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button id="cmdBtn" class="btn quadrado cmd-btn" type="button" aria-label="Busca rápida (Ctrl+K)" title="Busca rápida (Ctrl+K)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span class="cmd-btn-lbl">Buscar…</span><kbd class="cmd-kbd">⌘K</kbd></button>
     </div>
     <div class="acoes">
       <button id="sino" class="btn quadrado" type="button" aria-label="Notificações" title="Notificações"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="sino-n" id="sinoN" hidden></span></button>
       <div class="extras-wrap" id="extrasWrap">
         <button id="extrasBtn" class="btn quadrado" type="button" aria-label="Páginas" title="Páginas" aria-haspopup="menu" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button>
         <div id="extrasMenu" class="extras-menu" role="menu" hidden>
+          <button class="extras-item" type="button" role="menuitem" data-extra-cat="colecoes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Listas personalizadas</span></button>
           <button class="extras-item" type="button" role="menuitem" data-extra-cat="saude"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><span>Saúde da biblioteca</span></button>
           <button class="extras-item" type="button" role="menuitem" data-extra-cat="concluidas"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M9 16l2 2 4-4"/></svg><span>Concluídas por mês</span></button>
           <button class="extras-item" id="extrasConquistas" type="button" role="menuitem" data-extra-cat="conquistas" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg><span>Conquistas</span></button>
@@ -78,6 +84,8 @@
           <span>Nome</span>
           <input type="checkbox" role="switch" id="toggleNomes" aria-label="Ocultar nomes nos cards">
         </label>
+        <button id="modoListaBtn" class="btn quadrado" type="button" aria-pressed="false" aria-label="Alternar grade e lista" title="Alternar grade e lista"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></button>
+        <button id="roletaBtn" class="btn quadrado" type="button" aria-label="Escolher por mim" title="Escolher por mim (Roleta)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg></button>
         <button id="dueloBtn" class="btn quadrado" type="button" aria-label="Duelo 1v1" title="Duelo 1v1 (Na fila)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></svg></button>
         <button id="conqSyncBtn" class="btn quadrado" type="button" aria-label="Sincronizar conquistas" title="Sincronizar conquistas" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
         <button id="conqAddBtn" class="btn" type="button" aria-label="Buscar jogo na Steam" title="Buscar jogo ou AppID na Steam" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="col-nova-lbl">Buscar Steam</span></button>
@@ -87,7 +95,7 @@
     <div class="tools" id="catTools">
       <label class="sr" for="q">Buscar por título, tag, onde ou nota</label>
       <div class="busca-wrap">
-        <input id="q" class="field busca" type="search" placeholder="Buscar título, #tag, @onde ou *nota…" autocomplete="off" aria-controls="tagsSug" aria-autocomplete="list">
+        <input id="q" class="field busca" type="search" placeholder="Título, #tag, @onde, *nota ou nota>=9…" autocomplete="off" aria-controls="tagsSug" aria-autocomplete="list">
         <div id="tagsSug" class="sug" role="listbox" hidden></div>
       </div>
       <button id="filtrosTog" class="btn filtros-tog" type="button" aria-expanded="false" aria-controls="barra">Filtros</button>
@@ -100,6 +108,8 @@
         <option value="status">Status</option>
         <option value="prioridade">Prioridade</option>
         <option value="adicao">Adição</option>
+        <option value="interacao">Última interação</option>
+        <option value="tempoFila">Tempo na fila</option>
       </select>
       <div class="tools-right">
         <button id="ordemDir" class="btn" type="button">↑ Crescente</button>
@@ -128,6 +138,7 @@
   </section>
 
   <div id="extraChip" hidden></div>
+  <div id="presetsBar" class="presets-bar" hidden></div>
   <p class="count" id="count" aria-live="polite"></p>
   <section class="grid" id="grid"></section>
 </main>
@@ -138,6 +149,7 @@
   <button id="massaAplicar" class="btn" type="button">Aplicar status</button>
   <input id="massaTag" class="field" type="text" placeholder="Tag…" aria-label="Tag">
   <button id="massaTagAdd" class="btn" type="button">Adicionar tag</button>
+  <button id="massaTagRm" class="link" type="button">Remover tag</button>
   <button id="massaTudo" class="link" type="button">Selecionar visíveis</button>
   <button id="massaCancelar" class="link" type="button">Cancelar</button>
 </div>
@@ -282,6 +294,14 @@
         </button>
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
           <div class="tema-sec">
+            <p class="tema-lbl">Tema monocromático</p>
+            <div id="pref-tema" class="dens-pills" role="group" aria-label="Tema visual">
+              <button type="button" class="col-fpill" data-tema-opt="oled" aria-pressed="true">OLED</button>
+              <button type="button" class="col-fpill" data-tema-opt="graphite" aria-pressed="false">Graphite</button>
+              <button type="button" class="col-fpill" data-tema-opt="paper" aria-pressed="false">Paper</button>
+            </div>
+          </div>
+          <div class="tema-sec">
             <div class="tema-head">
               <p class="tema-lbl">Cores das abas</p>
               <button id="pref-cores-reset" class="cor-reset" type="button" hidden>Restaurar padrão</button>
@@ -298,9 +318,24 @@
             </div>
           </div>
           <div class="tema-sec">
+            <label class="pref-inp-lbl" style="margin-top:0">Fixar atalho no dock inferior (mobile)
+              <select id="pref-dock-extra" class="field">
+                <option value="">Nenhum</option>
+                <option value="colecoes">Listas</option>
+                <option value="concluidas">Concluídas</option>
+                <option value="conquistas">Conquistas</option>
+                <option value="saude">Saúde</option>
+              </select>
+            </label>
+          </div>
+          <div class="tema-sec">
             <label class="pref-inp-lbl" style="margin-top:0">Título da aba do navegador<input id="pref-titulo" class="field" type="text" maxlength="40" placeholder="Trove"></label>
           </div>
-          <label class="switch" style="margin-top:4px"><input type="checkbox" role="switch" id="pref-meta"> Mostrar tipo e ano nos cards</label>
+          <label class="switch" style="margin-top:4px"><input type="checkbox" role="switch" id="pref-modo-lista"> Visualização em lista editorial</label>
+          <p class="hint">Exibe o catálogo como tabela compacta com miniatura, status, nota e progresso.</p>
+          <label class="switch" style="margin-top:12px"><input type="checkbox" role="switch" id="pref-status-texto"> Mostrar rótulo de status nos cards</label>
+          <p class="hint">Exibe o nome curto do status ao lado da bolinha colorida para leitura rápida.</p>
+          <label class="switch" style="margin-top:12px"><input type="checkbox" role="switch" id="pref-meta"> Mostrar tipo e ano nos cards</label>
           <p class="hint">Fora da aba Todos, os cards mostram só o nome, a nota e a bolinha de status.</p>
           <label class="switch" style="margin-top:12px"><input type="checkbox" role="switch" id="pref-ocultar-dlcs"> Ocultar DLCs na aba Jogos</label>
           <div id="pref-dlcs-status-wrap" class="dlc-st-wrap" hidden>
@@ -311,7 +346,8 @@
           <label class="switch" style="margin-top:12px"><input type="checkbox" role="switch" id="pref-feedback"> Sons e vibrações sutis</label>
           <p class="hint">Feedback sonoro discreto e vibração leve no celular ao concluir mídias, dar nota 10 e interagir.</p>
           <div class="keys-actions" style="margin-top:12px"><div class="group">
-            <button class="btn" id="abrirSaude" type="button">Ver saúde da biblioteca</button>
+            <button class="btn" id="abrirColecoes" type="button">Listas personalizadas</button>
+            <button class="btn" id="abrirSaude" type="button">Saúde da biblioteca</button>
             <button class="btn" id="abrirConcluidas" type="button">Concluídas por mês</button>
             <button class="btn" id="abrirConquistas" type="button" hidden>Conquistas</button>
           </div></div>
@@ -369,16 +405,26 @@
 
       <div class="acc">
         <button class="acc-head" type="button" data-acc-toggle aria-expanded="false">
-          <span class="acc-title">Backup</span>
+          <span class="acc-title">Backup e importação</span>
           <svg class="acc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         <div class="acc-panel"><div class="acc-inner"><div class="acc-body">
-          <p class="hint" style="margin-top:0">Exporta suas edições, notas, mídias adicionadas e capas num arquivo. As chaves de API não entram no backup.</p>
+          <p class="backup-lembrete" id="backupLembrete" hidden></p>
+          <p class="hint" style="margin-top:0">Exporta suas edições, notas, listas, mídias e capas em JSON. As chaves de API não entram no backup.</p>
           <div class="keys-actions" style="margin-top:12px"><div class="group">
-            <button class="btn" id="exportarBackup" type="button">Exportar backup</button>
-            <button class="btn" id="importarBackup" type="button">Importar backup</button>
+            <button class="btn btn-primary" id="exportarBackup" type="button">Exportar JSON</button>
+            <button class="btn" id="importarBackup" type="button">Importar JSON</button>
             <input id="backupArq" type="file" accept="application/json,.json" hidden>
           </div></div>
+          <div class="tema-sec" style="margin-top:14px;padding-top:14px;padding-bottom:0;border-bottom:0;border-top:1px solid var(--edge)">
+            <p class="tema-lbl">CSV &amp; Markdown (Letterboxd, Goodreads, Backloggd, MAL)</p>
+            <div class="keys-actions" style="margin-top:8px"><div class="group">
+              <button class="btn" id="exportarCsv" type="button">Exportar CSV</button>
+              <button class="btn" id="exportarMd" type="button">Exportar Markdown</button>
+              <button class="btn" id="importarCsv" type="button">Importar CSV</button>
+              <input id="csvArq" type="file" accept=".csv,text/csv" hidden>
+            </div></div>
+          </div>
         </div></div></div>
       </div>
 
@@ -416,8 +462,28 @@
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="cardMenu" class="card-menu" role="menu" hidden></div>
+<div id="syncPop" class="sync-pop" role="dialog" aria-label="Status da sincronização" hidden></div>
 <button id="voltarTopo" class="btn redondo to-top" type="button" aria-label="Voltar ao topo" title="Voltar ao topo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></button>
 <button id="fabNovo" class="btn redondo to-top fab-add" type="button" aria-label="Adicionar mídia" title="Adicionar mídia"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+
+<dialog id="cmdDlg" class="cmd-dlg" aria-label="Busca rápida">
+  <div class="sheet cmd-sheet" id="cmd-sheet"></div>
+</dialog>
+<dialog id="roletaDlg" aria-labelledby="roleta-tit">
+  <div class="sheet" id="roleta-sheet"></div>
+</dialog>
+<dialog id="imgLightbox" class="img-lightbox" aria-label="Visualizar imagem">
+  <div class="lb-wrap" id="lb-wrap"></div>
+</dialog>
+<dialog id="mergeDlg" aria-labelledby="merge-tit">
+  <div class="sheet" id="merge-sheet"></div>
+</dialog>
+<dialog id="colDlg" aria-labelledby="col-dlg-tit">
+  <div class="sheet" id="col-sheet"></div>
+</dialog>
+<dialog id="metasDlg" aria-labelledby="metas-tit">
+  <div class="sheet" id="metas-sheet"></div>
+</dialog>
 
 <dialog id="notif" aria-labelledby="notif-title">
   <div class="sheet">
@@ -441,9 +507,9 @@
     navigator.serviceWorker.register('sw.js').catch(function(){});
   }
   var arquivos = [
-    'js/core.js?v=40', 'js/catalogo.js?v=80', 'js/midias.js?v=31',
-    'js/firebase.js?v=57', 'js/concluidas.js?v=33', 'js/conquistas.js?v=40',
-    'js/app.js?v=13'
+    'js/core.js?v=41', 'js/catalogo.js?v=81', 'js/midias.js?v=32',
+    'js/firebase.js?v=58', 'js/concluidas.js?v=34', 'js/conquistas.js?v=41',
+    'js/extras.js?v=1', 'js/app.js?v=14'
   ];
   var carregou = false;
   var carregar = function(){

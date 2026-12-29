@@ -156,11 +156,80 @@ function renderConcluidas(){
     res.platinados ? `${res.platinados} platinado${res.platinados > 1 ? 's' : ''}` : ''
   ].filter(Boolean).join(' · ') || 'Sem notas 10 ou platinas ainda';
 
+  const metasAno = (typeof perfil !== 'undefined' && perfil && perfil.metas && perfil.metas[conclUI.ano]) ? perfil.metas[conclUI.ano] : null;
+  const duracoesDias = res.todosAno.map(it => {
+    if (!it.ini || !it.k || it.ini.length !== 10 || it.k.length !== 10) return null;
+    const d = Math.round((new Date(it.k + 'T00:00:00') - new Date(it.ini + 'T00:00:00')) / 86400000);
+    return d >= 0 && d <= 3650 ? d : null;
+  }).filter(v => v != null);
+  const tempoMedioDias = duracoesDias.length ? (duracoesDias.reduce((a, b) => a + b, 0) / duracoesDias.length) : null;
+  const tempoMedioStr = tempoMedioDias != null ? `${tempoMedioDias.toFixed(1).replace('.', ',')}d` : '—';
+
+  const metasHtml = metasAno ? (() => {
+    const linhas = [
+      ['jogo', 'Jogos', res.porCat.jogo, Number(metasAno.jogo) || 0, 'var(--jogo)'],
+      ['audiovisual', 'Audiovisual', res.porCat.audiovisual, Number(metasAno.audiovisual) || 0, 'var(--av)'],
+      ['livro', 'Leitura', res.porCat.livro, Number(metasAno.livro) || 0, 'var(--livro)']
+    ].filter(x => x[3] > 0);
+    if (!linhas.length) return '';
+    return `<div class="metas-bars">${linhas.map(([, lbl, feito, alvo, cor]) => {
+      const p = Math.min(100, Math.round((feito / alvo) * 100));
+      return `<div class="meta-bar-row"><div class="meta-bar-top"><b>${esc(lbl)}</b><span>${feito} / ${alvo} (${p}%)</span></div><div class="meta-bar-track"><i style="width:${p}%;background:${cor}"></i></div></div>`;
+    }).join('')}</div>`;
+  })() : '';
+
+  const heatmapHtml = (() => {
+    const anoNum = Number(conclUI.ano);
+    if (!Number.isFinite(anoNum) || anoNum < 1990) return '';
+    const contDia = new Map();
+    res.todosAno.forEach(it => {
+      if (it.k && it.k.length === 10) contDia.set(it.k, (contDia.get(it.k) || 0) + 1);
+    });
+    const ini = new Date(anoNum, 0, 1);
+    const fim = new Date(anoNum, 11, 31);
+    const padInicio = ini.getDay();
+    const cells = [];
+    for (let k = 0; k < padInicio; k++) cells.push('<span class="hm-cell is-pad" aria-hidden="true"></span>');
+    const pad2 = n => String(n).padStart(2, '0');
+    for (let d = new Date(ini); d <= fim; d.setDate(d.getDate() + 1)) {
+      const iso = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+      const q = contDia.get(iso) || 0;
+      const lvl = q === 0 ? 0 : (q === 1 ? 1 : (q === 2 ? 2 : 3));
+      cells.push(`<span class="hm-cell lv-${lvl}" title="${esc(fmtData(iso))}: ${q} concluída${q === 1 ? '' : 's'}"></span>`);
+    }
+    return `<div class="concl-bloco glass hm-bloco">
+      <div class="concl-cab"><h3>Ritmo de ${esc(conclUI.ano)}</h3><span class="hm-leg">Menos <i class="hm-cell lv-0"></i><i class="hm-cell lv-1"></i><i class="hm-cell lv-2"></i><i class="hm-cell lv-3"></i> Mais</span></div>
+      <div class="hm-grid" role="img" aria-label="Mapa de calor de conclusões em ${esc(conclUI.ano)}">${cells.join('')}</div>
+    </div>`;
+  })();
+
+  const comparativoHtml = anos.length >= 2 ? (() => {
+    const anosComp = [...anos].slice(0, 5).reverse();
+    const dadosComp = anosComp.map(a => resumoAno(a));
+    const maxComp = Math.max(1, ...dadosComp.map(d => d.total));
+    return `<div class="concl-bloco glass comp-bloco">
+      <div class="concl-cab"><h3>Evolução entre anos</h3><small class="hint" style="margin:0">Últimos ${anosComp.length} anos com conclusões</small></div>
+      <div class="comp-bars">${dadosComp.map(d => {
+        const pctH = Math.max(8, Math.round((d.total / maxComp) * 100));
+        return `<button type="button" class="comp-col${d.ano === conclUI.ano ? ' is-active' : ''}" data-comp-ano="${esc(d.ano)}" title="${esc(d.ano)}: ${d.total} concluída(s) · média ${d.media}">
+          <span class="comp-val">${d.total}</span>
+          <span class="comp-track"><i style="height:${pctH}%"></i></span>
+          <span class="comp-yr">${esc(d.ano)}</span>
+          <small class="comp-avg">${d.media === '—' ? '—' : `★ ${d.media}`}</small>
+        </button>`;
+      }).join('')}</div>
+    </div>`;
+  })() : '';
+
   document.getElementById('grid').innerHTML = `
     <div class="concl-view">
       <div class="retro-bloco glass">
         <div class="retro-head">
           <h3>Resumo de ${esc(conclUI.ano)}</h3>
+          <div class="retro-acts">
+            <button type="button" class="btn det-mini-btn" data-abrir-metas>Metas</button>
+            <button type="button" class="btn det-mini-btn" data-wrapped-png>Gerar imagem (PNG)</button>
+          </div>
         </div>
         ${res.total ? `
           <div class="retro-kpis">
@@ -184,7 +253,13 @@ function renderConcluidas(){
               <b>${res.notas10 + res.platinados}</b>
               <span>${esc(destaquesSub)}</span>
             </div>
+            <div class="retro-kpi">
+              <small>Tempo médio</small>
+              <b>${esc(tempoMedioStr)}</b>
+              <span>${duracoesDias.length ? `${duracoesDias.length} com início e fim` : 'Preencha data de início'}</span>
+            </div>
           </div>
+          ${metasHtml}
           <div class="retro-bar" aria-hidden="true">
             ${catResumo.filter(([, , , n]) => n > 0).map(([, , cor, n]) => `<i style="width:${(n / res.total * 100).toFixed(2)}%;background:${cor}"></i>`).join('')}
           </div>
@@ -206,6 +281,8 @@ function renderConcluidas(){
           ` : ''}
         ` : `<p class="hint" style="margin:0">Nenhuma mídia concluída com data em ${esc(conclUI.ano)} ainda.</p>`}
       </div>
+      ${heatmapHtml}
+      ${comparativoHtml}
       <div class="concl-bloco glass">
         <div class="concl-cab">
           <h3>Concluídas por mês</h3>
@@ -322,6 +399,10 @@ function iniciarConcluidas(){
 }
 function conclClique(e){
   if (e.target.closest('[data-mes-fechar]')) { conclUI.mes = null; render(); return true; }
+  const comp = e.target.closest('[data-comp-ano]');
+  if (comp) { conclUI.ano = comp.dataset.compAno; conclUI.mes = null; render(); return true; }
+  if (e.target.closest('[data-abrir-metas]')) { if (typeof abrirMetasDlg === 'function') abrirMetasDlg(conclUI.ano); return true; }
+  if (e.target.closest('[data-wrapped-png]')) { if (typeof gerarWrappedPNG === 'function') gerarWrappedPNG(conclUI.ano); return true; }
   const m = e.target.closest('[data-mes]');
   if (m) { const idx = parseInt(m.dataset.mes, 10); conclUI.mes = conclUI.mes === idx ? null : idx; render(); return true; }
   return false;
@@ -334,6 +415,11 @@ function exportarBackup(){
   a.download = 'hub-backup-' + new Date().toISOString().slice(0, 10) + '.json';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  if (typeof prefs !== 'undefined' && prefs) {
+    prefs.ultimoBackupEm = Date.now();
+    gravarJSON(PREFS_KEY, prefs);
+    if (typeof atualizarLembreteBackup === 'function') atualizarLembreteBackup();
+  }
   toast('Backup exportado.');
 }
 function importarBackup(file){
@@ -399,37 +485,84 @@ function atualizarMassa(){
   document.getElementById('massaStatus').innerHTML = '<option value="">Mudar status…</option>' + todos.map(x => `<option${x === atual_ ? ' selected' : ''}>${esc(x)}</option>`).join('');
   melhorarSelects(bar);
 }
+function snapEdicoes(keys){
+  return [...keys].map(k => ({
+    key: k,
+    had: Object.prototype.hasOwnProperty.call(edicoes, k),
+    val: Object.prototype.hasOwnProperty.call(edicoes, k) ? JSON.parse(JSON.stringify(edicoes[k])) : null
+  }));
+}
+function restaurarSnapEdicoes(snaps){
+  snaps.forEach(s => {
+    if (s.had) edicoes[s.key] = s.val;
+    else delete edicoes[s.key];
+  });
+  gravarEdicoes(); recarregarItens(); render();
+}
 function aplicarMassaStatus(){
   const v = document.getElementById('massaStatus').value;
   if (!v) return toast('Escolha um status.');
+  const snaps = snapEdicoes(st.selecionados);
   let n = 0, pulados = 0;
   const agora = Date.now();
   for (const key of st.selecionados){
     const it = ITEMS.find(x => x.key === key); if (!it) continue;
     if (!(STATUS_POR_CAT[it.c] || []).includes(v)) { pulados++; continue; }
-    const patch = {s: v};
+    const patch = {s: v, ultimaInteracao: agora};
     if (atual(it) !== v) patch.statusEm = agora + n;
     edicoes[key] = {...(edicoes[key] || {}), ...patch}; n++;
   }
   gravarEdicoes(); recarregarItens(); render();
-  toast(`${n} atualizada(s).` + (pulados ? ` ${pulados} não tem esse status na categoria.` : ''));
+  toast(`${n} atualizada(s).` + (pulados ? ` ${pulados} não tem esse status na categoria.` : ''), n ? {
+    onUndo: () => { restaurarSnapEdicoes(snaps); toast('Alteração de status desfeita.'); }
+  } : null);
 }
 function aplicarMassaTag(){
   const t = document.getElementById('massaTag').value.trim();
-  if (!t) return;
+  if (!t) return toast('Digite uma tag.');
+  const snaps = snapEdicoes(st.selecionados);
+  let n = 0;
   for (const key of st.selecionados){
     const it = ITEMS.find(x => x.key === key); if (!it) continue;
-    edicoes[key] = {...(edicoes[key] || {}), tags: [...new Set([...(it.tags || []), t])]};
+    edicoes[key] = {...(edicoes[key] || {}), tags: [...new Set([...(it.tags || []), t])], ultimaInteracao: Date.now()};
+    n++;
   }
   registrarTagRecente(t);
   gravarEdicoes(); recarregarItens();
   document.getElementById('massaTag').value = '';
-  render(); toast(`Tag #${t} adicionada.`);
+  render();
+  toast(`Tag #${t} adicionada em ${n} item(ns).`, n ? {
+    onUndo: () => { restaurarSnapEdicoes(snaps); toast(`Tag #${t} removida (desfeito).`); }
+  } : null);
+}
+function removerMassaTag(){
+  const t = document.getElementById('massaTag').value.trim();
+  if (!t) return toast('Digite a tag para remover.');
+  const alvo = t.toLowerCase();
+  const snaps = snapEdicoes(st.selecionados);
+  let n = 0;
+  for (const key of st.selecionados){
+    const it = ITEMS.find(x => x.key === key); if (!it) continue;
+    const orig = it.tags || [];
+    const prox = orig.filter(x => String(x).toLowerCase() !== alvo);
+    if (prox.length !== orig.length) {
+      edicoes[key] = {...(edicoes[key] || {}), tags: prox, ultimaInteracao: Date.now()};
+      n++;
+    }
+  }
+  if (!n) return toast(`Nenhuma mídia selecionada tem a tag #${t}.`);
+  gravarEdicoes(); recarregarItens();
+  document.getElementById('massaTag').value = '';
+  render();
+  toast(`Tag #${t} removida de ${n} item(ns).`, {
+    onUndo: () => { restaurarSnapEdicoes(snaps); toast(`Remoção da tag #${t} desfeita.`); }
+  });
 }
 function iniciarMassa(){
   document.getElementById('selecionarBtn').addEventListener('click', () => { st.sel = !st.sel; st.selecionados.clear(); render(); });
   document.getElementById('massaAplicar').addEventListener('click', aplicarMassaStatus);
   document.getElementById('massaTagAdd').addEventListener('click', aplicarMassaTag);
+  document.getElementById('massaTagRm')?.addEventListener('click', removerMassaTag);
   document.getElementById('massaTudo').addEventListener('click', () => { lista().forEach(i => st.selecionados.add(i.key)); render(); });
   document.getElementById('massaCancelar').addEventListener('click', () => { st.sel = false; st.selecionados.clear(); render(); });
 }

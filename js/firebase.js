@@ -48,7 +48,10 @@ function feedbackUI(tipo = 'tap'){
   if (!prefs.feedbackSensorial) return;
   try {
     if (navigator.vibrate) {
-      const vib = tipo === 'nota10' ? [12, 24, 12, 24, 20] : (tipo === 'concluir' ? [10, 32, 16] : (tipo === 'duelo' ? 12 : 8));
+      const vib = tipo === 'nota10' ? [18, 26, 18, 26, 26]
+        : (tipo === 'concluir' ? [14, 28, 18]
+        : (tipo === 'duelo' ? [12, 22, 16]
+        : (tipo === 'menu' ? 12 : 10)));
       navigator.vibrate(vib);
     }
   } catch(e){}
@@ -518,15 +521,35 @@ let acessoCfg = null;
 let modoRestrito = false;
 try { modoRestrito = localStorage.getItem(ACCESS_LOCK_KEY) === '1'; } catch {}
 
+window.fbSyncInfo = { estado: 'off', rotulo: 'Local', ultimoOkEm: 0, ultimoErro: '', pendente: false };
+function obterInfoSync(){
+  return {
+    ...window.fbSyncInfo,
+    pendente: !!fbPendente,
+    conectado: !!fbUser,
+    email: fbUser?.email || '',
+    online: typeof navigator === 'undefined' ? true : navigator.onLine
+  };
+}
 function setStatusFb(msg){ const el = document.getElementById('fb-status'); if (el) el.textContent = msg; }
 function setSyncEstado(estado, rotulo){
   const dot = document.getElementById('syncDot');
+  const dotIn = document.getElementById('syncDotInline');
   const btn = document.getElementById('abrirConfig');
+  const popBtn = document.getElementById('syncPopBtn');
   if (dot) dot.dataset.state = estado;
+  if (dotIn) dotIn.dataset.state = estado;
+  window.fbSyncInfo.estado = estado;
+  window.fbSyncInfo.rotulo = rotulo || estado;
+  window.fbSyncInfo.pendente = !!fbPendente;
   if (btn) {
     btn.title = rotulo ? 'Configurações · ' + rotulo : 'Configurações';
     btn.setAttribute('aria-label', rotulo ? `Configurações (${rotulo})` : 'Configurações');
   }
+  if (popBtn) {
+    popBtn.title = rotulo ? 'Sincronização · ' + rotulo : 'Status da sincronização';
+  }
+  if (typeof atualizarSyncPopover === 'function') atualizarSyncPopover();
 }
 function agendarEnvio(origem){
   if (fbAplicandoRemoto) return;
@@ -754,6 +777,8 @@ async function enviarAgora(){
     if (sessaoEnv !== fbSessaoId) return;
     fbRetryMs = 1000;
     if (!fbPendente) {
+      window.fbSyncInfo.ultimoOkEm = Date.now();
+      window.fbSyncInfo.ultimoErro = '';
       const hora = new Date().toLocaleTimeString('pt-BR', {timeStyle:'short'});
       setStatusFb('Sincronizado às ' + hora);
       setSyncEstado('ok', 'Sincronizado às ' + hora);
@@ -761,6 +786,7 @@ async function enviarAgora(){
   } catch (err) {
     if (sessaoEnv !== fbSessaoId) return;
     fbPendente = true;
+    window.fbSyncInfo.ultimoErro = String(err?.message || err || '');
     setStatusFb('Erro ao sincronizar: ' + (err?.message || err) + ' Tentando de novo…');
     setSyncEstado('err', 'Erro ao sincronizar (tentando de novo)');
     /* Retry com backoff: antes, uma falha deixava a edição presa até a
@@ -1536,6 +1562,73 @@ function iniciarPrefs(){
       aplicarOcultarNomes();
     });
   }
+  const temaEl = document.getElementById('pref-tema');
+  const renderPrefsTema = () => {
+    if (!temaEl) return;
+    const tAt = document.documentElement.dataset.tema || prefs.tema || 'oled';
+    temaEl.querySelectorAll('[data-tema]').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.tema === tAt));
+    });
+  };
+  if (temaEl) {
+    renderPrefsTema();
+    temaEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-tema]');
+      if (!btn) return;
+      prefs.tema = btn.dataset.tema;
+      aplicarTema(prefs.tema);
+      gravarJSON(PREFS_KEY, prefs);
+      renderPrefsTema();
+    });
+  }
+  const aplicarModoListaPref = () => {
+    if (prefs.modoLista) document.documentElement.dataset.modoLista = '1';
+    else delete document.documentElement.dataset.modoLista;
+    const b = document.getElementById('modoListaBtn');
+    if (b) b.setAttribute('aria-pressed', String(!!prefs.modoLista));
+  };
+  aplicarModoListaPref();
+  const pml = document.getElementById('pref-modo-lista');
+  if (pml) {
+    pml.checked = !!prefs.modoLista;
+    pml.addEventListener('change', e => {
+      prefs.modoLista = e.target.checked;
+      gravarJSON(PREFS_KEY, prefs);
+      aplicarModoListaPref();
+      render();
+    });
+  }
+  const aplicarStatusTextoPref = () => {
+    if (prefs.mostrarStatusTexto) document.documentElement.dataset.statusTexto = '1';
+    else delete document.documentElement.dataset.statusTexto;
+  };
+  aplicarStatusTextoPref();
+  const pst = document.getElementById('pref-status-texto');
+  if (pst) {
+    pst.checked = !!prefs.mostrarStatusTexto;
+    pst.addEventListener('change', e => {
+      prefs.mostrarStatusTexto = e.target.checked;
+      gravarJSON(PREFS_KEY, prefs);
+      aplicarStatusTextoPref();
+    });
+  }
+  const pde = document.getElementById('pref-dock-extra');
+  if (pde) {
+    pde.value = prefs.dockExtra || '';
+    pde.addEventListener('change', e => {
+      prefs.dockExtra = e.target.value || '';
+      gravarJSON(PREFS_KEY, prefs);
+      if (typeof montarCategorias === 'function') montarCategorias();
+      render();
+    });
+  }
+  const abCol = document.getElementById('abrirColecoes');
+  if (abCol) abCol.addEventListener('click', () => {
+    fecharDialogo(document.getElementById('config'));
+    salvarVista();
+    aplicarVistaCat('colecoes');
+    render();
+  });
   const pfb = document.getElementById('pref-feedback');
   if (pfb) {
     pfb.checked = !!prefs.feedbackSensorial;
@@ -1546,8 +1639,15 @@ function iniciarPrefs(){
     });
   }
 }
+function atualizarBarraOffline(){
+  const bar = document.getElementById('offlineBar');
+  if (!bar) return;
+  const off = typeof navigator !== 'undefined' && navigator.onLine === false;
+  bar.hidden = !off;
+}
 function iniciarSync(){
   iniciarPrefs();
+  atualizarBarraOffline();
   const entrarGoogle = () => {
     if (!fbAuth) return setStatusFb('Firebase indisponível offline.');
     fbAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
@@ -1572,9 +1672,17 @@ function iniciarSync(){
     try { await navigator.clipboard.writeText(r); toast('Regras do Firestore copiadas!'); }
     catch { prompt('Copie estas regras no Firebase Console > Firestore > Regras:', r); }
   });
-  window.addEventListener('offline', () => { if (fbUser) setSyncEstado('off', 'Sem internet (local)'); });
+  window.addEventListener('offline', () => {
+    atualizarBarraOffline();
+    if (fbUser) setSyncEstado('off', 'Sem internet (local)');
+    else if (typeof atualizarSyncPopover === 'function') atualizarSyncPopover();
+  });
   window.addEventListener('online', () => {
-    if (!fbUser || !fbDocRef) return;
+    atualizarBarraOffline();
+    if (!fbUser || !fbDocRef) {
+      if (typeof atualizarSyncPopover === 'function') atualizarSyncPopover();
+      return;
+    }
     if (fbPendente && fbDocPronto) enviarAgora();
     else if (fbPendente || !fbDocPronto) setSyncEstado('syncing', 'Sincronizando…');
     else setSyncEstado('ok', 'Sincronizado');
