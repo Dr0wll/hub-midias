@@ -230,3 +230,15 @@ h1,h2,.sheet h2,.det-title-row h2,.det-stage-info h2,.duelo-champ h3,.cover .ini
   .toolbar #tipoBar{order:6;flex:none}
   .count{padding-top:14px}
 }
+
+/* trilho desenhado: secoes, rotulos, respiro */
+@media (min-width:761px){
+  #cats{top:190px;padding:14px 14px 6px}
+  #cats::before{content:"Navegação";display:block;padding:0 14px 8px;font-size:.68rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+  .toolbar{top:374px;padding:16px 14px 20px;gap:10px;border-top:1px solid var(--line)}
+  .toolbar::before{content:"Buscar e filtrar";display:block;padding:0 2px 2px;font-size:.68rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+  .toolbar .field,.toolbar .csel .field{height:40px}
+  .toolbar .tools-right .btn{flex:1 1 0;height:38px;padding:0 8px;font-size:.8rem}
+  .toolbar .bar-top-right{justify-content:space-between;align-items:center;padding-top:2px}
+  .toolbar #tipoBar{border-top:1px solid var(--line);padding-top:12px;margin-top:2px}
+}
