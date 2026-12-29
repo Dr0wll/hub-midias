@@ -1920,6 +1920,7 @@ body.is-locked main.wrap{visibility:hidden;pointer-events:none}
   .det-below{margin-top:14px;gap:10px}
   .det-extra{gap:16px;padding-top:14px}
   .det-fatos{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+  .det-elenco{margin-inline:-14px;padding:6px 14px 12px;width:auto;max-width:none}
   .det-dates-grid{gap:6px}
   .det-date-tile{padding:8px 9px}
   .det-date-val{font-size:.76rem}

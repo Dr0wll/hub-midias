@@ -2936,24 +2936,53 @@ function iniciarGestosModal(){
   const sheet = document.getElementById('sheet');
   if (!dlg || !sheet) return;
   let sx = 0, sy = 0, dx = 0, dy = 0, modo = '', ativo = false;
+  let ultimoScrollH = 0, elencoAtivo = null, elencoScroll0 = 0;
+  const scrollLeftMap = new WeakMap();
+  const scrollRecente = () => (Date.now() - ultimoScrollH) < 600;
+  const elencoMoveu = () => !!(elencoAtivo && Math.abs(elencoAtivo.scrollLeft - elencoScroll0) > 1);
+  sheet.addEventListener('scroll', e => {
+    const t = e.target;
+    if (!t || t === sheet || t.nodeType !== 1) return;
+    const prev = scrollLeftMap.get(t);
+    const cur = t.scrollLeft;
+    scrollLeftMap.set(t, cur);
+    if (t.scrollWidth > t.clientWidth + 1 && (t.classList?.contains('det-elenco') || (prev !== undefined && Math.abs(cur - prev) > 0.5) || cur > 0)) {
+      ultimoScrollH = Date.now();
+    }
+  }, {passive: true, capture: true});
   const resetar = anim => {
-    ativo = false; modo = ''; dx = 0; dy = 0;
+    ativo = false; modo = ''; dx = 0; dy = 0; elencoAtivo = null; elencoScroll0 = 0;
     sheet.style.transition = anim ? 'transform 180ms cubic-bezier(.22,1,.36,1), opacity 180ms ease' : '';
     sheet.style.transform = '';
     sheet.style.opacity = '';
     if (anim) setTimeout(() => { if (!ativo) sheet.style.transition = ''; }, 190);
   };
   sheet.addEventListener('touchstart', e => {
-    if (!dlg.open || e.touches.length !== 1 || sheet.querySelector('.det-hero.is-repositioning')) { ativo = false; return; }
-    if (e.target.closest('#det-flip, textarea, input, select, button, a, .csel-drop, .peek-rating, .prio-chips, .det-elenco, .det-hero-menu, .capa-picker')) {
-      ativo = false; return;
+    if (!dlg.open || e.touches.length !== 1 || sheet.querySelector('.det-hero.is-repositioning')) { resetar(false); return; }
+    if (scrollRecente()) { resetar(false); return; }
+    const alvo = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+    if (e.composedPath?.().some(n => n?.classList?.contains?.('det-elenco'))) { resetar(false); return; }
+    if (alvo?.closest?.('#det-flip, textarea, input, select, button, a, .csel-drop, .peek-rating, .prio-chips, .det-elenco, .det-hero-menu, .capa-picker')) {
+      resetar(false); return;
     }
-    for (let n = e.target; n && n !== sheet; n = n.parentElement) {
-      if (n.scrollWidth > n.clientWidth + 1) {
-        const ox = getComputedStyle(n).overflowX;
-        if (ox === 'auto' || ox === 'scroll') { ativo = false; return; }
+    if (alvo?.closest?.('.det-extra-sec')?.querySelector?.('.det-elenco')) {
+      resetar(false); return;
+    }
+    const y0 = e.touches[0].clientY;
+    for (const sc of sheet.querySelectorAll('.det-elenco')) {
+      const r = sc.getBoundingClientRect();
+      if (r.height > 0 && y0 >= r.top - 36 && y0 <= r.bottom + 28) {
+        resetar(false); return;
       }
     }
+    for (let n = alvo; n && n !== sheet; n = n.parentElement) {
+      if (n.scrollWidth > n.clientWidth + 1) {
+        const ox = getComputedStyle(n).overflowX;
+        if (ox === 'auto' || ox === 'scroll') { resetar(false); return; }
+      }
+    }
+    elencoAtivo = sheet.querySelector('.det-elenco');
+    elencoScroll0 = elencoAtivo ? elencoAtivo.scrollLeft : 0;
     sx = e.touches[0].clientX;
     sy = e.touches[0].clientY;
     dx = 0; dy = 0; modo = ''; ativo = true;
@@ -2961,6 +2990,7 @@ function iniciarGestosModal(){
   }, {passive: true});
   sheet.addEventListener('touchmove', e => {
     if (!ativo || e.touches.length !== 1) return;
+    if (scrollRecente() || elencoMoveu()) { resetar(false); return; }
     dx = e.touches[0].clientX - sx;
     dy = e.touches[0].clientY - sy;
     if (!modo) {
@@ -2986,6 +3016,10 @@ function iniciarGestosModal(){
       return;
     }
     if (modo === 'x' && Math.abs(dx) > 72) {
+      if (scrollRecente() || elencoMoveu()) {
+        resetar(true);
+        return;
+      }
       const dir = dx < 0 ? 1 : -1;
       const keys = listaNavegacaoModal();
       const idx = keys.indexOf(modalKey);
