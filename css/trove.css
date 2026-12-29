@@ -189,3 +189,15 @@ h1,h2,.sheet h2,.det-title-row h2,.det-stage-info h2,.duelo-champ h3,.cover .ini
   #cats .pill-lbl-h{display:none}
   #cats .pill-roll{overflow:hidden}
 }
+
+/* toolbar web compacta: uma linha so */
+@media (min-width:761px){
+  .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 2px}
+  .toolbar .tools>.busca-wrap{order:1;flex:1 1 280px;max-width:460px}
+  .toolbar .bar-top>.csel{order:2;flex:0 0 180px}
+  .toolbar .tools>.csel{order:3;flex:0 0 160px}
+  .toolbar .tools-right{order:4;display:flex;gap:8px;margin-left:auto}
+  .toolbar .bar-top-right{order:5;display:flex;gap:8px}
+  .toolbar #tipoBar{order:6;flex:1 1 100%}
+  .toolbar #filtrosTog{display:none}
+}
