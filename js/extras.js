@@ -15,24 +15,11 @@ function atualizarAmbientGlow(url){
   el.classList.add('is-on');
 }
 
-/* 2. Favicon SVG dinâmico conforme tema ativo */
+/* 2. Favicon: sempre o dragão do Trove (remove qualquer favicon dinâmico antigo) */
 function atualizarFaviconDinamico(){
   if (typeof document === 'undefined' || !document.head) return;
-  const tema = document.documentElement.dataset.tema || (typeof prefs !== 'undefined' && prefs.tema) || 'oled';
-  const bg = tema === 'paper' ? '#f4f3ef' : (tema === 'graphite' ? '#16181d' : '#050507');
-  const fg = tema === 'paper' ? '#111114' : '#f4f4f6';
-  const brd = tema === 'paper' ? '#11111426' : '#ffffff26';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${bg}" stroke="${brd}" stroke-width="2"/><path d="M18 20h28v7H35.5v20h-7V27H18z" fill="${fg}"/><circle cx="48" cy="46" r="4.5" fill="${fg}" opacity=".65"/></svg>`;
-  const href = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-  let link = document.querySelector('link[data-dyn-favicon]');
-  if (!link) {
-    link = document.createElement('link');
-    link.rel = 'icon';
-    link.type = 'image/svg+xml';
-    link.dataset.dynFavicon = '1';
-    document.head.appendChild(link);
-  }
-  link.href = href;
+  const velho = document.querySelector('link[data-dyn-favicon]');
+  if (velho) velho.remove();
 }
 
 /* 3. Histórico / botão voltar fecha modais abertos */
