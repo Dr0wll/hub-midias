@@ -254,3 +254,11 @@ h1,h2,.sheet h2,.det-title-row h2,.det-stage-info h2,.duelo-champ h3,.cover .ini
 .det-fato-largo{text-align:center;color:#fff}
 .det-fato-largo .det-idioma-linha{justify-content:center;color:#fff}
 .det-fato-largo .ico-idioma{color:#fff}
+
+/* fatos do detalhe sem caixas: rotulo, valor, linha fina */
+.det-fatos{gap:18px 22px}
+.det-fato{background:transparent;border-top:1px solid var(--line-2);border-radius:0;padding:10px 0 0;align-content:start;gap:6px}
+.det-chip-link{white-space:nowrap}
+.det-fato-largo{text-align:left}
+.det-fato-largo .det-idioma-linha{justify-content:center;text-transform:none;font-size:.86rem;letter-spacing:0}
+.ach-det-empty{min-height:0}
