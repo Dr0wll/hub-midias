@@ -1766,10 +1766,70 @@ async function buscarExtraMangaDex(i){
   };
 }
 
+
+const GENEROS_ANILIST_PT = {Action:'Ação',Adventure:'Aventura',Comedy:'Comédia',Drama:'Drama',Ecchi:'Ecchi',Fantasy:'Fantasia',Horror:'Terror',MahouShoujo:'Mahou shoujo',Mecha:'Mecha',Music:'Música',Mystery:'Mistério',Psychological:'Psicológico',Romance:'Romance','Sci-Fi':'Ficção científica','Slice of Life':'Cotidiano',Sports:'Esporte',Supernatural:'Sobrenatural',Thriller:'Suspense'};
+
+async function buscarExtraAniList(i){
+  const r = await fetch('https://graphql.anilist.co', {method:'POST',
+    headers:{'Content-Type':'application/json','Accept':'application/json'},
+    body: JSON.stringify({query:`query($s:String){Media(search:$s,type:MANGA){genres countryOfOrigin
+      staff(perPage:10){edges{role node{name{full}}}}
+      characters(perPage:10,sort:ROLE){edges{node{name{full} image{large}}}}}}`,
+      variables:{s:i.t}})});
+  if (!r.ok) throw new Error(`AniList HTTP ${r.status}`);
+  const m = (await r.json()).data?.Media;
+  if (!m) return null;
+  const staff = m.staff?.edges || [];
+  const autores = staff.filter(e => /story|original/i.test(e.role || '')).map(e => e.node?.name?.full).filter(Boolean);
+  const artistas = staff.filter(e => /art/i.test(e.role || '') && !/story/i.test(e.role || '')).map(e => e.node?.name?.full).filter(Boolean);
+  return {
+    sinopse: '',
+    generos: (m.genres || []).map(g => GENEROS_ANILIST_PT[g]).filter(Boolean),
+    temporadas: [],
+    elenco: (m.characters?.edges || []).map(e => ({nome: e.node?.name?.full || '', personagem: '', foto: e.node?.image?.large || ''})).filter(c => c.nome),
+    direcao: autores, rotuloDirecao: 'Autor',
+    estudio: artistas.length ? `Arte: ${artistas.join(', ')}` : '',
+    onde: [], classificacao: '',
+    pais: m.countryOfOrigin ? nomePais(m.countryOfOrigin) : '', idioma: ''
+  };
+}
+
+async function buscarExtraLeitura(i){
+  let base = null;
+  try { base = await buscarExtraMangaDex(i); } catch {}
+  let extra = null;
+  try { extra = await buscarExtraAniList(i); } catch {}
+  if (!base && !extra) return null;
+  if (!base) return extra;
+  if (!extra) return base;
+  return {
+    ...extra, ...base,
+    sinopse: base.sinopse || '',
+    generos: base.generos?.length ? base.generos : extra.generos,
+    elenco: extra.elenco,
+    direcao: base.direcao?.length ? base.direcao : extra.direcao,
+    estudio: base.estudio || extra.estudio,
+    pais: extra.pais, idioma: base.idioma
+  };
+}
+
 async function buscarExtraLivro(i){
-  const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&langRestrict=pt&maxResults=3`);
-  const v = (r.items || []).map(x => x.volumeInfo).find(v => (v.language || '').startsWith('pt')) || null;
-  if (!v) return null;
+  let v = null;
+  try {
+    const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&langRestrict=pt&maxResults=3`);
+    v = (r.items || []).map(x => x.volumeInfo).find(v => (v.language || '').startsWith('pt')) || null;
+  } catch {}
+  if (!v) {
+    const ol = await getJSON(`https://openlibrary.org/search.json?title=${encodeURIComponent(i.t)}&limit=3&fields=title,author_name,publisher,language,subject`);
+    const doc = (ol.docs || [])[0];
+    if (!doc) return null;
+    return {
+      sinopse: '', generos: [], temporadas: [], elenco: [],
+      direcao: doc.author_name || [], rotuloDirecao: 'Autor',
+      estudio: (doc.publisher || [])[0] || '', onde: [], classificacao: '',
+      pais: '', idioma: (doc.language || []).includes('por') ? 'português' : ''
+    };
+  }
   return {
     sinopse: v.description || '', generos: v.categories || [],
     temporadas: [], elenco: [], direcao: v.authors || [], rotuloDirecao: 'Autor',
@@ -1790,8 +1850,8 @@ function htmlDetalheExtra(d){
   if (d.pais) fatos.push(['País', d.pais]);
   if (d.idioma) fatos.push(['Idioma original', d.idioma]);
   if (fatos.length) sec.push(`<div class="det-extra-sec"><div class="det-fatos">${fatos.map(([k, v]) => `<div class="det-fato"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`);
-  if (d.temporadas?.length) sec.push(`<div class="det-extra-sec"><h4>Temporadas</h4><div class="det-temps">${d.temporadas.map(t => `<div class="det-temp"><b>${esc(t.nome)}</b><span>${t.eps} episódio${t.eps === 1 ? '' : 's'}${t.ano ? ` · ${esc(t.ano)}` : ''}</span></div>`).join('')}</div></div>`);
   if (d.elenco?.length) sec.push(`<div class="det-extra-sec"><h4>Elenco</h4><div class="det-elenco">${d.elenco.map(c => `<div class="det-ator">${c.foto ? `<img src="${esc(c.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="det-ator-ph"></span>'}<b>${esc(c.nome)}</b>${c.personagem ? `<small>${esc(c.personagem)}</small>` : ''}</div>`).join('')}</div></div>`);
+  if (d.temporadas?.length) sec.push(`<div class="det-extra-sec"><h4>Temporadas</h4><div class="det-temps">${d.temporadas.map(t => `<div class="det-temp"><b>${esc(t.nome)}</b><span>${t.eps} episódio${t.eps === 1 ? '' : 's'}${t.ano ? ` · ${esc(t.ano)}` : ''}</span></div>`).join('')}</div></div>`);
   if (d.onde?.length) sec.push(`<div class="det-extra-sec"><h4>Onde assistir</h4><div class="det-onde">${d.onde.map(o => `<span class="det-prov">${o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${esc(o.nome)}</span>`).join('')}</div></div>`);
   return sec.length ? `<div class="det-extra">${sec.join('')}</div>` : '';
 }
@@ -1803,16 +1863,18 @@ async function carregarDetalheExtra(i){
   let cache = {};
   try { cache = JSON.parse(localStorage.getItem(DET_EXTRA_KEY) || '{}'); } catch {}
   const guardado = cache[chaveCache];
-  if (guardado && Date.now() - guardado.t < 30 * 24 * 3600 * 1000) {
+  if (guardado && guardado.d && Date.now() - guardado.t < 7 * 24 * 3600 * 1000) {
     box.innerHTML = htmlDetalheExtra(guardado.d);
     return;
   }
   try {
     const d = i.c === 'audiovisual' ? await buscarExtraTMDB(i)
-      : ehMangaTipo(tipoOf(i)) ? await buscarExtraMangaDex(i)
+      : ehMangaTipo(tipoOf(i)) ? await buscarExtraLeitura(i)
       : await buscarExtraLivro(i);
-    cache[chaveCache] = {t: Date.now(), d};
-    try { localStorage.setItem(DET_EXTRA_KEY, JSON.stringify(cache)); } catch {}
+    if (d && (d.sinopse || d.generos?.length || d.elenco?.length || d.direcao?.length)) {
+      cache[chaveCache] = {t: Date.now(), d};
+      try { localStorage.setItem(DET_EXTRA_KEY, JSON.stringify(cache)); } catch {}
+    }
     const atual = document.getElementById('det-extra');
     if (atual) atual.innerHTML = htmlDetalheExtra(d);
   } catch {}
