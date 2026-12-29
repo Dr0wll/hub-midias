@@ -2304,7 +2304,8 @@ function iconeClassInd(valor){
 function htmlDetalheExtra(d, item){
   if (!d) return '';
   const sec = [];
-  if (d.sinopse) sec.push(`<div class="det-extra-sec"><h4>Sinopse</h4><p class="det-sinopse">${esc(d.sinopse)}</p></div>`);
+  const sin = d.sinopse ? (typeof limparHtmlLivro === 'function' ? limparHtmlLivro(d.sinopse) : d.sinopse) : '';
+  if (sin) sec.push(`<div class="det-extra-sec"><h4>Sinopse</h4><p class="det-sinopse">${esc(sin)}</p></div>`);
   const fatos = [];
   if (d.generos?.length) fatos.push(['Gêneros', d.generos.map(g => `<button type="button" class="det-chip-link" data-filtro-extra="genero|${esc(g)}" title="Filtrar por ${esc(g)}">${esc(g)}</button>`).join(' '), true]);
   if (d.direcao?.length) fatos.push([d.rotuloDirecao || 'Direção', d.direcao.map(g => `<button type="button" class="det-chip-link" data-filtro-extra="dev|${esc(g)}" title="Filtrar por ${esc(g)}">${esc(g)}</button>`).join(' '), true]);

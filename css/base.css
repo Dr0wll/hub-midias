@@ -1196,7 +1196,7 @@ dialog#modal .det{position:relative;z-index:2}
 }
 .det-sinopse{
   margin:0;font-size:.93rem;line-height:1.68;color:var(--ink-2);
-  max-width:min(74ch,100%);overflow-wrap:anywhere;
+  max-width:min(74ch,100%);overflow-wrap:anywhere;white-space:pre-line;
 }
 .det-fatos{
   display:grid;grid-template-columns:repeat(auto-fit,minmax(164px,1fr));

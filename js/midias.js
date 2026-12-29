@@ -493,18 +493,62 @@ function extrairISBN(raw){
   if (/^(?:97[89]\d{10}|\d{9}[\dX])$/.test(limpo)) return limpo;
   return '';
 }
-function limparHtmlLivro(html){
-  if (!html) return '';
-  const ent = {amp:'&', lt:'<', gt:'>', quot:'"', apos:"'", nbsp:' ', mdash:'—', ndash:'–', hellip:'…', lsquo:'‘', rsquo:'’', ldquo:'“', rdquo:'”'};
-  return String(html)
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(?:p|div|li|h[1-6])>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
+const ENTIDADES_HTML_LIVRO = {
+  amp:'&', lt:'<', gt:'>', quot:'"', apos:"'", nbsp:' ',
+  mdash:'—', ndash:'–', hellip:'…', lsquo:'‘', rsquo:'’', ldquo:'“', rdquo:'”',
+  laquo:'«', raquo:'»', copy:'©', reg:'®', trade:'™', bull:'•', deg:'°', sect:'§',
+  ordf:'ª', ordm:'º', iquest:'¿', iexcl:'¡',
+  aacute:'á', Aacute:'Á', agrave:'à', Agrave:'À', acirc:'â', Acirc:'Â', atilde:'ã', Atilde:'Ã', auml:'ä', Auml:'Ä',
+  eacute:'é', Eacute:'É', egrave:'è', Egrave:'È', ecirc:'ê', Ecirc:'Ê', euml:'ë', Euml:'Ë',
+  iacute:'í', Iacute:'Í', igrave:'ì', Igrave:'Ì', icirc:'î', Icirc:'Î', iuml:'ï', Iuml:'Ï',
+  oacute:'ó', Oacute:'Ó', ograve:'ò', Ograve:'Ò', ocirc:'ô', Ocirc:'Ô', otilde:'õ', Otilde:'Õ', ouml:'ö', Ouml:'Ö',
+  uacute:'ú', Uacute:'Ú', ugrave:'ù', Ugrave:'Ù', ucirc:'û', Ucirc:'Û', uuml:'ü', Uuml:'Ü',
+  ccedil:'ç', Ccedil:'Ç', ntilde:'ñ', Ntilde:'Ñ'
+};
+let _decodificadorTA = null, _decodificadorTAOk = null;
+function decodificarEntidadesHTML(str){
+  if (!str) return '';
+  let s = String(str);
+  if (_decodificadorTAOk === null) {
+    try {
+      if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+        const ta = document.createElement('textarea');
+        ta.innerHTML = '&eacute;';
+        _decodificadorTAOk = ta.value === 'é';
+        if (_decodificadorTAOk) _decodificadorTA = ta;
+      } else {
+        _decodificadorTAOk = false;
+      }
+    } catch {
+      _decodificadorTAOk = false;
+    }
+  }
+  if (_decodificadorTAOk && _decodificadorTA) {
+    _decodificadorTA.innerHTML = s;
+    s = _decodificadorTA.value;
+  }
+  return s
     .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c > 0 && c < 1114112 ? String.fromCodePoint(c) : ''; })
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => { const c = parseInt(h, 16); return c > 0 && c < 1114112 ? String.fromCodePoint(c) : ''; })
-    .replace(/&([a-z]+);/gi, (m, k) => ent[k.toLowerCase()] ?? m)
+    .replace(/&([a-zA-Z]+);/g, (m, k) => ENTIDADES_HTML_LIVRO[k] ?? ENTIDADES_HTML_LIVRO[k.toLowerCase()] ?? m);
+}
+function limparHtmlLivro(html){
+  if (!html) return '';
+  let s = String(html);
+  for (let i = 0; i < 2; i++) {
+    const dec = decodificarEntidadesHTML(s);
+    if (dec === s) break;
+    s = dec;
+  }
+  s = s
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|h[1-6]|blockquote)>/gi, '\n\n')
+    .replace(/<[^>]+>/g, '');
+  s = decodificarEntidadesHTML(s);
+  return s
     .replace(/[ \t\f\v]+/g, ' ')
-    .replace(/\n[ \t]+/g, '\n')
+    .replace(/ *\n */g, '\n')
+    .replace(/^(?:--+|___+)\s*$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
