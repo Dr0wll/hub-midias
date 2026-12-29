@@ -1972,9 +1972,7 @@ function renderConquistas(){
     }
     const resto = Math.max(0, ent.done - previewImgs.length);
     const platBadge = plat ? `<span class="conq-row-plat-inline" title="${eh100 ? 'Platinado (100%)' : 'Platinado (troféu de Platina)'}" aria-label="Platinado">${platinaSVG(17)}</span>` : '';
-    const iconsHtml = (previewImgs.length || resto > 0)
-      ? `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`
-      : '';
+    const iconsHtml = `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`;
     const semListaTit = ehPsn ? 'Clique para carregar os troféus da PlayStation' : 'Clique para carregar a lista de conquistas da Steam';
     const steamBannerId = steamAppIdDe(appId, jogo);
     return `<article class="conq-row${plat ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}"${steamBannerId ? ` data-steam-banner="${esc(steamBannerId)}"` : ''}>
