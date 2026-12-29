@@ -3053,3 +3053,18 @@ dialog#novo .det-acts-sec{padding:10px 12px}
 /* ClassInd: numero sempre legivel (branco nas cores escuras, preto no amarelo) */
 .det-fato .classind{color:#fff}
 .det-fato .classind-12{color:#1a1a1a}
+
+/* ClassInd nos tons da imagem de referencia, branco real em todos */
+.classind{width:34px;height:34px;border-radius:6px;font-size:1.05rem;box-shadow:none}
+.det-fato .classind{color:#fff}
+.classind-l{background:#2e9e4f}
+.classind-10{background:#1b7fc1}
+.classind-12{background:#f9c80e}
+.det-fato .classind-12{color:#fff}
+.classind-14{background:#f26522}
+.classind-16{background:#ed1c24}
+.classind-18{background:#000}
+
+/* Genero/dev/estudio clicaveis para filtrar */
+.det-chip-link{background:rgba(255,255,255,.08);border:0;border-radius:999px;color:var(--ink);font:inherit;font-size:.82rem;font-weight:600;padding:3px 10px;margin:0 2px 4px 0;cursor:pointer}
+.det-chip-link:hover{background:rgba(255,255,255,.16)}

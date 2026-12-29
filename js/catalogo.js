@@ -495,7 +495,7 @@ function renderGrid(){
   }
   // Grade em lotes de 50: so os primeiros entram no DOM; ao chegar perto
   // do fim (sentinela com margem), o proximo lote e anexado. Vale PC e celular.
-  const assinatura = [st.cat, st.grp, st.tipo, st.q, st.tag, st.onde, st.notaFiltro, st.ord, st.dir].join('|');
+  const assinatura = [st.cat, st.grp, st.tipo, st.q, st.tag, st.onde, st.notaFiltro, st.extra, st.ord, st.dir].join('|');
   if (assinatura !== gradeAssinatura) { gradeAssinatura = assinatura; gradeMostrados = 0; }
   gradeItens = L;
   gradeMostrados = Math.min(Math.max(gradeMostrados, GRADE_LOTE), L.length);
@@ -668,7 +668,7 @@ function renderControles(){
   const noAguardo = st.grp === 'No aguardo';
   ad.hidden = !noAguardo;
   ad.disabled = !noAguardo;
-  document.getElementById('limparFiltros').disabled = !(st.grp !== 'todos' || st.tipo !== 'todos' || st.q || st.tag || st.onde || st.notaFiltro || st.ord !== 'titulo' || st.dir !== 'asc');
+  document.getElementById('limparFiltros').disabled = !(st.grp !== 'todos' || st.tipo !== 'todos' || st.q || st.tag || st.onde || st.notaFiltro || st.extra || st.ord !== 'titulo' || st.dir !== 'asc');
   requestAnimationFrame(atualizarIndicadores);
 }
 
@@ -1708,7 +1708,7 @@ function abrirDetalhesDlg(key){
 
 
 /* ---------- detalhe extra (audiovisual/leitura), tudo em pt-BR ---------- */
-const DET_EXTRA_KEY = 'trove-det-extra-v1';
+const DET_EXTRA_KEY = 'trove-det-extra-v2';
 const nomePais = c => { try { return new Intl.DisplayNames(['pt-BR'], {type:'region'}).of(c); } catch { return c; } };
 const nomeIdioma = c => { try { return new Intl.DisplayNames(['pt-BR'], {type:'language'}).of(c); } catch { return c; } };
 const GENEROS_MANGA_PT = {Action:'Ação',Adventure:'Aventura',Comedy:'Comédia',Drama:'Drama',Fantasy:'Fantasia',Horror:'Terror',Mystery:'Mistério',Romance:'Romance','Sci-Fi':'Ficção científica','Slice of Life':'Cotidiano',Sports:'Esporte',Supernatural:'Sobrenatural',Thriller:'Suspense',Psychological:'Psicológico',Historical:'Histórico','Martial Arts':'Artes marciais',Mecha:'Mecha',Music:'Música',School:'Escolar',Shounen:'Shounen',Shoujo:'Shoujo',Seinen:'Seinen',Josei:'Josei',Isekai:'Isekai',Reincarnation:'Reencarnação','Time Travel':'Viagem no tempo',Vampires:'Vampiros',Zombies:'Zumbis',Demons:'Demônios',Magic:'Magia',Monsters:'Monstros',Ninja:'Ninja',Samurai:'Samurai',Superhero:'Super-herói',Survival:'Sobrevivência',War:'Guerra',Crime:'Crime',Cooking:'Culinária',Medical:'Medicina',Philosophical:'Filosófico',Gore:'Gore',Mafia:'Máfia',Office:'Escritório',VideoGames:'Videogames','Virtual Reality':'Realidade virtual',Wuxia:'Wuxia',Xianxia:'Xianxia',Delinquents:'Delinquentes',Gyaru:'Gyaru',Harem:'Harém','Reverse Harem':'Harém reverso',Incest:'Incesto',Loli:'Loli',Shota:'Shota',Doujinshi:'Doujinshi',Oneshot:'One-shot','Long Strip':'Tira longa','Full Color':'Colorido','Web Comic':'Webcomic','Award Winning':'Premiado','Official Colored':'Colorido oficial',Fan:'Fã'};
@@ -1844,7 +1844,7 @@ const PAIS_NUM_PT = {840:'Estados Unidos',392:'Japão',826:'Reino Unido',250:'Fr
 
 async function buscarExtraJogo(i){
   if (typeof chaves !== 'undefined' && chaves.igdbId && chaves.igdbTok && typeof igdbQuery === 'function') {
-    const campos = 'fields name,genres.name,platforms.name,involved_companies.developer,involved_companies.publisher,involved_companies.company.name,involved_companies.company.country,age_ratings.category,age_ratings.rating,age_ratings.organization.name,age_ratings.rating_category.rating,language_supports.language.name;';
+    const campos = 'fields name,genres.name,platforms.name,involved_companies.developer,involved_companies.publisher,involved_companies.company.name,involved_companies.company.country,age_ratings.category,age_ratings.rating,age_ratings.organization.name,age_ratings.rating_category.rating,language_supports.language.name,language_supports.language_support_type.name;';
     let lista = null;
     if (i.g != null) lista = await igdbQuery(`${campos} where id = ${i.g};`);
     if (!lista?.length) lista = await igdbQuery(`search "${String(i.t || '').replace(/["\\]/g, '')}"; ${campos} limit 5;`);
@@ -1856,7 +1856,13 @@ async function buscarExtraJogo(i){
       const paisNum = empresas.find(e => e.developer && e.company?.country)?.company?.country;
       const classInd = (d.age_ratings || []).find(a => a.category === 6 || /class/i.test(a.organization?.name || ''));
       const notaClass = classInd ? ({28:'L',29:'10',30:'12',31:'14',32:'16',33:'18'}[classInd.rating] || String(classInd.rating_category?.rating || '').replace(/\D/g, '') || (/\bl\b/i.test(classInd.rating_category?.rating || '') ? 'L' : '')) : '';
-      const idiomas = [...new Set((d.language_supports || []).map(l => l.language?.name).filter(Boolean))];
+      const sup = d.language_supports || [];
+      const temSup = (nomes, tipo) => sup.some(l => nomes.includes(l.language?.name) && new RegExp(tipo, 'i').test(l.language_support_type?.name || ''));
+      const idiomasJogo = {
+        pt: {audio: temSup(['Portuguese (Brazil)', 'Portuguese (Portugal)', 'Portuguese'], 'audio'), legenda: temSup(['Portuguese (Brazil)', 'Portuguese (Portugal)', 'Portuguese'], 'subtitle')},
+        en: {audio: temSup(['English'], 'audio'), legenda: temSup(['English'], 'subtitle')},
+        outros: [...new Set(sup.map(l => l.language?.name).filter(Boolean))]
+      };
       return {
         sinopse: '',
         generos: (d.genres || []).map(g => GENEROS_JOGO_PT[g.name] || g.name),
@@ -1867,8 +1873,7 @@ async function buscarExtraJogo(i){
         rotuloOnde: 'Disponível em',
         classificacao: notaClass,
         pais: paisNum ? (PAIS_NUM_PT[paisNum] || '') : '',
-        idioma: idiomas.length ? idiomas.slice(0, 6).join(', ') : '',
-        rotuloIdioma: 'Idiomas'
+        idioma: '', idiomasJogo
       };
     }
   }
@@ -1903,18 +1908,48 @@ function htmlDetalheExtra(d){
   const sec = [];
   if (d.sinopse) sec.push(`<div class="det-extra-sec"><h4>Sinopse</h4><p class="det-sinopse">${esc(d.sinopse)}</p></div>`);
   const fatos = [];
-  if (d.generos?.length) fatos.push(['Gêneros', d.generos.join(', ')]);
-  if (d.direcao?.length) fatos.push([d.rotuloDirecao || 'Direção', d.direcao.join(', ')]);
-  if (d.estudio) fatos.push(['Estúdio', d.estudio]);
+  if (d.generos?.length) fatos.push(['Gêneros', d.generos.map(g => `<button type="button" class="det-chip-link" data-filtro-extra="genero|${esc(g)}" title="Filtrar por ${esc(g)}">${esc(g)}</button>`).join(' '), true]);
+  if (d.direcao?.length) fatos.push([d.rotuloDirecao || 'Direção', d.direcao.map(g => `<button type="button" class="det-chip-link" data-filtro-extra="dev|${esc(g)}" title="Filtrar por ${esc(g)}">${esc(g)}</button>`).join(' '), true]);
+  if (d.estudio) fatos.push(['Estúdio', d.estudio.replace(/^(Editora|Arte): /, '').split(', ').map(g => `<button type="button" class="det-chip-link" data-filtro-extra="estudio|${esc(g)}" title="Filtrar por ${esc(g)}">${esc(g)}</button>`).join(' '), true]);
   if (d.classificacao) fatos.push(['Classificação', iconeClassInd(d.classificacao), true]);
   if (d.pais) fatos.push(['País', d.pais]);
   if (d.idioma) fatos.push([d.rotuloIdioma || 'Idioma original', d.idioma]);
   if (fatos.length) sec.push(`<div class="det-extra-sec"><div class="det-fatos">${fatos.map(([k, v, html]) => `<div class="det-fato"><span>${esc(k)}</span><b>${html ? v : esc(v)}</b></div>`).join('')}</div></div>`);
   if (d.elenco?.length) sec.push(`<div class="det-extra-sec"><h4>Elenco</h4><div class="det-elenco">${d.elenco.map(c => `<div class="det-ator">${c.foto ? `<img src="${esc(c.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="det-ator-ph"></span>'}<b>${esc(c.nome)}</b>${c.personagem ? `<small>${esc(c.personagem)}</small>` : ''}</div>`).join('')}</div></div>`);
   if (d.temporadas?.length) sec.push(`<div class="det-extra-sec"><h4>Temporadas</h4><div class="det-temps">${d.temporadas.map(t => `<div class="det-temp"><b>${esc(t.nome)}</b><span>${t.eps} episódio${t.eps === 1 ? '' : 's'}${t.ano ? ` · ${esc(t.ano)}` : ''}</span></div>`).join('')}</div></div>`);
+  if (d.idiomasJogo) {
+    const linha = (nome, v) => `<div class="det-temp"><b>${nome}</b><span>Áudio ${v.audio ? '✓' : '✕'} · Legenda ${v.legenda ? '✓' : '✕'}</span></div>`;
+    const semPtEn = !d.idiomasJogo.pt.audio && !d.idiomasJogo.pt.legenda && !d.idiomasJogo.en.audio && !d.idiomasJogo.en.legenda;
+    sec.push(`<div class="det-extra-sec"><h4>Idiomas</h4><div class="det-temps">${linha('Português', d.idiomasJogo.pt)}${linha('Inglês', d.idiomasJogo.en)}${semPtEn && d.idiomasJogo.outros.length ? `<div class="det-temp"><b>Disponíveis</b><span>${esc(d.idiomasJogo.outros.join(', '))}</span></div>` : ''}</div></div>`);
+  }
   if (d.onde?.length) sec.push(`<div class="det-extra-sec"><h4>${esc(d.rotuloOnde || 'Onde assistir')}</h4><div class="det-onde">${d.onde.map(o => `<span class="det-prov">${o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${esc(o.nome)}</span>`).join('')}</div></div>`);
   return sec.length ? `<div class="det-extra">${sec.join('')}</div>` : '';
 }
+
+function persistirExtra(i, d){
+  if (!d || typeof edicoes === 'undefined') return;
+  const generosExtra = d.generos || [];
+  const devExtra = d.direcao || [];
+  const estudioExtra = d.estudio ? d.estudio.replace(/^(Editora|Arte): /, '').split(', ').filter(Boolean) : [];
+  const atual = edicoes[i.key] || {};
+  if (JSON.stringify([atual.generosExtra, atual.devExtra, atual.estudioExtra]) === JSON.stringify([generosExtra, devExtra, estudioExtra])) return;
+  edicoes[i.key] = {...atual, generosExtra, devExtra, estudioExtra};
+  gravarEdicoes();
+  recarregarItens();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('[data-filtro-extra]');
+  if (!b) return;
+  st.extra = b.dataset.filtroExtra;
+  st.grp = 'todos'; st.tipo = 'todos'; st.q = ''; st.tag = ''; st.onde = ''; st.notaFiltro = '';
+  const inp = document.getElementById('busca');
+  if (inp) inp.value = '';
+  document.getElementById('modal')?.close?.();
+  render();
+  const [campo, ...resto] = st.extra.split('|');
+  toast(`Filtrando por ${{genero:'gênero', dev:'desenvolvedora/autor', estudio:'estúdio/editora'}[campo] || campo}: ${resto.join('|')}`);
+});
 
 async function carregarDetalheExtra(i){
   const box = document.getElementById('det-extra');
@@ -1925,6 +1960,7 @@ async function carregarDetalheExtra(i){
   const guardado = cache[chaveCache];
   if (guardado && guardado.d && Date.now() - guardado.t < 7 * 24 * 3600 * 1000) {
     box.innerHTML = htmlDetalheExtra(guardado.d);
+    persistirExtra(i, guardado.d);
     return;
   }
   try {
@@ -1938,6 +1974,7 @@ async function carregarDetalheExtra(i){
     }
     const atual = document.getElementById('det-extra');
     if (atual) atual.innerHTML = htmlDetalheExtra(d);
+    persistirExtra(i, d);
   } catch {}
 }
 
@@ -2181,8 +2218,8 @@ function preencherSheet(key){
       <div class="det-below">
         <div id="det-capas" class="capa-picker" hidden></div>
         <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
-        <div id="det-extra"></div>
         ${splitHtml}
+        <div id="det-extra"></div>
       </div>
     </div>`;
   const heroBox = sheet.querySelector('.det-hero');

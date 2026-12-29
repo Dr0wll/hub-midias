@@ -128,7 +128,7 @@ function recarregarItens(){
 }
 function gravarEdicoes(){ gravarJSON(EDICOES_KEY, edicoes); }
 recarregarItens();
-const st = {cat:'jogo', grp:'todos', tipo:'todos', q:'', ord:'titulo', dir:'asc', tag:'', onde:'', ondeExact:false, notaFiltro:'', sel:false, selecionados:new Set()};
+const st = {cat:'jogo', grp:'todos', tipo:'todos', q:'', ord:'titulo', dir:'asc', tag:'', onde:'', ondeExact:false, notaFiltro:'', extra:'', sel:false, selecionados:new Set()};
 const STATUS_POR_CAT = {
   jogo: ['Na fila','Jogando','Pausado','Jogado','Zerado','Platinado','No aguardo','Abandonado'],
   audiovisual: ['Na fila','Assistindo','Pausado','Assistido','No aguardo','Abandonado'],
@@ -142,7 +142,7 @@ const FILTROS_POR_CAT = {
 };
 const VISTAS_KEY = 'hub-midias-vistas-v1';
 const PREFS_KEY = 'hub-midias-prefs-v1';
-const FILTRO_PADRAO = {grp:'todos', tipo:'todos', ord:'titulo', dir:'asc', q:'', tag:'', onde:'', ondeExact:false, notaFiltro:''};
+const FILTRO_PADRAO = {grp:'todos', tipo:'todos', ord:'titulo', dir:'asc', q:'', tag:'', onde:'', ondeExact:false, notaFiltro:'', extra:''};
 const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','prioridade','adicao'];
 const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
 let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, ...lerJSON(PREFS_KEY, {})};
@@ -452,6 +452,12 @@ function interpretarNotaFiltro(raw){
   return {tipo:'txt', q:s};
 }
 const casaBusca = i => {
+  if (st.extra) {
+    const [campo, ...resto] = st.extra.split('|');
+    const valor = resto.join('|');
+    const lista = campo === 'genero' ? (i.generosExtra || []) : campo === 'dev' ? (i.devExtra || []) : (i.estudioExtra || []);
+    return lista.some(v => normBusca(v) === normBusca(valor));
+  }
   if (st.tag) return (i.tags || []).some(t => casaTexto(t, st.tag));
   if (st.onde) {
     if (st.onde === '__sem__') return !i.onde || !String(i.onde).trim();
