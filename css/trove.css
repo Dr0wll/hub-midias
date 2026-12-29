@@ -201,3 +201,11 @@ h1,h2,.sheet h2,.det-title-row h2,.det-stage-info h2,.duelo-champ h3,.cover .ini
   .toolbar #tipoBar{order:6;flex:1 1 100%}
   .toolbar #filtrosTog{display:none}
 }
+
+/* detalhe web mais largo, informacoes com respiro */
+@media (min-width:761px){
+  dialog#modal{width:min(940px,94vw)}
+  .det{padding:0 34px 40px}
+  .det-fatos{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+  .det-split{gap:14px}
+}
