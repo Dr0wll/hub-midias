@@ -209,3 +209,11 @@ h1,h2,.sheet h2,.det-title-row h2,.det-stage-info h2,.duelo-champ h3,.cover .ini
   .det-fatos{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
   .det-split{gap:14px}
 }
+
+/* detalhe web aproveitando o espaco */
+@media (min-width:761px){
+  dialog#modal{width:min(1180px,96vw)}
+  .det-fatos{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .det-fato-largo{display:flex;align-items:center;gap:28px}
+  .det-fato-largo span{flex:none}
+}
