@@ -1838,6 +1838,66 @@ async function buscarExtraLivro(i){
   };
 }
 
+
+const GENEROS_JOGO_PT = {'Role-playing (RPG)':'RPG',Adventure:'Aventura',Action:'Ação',Shooter:'Tiro',Platform:'Plataforma',Puzzle:'Quebra-cabeça',Racing:'Corrida',Sport:'Esporte',Strategy:'Estratégia',Simulator:'Simulação',Indie:'Indie',Arcade:'Arcade',Fighting:'Luta','Real Time Strategy (RTS)':'Estratégia em tempo real','Turn-based strategy (TBS)':'Estratégia por turnos',Tactical:'Tático',"Hack and slash/Beat 'em up":"Hack and slash",'Point-and-click':'Point-and-click',Music:'Música',Pinball:'Pinball','Quiz/Trivia':'Quiz','Card & Board Game':'Cartas e tabuleiro',MOBA:'MOBA','Visual Novel':'Visual novel'};
+const PAIS_NUM_PT = {840:'Estados Unidos',392:'Japão',826:'Reino Unido',250:'França',276:'Alemanha',124:'Canadá',410:'Coreia do Sul',156:'China',36:'Austrália',724:'Espanha',380:'Itália',528:'Países Baixos',752:'Suécia',246:'Finlândia',578:'Noruega',208:'Dinamarca',616:'Polônia',203:'Tchéquia',804:'Ucrânia',643:'Rússia',76:'Brasil',484:'México',32:'Argentina',554:'Nova Zelândia',372:'Irlanda',56:'Bélgica',756:'Suíça',40:'Áustria',620:'Portugal',792:'Turquia',356:'Índia',702:'Singapura',344:'Hong Kong',158:'Taiwan'};
+
+async function buscarExtraJogo(i){
+  if (typeof chaves !== 'undefined' && chaves.igdbId && chaves.igdbTok && typeof igdbQuery === 'function') {
+    const campos = 'fields name,genres.name,platforms.name,involved_companies.developer,involved_companies.publisher,involved_companies.company.name,involved_companies.company.country,age_ratings.category,age_ratings.rating,age_ratings.organization.name,age_ratings.rating_category.rating,language_supports.language.name;';
+    let lista = null;
+    if (i.g != null) lista = await igdbQuery(`${campos} where id = ${i.g};`);
+    if (!lista?.length) lista = await igdbQuery(`search "${String(i.t || '').replace(/["\\]/g, '')}"; ${campos} limit 5;`);
+    const d = (lista || [])[0];
+    if (d) {
+      const empresas = d.involved_companies || [];
+      const devs = empresas.filter(e => e.developer).map(e => e.company?.name).filter(Boolean);
+      const pubs = empresas.filter(e => e.publisher).map(e => e.company?.name).filter(Boolean);
+      const paisNum = empresas.find(e => e.developer && e.company?.country)?.company?.country;
+      const classInd = (d.age_ratings || []).find(a => a.category === 6 || /class/i.test(a.organization?.name || ''));
+      const notaClass = classInd ? ({28:'L',29:'10',30:'12',31:'14',32:'16',33:'18'}[classInd.rating] || String(classInd.rating_category?.rating || '').replace(/\D/g, '') || (/\bl\b/i.test(classInd.rating_category?.rating || '') ? 'L' : '')) : '';
+      const idiomas = [...new Set((d.language_supports || []).map(l => l.language?.name).filter(Boolean))];
+      return {
+        sinopse: '',
+        generos: (d.genres || []).map(g => GENEROS_JOGO_PT[g.name] || g.name),
+        temporadas: [], elenco: [],
+        direcao: devs, rotuloDirecao: 'Desenvolvedora',
+        estudio: pubs.length ? `Editora: ${pubs.join(', ')}` : '',
+        onde: (d.platforms || []).map(pl => ({nome: pl.name, logo: ''})),
+        rotuloOnde: 'Disponível em',
+        classificacao: notaClass,
+        pais: paisNum ? (PAIS_NUM_PT[paisNum] || '') : '',
+        idioma: idiomas.length ? idiomas.slice(0, 6).join(', ') : '',
+        rotuloIdioma: 'Idiomas'
+      };
+    }
+  }
+  if (typeof chaves !== 'undefined' && chaves.rawg) {
+    const r = await getJSON(`https://api.rawg.io/api/games?key=${encodeURIComponent(chaves.rawg)}&search=${encodeURIComponent(i.t)}&page_size=1`);
+    const top = r.results?.[0];
+    if (!top) return null;
+    const d = await getJSON(`https://api.rawg.io/api/games/${top.id}?key=${encodeURIComponent(chaves.rawg)}`);
+    return {
+      sinopse: '',
+      generos: (d.genres || []).map(g => GENEROS_JOGO_PT[g.name] || g.name),
+      temporadas: [], elenco: [],
+      direcao: (d.developers || []).map(x => x.name), rotuloDirecao: 'Desenvolvedora',
+      estudio: (d.publishers || []).length ? `Editora: ${d.publishers.map(x => x.name).join(', ')}` : '',
+      onde: (d.platforms || []).map(x => ({nome: x.platform?.name, logo: ''})).filter(x => x.nome),
+      rotuloOnde: 'Disponível em',
+      classificacao: '', pais: '', idioma: ''
+    };
+  }
+  return null;
+}
+
+function iconeClassInd(valor){
+  const v = String(valor || '').trim().toLowerCase();
+  const nota = v === 'l' || v.startsWith('livre') ? 'L' : (v.match(/\d+/) || [])[0];
+  if (!['L','10','12','14','16','18'].includes(nota)) return esc(valor);
+  return `<span class="classind classind-${nota.toLowerCase()}" title="Classificação indicativa: ${nota === 'L' ? 'Livre' : nota + ' anos'}">${nota}</span>`;
+}
+
 function htmlDetalheExtra(d){
   if (!d) return '';
   const sec = [];
@@ -1846,19 +1906,19 @@ function htmlDetalheExtra(d){
   if (d.generos?.length) fatos.push(['Gêneros', d.generos.join(', ')]);
   if (d.direcao?.length) fatos.push([d.rotuloDirecao || 'Direção', d.direcao.join(', ')]);
   if (d.estudio) fatos.push(['Estúdio', d.estudio]);
-  if (d.classificacao) fatos.push(['Classificação', d.classificacao]);
+  if (d.classificacao) fatos.push(['Classificação', iconeClassInd(d.classificacao), true]);
   if (d.pais) fatos.push(['País', d.pais]);
-  if (d.idioma) fatos.push(['Idioma original', d.idioma]);
-  if (fatos.length) sec.push(`<div class="det-extra-sec"><div class="det-fatos">${fatos.map(([k, v]) => `<div class="det-fato"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`);
+  if (d.idioma) fatos.push([d.rotuloIdioma || 'Idioma original', d.idioma]);
+  if (fatos.length) sec.push(`<div class="det-extra-sec"><div class="det-fatos">${fatos.map(([k, v, html]) => `<div class="det-fato"><span>${esc(k)}</span><b>${html ? v : esc(v)}</b></div>`).join('')}</div></div>`);
   if (d.elenco?.length) sec.push(`<div class="det-extra-sec"><h4>Elenco</h4><div class="det-elenco">${d.elenco.map(c => `<div class="det-ator">${c.foto ? `<img src="${esc(c.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="det-ator-ph"></span>'}<b>${esc(c.nome)}</b>${c.personagem ? `<small>${esc(c.personagem)}</small>` : ''}</div>`).join('')}</div></div>`);
   if (d.temporadas?.length) sec.push(`<div class="det-extra-sec"><h4>Temporadas</h4><div class="det-temps">${d.temporadas.map(t => `<div class="det-temp"><b>${esc(t.nome)}</b><span>${t.eps} episódio${t.eps === 1 ? '' : 's'}${t.ano ? ` · ${esc(t.ano)}` : ''}</span></div>`).join('')}</div></div>`);
-  if (d.onde?.length) sec.push(`<div class="det-extra-sec"><h4>Onde assistir</h4><div class="det-onde">${d.onde.map(o => `<span class="det-prov">${o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${esc(o.nome)}</span>`).join('')}</div></div>`);
+  if (d.onde?.length) sec.push(`<div class="det-extra-sec"><h4>${esc(d.rotuloOnde || 'Onde assistir')}</h4><div class="det-onde">${d.onde.map(o => `<span class="det-prov">${o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${esc(o.nome)}</span>`).join('')}</div></div>`);
   return sec.length ? `<div class="det-extra">${sec.join('')}</div>` : '';
 }
 
 async function carregarDetalheExtra(i){
   const box = document.getElementById('det-extra');
-  if (!box || i.c === 'jogo') return;
+  if (!box) return;
   const chaveCache = `${i.key}|${i.t}`;
   let cache = {};
   try { cache = JSON.parse(localStorage.getItem(DET_EXTRA_KEY) || '{}'); } catch {}
@@ -1868,10 +1928,11 @@ async function carregarDetalheExtra(i){
     return;
   }
   try {
-    const d = i.c === 'audiovisual' ? await buscarExtraTMDB(i)
+    const d = i.c === 'jogo' ? await buscarExtraJogo(i)
+      : i.c === 'audiovisual' ? await buscarExtraTMDB(i)
       : ehMangaTipo(tipoOf(i)) ? await buscarExtraLeitura(i)
       : await buscarExtraLivro(i);
-    if (d && (d.sinopse || d.generos?.length || d.elenco?.length || d.direcao?.length)) {
+    if (d && (d.sinopse || d.generos?.length || d.elenco?.length || d.direcao?.length || d.onde?.length)) {
       cache[chaveCache] = {t: Date.now(), d};
       try { localStorage.setItem(DET_EXTRA_KEY, JSON.stringify(cache)); } catch {}
     }
