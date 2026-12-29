@@ -31,6 +31,9 @@
   .marca{font-size:1.15rem;padding:0 2px}
   .marca img{width:32px;height:32px;border-radius:9px}
   .topbar .acoes{display:flex;align-items:center;gap:8px;width:100%}
+  .topbar .acoes:first-of-type{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center;
+  }
   .topbar .acoes:last-child{
     display:grid;grid-template-columns:repeat(3,1fr);gap:7px;
   }
@@ -118,7 +121,7 @@
   .toolbar .bar-top-right #conqAddBtn{flex:1 1 auto;min-height:36px;font-size:.8rem}
   .toolbar .bar-top-right #conqSyncBtn{flex:none;width:36px;height:36px;min-height:36px}
   .toolbar .mini-nome-tog{height:34px;flex:1 1 auto;justify-content:space-between}
-  .toolbar #dueloBtn,.toolbar #roletaBtn,.toolbar #modoListaBtn{width:34px;height:34px;min-height:34px}
+  .toolbar #dueloBtn{width:34px;height:34px;min-height:34px}
   .toolbar #tipoBar{
     order:6;width:100%;padding-top:10px;margin-top:2px;border-top:1px solid var(--edge);
   }
@@ -356,10 +359,6 @@
     border-radius:999px;padding:0 6px;gap:5px;
   }
   #catTools #dueloBtn::after{content:"Duelo";font-size:.76rem;font-weight:600}
-  #catTools #roletaBtn{grid-column:1/3;order:12;width:100%;height:40px;min-height:40px;border-radius:999px;padding:0 8px;gap:6px}
-  #catTools #roletaBtn::after{content:"Roleta";font-size:.76rem;font-weight:600}
-  #catTools #modoListaBtn{grid-column:3/5;order:13;width:100%;height:40px;min-height:40px;border-radius:999px;padding:0 8px;gap:6px}
-  #catTools #modoListaBtn::after{content:"Lista";font-size:.76rem;font-weight:600}
   #catTools>.csel:not(:has(>#statusSel)){grid-column:1/3;order:4}
   #catTools #ordemDir{grid-column:3/5;order:5;min-width:0}
   #catTools .tipo-bar{grid-column:1/-1;order:6;margin:0;padding:2px 0 0;border:0}
@@ -377,8 +376,6 @@
   #barra:not(.filtros-abertos) #catTools>.csel,
   #barra:not(.filtros-abertos) #catTools #toggleNomesWrap,
   #barra:not(.filtros-abertos) #catTools #dueloBtn,
-  #barra:not(.filtros-abertos) #catTools #roletaBtn,
-  #barra:not(.filtros-abertos) #catTools #modoListaBtn,
   #barra:not(.filtros-abertos) #catTools #ordemDir,
   #barra:not(.filtros-abertos) #catTools .tipo-bar,
   #barra:not(.filtros-abertos) #catTools #atualizarDatas,

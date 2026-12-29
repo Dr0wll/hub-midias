@@ -47,6 +47,7 @@ function iniciarExtrasMenu(){
       return;
     }
     if (cat === 'saude' || cat === 'concluidas' || cat === 'colecoes') {
+      if (cat === 'colecoes' && typeof colUI !== 'undefined' && colUI) colUI.ativaId = null;
       st.cat = cat;
       st.grp = 'todos';
       render();
@@ -75,7 +76,7 @@ function iniciarFiltrosRecolhiveis(){
   const barTopRight = barra.querySelector('.bar-top-right');
   const statusSel = document.getElementById('statusSel');
   const conqFiltroSel = document.getElementById('conqFiltroSel');
-  const extras = ['atualizarDatas','toggleNomesWrap','dueloBtn','roletaBtn','modoListaBtn']
+  const extras = ['atualizarDatas','toggleNomesWrap','dueloBtn']
     .map(id => document.getElementById(id)).filter(Boolean);
   if (barTop && barTopRight && statusSel && catTools) {
     const mq = window.matchMedia('(max-width:640px)');
@@ -123,6 +124,7 @@ function montarCategorias(){
     catsEl.addEventListener('click', e => {
       const b = e.target.closest('[data-cat]'); if (!b) return;
       if (['jogo','audiovisual','livro'].includes(b.dataset.cat)) ultimaCatCatalogo = b.dataset.cat;
+      if (b.dataset.cat === 'colecoes' && typeof colUI !== 'undefined' && colUI) colUI.ativaId = null;
       salvarVista();
       aplicarVistaCat(b.dataset.cat);
       render();
@@ -414,32 +416,6 @@ function card(i){
     </button>
   </article>`;
 }
-function cardLista(i){
-  const c = CATS[i.c], s2 = atual(i);
-  const capa = capaDe(i);
-  const cor = jaSaiu(i) ? '#f5c542' : (STATUS_COR[s2] || '#7b8190');
-  const ano = i.l ? i.l.slice(0, 4) : '';
-  const cntLanc = contagemRegressivaLanc(i);
-  const progTxt = fmtProg(i);
-  const info = [tipoOf(i), ano, i.onde || '', progTxt || '', cntLanc || ''].filter(Boolean).join(' · ');
-  const seqAlert = i.novaTemp ? '<span class="seq-alert-dot" title="Nova temporada/sequência"></span>' : '';
-  return `<article class="card card-row${st.selecionados.has(i.key) ? ' selecionado' : ''}${Number(i.n) === 10 ? ' nota-10' : ''}" data-swipe-key="${esc(i.key)}" style="--tint:${c.tint}">
-    <div class="swipe-bg swipe-bg-l" aria-hidden="true"><span>✓ Concluir</span></div>
-    <div class="swipe-bg swipe-bg-r" aria-hidden="true"><span>⋯ Opções</span></div>
-    <button class="open row-open" type="button" data-key="${esc(i.key)}" aria-label="Abrir ${esc(i.t)}">
-      <div class="row-thumb cover${capa ? ' has-img is-loading' : ''}">${capaHTML(capa, false, i)}<span class="ini" aria-hidden="true">${esc(i.t.charAt(0).toUpperCase())}</span></div>
-      <div class="row-main">
-        <div class="row-tit-line"><h3>${esc(i.t)}</h3>${seqAlert}</div>
-        <div class="row-sub">${esc(info || c.label)}</div>
-      </div>
-      <div class="row-meta">
-        <span class="row-status"><span class="dot-status${s2 === 'Platinado' ? ' brilho' : ''}" style="--c:${cor}"></span><span>${esc(jaSaiu(i) ? 'Saiu' : s2)}</span></span>
-        ${i.horasEst ? `<span class="row-horas">${esc(i.horasEst)}h</span>` : ''}
-        ${i.n != null ? `<span class="row-nota"><span class="est">★</span>${fmtNota(i.n)}</span>` : '<span class="row-nota is-empty">—</span>'}
-      </div>
-    </button>
-  </article>`;
-}
 
 function gruposDuplicadosSaude(base){
   const porNome = new Map();
@@ -534,8 +510,6 @@ function atualizarDuplicadosSaudeNoDOM(){
 function renderGrid(){
   const L = lista();
   const el = document.getElementById('grid');
-  const usaLista = !!(typeof prefs !== 'undefined' && prefs && prefs.modoLista) && st.cat !== 'saude' && st.cat !== 'concluidas' && st.cat !== 'conquistas' && st.cat !== 'colecoes';
-  if (el && el.classList) el.classList.toggle('is-list', usaLista);
   if (st.cat === 'saude') {
     const base = ITEMS.filter(casaBusca);
     const dupInfo = gruposDuplicadosSaude(base);
@@ -599,13 +573,12 @@ function renderGrid(){
   }
   // Grade em lotes de 50: so os primeiros entram no DOM; ao chegar perto
   // do fim (sentinela com margem), o proximo lote e anexado. Vale PC e celular.
-  const assinatura = [st.cat, st.grp, st.tipo, st.q, st.tag, st.onde, st.notaFiltro, st.extra, st.ord, st.dir, usaLista ? 'L' : 'G'].join('|');
+  const assinatura = [st.cat, st.grp, st.tipo, st.q, st.tag, st.onde, st.notaFiltro, st.extra, st.ord, st.dir].join('|');
   if (assinatura !== gradeAssinatura) { gradeAssinatura = assinatura; gradeMostrados = 0; }
   gradeItens = L;
   gradeMostrados = Math.min(Math.max(gradeMostrados, GRADE_LOTE), L.length);
-  const fnCard = usaLista ? cardLista : card;
   el.innerHTML = L.length
-    ? L.slice(0, gradeMostrados).map(fnCard).join('') + (gradeMostrados < L.length ? '<div class="grade-sentinela" aria-hidden="true"></div>' : '')
+    ? L.slice(0, gradeMostrados).map(card).join('') + (gradeMostrados < L.length ? '<div class="grade-sentinela" aria-hidden="true"></div>' : '')
     : emptyHtml;
   prepararFadeCapas(el);
   observarSentinelaGrade(el);
@@ -626,8 +599,7 @@ function observarSentinelaGrade(el){
     gradeMostrados = Math.min(gradeMostrados + GRADE_LOTE, gradeItens.length);
     if (gradeMostrados === ini) { gradeObs.disconnect(); sent.remove(); return; }
     const frag = document.createElement('div');
-    const usaLista = !!(typeof prefs !== 'undefined' && prefs && prefs.modoLista) && st.cat !== 'saude' && st.cat !== 'concluidas' && st.cat !== 'conquistas' && st.cat !== 'colecoes';
-    frag.innerHTML = gradeItens.slice(ini, gradeMostrados).map(usaLista ? cardLista : card).join('');
+    frag.innerHTML = gradeItens.slice(ini, gradeMostrados).map(card).join('');
     const novos = [...frag.children];
     novos.forEach(n => el.insertBefore(n, sent));
     prepararFadeCapas(el);
@@ -705,14 +677,28 @@ function renderStats(){
     ringSub = totTot ? `<span class="ring-conq">${trofeuSVG(11)}<span>${doneTot.toLocaleString('pt-BR')}</span></span>` : '';
     ringTitle = totTot ? `${doneTot.toLocaleString('pt-BR')} de ${totTot.toLocaleString('pt-BR')} conquistas` : '';
   } else if (st.cat === 'colecoes') {
-    titulo = 'Listas';
-    corCat = 'var(--ink-2)';
     const cols = Array.isArray(colecoes) ? colecoes : [];
-    const totalItens = new Set(cols.flatMap(c => c.itens || [])).size;
-    pct = cols.length ? 100 : 0;
-    media = '—';
-    ringSub = cols.length ? `${cols.length} lista${cols.length === 1 ? '' : 's'}` : '';
-    ringTitle = `${totalItens} mídia${totalItens === 1 ? '' : 's'} em ${cols.length} lista${cols.length === 1 ? '' : 's'}`;
+    const ativaId = (typeof colUI !== 'undefined' && colUI && colUI.ativaId) ? colUI.ativaId : null;
+    const colAtiva = ativaId ? cols.find(c => c.id === ativaId) : null;
+    corCat = 'var(--ink-2)';
+    if (colAtiva) {
+      const its = (Array.isArray(colAtiva.itens) ? colAtiva.itens : []).map(k => ITEMS.find(x => x.key === k)).filter(Boolean);
+      const concl = its.filter(x => grupo(x) === 'concluido').length;
+      const notas = its.map(x => x.n).filter(n => n != null);
+      titulo = colAtiva.nome || 'Lista';
+      pct = its.length ? Math.round(concl / its.length * 100) : 0;
+      media = notas.length ? (notas.reduce((a, b) => a + b, 0) / notas.length).toFixed(1).replace('.', ',') : '—';
+      ringSub = media === '—' ? `${its.length} ${its.length === 1 ? 'item' : 'itens'}` : `★ ${media}`;
+      ringTitle = `${concl} de ${its.length} concluída(s)`;
+    } else {
+      const uniq = [...new Set(cols.flatMap(c => Array.isArray(c.itens) ? c.itens : []))].map(k => ITEMS.find(x => x.key === k)).filter(Boolean);
+      const concl = uniq.filter(x => grupo(x) === 'concluido').length;
+      titulo = 'Listas';
+      pct = uniq.length ? Math.round(concl / uniq.length * 100) : 0;
+      media = '—';
+      ringSub = cols.length ? `${cols.length} lista${cols.length === 1 ? '' : 's'}` : '';
+      ringTitle = `${concl} de ${uniq.length} mídia(s) únicas concluídas em ${cols.length} lista(s)`;
+    }
   } else {
     const base = ITEMS.filter(i => doCat(i) && (!st.tipo || st.tipo === 'todos' || tipoOf(i) === st.tipo) && !ocultarNaGrade(i) && casaBusca(i));
     const total = base.length;
@@ -822,8 +808,6 @@ function render(){
   const conqFiltroWrap = conqFiltroSel ? (conqFiltroSel.closest('.csel') || conqFiltroSel) : null;
   const ad = document.getElementById('atualizarDatas');
   const dlBtn = document.getElementById('dueloBtn');
-  const rolBtn = document.getElementById('roletaBtn');
-  const mlBtn = document.getElementById('modoListaBtn');
   const tnWrap = document.getElementById('toggleNomesWrap');
   const conqAddBtn = document.getElementById('conqAddBtn');
   const conqSyncBtn = document.getElementById('conqSyncBtn');
@@ -840,8 +824,6 @@ function render(){
     if (conqFiltroWrap) conqFiltroWrap.style.display = '';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
-    if (rolBtn) rolBtn.hidden = true;
-    if (mlBtn) mlBtn.hidden = true;
     if (tnWrap) tnWrap.hidden = true;
     if (conqAddBtn) conqAddBtn.hidden = false;
     if (conqSyncBtn) conqSyncBtn.hidden = ehMob && !conquistasCfg.psnWorker && !(typeof fbDocRef !== 'undefined' && fbDocRef);
@@ -863,8 +845,6 @@ function render(){
     stWrap.style.display = 'none';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
-    if (rolBtn) rolBtn.hidden = true;
-    if (mlBtn) mlBtn.hidden = true;
     if (tnWrap) tnWrap.hidden = true;
     document.getElementById('massa').hidden = true;
     document.getElementById('count').style.display = 'none';
@@ -880,13 +860,9 @@ function render(){
     stWrap.style.display = 'none';
     ad.hidden = true;
     if (dlBtn) dlBtn.hidden = true;
-    if (rolBtn) rolBtn.hidden = true;
-    if (mlBtn) mlBtn.hidden = true;
     if (tnWrap) tnWrap.hidden = true;
     document.getElementById('massa').hidden = true;
     document.getElementById('count').style.display = 'none';
-    const gridEl = document.getElementById('grid');
-    if (gridEl && gridEl.classList) gridEl.classList.remove('is-list');
     document.querySelectorAll('[data-cat]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cat === 'colecoes')));
     if (typeof renderPresetsBar === 'function') renderPresetsBar(true);
     renderStats();
@@ -897,8 +873,6 @@ function render(){
   }
   stWrap.style.display = '';
   if (dlBtn) dlBtn.hidden = st.cat === 'saude';
-  if (rolBtn) rolBtn.hidden = st.cat === 'saude';
-  if (mlBtn) mlBtn.hidden = st.cat === 'saude';
   if (tnWrap) tnWrap.hidden = st.cat === 'saude';
   document.getElementById('count').style.display = '';
   if (typeof renderPresetsBar === 'function') renderPresetsBar(st.cat === 'saude');
@@ -921,8 +895,17 @@ function embaralhar(arr){
 }
 function dueloPoolAtual(){
   const cat = CATS[st.cat] || {label: 'Catálogo', tint: 'var(--jogo)'};
+  const temFiltro = st.grp !== 'todos' || (st.tipo && st.tipo !== 'todos') || !!(st.q || st.tag || st.onde || st.notaFiltro || st.extra);
+  if (temFiltro) {
+    const vis = lista();
+    if (st.grp === 'todos') {
+      const naFila = vis.filter(i => atual(i) === 'Na fila');
+      if (naFila.length >= 2) return {label: cat.label, tint: cat.tint || 'var(--jogo)', pool: naFila, filtrado: true};
+    }
+    return {label: cat.label, tint: cat.tint || 'var(--jogo)', pool: vis, filtrado: true};
+  }
   const pool = ITEMS.filter(i => (st.cat === 'todos' || i.c === st.cat) && atual(i) === 'Na fila');
-  return {label: cat.label, tint: cat.tint || 'var(--jogo)', pool};
+  return {label: cat.label, tint: cat.tint || 'var(--jogo)', pool, filtrado: false};
 }
 function dueloTamanhoValido(poolLen, pref){
   for (const t of [16, 8, 4, 2]) {
@@ -938,9 +921,9 @@ function iniciarRodadasDuelo(tamanhoPref){
   renderDuelo();
 }
 function abrirDuelo(){
-  const {label, tint, pool} = dueloPoolAtual();
-  if (pool.length < 2) return toast(`Precisa de pelo menos 2 mídias "Na fila" em ${label} para duelar.`);
-  dueloSt = {label, tint, pool, tamanho: 8, rodada: [], vencedores: [], idx: 0, campeao: null, travado: false};
+  const {label, tint, pool, filtrado} = dueloPoolAtual();
+  if (pool.length < 2) return toast(filtrado ? `Precisa de pelo menos 2 mídias no filtro atual em ${label} para duelar.` : `Precisa de pelo menos 2 mídias "Na fila" em ${label} para duelar.`);
+  dueloSt = {label, tint, pool, filtrado, tamanho: 8, rodada: [], vencedores: [], idx: 0, campeao: null, travado: false};
   const dlg = document.getElementById('dueloDlg');
   const sheet = dlg && dlg.querySelector('.sheet');
   if (sheet) sheet.style.setProperty('--cat-tint', tint);
@@ -975,7 +958,7 @@ function renderDuelo(){
     const camp = dueloSt.campeao;
     const meta = [tipoOf(camp), camp.onde, camp.l ? fmtData(camp.l) : ''].filter(Boolean).join(' · ');
     const stInicio = camp.c === 'jogo' ? 'Jogando' : (camp.c === 'audiovisual' ? 'Assistindo' : 'Lendo');
-    sub.textContent = `Vencedor escolhido entre ${dueloSt.tamanho} mídias "Na fila"`;
+    sub.textContent = `Vencedor escolhido entre ${dueloSt.tamanho} mídias ${dueloSt.filtrado ? 'no filtro atual' : '"Na fila"'}`;
     corpo.innerHTML = `<div class="duelo-champ">
       <span class="duelo-champ-badge">🏆 Campeão do duelo</span>
       ${dueloCapaHTML(camp)}
@@ -997,7 +980,7 @@ function renderDuelo(){
   const b = dueloSt.rodada[dueloSt.idx * 2 + 1];
   const opsTam = [4, 8, 16].filter(t => t <= dueloSt.pool.length);
   const tams = opsTam.length ? opsTam : [2];
-  sub.textContent = `${nomeRodadaDuelo(dueloSt.rodada.length)}${pares > 1 ? ` · Duelo ${dueloSt.idx + 1} de ${pares}` : ''} · ${dueloSt.pool.length} na fila`;
+  sub.textContent = `${nomeRodadaDuelo(dueloSt.rodada.length)}${pares > 1 ? ` · Duelo ${dueloSt.idx + 1} de ${pares}` : ''} · ${dueloSt.pool.length} ${dueloSt.filtrado ? 'no filtro atual' : 'na fila'}`;
   corpo.innerHTML = `<div class="duelo-bar">
       <div class="duelo-tams" role="group" aria-label="Tamanho do torneio">
         ${tams.map(t => `<button class="col-fpill" type="button" data-duelo-tam="${t}" aria-pressed="${t === dueloSt.tamanho}">${t} mídias</button>`).join('')}
@@ -2387,35 +2370,6 @@ function preencherSheet(key){
     ? `<div class="det-split${(dlcsHtml && conqHtml) ? ' is-pair' : ''}">${dlcsHtml}${conqHtml}</div>`
     : '';
 
-  const rejogadas = Array.isArray(i.rejogadas) ? i.rejogadas : [];
-  const diario = Array.isArray(i.diario) ? i.diario : [];
-  const verboRej = i.c === 'livro' ? 'Releitura' : (i.c === 'audiovisual' ? 'Rewatch' : 'Rejogada');
-  const rejogadasHtml = `<div class="det-extra-sec det-rej-box">
-    <div class="det-sec-head">
-      <h4>${verboRej}s <span class="acc-count">${rejogadas.length}</span></h4>
-      <button type="button" class="btn det-mini-btn" data-rej-add-toggle>+ Registrar ${verboRej.toLowerCase()}</button>
-    </div>
-    <form class="det-inline-form" id="detRejForm" hidden>
-      <input type="date" id="rej-data" class="field" value="${hojeISO()}">
-      <input type="number" id="rej-nota" class="field" min="1" max="10" step="0.5" placeholder="Nota">
-      <input type="text" id="rej-obs" class="field" placeholder="Observação curta (opcional)" maxlength="120">
-      <button type="submit" class="btn primary det-mini-btn">Salvar</button>
-    </form>
-    ${rejogadas.length ? `<div class="det-rej-list">${rejogadas.map((r, idx) => `<div class="det-rej-row"><span class="det-rej-dt">${esc(r.data ? fmtData(r.data) : '—')}</span>${r.nota != null ? `<span class="det-rej-n">★ ${fmtNota(r.nota)}</span>` : ''}<span class="det-rej-obs">${esc(r.obs || '')}</span><button type="button" class="link det-row-rm" data-rej-rm="${idx}" aria-label="Remover">✕</button></div>`).join('')}</div>` : '<p class="det-empty-sub">Nenhum registro ainda.</p>'}
-  </div>`;
-  const diarioHtml = `<div class="det-extra-sec det-diario-box">
-    <div class="det-sec-head">
-      <h4>Diário de progresso <span class="acc-count">${diario.length}</span></h4>
-      <button type="button" class="btn det-mini-btn" data-diario-add-toggle>+ Nova nota</button>
-    </div>
-    <form class="det-inline-form" id="detDiarioForm" hidden>
-      <input type="date" id="diario-data" class="field" value="${hojeISO()}">
-      <input type="text" id="diario-texto" class="field" placeholder="Ex.: Cap. 3 — chefe épico…" maxlength="240" required>
-      <button type="submit" class="btn primary det-mini-btn">Adicionar</button>
-    </form>
-    ${diario.length ? `<div class="det-diario-list">${diario.slice().reverse().map(entry => `<div class="det-diario-row"><span class="det-diario-dt">${esc(entry.data ? fmtData(entry.data) : '—')}</span><span class="det-diario-txt">${esc(entry.texto || '')}</span><button type="button" class="link det-row-rm" data-diario-rm="${esc(entry.id)}" aria-label="Remover">✕</button></div>`).join('')}</div>` : '<p class="det-empty-sub">Anote marcos, episódios ou sessões aqui.</p>'}
-  </div>`;
-
   sheet.innerHTML = `
     <div class="sheet-grabber" aria-hidden="true"><span></span></div>
     <div class="det-sticky-bar" id="det-sticky-bar" aria-hidden="true">
@@ -2502,7 +2456,6 @@ function preencherSheet(key){
         <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
         ${splitHtml}
         <div id="det-extra"></div>
-        <div class="det-logs-grid">${rejogadasHtml}${diarioHtml}</div>
       </div>
     </div>`;
   const stickyBar = document.getElementById('det-sticky-bar');
@@ -2634,57 +2587,6 @@ function preencherSheet(key){
   sheet.querySelector('[data-zoom-capa]')?.addEventListener('click', () => {
     setHeroMenuOpen(false);
     if (typeof abrirLightbox === 'function' && capa) abrirLightbox(capa, i.t);
-  });
-  sheet.querySelector('[data-rej-add-toggle]')?.addEventListener('click', () => {
-    const f = document.getElementById('detRejForm');
-    if (f) f.hidden = !f.hidden;
-  });
-  document.getElementById('detRejForm')?.addEventListener('submit', e => {
-    e.preventDefault();
-    const dt = document.getElementById('rej-data')?.value || hojeISO();
-    const ntRaw = document.getElementById('rej-nota')?.value.trim();
-    const nt = ntRaw ? Number(ntRaw) : null;
-    const obs = (document.getElementById('rej-obs')?.value || '').trim();
-    const curEd = edicoes[key] || {};
-    const listaR = Array.isArray(curEd.rejogadas) ? [...curEd.rejogadas] : [...rejogadas];
-    listaR.push({data: dt, nota: Number.isFinite(nt) ? nt : null, obs});
-    edicoes[key] = {...curEd, rejogadas: listaR, ultimaInteracao: Date.now()};
-    gravarEdicoes(); recarregarItens(); preencherSheet(key);
-    toast(`${verboRej} registrada!`);
-  });
-  sheet.querySelectorAll('[data-rej-rm]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const idx = Number(btn.dataset.rejRm);
-      const curEd = edicoes[key] || {};
-      const listaR = (Array.isArray(curEd.rejogadas) ? [...curEd.rejogadas] : [...rejogadas]).filter((_, k) => k !== idx);
-      edicoes[key] = {...curEd, rejogadas: listaR.length ? listaR : null};
-      gravarEdicoes(); recarregarItens(); preencherSheet(key);
-    });
-  });
-  sheet.querySelector('[data-diario-add-toggle]')?.addEventListener('click', () => {
-    const f = document.getElementById('detDiarioForm');
-    if (f) f.hidden = !f.hidden;
-  });
-  document.getElementById('detDiarioForm')?.addEventListener('submit', e => {
-    e.preventDefault();
-    const dt = document.getElementById('diario-data')?.value || hojeISO();
-    const texto = (document.getElementById('diario-texto')?.value || '').trim();
-    if (!texto) return;
-    const curEd = edicoes[key] || {};
-    const listaD = Array.isArray(curEd.diario) ? [...curEd.diario] : [...diario];
-    listaD.push({id: 'd' + Date.now().toString(36), data: dt, texto});
-    edicoes[key] = {...curEd, diario: listaD, ultimaInteracao: Date.now()};
-    gravarEdicoes(); recarregarItens(); preencherSheet(key);
-    toast('Entrada adicionada ao diário.');
-  });
-  sheet.querySelectorAll('[data-diario-rm]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const idRm = btn.dataset.diarioRm;
-      const curEd = edicoes[key] || {};
-      const listaD = (Array.isArray(curEd.diario) ? [...curEd.diario] : [...diario]).filter(x => x.id !== idRm);
-      edicoes[key] = {...curEd, diario: listaD.length ? listaD : null};
-      gravarEdicoes(); recarregarItens(); preencherSheet(key);
-    });
   });
   sheet.onclick = e => {
     if (heroMenu && !heroMenu.hidden) {

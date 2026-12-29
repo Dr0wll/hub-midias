@@ -145,7 +145,7 @@ const PREFS_KEY = 'hub-midias-prefs-v1';
 const FILTRO_PADRAO = {grp:'todos', tipo:'todos', ord:'titulo', dir:'asc', q:'', tag:'', onde:'', ondeExact:false, notaFiltro:'', extra:''};
 const ORDS_VALIDOS = ['titulo','nota','lancamento','conclusao','status','prioridade','adicao','interacao','tempoFila'];
 const OCULTAR_DLCS_PADRAO = ['todos', 'Concluído', 'Abandonado'];
-let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], buscasRecentes: [], modoLista: false, mostrarStatusTexto: false, dockExtra: '', ultimoBackupEm: 0, feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, ...lerJSON(PREFS_KEY, {})};
+let prefs = {mostrarMeta: false, ocultarDlcs: false, ocultarDlcsEm: null, tema: 'oled', densidade: 'padrao', tituloHub: '', tagsRecentes: [], buscasRecentes: [], mostrarStatusTexto: false, dockExtra: '', ultimoBackupEm: 0, feedbackSensorial: false, conquistasAtivo: false, autoPlatina: true, ...lerJSON(PREFS_KEY, {})};
 const conquistasAtivo = () => !!prefs.conquistasAtivo;
 const tituloHubAtual = () => (prefs.tituloHub && prefs.tituloHub.trim()) || 'Trove';
 const tituloOrd = i => (i && i.tOrd && i.tOrd.trim()) || (i ? i.t : '');

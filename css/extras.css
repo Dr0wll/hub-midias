@@ -3,6 +3,13 @@
    Estilo Obsidian & Chalk, minimalista, tabular-nums, mobile-first
    ============================================================ */
 
+/* ---------- 0. Hidden safety ---------- */
+.cmd-btn[hidden],
+.sync-pop[hidden],
+.offline-bar[hidden],
+.ptr-ind[hidden],
+.presets-bar[hidden]{display:none!important}
+
 /* ---------- 1. Temas: Graphite & Paper ---------- */
 html[data-tema="graphite"]{
   --bg:#13151a;
@@ -50,7 +57,7 @@ html[data-tema="paper"] #cats .pill[aria-pressed="true"]{
 }
 html[data-tema="paper"] #cats .pill[aria-pressed="true"] .n{color:rgba(255,255,255,.68)}
 html[data-tema="paper"] .card-frame,
-html[data-tema="paper"] .card-row{
+html[data-tema="paper"] .col-card{
   background:var(--surface-2);border-color:var(--edge);
 }
 html[data-tema="paper"] .field,
@@ -82,7 +89,7 @@ html[data-tema="paper"] .det-extra-sec{
 }
 
 /* ---------- 2. Tipografia numérica unificada ---------- */
-.nota-capa,.row-nota,.row-horas,.conq-pct,.acc-count,.retro-kpi b,.comp-val,.comp-avg,.meta-bar-top span,.det-temp-head span,.lb-pct,.ring-val b,#cats .pill .n,.csel-cnt{
+.nota-capa,.conq-pct,.acc-count,.retro-kpi b,.comp-val,.comp-avg,.meta-bar-top span,.det-temp-head span,.lb-pct,.ring-val b,#cats .pill .n,.csel-cnt,.col-meta-row,.col-prog-txt,.col-strip-more{
   font-variant-numeric:tabular-nums;
 }
 
@@ -142,11 +149,15 @@ html[data-tema="paper"] .ambient-glow.is-on{opacity:.07}
 .sync-pop-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:9px;border-top:1px solid var(--edge)}
 
 /* ---------- 6. Botão Command Palette no topo ---------- */
-.cmd-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px}
-.cmd-btn-lbl,.cmd-kbd{display:none}
+.cmd-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  line-height:1;white-space:nowrap;flex:none;
+}
+.cmd-btn svg{flex:none;display:block}
 .cmd-kbd{
-  font-family:inherit;font-size:.66rem;font-weight:600;
-  padding:1px 5px;border-radius:5px;border:1px solid var(--edge-2);color:var(--ink-3);
+  display:none;align-items:center;
+  font-family:inherit;font-size:.74rem;font-weight:600;line-height:1;
+  color:var(--ink-2);letter-spacing:.01em;border:0;padding:0;
 }
 
 /* ---------- 7. Toast Undo ---------- */
@@ -195,48 +206,7 @@ html[data-status-texto="1"] .status-micro{display:inline}
 }
 .lanc-cnt{color:var(--ink);font-weight:700}
 
-/* ---------- 10. Modo Lista editorial & Swipe rows ---------- */
-.grid.is-list{
-  display:flex!important;flex-direction:column;gap:8px;
-}
-.card-row{
-  position:relative;overflow:hidden;border-radius:12px;
-  background:var(--surface);border:1px solid var(--edge);
-  padding:0;
-}
-.swipe-bg{
-  position:absolute;inset:0;display:flex;align-items:center;padding:0 16px;
-  font-size:.78rem;font-weight:700;opacity:0;pointer-events:none;transition:opacity .15s ease;
-}
-.swipe-bg-l{justify-content:flex-start;background:rgba(74,222,128,.18);color:#4ade80}
-.swipe-bg-r{justify-content:flex-end;background:rgba(255,255,255,.12);color:var(--ink)}
-.card-row.sw-r .swipe-bg-l,.card-row.sw-l .swipe-bg-r{opacity:1}
-.row-open{
-  position:relative;z-index:1;width:100%;display:grid;
-  grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:12px;
-  padding:8px 12px 8px 8px;background:var(--surface);border:0;color:inherit;
-  text-align:left;cursor:pointer;transition:transform .2s var(--ease-out);
-}
-.row-open:hover{background:var(--surface-2)}
-.row-thumb{width:46px;height:64px;border-radius:7px;overflow:hidden;flex:none}
-.row-thumb .ini{font-size:1.1rem}
-.row-main{min-width:0;display:grid;gap:3px}
-.row-tit-line{display:flex;align-items:center;gap:6px;min-width:0}
-.row-main h3{
-  margin:0;font-size:.9rem;font-weight:650;color:var(--ink);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-}
-.row-sub{
-  font-size:.74rem;color:var(--ink-3);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-}
-.row-meta{display:flex;align-items:center;gap:10px;flex:none}
-.row-status{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;color:var(--ink-2)}
-.row-horas{font-size:.74rem;color:var(--ink-3)}
-.row-nota{font-size:.82rem;font-weight:700;color:var(--ink);display:inline-flex;align-items:center;gap:3px}
-.row-nota.is-empty{color:var(--ink-3);font-weight:400}
-
-/* ---------- 11. Barra de presets salvos ---------- */
+/* ---------- 10. Barra de presets salvos ---------- */
 .presets-bar{
   display:flex;flex-wrap:nowrap;align-items:center;gap:6px;
   overflow-x:auto;padding:10px 2px 0;scrollbar-width:none;
@@ -263,7 +233,7 @@ html[data-status-texto="1"] .status-micro{display:inline}
 }
 .preset-save:hover{color:var(--ink);border-color:var(--ink-2)}
 
-/* ---------- 12. Sheet grabber, sticky bar, prev/next, cast polish ---------- */
+/* ---------- 11. Sheet grabber, sticky bar, prev/next, cast polish ---------- */
 .sheet-grabber{display:none;justify-content:center;padding:8px 0 4px;flex:none}
 .sheet-grabber span{width:38px;height:4px;border-radius:999px;background:var(--edge-2)}
 .det-sticky-bar{
@@ -307,25 +277,15 @@ html[data-tema="paper"] .det-sticky-bar{background:rgba(250,249,246,.92)}
 }
 .ep-chk.is-on{background:var(--chalk);border-color:var(--chalk);color:var(--chalk-ink)}
 
-/* Rejogadas & Diário */
-.det-logs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:18px}
+/* Utilidades de cabeçalho/botão compacto */
 .det-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 .det-sec-head h4{margin:0;display:flex;align-items:center;gap:6px}
-.det-mini-btn{height:30px!important;min-height:30px!important;padding:0 10px!important;font-size:.74rem!important;border-radius:999px!important}
-.det-inline-form{display:grid;gap:7px;margin-bottom:10px;padding:10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--edge)}
-.det-rej-list,.det-diario-list{display:grid;gap:6px}
-.det-rej-row,.det-diario-row{
-  display:flex;align-items:baseline;gap:8px;padding:7px 9px;border-radius:9px;
-  background:var(--surface-2);border:1px solid var(--edge);font-size:.78rem;
-}
-.det-rej-dt,.det-diario-dt{color:var(--ink-3);font-size:.72rem;flex:none}
-.det-rej-n{font-weight:700;flex:none}
-.det-rej-obs,.det-diario-txt{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.det-mini-btn{height:30px!important;min-height:30px!important;padding:0 12px!important;font-size:.74rem!important;border-radius:999px!important}
 .det-row-rm{font-size:.74rem;color:var(--ink-3);flex:none}
 .det-row-rm:hover{color:#f87171}
 .det-orig{color:var(--ink-3);font-weight:400}
 
-/* ---------- 13. Concluídas: metas, heatmap, comparativo ---------- */
+/* ---------- 12. Concluídas: metas, heatmap, comparativo ---------- */
 .retro-acts{display:flex;flex-wrap:wrap;gap:6px}
 .metas-bars{display:grid;gap:9px;margin:14px 0 6px}
 .meta-bar-row{display:grid;gap:4px}
@@ -365,7 +325,7 @@ html[data-tema="paper"] .hm-cell.lv-3{background:rgba(20,20,23,.92)}
 .comp-yr{font-size:.76rem;font-weight:600}
 .comp-avg{font-size:.68rem;color:var(--ink-3)}
 
-/* ---------- 14. Conquistas: pills rápidas, spotlight e timeline ---------- */
+/* ---------- 13. Conquistas: pills rápidas, spotlight e timeline ---------- */
 .conq-quick-pills{
   grid-column:1/-1;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;padding:2px 0 8px;
   scrollbar-width:none;
@@ -401,32 +361,92 @@ html[data-tema="paper"] .hm-cell.lv-3{background:rgba(20,20,23,.92)}
 .plat-tl-nome{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .plat-tl-dt{font-size:.72rem;color:var(--ink-3)}
 
-/* ---------- 15. Coleções personalizadas ---------- */
-.cols-view{grid-column:1/-1;display:grid;gap:14px}
-.cols-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
-.cols-top h3{margin:0}
-.cols-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
-.col-card{padding:14px;border-radius:14px;display:grid;gap:10px;min-width:0}
-.col-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
-.col-card-head h3{margin:0;font-size:.96rem;display:flex;align-items:center;gap:6px}
-.col-desc{margin:4px 0 0;font-size:.76rem;color:var(--ink-3)}
-.col-card-acts{display:flex;align-items:center;gap:8px;flex:none}
-.col-mosaic{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-.col-mosaic img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px;background:var(--surface-3)}
-.col-items-row{display:flex;flex-wrap:wrap;gap:6px}
-.col-item-chip{
-  display:inline-flex;align-items:center;border-radius:999px;max-width:100%;
-  border:1px solid var(--edge);background:var(--surface-2);overflow:hidden;
+/* ---------- 14. Listas personalizadas (galeria editorial uniforme + detalhe) ---------- */
+.cols-view{grid-column:1/-1;display:grid;gap:16px}
+.cols-top{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
 }
-.col-item-open{
-  display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--ink);
-  font-size:.74rem;padding:4px 6px 4px 4px;cursor:pointer;max-width:190px;
+.cols-controls{display:flex;align-items:center;gap:8px;flex:1 1 280px;max-width:520px;min-width:0}
+.col-busca{flex:1 1 auto;min-width:0;height:38px;border-radius:999px;padding:0 14px;font-size:.84rem}
+.col-ord{width:auto;min-width:138px;height:38px;border-radius:999px;padding:0 12px;font-size:.82rem}
+.col-nova-btn{height:38px;min-height:38px;border-radius:999px;padding:0 16px;font-size:.82rem;white-space:nowrap}
+
+.cols-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(260px,1fr));
+  gap:16px;
+  align-items:start;
 }
-.col-item-open img,.col-item-ph{width:20px;height:20px;border-radius:50%;object-fit:cover;flex:none;background:var(--surface-3)}
-.col-item-ph{display:inline-grid;place-items:center;font-size:.66rem;font-weight:700}
-.col-item-open span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.col-item-rm{border:0;background:transparent;color:var(--ink-3);font-size:.68rem;padding:4px 8px 4px 2px;cursor:pointer}
-.col-item-rm:hover{color:#f87171}
+.col-card{
+  display:flex;flex-direction:column;min-width:0;overflow:hidden;
+  border-radius:14px;border:1px solid var(--edge);background:var(--surface);
+  cursor:pointer;transition:border-color .18s ease,transform .18s var(--ease-out),background .18s ease;
+}
+.col-card:hover{border-color:var(--edge-2);background:var(--surface-2);transform:translateY(-2px)}
+.col-card:focus-visible{outline:2px solid var(--chalk);outline-offset:2px}
+
+.col-strip{
+  position:relative;height:124px;width:100%;overflow:hidden;
+  display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));
+  gap:1px;background:var(--surface-3);
+}
+.col-strip::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,transparent 55%,rgba(0,0,0,.38) 100%);
+}
+.col-strip img{width:100%;height:100%;object-fit:cover;display:block}
+.col-strip.is-empty{display:grid;place-items:center;background:var(--surface-2)}
+.col-strip.is-empty::after{display:none}
+.col-strip.is-empty span{font-size:2rem;font-weight:700;color:var(--ink-3);letter-spacing:-.02em}
+.col-strip-more{
+  position:absolute;right:8px;bottom:8px;z-index:2;
+  padding:2px 7px;border-radius:999px;font-size:.68rem;font-weight:700;
+  background:rgba(9,9,12,.84);border:1px solid rgba(255,255,255,.16);color:#f4f4f6;
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+
+.col-card-body{padding:12px 13px 13px;display:grid;gap:8px}
+.col-card-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+.col-card-title-row h3{
+  margin:0;font-size:.94rem;font-weight:650;line-height:1.25;color:var(--ink);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.col-edit-ico{
+  flex:none;width:26px;height:26px;border-radius:8px;border:1px solid transparent;
+  background:transparent;color:var(--ink-3);display:grid;place-items:center;cursor:pointer;
+}
+.col-edit-ico:hover{background:rgba(255,255,255,.08);color:var(--ink);border-color:var(--edge)}
+html[data-tema="paper"] .col-edit-ico:hover{background:rgba(20,20,23,.06)}
+
+.col-prog-bar{height:3px;border-radius:999px;background:var(--edge);overflow:hidden}
+.col-prog-bar i{display:block;height:100%;background:var(--chalk);border-radius:999px;transition:width .25s ease}
+.col-meta-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.74rem;color:var(--ink-3)}
+.col-avg{color:var(--ink-2);font-weight:600}
+
+/* Vista detalhada de uma lista */
+.col-det-head{padding:16px;border-radius:14px;display:grid;gap:12px}
+.col-det-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.col-det-acts{display:flex;align-items:center;gap:10px}
+.col-det-info h3{margin:0;font-size:1.18rem;display:flex;align-items:center;gap:8px}
+.col-desc{margin:4px 0 0;font-size:.82rem;color:var(--ink-2)}
+.col-prog-wrap{display:flex;align-items:center;gap:12px;margin-top:10px}
+.col-prog-wrap .col-prog-bar{flex:1 1 auto;max-width:320px;height:5px}
+.col-prog-txt{font-size:.76rem;color:var(--ink-2);white-space:nowrap}
+
+.col-det-grid{margin-top:0!important}
+.col-grid-item{position:relative;min-width:0}
+.col-grid-rm{
+  position:absolute;top:7px;right:7px;z-index:6;
+  width:24px;height:24px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.22);background:rgba(9,9,12,.78);color:#f4f4f6;
+  font-size:.7rem;line-height:1;display:grid;place-items:center;cursor:pointer;
+  opacity:0;transition:opacity .15s ease,background .15s ease;
+}
+.col-grid-item:hover .col-grid-rm,.col-grid-item:focus-within .col-grid-rm{opacity:1}
+.col-grid-rm:hover{background:#ef4444;border-color:#ef4444;color:#ffffff}
+@media (hover:none){
+  .col-grid-rm{opacity:.92}
+}
 
 .extras-form{display:grid;gap:12px}
 .extras-form label{display:grid;gap:5px;font-size:.8rem;color:var(--ink-2)}
@@ -440,7 +460,7 @@ html[data-tema="paper"] .hm-cell.lv-3{background:rgba(20,20,23,.92)}
 .col-quick-form{display:flex;gap:7px}
 .col-quick-form .field{flex:1;min-width:0}
 
-/* ---------- 16. Command Palette, Roleta, Merge, Saúde Scan, Lightbox ---------- */
+/* ---------- 15. Command Palette, Merge, Saúde Scan, Lightbox ---------- */
 dialog.cmd-dlg{width:min(620px,94vw);margin:10vh auto auto}
 .cmd-sheet{padding:12px!important;display:grid;gap:10px}
 .cmd-head{display:flex;align-items:center;gap:8px}
@@ -458,17 +478,6 @@ dialog.cmd-dlg{width:min(620px,94vw);margin:10vh auto auto}
 .cmd-tag{font-style:normal;font-size:.66rem;font-weight:700;color:var(--ink-3);padding:2px 7px;border-radius:999px;border:1px solid var(--edge);flex:none}
 .cmd-foot{display:flex;flex-wrap:wrap;gap:10px;padding-top:8px;border-top:1px solid var(--edge);font-size:.7rem;color:var(--ink-3)}
 .cmd-foot kbd{font-family:inherit;padding:1px 5px;border-radius:4px;border:1px solid var(--edge-2);color:var(--ink-2)}
-
-.rol-filters{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
-.rol-filters .field{width:auto;min-width:140px}
-.rol-stage{min-height:160px;display:grid;place-items:center;margin-bottom:14px}
-.rol-card{display:flex;align-items:center;gap:16px;width:100%;padding:14px;border-radius:14px;border:1px solid var(--edge);background:var(--surface-2)}
-.rol-card.is-rolling{justify-content:center;text-align:center;opacity:.75}
-.rol-cover{width:84px;height:120px;border-radius:9px;object-fit:cover;flex:none;background:var(--surface-3)}
-.rol-ph{display:grid;place-items:center;font-size:2rem;font-weight:700;color:var(--ink-3)}
-.rol-info{min-width:0;display:grid;gap:6px}
-.rol-info h3{margin:0;font-size:1.1rem}
-.rol-info p{margin:0;font-size:.82rem;color:var(--ink-2)}
 
 .saude-dup-acts{display:flex;flex-wrap:wrap;gap:6px}
 .saude-dup-btn.is-merge{background:var(--chalk);border-color:var(--chalk);color:var(--chalk-ink)}
@@ -508,19 +517,24 @@ dialog.img-lightbox{
 .lb-stage{flex:1;overflow:hidden;display:grid;place-items:center;touch-action:none;cursor:grab}
 .lb-img{max-width:94vw;max-height:84dvh;object-fit:contain;transform-origin:center center;transition:transform .08s ease;user-select:none}
 
-/* ---------- 17. Ajustes responsivos mobile ---------- */
+/* ---------- 16. Ajustes responsivos ---------- */
 @media (max-width:640px){
   .sheet-grabber{display:flex}
-  .row-status span:last-child,.row-horas{display:none}
-  .det-logs-grid{grid-template-columns:1fr}
+  .cmd-btn{width:34px;height:34px;min-height:34px;padding:0;border-radius:10px}
   dialog.cmd-dlg{width:100vw;margin:0 auto auto}
   .cmd-sheet{border-radius:0 0 20px 20px!important}
-  .col-card-head{flex-direction:column}
   .retro-head{flex-direction:column;align-items:flex-start}
+  .cols-controls{width:100%;max-width:none}
+  .col-nova-btn{width:100%}
+  .col-prog-wrap{flex-direction:column;align-items:stretch;gap:6px}
+  .col-prog-wrap .col-prog-bar{max-width:none}
+}
+@media (max-width:520px){
+  .cols-grid{grid-template-columns:1fr}
 }
 @media (min-width:761px){
-  .cmd-btn{width:auto;min-width:38px;padding:0 9px;border-radius:999px;flex:none}
-  .cmd-kbd{display:inline}
+  .cmd-btn{height:40px;min-height:40px;padding:0 12px;border-radius:999px}
+  .cmd-kbd{display:inline-flex}
   body:has(#cats .pill:nth-of-type(4)) .toolbar{
     top:392px;max-height:calc(100dvh - 392px);
   }

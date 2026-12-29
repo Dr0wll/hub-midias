@@ -1581,23 +1581,6 @@ function iniciarPrefs(){
       renderPrefsTema();
     });
   }
-  const aplicarModoListaPref = () => {
-    if (prefs.modoLista) document.documentElement.dataset.modoLista = '1';
-    else delete document.documentElement.dataset.modoLista;
-    const b = document.getElementById('modoListaBtn');
-    if (b) b.setAttribute('aria-pressed', String(!!prefs.modoLista));
-  };
-  aplicarModoListaPref();
-  const pml = document.getElementById('pref-modo-lista');
-  if (pml) {
-    pml.checked = !!prefs.modoLista;
-    pml.addEventListener('change', e => {
-      prefs.modoLista = e.target.checked;
-      gravarJSON(PREFS_KEY, prefs);
-      aplicarModoListaPref();
-      render();
-    });
-  }
   const aplicarStatusTextoPref = () => {
     if (prefs.mostrarStatusTexto) document.documentElement.dataset.statusTexto = '1';
     else delete document.documentElement.dataset.statusTexto;

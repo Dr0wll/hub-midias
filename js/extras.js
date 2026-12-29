@@ -114,65 +114,6 @@ function iniciarPullToRefresh(){
   document.addEventListener('touchcancel', finalizar, {passive: true});
 }
 
-/* 5. Swipe actions nos rows do modo lista */
-function iniciarSwipeRows(){
-  const grid = document.getElementById('grid');
-  if (!grid) return;
-  let row = null, btn = null, startX = 0, startY = 0, dx = 0, travadoH = false, cancelado = false;
-  grid.addEventListener('touchstart', e => {
-    const r = e.target.closest?.('.card-row[data-swipe-key]');
-    if (!r || e.touches.length !== 1) return;
-    row = r;
-    btn = r.querySelector('.row-open');
-    startX = e.touches[0].clientX;
-    startY = e.touches[0].clientY;
-    dx = 0; travadoH = false; cancelado = false;
-  }, {passive: true});
-  grid.addEventListener('touchmove', e => {
-    if (!row || !btn || cancelado) return;
-    const cx = e.touches[0].clientX - startX;
-    const cy = e.touches[0].clientY - startY;
-    if (!travadoH) {
-      if (Math.abs(cy) > Math.abs(cx) && Math.abs(cy) > 10) { cancelado = true; return; }
-      if (Math.abs(cx) > 12) travadoH = true;
-      else return;
-    }
-    dx = Math.max(-108, Math.min(108, cx));
-    btn.style.transition = 'none';
-    btn.style.transform = `translateX(${dx}px)`;
-    row.classList.toggle('sw-r', dx > 40);
-    row.classList.toggle('sw-l', dx < -40);
-  }, {passive: true});
-  const end = e => {
-    if (!row || !btn) return;
-    const key = row.dataset.swipeKey;
-    const curDx = dx;
-    const r = row, b = btn;
-    row = null; btn = null; dx = 0;
-    b.style.transition = '';
-    b.style.transform = '';
-    r.classList.remove('sw-r', 'sw-l');
-    if (cancelado || !travadoH) return;
-    if (curDx > 70 && typeof concluirHoje === 'function') {
-      r.dataset.suppressClick = String(Date.now() + 300);
-      concluirHoje(key);
-    } else if (curDx < -70 && typeof abrirCardMenu === 'function') {
-      r.dataset.suppressClick = String(Date.now() + 300);
-      const rect = r.getBoundingClientRect();
-      abrirCardMenu(key, Math.max(16, rect.right - 220), Math.max(16, rect.top + 8));
-    }
-  };
-  grid.addEventListener('touchend', end, {passive: true});
-  grid.addEventListener('touchcancel', end, {passive: true});
-  grid.addEventListener('click', e => {
-    const r = e.target.closest?.('.card-row[data-suppress-click]');
-    if (r && Number(r.dataset.suppressClick) > Date.now()) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  }, true);
-}
-
 /* 6. Lightbox fullscreen com zoom (wheel, pinch, double-tap, pan) */
 function abrirLightbox(url, titulo){
   const dlg = document.getElementById('imgLightbox');
@@ -249,69 +190,182 @@ function abrirLightbox(url, titulo){
 }
 
 /* 7. Listas / Coleções personalizadas */
+const colUI = { ativaId: null, q: '', ord: 'nome' };
+window.colUI = colUI;
 function garantirColecoes(){
   if (!Array.isArray(colecoes)) colecoes = [];
   return colecoes;
+}
+function statsColecao(c){
+  const itens = (Array.isArray(c.itens) ? c.itens : []).map(k => ITEMS.find(x => x.key === k)).filter(Boolean);
+  const concl = itens.filter(x => grupo(x) === 'concluido').length;
+  const notas = itens.map(x => x.n).filter(n => n != null);
+  const media = notas.length ? (notas.reduce((a, b) => a + b, 0) / notas.length) : null;
+  const pct = itens.length ? Math.round((concl / itens.length) * 100) : 0;
+  return {itens, concl, pct, media};
 }
 function renderColecoesView(){
   const grid = document.getElementById('grid');
   if (!grid) return;
   const cols = garantirColecoes();
-  const cards = cols.map(c => {
-    const itens = (Array.isArray(c.itens) ? c.itens : []).map(k => ITEMS.find(x => x.key === k)).filter(Boolean);
-    const capasPrev = itens.slice(0, 4).map(it => capaDe(it)).filter(Boolean);
-    return `<section class="col-card glass" data-col-id="${esc(c.id)}">
-      <div class="col-card-head">
-        <div>
-          <h3>${esc(c.nome || 'Lista sem nome')} <span class="acc-count">${itens.length}</span></h3>
-          ${c.desc ? `<p class="col-desc">${esc(c.desc)}</p>` : ''}
+
+  /* Modo detalhe de uma lista selecionada */
+  if (colUI.ativaId) {
+    const col = cols.find(x => x.id === colUI.ativaId);
+    if (!col) {
+      colUI.ativaId = null;
+    } else {
+      const {itens, concl, pct, media} = statsColecao(col);
+      const mediaTxt = media != null ? ` · ★ ${media.toFixed(1).replace('.', ',')}` : '';
+      const cardsHtml = itens.length
+        ? `<div class="grid col-det-grid">${itens.map(it =>
+            `<div class="col-grid-item">${card(it)}<button type="button" class="col-grid-rm" data-col-rm-item="${esc(col.id)}|${esc(it.key)}" title="Remover de ${esc(col.nome)}" aria-label="Remover ${esc(it.t)} de ${esc(col.nome)}">✕</button></div>`
+          ).join('')}</div>`
+        : '<div class="empty glass"><b>Lista vazia</b>Use “Adicionar a lista…” no menu de qualquer mídia para preencher esta coleção.</div>';
+      grid.innerHTML = `<div class="cols-view">
+        <div class="col-det-head glass">
+          <div class="col-det-top">
+            <button type="button" class="btn det-mini-btn col-back-btn" data-col-voltar>← Todas as listas</button>
+            <div class="col-det-acts">
+              <button type="button" class="btn det-mini-btn" data-col-edit="${esc(col.id)}">Editar</button>
+              <button type="button" class="link det-row-rm" data-col-del="${esc(col.id)}">Excluir</button>
+            </div>
+          </div>
+          <div class="col-det-info">
+            <h3>${esc(col.nome || 'Lista sem nome')} <span class="acc-count">${itens.length}</span></h3>
+            ${col.desc ? `<p class="col-desc">${esc(col.desc)}</p>` : ''}
+            <div class="col-prog-wrap">
+              <div class="col-prog-bar"><i style="width:${pct}%"></i></div>
+              <span class="col-prog-txt">${concl}/${itens.length} concluída${concl === 1 ? '' : 's'} (${pct}%)${esc(mediaTxt)}</span>
+            </div>
+          </div>
         </div>
-        <div class="col-card-acts">
-          <button type="button" class="btn det-mini-btn" data-col-edit="${esc(c.id)}">Editar</button>
-          <button type="button" class="link det-row-rm" data-col-del="${esc(c.id)}" aria-label="Excluir lista">Excluir</button>
+        ${cardsHtml}
+      </div>`;
+      prepararFadeCapas(grid);
+      grid.querySelector('[data-col-voltar]')?.addEventListener('click', () => {
+        colUI.ativaId = null;
+        renderColecoesView();
+        renderStats();
+      });
+      grid.querySelector('[data-col-edit]')?.addEventListener('click', e => {
+        abrirColecaoDlg(e.currentTarget.dataset.colEdit);
+      });
+      grid.querySelector('[data-col-del]')?.addEventListener('click', e => {
+        const id = e.currentTarget.dataset.colDel;
+        const alvo = cols.find(x => x.id === id);
+        if (!alvo || !confirm(`Excluir a lista “${alvo.nome}”?`)) return;
+        colecoes = cols.filter(x => x.id !== id);
+        colUI.ativaId = null;
+        gravarJSON(COLECOES_KEY, colecoes);
+        render();
+        toast(`Lista “${alvo.nome}” excluída.`);
+      });
+      grid.querySelectorAll('[data-col-rm-item]').forEach(b => b.addEventListener('click', e => {
+        e.stopPropagation();
+        const [cid, ...rest] = b.dataset.colRmItem.split('|');
+        const ik = rest.join('|');
+        const alvo = cols.find(x => x.id === cid);
+        if (!alvo) return;
+        alvo.itens = (alvo.itens || []).filter(k => k !== ik);
+        gravarJSON(COLECOES_KEY, colecoes);
+        renderColecoesView();
+        renderStats();
+      }));
+      return;
+    }
+  }
+
+  /* Modo galeria de listas (cards uniformes com faixa de capas) */
+  const termo = (colUI.q || '').trim();
+  const filtradas = cols.filter(c => {
+    if (!termo) return true;
+    if (casaTexto(c.nome || '', termo) || casaTexto(c.desc || '', termo)) return true;
+    return (Array.isArray(c.itens) ? c.itens : []).some(k => {
+      const it = ITEMS.find(x => x.key === k);
+      return it && casaTexto(it.t || '', termo);
+    });
+  }).map(c => ({c, s: statsColecao(c)}));
+
+  filtradas.sort((a, b) => {
+    if (colUI.ord === 'qtd') return (b.s.itens.length - a.s.itens.length) || cmpOrd(a.c.nome || '', b.c.nome || '');
+    if (colUI.ord === 'pct') return (b.s.pct - a.s.pct) || (b.s.itens.length - a.s.itens.length) || cmpOrd(a.c.nome || '', b.c.nome || '');
+    return cmpOrd(a.c.nome || '', b.c.nome || '');
+  });
+
+  const cards = filtradas.map(({c, s}) => {
+    const capasPrev = s.itens.map(it => capaDe(it)).filter(Boolean).slice(0, 4);
+    const extra = Math.max(0, s.itens.length - 4);
+    const mediaTxt = s.media != null ? `★ ${s.media.toFixed(1).replace('.', ',')}` : '';
+    const stripHtml = capasPrev.length
+      ? `<div class="col-strip" style="--cols:${capasPrev.length}">${capasPrev.map(u => `<img src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`).join('')}${extra > 0 ? `<span class="col-strip-more">+${extra}</span>` : ''}</div>`
+      : `<div class="col-strip is-empty"><span>${esc((c.nome || 'L').charAt(0).toUpperCase())}</span></div>`;
+    return `<article class="col-card" data-col-open="${esc(c.id)}" role="button" tabindex="0" aria-label="Abrir lista ${esc(c.nome || 'sem nome')}">
+      ${stripHtml}
+      <div class="col-card-body">
+        <div class="col-card-title-row">
+          <h3>${esc(c.nome || 'Lista sem nome')}</h3>
+          <button type="button" class="col-edit-ico" data-col-edit="${esc(c.id)}" title="Editar lista" aria-label="Editar ${esc(c.nome || 'lista')}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></button>
+        </div>
+        <div class="col-prog-bar" aria-hidden="true"><i style="width:${s.pct}%"></i></div>
+        <div class="col-meta-row">
+          <span>${s.itens.length} ${s.itens.length === 1 ? 'mídia' : 'mídias'} · ${s.concl} concl.</span>
+          ${mediaTxt ? `<span class="col-avg">${esc(mediaTxt)}</span>` : ''}
         </div>
       </div>
-      ${capasPrev.length ? `<div class="col-mosaic">${capasPrev.map(u => `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>` : ''}
-      ${itens.length ? `<div class="col-items-row">${itens.map(it => {
-        const cp = capaDe(it);
-        return `<div class="col-item-chip">
-          <button type="button" class="col-item-open" data-key="${esc(it.key)}">
-            ${cp ? `<img src="${esc(cp)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="col-item-ph">${esc(it.t.charAt(0).toUpperCase())}</span>`}
-            <span>${esc(it.t)}</span>
-          </button>
-          <button type="button" class="col-item-rm" data-col-rm-item="${esc(c.id)}|${esc(it.key)}" aria-label="Remover de ${esc(c.nome)}">✕</button>
-        </div>`;
-      }).join('')}</div>` : '<p class="det-empty-sub">Nenhuma mídia nesta lista ainda. Use “Adicionar a lista…” em qualquer card ou detalhe.</p>'}
-    </section>`;
+    </article>`;
   }).join('');
+
   grid.innerHTML = `<div class="cols-view">
     <div class="cols-top">
-      <div><h3>Listas personalizadas</h3><p class="hint" style="margin:2px 0 0">Organize maratonas, franquias, favoritos ou recomendações entre categorias.</p></div>
-      <button type="button" class="btn primary" data-col-nova>+ Nova lista</button>
+      <div class="cols-controls">
+        <input id="colBusca" class="field col-busca" type="search" placeholder="Filtrar listas ou títulos…" value="${esc(colUI.q || '')}" autocomplete="off">
+        <select id="colOrd" class="field col-ord" aria-label="Ordenar listas">
+          <option value="nome"${colUI.ord === 'nome' ? ' selected' : ''}>A–Z</option>
+          <option value="qtd"${colUI.ord === 'qtd' ? ' selected' : ''}>Mais mídias</option>
+          <option value="pct"${colUI.ord === 'pct' ? ' selected' : ''}>Maior conclusão</option>
+        </select>
+      </div>
+      <button type="button" class="btn primary col-nova-btn" data-col-nova>+ Nova lista</button>
     </div>
-    ${cols.length ? `<div class="cols-grid">${cards}</div>` : '<div class="empty glass"><b>Nenhuma lista criada</b>Crie sua primeira lista personalizada para agrupar jogos, filmes, séries ou livros.</div>'}
+    ${filtradas.length ? `<div class="cols-grid">${cards}</div>` : `<div class="empty glass"><b>${cols.length ? 'Nenhuma lista encontrada' : 'Nenhuma lista criada'}</b>${cols.length ? 'Tente outro termo na busca acima.' : 'Crie sua primeira lista personalizada para agrupar jogos, filmes, séries ou livros.'}</div>`}
   </div>`;
-  grid.querySelector('[data-col-nova]')?.addEventListener('click', () => abrirColecaoDlg(null));
-  grid.querySelectorAll('[data-col-edit]').forEach(b => b.addEventListener('click', () => abrirColecaoDlg(b.dataset.colEdit)));
-  grid.querySelectorAll('[data-col-del]').forEach(b => b.addEventListener('click', () => {
-    const id = b.dataset.colDel;
-    const alvo = cols.find(x => x.id === id);
-    if (!alvo || !confirm(`Excluir a lista “${alvo.nome}”?`)) return;
-    colecoes = cols.filter(x => x.id !== id);
-    gravarJSON(COLECOES_KEY, colecoes);
-    render();
-    toast(`Lista “${alvo.nome}” excluída.`);
-  }));
-  grid.querySelectorAll('[data-col-rm-item]').forEach(b => b.addEventListener('click', () => {
-    const [cid, ...rest] = b.dataset.colRmItem.split('|');
-    const ik = rest.join('|');
-    const alvo = cols.find(x => x.id === cid);
-    if (!alvo) return;
-    alvo.itens = (alvo.itens || []).filter(k => k !== ik);
-    gravarJSON(COLECOES_KEY, colecoes);
+
+  const inp = document.getElementById('colBusca');
+  if (inp) {
+    let t = 0;
+    inp.addEventListener('input', () => {
+      colUI.q = inp.value;
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const pos = inp.selectionStart;
+        renderColecoesView();
+        const novo = document.getElementById('colBusca');
+        if (novo) { novo.focus(); try { novo.setSelectionRange(pos, pos); } catch {} }
+      }, 90);
+    });
+  }
+  document.getElementById('colOrd')?.addEventListener('change', e => {
+    colUI.ord = e.target.value;
     renderColecoesView();
-    renderStats();
+  });
+  grid.querySelector('[data-col-nova]')?.addEventListener('click', () => abrirColecaoDlg(null));
+  grid.querySelectorAll('[data-col-edit]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    abrirColecaoDlg(b.dataset.colEdit);
   }));
+  grid.querySelectorAll('[data-col-open]').forEach(cardEl => {
+    const abrirCol = () => {
+      colUI.ativaId = cardEl.dataset.colOpen;
+      renderColecoesView();
+      renderStats();
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    };
+    cardEl.addEventListener('click', abrirCol);
+    cardEl.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirCol(); }
+    });
+  });
 }
 function abrirColecaoDlg(id){
   const dlg = document.getElementById('colDlg');
@@ -399,91 +453,6 @@ function abrirPickerColecoes(itemKey){
   registrarModalNoHistorico(dlg);
 }
 
-/* 8. Roleta rápida ("Escolher por mim") */
-function abrirRoleta(){
-  const dlg = document.getElementById('roletaDlg');
-  const box = document.getElementById('roleta-sheet');
-  if (!dlg || !box) return;
-  let fonte = 'filtro';
-  let maxHoras = 0;
-  let escolhido = null;
-  let timerRoll = 0;
-  const candidatos = () => {
-    let base = fonte === 'fila'
-      ? ITEMS.filter(i => grupo(i) === 'fila')
-      : (fonte === 'todos' ? [...ITEMS] : lista());
-    if (maxHoras > 0) base = base.filter(i => i.horasEst != null && Number(i.horasEst) > 0 && Number(i.horasEst) <= maxHoras);
-    return base;
-  };
-  const renderRoleta = () => {
-    const cands = candidatos();
-    const cp = escolhido ? capaDe(escolhido) : '';
-    box.innerHTML = `<div class="head">
-        <div><h2 id="roleta-tit">Escolher por mim</h2><p class="duelo-sub">${cands.length} opção(ões) elegível(is)</p></div>
-        <button class="x" type="button" data-rol-fechar aria-label="Fechar">✕</button>
-      </div>
-      <div class="rol-filters">
-        <div class="dens-pills" role="group" aria-label="Fonte da roleta">
-          <button type="button" class="dens-pill" data-rol-src="filtro" aria-pressed="${fonte === 'filtro'}">Filtro atual</button>
-          <button type="button" class="dens-pill" data-rol-src="fila" aria-pressed="${fonte === 'fila'}">Na fila</button>
-          <button type="button" class="dens-pill" data-rol-src="todos" aria-pressed="${fonte === 'todos'}">Tudo</button>
-        </div>
-        <select id="rol-maxh" class="field" aria-label="Duração máxima">
-          <option value="0"${maxHoras === 0 ? ' selected' : ''}>Qualquer duração</option>
-          <option value="10"${maxHoras === 10 ? ' selected' : ''}>Até 10h</option>
-          <option value="20"${maxHoras === 20 ? ' selected' : ''}>Até 20h</option>
-        </select>
-      </div>
-      <div class="rol-stage" id="rol-stage">
-        ${escolhido ? `<div class="rol-card">
-          ${cp ? `<img class="rol-cover" src="${esc(cp)}" alt="" referrerpolicy="no-referrer">` : `<div class="rol-cover rol-ph">${esc(escolhido.t.charAt(0).toUpperCase())}</div>`}
-          <div class="rol-info">
-            <span class="badge">${esc(tipoOf(escolhido) || CATS[escolhido.c]?.label || '')}</span>
-            <h3>${esc(escolhido.t)}</h3>
-            <p>${esc(atual(escolhido))}${escolhido.horasEst ? ` · ${esc(escolhido.horasEst)}h` : ''}${escolhido.n != null ? ` · ★ ${fmtNota(escolhido.n)}` : ''}</p>
-          </div>
-        </div>` : '<p class="det-empty-sub" style="text-align:center;padding:24px 0">Clique em Girar para sortear sua próxima mídia.</p>'}
-      </div>
-      <div class="keys-actions form-foot">
-        <button type="button" class="btn" data-rol-girar${cands.length ? '' : ' disabled'}>${escolhido ? 'Girar de novo' : 'Girar roleta'}</button>
-        <div class="group">
-          ${escolhido ? `<button type="button" class="btn primary" data-rol-abrir>Abrir detalhes</button>` : ''}
-        </div>
-      </div>`;
-    box.querySelectorAll('[data-rol-fechar]').forEach(b => b.addEventListener('click', () => { clearInterval(timerRoll); fecharDialogo(dlg); }));
-    box.querySelectorAll('[data-rol-src]').forEach(b => b.addEventListener('click', () => { fonte = b.dataset.rolSrc; escolhido = null; renderRoleta(); }));
-    document.getElementById('rol-maxh')?.addEventListener('change', e => { maxHoras = Number(e.target.value) || 0; escolhido = null; renderRoleta(); });
-    box.querySelector('[data-rol-abrir]')?.addEventListener('click', () => {
-      if (!escolhido) return;
-      const k = escolhido.key;
-      fecharDialogo(dlg);
-      abrir(k, null);
-    });
-    box.querySelector('[data-rol-girar]')?.addEventListener('click', () => {
-      const pool = candidatos();
-      if (!pool.length) return;
-      clearInterval(timerRoll);
-      const stage = document.getElementById('rol-stage');
-      let ticks = 0;
-      const totalTicks = pool.length > 1 ? 8 : 1;
-      timerRoll = setInterval(() => {
-        ticks++;
-        escolhido = pool[Math.floor(Math.random() * pool.length)];
-        if (ticks >= totalTicks) {
-          clearInterval(timerRoll);
-          if (typeof feedbackUI === 'function') feedbackUI('concluir');
-          renderRoleta();
-        } else if (stage) {
-          stage.innerHTML = `<div class="rol-card is-rolling"><div class="rol-info"><h3>${esc(escolhido.t)}</h3><p>Sorteando…</p></div></div>`;
-        }
-      }, 65);
-    });
-  };
-  renderRoleta();
-  if (!dlg.open) dlg.showModal();
-  registrarModalNoHistorico(dlg);
-}
-
 /* 9. Presets de filtros salvos */
 function filtroAtualAtivo(){
   return !!(st.grp !== 'todos' || st.tipo !== 'todos' || st.q || st.tag || st.onde || st.notaFiltro || st.ord !== 'titulo' || st.dir !== 'asc');
@@ -546,7 +515,7 @@ function abrirMergeDlg(keys){
   let primKey = itens[0].key;
   const renderMerge = () => {
     box.innerHTML = `<div class="head">
-        <div><h2 id="merge-tit">Mesclar duplicados</h2><p class="duelo-sub">Escolha qual registro manter como principal. Tags, notas, diário, rejogadas e episódios serão combinados.</p></div>
+        <div><h2 id="merge-tit">Mesclar duplicados</h2><p class="duelo-sub">Escolha qual registro manter como principal. Tags, notas e episódios serão combinados.</p></div>
         <button class="x" type="button" data-merge-fechar aria-label="Fechar">✕</button>
       </div>
       <div class="merge-list">${itens.map(it => {
@@ -898,13 +867,12 @@ function abrirCommandPalette(modoAtalhos = false){
   if (!dlg || !box) return;
   const acoes = [
     {lbl: 'Adicionar nova mídia', sub: 'Atalho N', run: () => typeof abrirNovo === 'function' && abrirNovo()},
-    {lbl: 'Escolher por mim (Roleta)', sub: 'Atalho R', run: () => abrirRoleta()},
-    {lbl: 'Alternar modo Grade / Lista', sub: 'Atalho L', run: () => alternarModoLista()},
+    {lbl: 'Duelo 1v1', sub: 'Respeita o filtro atual', run: () => typeof abrirDuelo === 'function' && abrirDuelo()},
     {lbl: 'Ir para Jogos', sub: 'Categoria', run: () => { aplicarVistaCat('jogo'); render(); }},
     {lbl: 'Ir para Audiovisual', sub: 'Categoria', run: () => { aplicarVistaCat('audiovisual'); render(); }},
     {lbl: 'Ir para Leitura', sub: 'Categoria', run: () => { aplicarVistaCat('livro'); render(); }},
     {lbl: 'Ir para Concluídas & Wrapped', sub: 'Estatísticas', run: () => { aplicarVistaCat('concluidas'); render(); }},
-    {lbl: 'Ir para Listas personalizadas', sub: 'Coleções', run: () => { aplicarVistaCat('colecoes'); render(); }},
+    {lbl: 'Ir para Listas personalizadas', sub: 'Coleções', run: () => { if (typeof colUI !== 'undefined' && colUI) colUI.ativaId = null; aplicarVistaCat('colecoes'); render(); }},
     {lbl: 'Ir para Saúde do catálogo', sub: 'Manutenção', run: () => { aplicarVistaCat('saude'); render(); }},
     {lbl: 'Tema: OLED', sub: 'Preto absoluto', run: () => aplicarTemaCmd('oled')},
     {lbl: 'Tema: Graphite', sub: 'Cinza editorial escuro', run: () => aplicarTemaCmd('graphite')},
@@ -922,7 +890,7 @@ function abrirCommandPalette(modoAtalhos = false){
     </div>
     <div id="cmd-list" class="cmd-list"></div>
     <div class="cmd-foot">
-      <span><kbd>/</kbd> buscar</span><span><kbd>N</kbd> nova</span><span><kbd>E</kbd> editar</span><span><kbd>L</kbd> lista</span><span><kbd>R</kbd> roleta</span><span><kbd>Esc</kbd> fechar</span>
+      <span><kbd>/</kbd> buscar</span><span><kbd>N</kbd> nova</span><span><kbd>E</kbd> editar</span><span><kbd>Esc</kbd> fechar</span>
     </div>`;
   const inp = document.getElementById('cmd-inp');
   const listEl = document.getElementById('cmd-list');
@@ -933,7 +901,7 @@ function abrirCommandPalette(modoAtalhos = false){
     const midias = q
       ? ITEMS.filter(i => casaTexto(i.t, q)).slice(0, 8).map(i => ({lbl: i.t, sub: `${tipoOf(i) || CATS[i.c]?.label || ''} · ${atual(i)}`, tipo: 'Mídia', run: () => abrir(i.key, null)}))
       : [];
-    const cols = garantirColecoes().filter(c => !q || casaTexto(c.nome, q)).slice(0, 4).map(c => ({lbl: c.nome, sub: `${(c.itens || []).length} item(ns)`, tipo: 'Lista', run: () => { aplicarVistaCat('colecoes'); render(); }}));
+    const cols = garantirColecoes().filter(c => !q || casaTexto(c.nome, q)).slice(0, 4).map(c => ({lbl: c.nome, sub: `${(c.itens || []).length} item(ns)`, tipo: 'Lista', run: () => { colUI.ativaId = c.id; aplicarVistaCat('colecoes'); render(); }}));
     const acts = acoes.filter(a => !q || casaTexto(a.lbl, q) || casaTexto(a.sub, q)).map(a => ({...a, tipo: 'Ação'}));
     resultados = modoAtalhos && !q
       ? acts
@@ -965,17 +933,6 @@ function abrirCommandPalette(modoAtalhos = false){
   registrarModalNoHistorico(dlg);
   inp?.focus();
 }
-function alternarModoLista(){
-  prefs.modoLista = !prefs.modoLista;
-  if (prefs.modoLista) document.documentElement.dataset.modoLista = '1';
-  else delete document.documentElement.dataset.modoLista;
-  const b = document.getElementById('modoListaBtn');
-  if (b) b.setAttribute('aria-pressed', String(!!prefs.modoLista));
-  const chk = document.getElementById('pref-modo-lista');
-  if (chk) chk.checked = !!prefs.modoLista;
-  gravarJSON(PREFS_KEY, prefs);
-  render();
-}
 function iniciarAtalhosTeclado(){
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -998,8 +955,6 @@ function iniciarAtalhosTeclado(){
     const k = e.key.toLowerCase();
     if (k === '/') { e.preventDefault(); document.getElementById('q')?.focus(); }
     else if (k === 'n' && typeof abrirNovo === 'function') { e.preventDefault(); abrirNovo(); }
-    else if (k === 'l') { e.preventDefault(); alternarModoLista(); }
-    else if (k === 'r') { e.preventDefault(); abrirRoleta(); }
     else if (e.key === '?') { e.preventDefault(); abrirCommandPalette(true); }
   });
 }
@@ -1101,11 +1056,8 @@ function iniciarExtras(){
   atualizarLembreteBackup();
   iniciarHistoricoModais();
   iniciarPullToRefresh();
-  iniciarSwipeRows();
   iniciarAtalhosTeclado();
 
-  document.getElementById('modoListaBtn')?.addEventListener('click', alternarModoLista);
-  document.getElementById('roletaBtn')?.addEventListener('click', abrirRoleta);
   document.getElementById('cmdBtn')?.addEventListener('click', () => abrirCommandPalette(false));
   document.getElementById('exportarCsv')?.addEventListener('click', exportarCSV);
   document.getElementById('exportarMd')?.addEventListener('click', exportarMarkdown);
