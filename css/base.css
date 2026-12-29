@@ -3011,3 +3011,10 @@ dialog#novo .det-acts-sec{padding:10px 12px}
 @media (max-width:640px){.cover .prog-card{font-size:.66rem;padding:14px 7px 6px}}
 
 .grade-sentinela{grid-column:1/-1;height:1px}
+
+/* Detalhe no celular: folha com altura fixa, entao a capa abre sempre
+   na mesma altura (um pouco acima do meio da tela), independente de
+   quanto conteudo o item tem. O resto rola dentro da folha. */
+@media (max-width:640px){
+  dialog#modal .sheet{height:78dvh;max-height:78dvh}
+}
