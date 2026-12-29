@@ -322,41 +322,12 @@ html[data-tema="paper"] .hm-cell.lv-3{background:rgba(20,20,23,.92)}
 .comp-yr{font-size:.76rem;font-weight:600}
 .comp-avg{font-size:.68rem;color:var(--ink-3)}
 
-/* ---------- 13. Conquistas: pills rápidas, spotlight e timeline ---------- */
+/* ---------- 13. Conquistas: pills rápidas ---------- */
 .conq-quick-pills{
   grid-column:1/-1;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;padding:2px 0 8px;
   scrollbar-width:none;
 }
 .conq-quick-pills::-webkit-scrollbar{display:none}
-.conq-spotlight{grid-column:1/-1;padding:14px;border-radius:14px;margin-bottom:10px}
-.conq-spot-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-.conq-spot-head h4{margin:0;font-size:.86rem}
-.conq-spot-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:9px}
-.conq-spot-card{
-  display:flex;align-items:center;gap:10px;padding:8px;border-radius:11px;
-  border:1px solid var(--edge);background:var(--surface-2);color:inherit;text-align:left;cursor:pointer;
-}
-.conq-spot-card:hover{border-color:var(--edge-2)}
-.conq-spot-card img,.conq-spot-ph{width:46px;height:46px;border-radius:8px;object-fit:cover;flex:none;background:var(--surface-3)}
-.conq-spot-ph{display:grid;place-items:center;font-weight:700;color:var(--ink-3)}
-.conq-spot-info{min-width:0;flex:1;display:grid;gap:3px}
-.conq-spot-info b{font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.conq-spot-info small{font-size:.7rem;color:var(--ink-3)}
-.conq-spot-bar{height:4px;border-radius:999px;background:var(--edge);overflow:hidden}
-.conq-spot-bar i{display:block;height:100%;background:var(--plat,#b9d5ff)}
-
-.conq-plat-timeline{grid-column:1/-1;margin-bottom:10px}
-.plat-tl-list{display:grid;gap:5px}
-.plat-tl-row{
-  display:grid;grid-template-columns:46px 20px minmax(0,1fr) auto;align-items:center;gap:8px;
-  padding:8px 10px;border-radius:9px;border:1px solid var(--edge);background:var(--surface-2);
-  color:inherit;text-align:left;cursor:pointer;font-size:.8rem;
-}
-.plat-tl-row:hover{border-color:var(--edge-2)}
-.plat-tl-yr{font-size:.72rem;font-weight:700;color:var(--ink-3)}
-.plat-tl-ico{color:var(--plat,#b9d5ff);display:inline-flex}
-.plat-tl-nome{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
-.plat-tl-dt{font-size:.72rem;color:var(--ink-3)}
 
 /* ---------- 14. Listas personalizadas (galeria editorial uniforme + detalhe) ---------- */
 .cols-view{grid-column:1/-1;display:grid;gap:16px}

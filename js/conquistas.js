@@ -1782,7 +1782,6 @@ function renderControlesConquistas(){
       ['todas', 'Todos', null, baseVis.length],
       ['vinculados', 'Vinculados', 'var(--jogo)', baseVis.filter(x => !!x.jogo).length],
       ['semvinc', 'Sem vínculo', 'var(--ink-3)', baseVis.filter(x => !x.jogo).length],
-      ['quase', 'Quase lá (80%+)', 'var(--plat)', baseVis.filter(x => !x.plat && (x.pct >= 80 || (x.faltam > 0 && x.faltam <= 3))).length],
       ['progresso', 'Em andamento', 'var(--av)', baseVis.filter(x => x.ent.done > 0 && !x.plat).length],
       ['completos', 'Platinados', '#b9d5ff', baseVis.filter(x => x.plat).length]
     ];
@@ -1855,6 +1854,7 @@ function renderConquistas(){
   if (!grid) return;
   const qtdOcultos = (conquistasCfg.ocultos || []).length;
   if (conqUI.filtro === 'ocultos' && !qtdOcultos) conqUI.filtro = 'todas';
+  if (conqUI.filtro === 'quase') conqUI.filtro = 'todas';
   const entriesRaw = conquistasEntriesBase(conqUI.filtro === 'ocultos');
   const temPsn = entriesRaw.some(x => ehJogoPsn(x.appId));
   if ((conqUI.filtro === 'psn' || conqUI.filtro === 'steam') && !temPsn) conqUI.filtro = 'todas';
@@ -1863,7 +1863,6 @@ function renderConquistas(){
   let filtrados = entries.filter(x => {
     if (conqUI.filtro === 'vinculados' && !x.jogo) return false;
     if (conqUI.filtro === 'semvinc' && x.jogo) return false;
-    if (conqUI.filtro === 'quase' && !(!x.plat && (x.pct >= 80 || (x.faltam > 0 && x.faltam <= 3)))) return false;
     if (conqUI.filtro === 'progresso' && !(x.ent.done > 0 && !x.plat)) return false;
     if (conqUI.filtro === 'completos' && !x.plat) return false;
     if (conqUI.filtro === 'steam' && ehJogoPsn(x.appId)) return false;
@@ -1894,48 +1893,17 @@ function renderConquistas(){
 
   const baseGrp = conquistasEntriesAgrupadas(entriesRaw);
   const quickPillsDef = [
-    ['todas', 'Todas', baseGrp.length],
+    ['todas', 'Todos', baseGrp.length],
     ['progresso', 'Em andamento', baseGrp.filter(x => x.ent.done > 0 && !x.plat).length],
-    ['quase', 'Quase lá', baseGrp.filter(x => !x.plat && (x.pct >= 80 || (x.faltam > 0 && x.faltam <= 3))).length],
     ['completos', 'Platinados', baseGrp.filter(x => x.plat).length]
   ];
   if (temPsn) {
     quickPillsDef.push(['steam', 'Steam', entriesRaw.filter(x => !ehJogoPsn(x.appId)).length]);
     quickPillsDef.push(['psn', 'PlayStation', entriesRaw.filter(x => ehJogoPsn(x.appId)).length]);
   }
-  const semVincCnt = entriesRaw.filter(x => !x.jogo).length;
-  if (semVincCnt > 0) quickPillsDef.push(['semvinc', 'Sem vínculo', semVincCnt]);
   const quickPillsHtml = baseGrp.length ? `<div class="conq-quick-pills" role="group" aria-label="Filtros rápidos de conquistas">${quickPillsDef.map(([k, lbl, cnt]) =>
     `<button type="button" class="tipo-pill conq-qpill" data-conq-filtro="${esc(k)}" aria-pressed="${conqUI.filtro === k}">${esc(lbl)} <span>${cnt}</span></button>`
   ).join('')}</div>` : '';
-
-  const quaseTop = (conqUI.filtro === 'todas' && !conqUI.q.trim())
-    ? baseGrp.filter(x => !x.plat && x.ent.done > 0 && x.ent.tot > 0).sort((a, b) => (a.faltam - b.faltam) || (b.pct - a.pct)).slice(0, 3)
-    : [];
-  const spotlightHtml = quaseTop.length ? `<div class="conq-spotlight glass">
-    <div class="conq-spot-head"><h4>Mais perto da platina</h4><button type="button" class="link" data-conq-filtro="quase">Ver todos →</button></div>
-    <div class="conq-spot-grid">${quaseTop.map(x => {
-      const cap = urlsBannerSteam(x.appId, x.jogo)[0] || '';
-      return `<button type="button" class="conq-spot-card" data-conq-ver="${esc(x.appId)}">
-        ${cap ? `<img src="${esc(cap)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="conq-spot-ph">${esc(x.nome.charAt(0).toUpperCase())}</span>`}
-        <span class="conq-spot-info"><b>${esc(x.nome)}</b><small>Faltam ${x.faltam} · ${x.pct}%</small><span class="conq-spot-bar"><i style="width:${x.pct}%"></i></span></span>
-      </button>`;
-    }).join('')}</div>
-  </div>` : '';
-
-  const platinasList = baseGrp.filter(x => x.plat).sort((a, b) => Number(b.ent.ult || 0) - Number(a.ent.ult || 0));
-  const timelineOpen = !!grid.querySelector('.conq-plat-timeline.is-open');
-  const platTimelineHtml = platinasList.length ? `<div class="acc conq-plat-timeline${timelineOpen ? ' is-open' : ''}">
-    <button class="acc-head" type="button" data-acc-toggle aria-expanded="${timelineOpen}">
-      <span class="acc-title">Linha do tempo de platinas <span class="acc-count">${platinasList.length}</span></span>
-      <svg class="acc-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-    </button>
-    <div class="acc-panel"><div class="acc-inner"><div class="acc-body"><div class="plat-tl-list">${platinasList.map(x => {
-      const dt = x.ent.ult ? fmtDataUnix(x.ent.ult) : '—';
-      const yr = x.ent.ult ? new Date(Number(x.ent.ult) * (Number(x.ent.ult) > 1e12 ? 1 : 1000)).getFullYear() : '';
-      return `<button type="button" class="plat-tl-row" data-conq-ver="${esc(x.appId)}"><span class="plat-tl-yr">${esc(yr || '—')}</span><span class="plat-tl-ico">${platinaSVG(16)}</span><span class="plat-tl-nome">${esc(x.nome)}</span><span class="plat-tl-dt">${esc(dt)}</span></button>`;
-    }).join('')}</div></div></div></div>
-  </div>` : '';
 
   const temApi = 'showDirectoryPicker' in window;
   const ehMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -1983,7 +1951,7 @@ function renderConquistas(){
     const subBits = [];
     if (ehPsn) subBits.push(`<span>${esc(ent.plat || 'PSN')}</span>`);
     if (ultStr) subBits.push(`<span>Última em ${esc(ultStr)}</span>`);
-    if (eh100) subBits.push('<span>100% concluído</span>');
+    if (eh100) subBits.push('<span>100%</span>');
     else if (plat) subBits.push(`<span>Platinado · faltam ${faltam} (DLC)</span>`);
     else subBits.push(`<span>Faltam ${faltam}</span>`);
     (outros || []).forEach(o => {
@@ -1995,7 +1963,7 @@ function renderConquistas(){
       : [];
     const previewImgs = [];
     for (const a of desbloq) {
-      if (previewImgs.length >= 5) break;
+      if (previewImgs.length >= 6) break;
       const arq = a[2] || a[3];
       if (!arq) continue;
       const src1 = urlIconeSteam(appId, arq, 0);
@@ -2003,35 +1971,38 @@ function renderConquistas(){
       previewImgs.push(`<img class="conq-row-ico" src="${esc(src1)}" alt="" title="${esc(a[0])}" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-fb="${esc(src2)}" onerror="if(this.dataset.fb){const u=this.dataset.fb;this.dataset.fb='';this.src=u;}else{this.remove();}">`);
     }
     const resto = Math.max(0, ent.done - previewImgs.length);
-    const platHtml = `<span class="conq-row-plat-slot${plat ? ' is-on' : ''}"${plat ? ` title="${eh100 ? 'Platinado (100%)' : 'Platinado (troféu de Platina)'}" aria-label="Platinado"` : ' aria-hidden="true"'}>${plat ? platinaSVG(26) : ''}</span>`;
-    const iconsHtml = `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`;
+    const platBadge = plat ? `<span class="conq-row-plat-inline" title="${eh100 ? 'Platinado (100%)' : 'Platinado (troféu de Platina)'}" aria-label="Platinado">${platinaSVG(17)}</span>` : '';
+    const iconsHtml = (previewImgs.length || resto > 0)
+      ? `<div class="conq-row-icons">${previewImgs.join('')}${resto > 0 ? `<span class="conq-row-more">+${resto}</span>` : ''}</div>`
+      : '';
     const semListaTit = ehPsn ? 'Clique para carregar os troféus da PlayStation' : 'Clique para carregar a lista de conquistas da Steam';
     const steamBannerId = steamAppIdDe(appId, jogo);
     return `<article class="conq-row${plat ? ' is-100' : ''}${oculto ? ' is-hidden' : ''}" data-conq-id="${esc(appId)}"${steamBannerId ? ` data-steam-banner="${esc(steamBannerId)}"` : ''}>
       <button class="conq-row-open" type="button" data-conq-ver="${esc(appId)}" aria-label="Abrir ${ehPsn ? 'troféus' : 'conquistas'} de ${esc(nome)}"${temLista ? '' : ` title="${semListaTit}"`}>
-        <div class="conq-row-cover${imgSrc ? ' has-img' : ''}">
-          ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"${steamBannerId ? ` data-steam-app="${esc(steamBannerId)}"` : ''} data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
-          <span class="ini" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
-        </div>
-        <div class="conq-row-mid">
-          <div class="conq-row-head"><span class="conq-link-ind${jogo ? ' is-linked' : ''}" role="button" tabindex="0" data-conq-link="${esc(appId)}" title="${esc(jogo ? `Vinculado a ${jogo.t} · clique para abrir detalhes` : 'Sem jogo vinculado · clique para vincular')}" aria-label="${esc(jogo ? `Abrir detalhes de ${jogo.t}` : `Vincular ${nome} ao catálogo`)}">${linkIndSVG(!!jogo)}</span><h3>${esc(nome)}</h3>${oculto ? '<span class="conq-hidden-pill">Oculto</span>' : ''}</div>
-          <div class="conq-row-sub">${subBits.join('<span>·</span>')}</div>
-          <div class="conq-row-prog">
-            <div class="conq-prog-meta">
-              <span class="conq-prog-lbl">${ehPsn ? 'Troféus' : 'Conquistas'}</span>
-              <span class="conq-pct">${ent.done}/${ent.tot} · ${pct}%</span>
-            </div>
-            <div class="conq-prog-bar"><i style="width:${pct}%"></i></div>
+        <div class="conq-card-top">
+          <div class="conq-row-cover${imgSrc ? ' has-img' : ''}">
+            ${imgSrc ? `<img class="bg" src="${esc(imgSrc)}" alt="" aria-hidden="true" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"><img class="fg" src="${esc(imgSrc)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"${steamBannerId ? ` data-steam-app="${esc(steamBannerId)}"` : ''} data-fbs="${esc(imgFbs)}" onerror="imgSteamErro(this)">` : ''}
+            <span class="ini" aria-hidden="true">${esc(nome.charAt(0).toUpperCase())}</span>
+          </div>
+          <div class="conq-row-mid">
+            <div class="conq-row-head"><span class="conq-link-ind${jogo ? ' is-linked' : ''}" role="button" tabindex="0" data-conq-link="${esc(appId)}" title="${esc(jogo ? `Vinculado a ${jogo.t} · clique para abrir detalhes` : 'Sem jogo vinculado · clique para vincular')}" aria-label="${esc(jogo ? `Abrir detalhes de ${jogo.t}` : `Vincular ${nome} ao catálogo`)}">${linkIndSVG(!!jogo)}</span><h3>${esc(nome)}</h3>${platBadge}${oculto ? '<span class="conq-hidden-pill">Oculto</span>' : ''}</div>
+            <div class="conq-row-sub">${subBits.join('<span>·</span>')}</div>
           </div>
         </div>
-        ${platHtml}
+        <div class="conq-row-prog">
+          <div class="conq-prog-meta">
+            <span>${ent.done}/${ent.tot}</span>
+            <span class="conq-pct">${pct}%</span>
+          </div>
+          <div class="conq-prog-bar"><i style="width:${pct}%"></i></div>
+        </div>
         ${iconsHtml}
       </button>
       <button class="conq-row-menu" type="button" data-conq-menu="${esc(appId)}" aria-label="Opções de ${esc(nome)}" title="Opções">⋯</button>
     </article>`;
   }).join('')}</div>` : (!bannerHtml ? `<p class="saude-vazio" style="grid-column:1/-1">${entries.length ? 'Nenhum jogo corresponde ao filtro atual.' : 'Nenhuma conquista carregada ainda.'}</p>` : '');
 
-  grid.innerHTML = `${bannerHtml}${quickPillsHtml}${spotlightHtml}${platTimelineHtml}${cardsHtml}`;
+  grid.innerHTML = `${bannerHtml}${quickPillsHtml}${cardsHtml}`;
   prepararFadeCapas(grid);
 }
 
