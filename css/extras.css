@@ -520,7 +520,7 @@ dialog.img-lightbox{
 
 /* ---------- 16. Ajustes responsivos ---------- */
 @media (max-width:760px){
-  .topbar .acoes:first-of-type{margin-left:auto}
+  .topbar .acoes:nth-of-type(2){margin-left:auto}
 }
 @media (max-width:640px){
   .sheet-grabber{display:flex}
