@@ -1963,7 +1963,7 @@ function renderConquistas(){
       : [];
     const previewImgs = [];
     for (const a of desbloq) {
-      if (previewImgs.length >= 6) break;
+      if (previewImgs.length >= 7) break;
       const arq = a[2] || a[3];
       if (!arq) continue;
       const src1 = urlIconeSteam(appId, arq, 0);
