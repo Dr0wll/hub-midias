@@ -1,0 +1,125 @@
+/* ============================================================
+   Trove — reestruturação visual (2026-12-29)
+   Minimalista, preto e branco, cores só pontuais.
+   Web: trilho lateral de navegação + conteúdo amplo.
+   Mobile: topo fino + dock inferior (polegar).
+   Mesma linguagem nos dois: superfícies planas, linhas finas,
+   branco como destaque, raio consistente.
+   Só visual: nenhuma função removida.
+   ============================================================ */
+
+:root{
+  --bg:#000; --surface:#0a0a0a; --surface-2:#111;
+  --line:#1e1e1e; --line-2:#2c2c2c;
+  --ink:#f5f5f5; --ink-2:#a3a3a3; --ink-3:#6b6b6b;
+  --radius:14px; --radius-s:10px;
+}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--ink);font-family:Onest,system-ui,sans-serif}
+::selection{background:#fff;color:#000}
+
+/* marca */
+.marca{display:flex;align-items:center;gap:10px;font-family:Unbounded,sans-serif;font-weight:700;font-size:1.05rem;letter-spacing:.02em;color:var(--ink)}
+.marca img{width:34px;height:34px;border-radius:9px;display:block}
+
+/* superfícies planas, sem vidro/brilho */
+.glass,.hero,.toolbar,.massa{background:var(--surface);border:1px solid var(--line);box-shadow:none;backdrop-filter:none}
+.hero{border-radius:var(--radius)}
+.toolbar{border-radius:var(--radius)}
+#tituloCat{font-family:Unbounded,sans-serif;font-weight:700;letter-spacing:.01em}
+.ring .trk{stroke:var(--line-2)}
+.ring .prog{stroke:#fff}
+.count{color:var(--ink-3);font-size:.82rem}
+
+/* controles */
+.btn{background:var(--surface-2);border:1px solid var(--line-2);color:var(--ink);border-radius:999px;box-shadow:none}
+.btn:hover{border-color:#4a4a4a;background:#161616}
+.btn:active{transform:scale(.98)}
+.field{background:#050505;border:1px solid var(--line-2);color:var(--ink);border-radius:999px}
+.field:focus{border-color:#fff;background:#050505;outline:none}
+.field::placeholder{color:var(--ink-3)}
+.field option{background:#0a0a0a;color:var(--ink)}
+.link{color:var(--ink-2)}
+.link:hover{color:#fff}
+.seg{background:#050505;border:1px solid var(--line)}
+.seg-ind{background:#fff;border:0}
+.pill{color:var(--ink-2)}
+.pill[aria-pressed="true"]{color:#000}
+.pill[aria-pressed="true"] .n,.pill[aria-pressed="true"] .n-h{color:#555}
+.pill::before{display:none}
+.tipo-pill{background:transparent;border:1px solid var(--line-2);color:var(--ink-2)}
+.tipo-pill[aria-pressed="true"]{background:#fff;border-color:#fff;color:#000}
+.tipo-pill[aria-pressed="true"] span{color:#555}
+.sug,.extras-menu,.card-menu{background:#0d0d0d;border:1px solid var(--line-2);box-shadow:0 18px 50px rgba(0,0,0,.7)}
+.sug button:hover,.extras-item:hover{background:#1a1a1a}
+
+/* cards: moldura mantida, mais respiro e contraste */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:none;transition:border-color .15s ease,transform .15s ease}
+.card:hover{border-color:#3d3d3d;transform:translateY(-2px)}
+.card .cover{background:#111}
+.card .body .t,.card .t{color:var(--ink)}
+.badge{background:rgba(255,255,255,.08);color:var(--ink-2);border:0}
+.prog-card{background:linear-gradient(transparent,rgba(0,0,0,.88));color:#fff}
+.prog-card-bar{background:rgba(255,255,255,.25)}
+.prog-card-bar i{background:#fff}
+
+/* diálogos e folhas */
+dialog::backdrop{background:rgba(0,0,0,.78)}
+dialog .sheet{background:#080808;border:1px solid var(--line-2);box-shadow:none}
+.det-fato{background:var(--surface-2)}
+.det-chip-link{background:rgba(255,255,255,.09);color:var(--ink)}
+.det-chip-link:hover{background:#fff;color:#000}
+.det-temp{background:var(--surface-2)}
+.det-prov{background:var(--surface-2);color:var(--ink)}
+.ach-det-box{background:var(--surface);border:1px solid var(--line)}
+.toast{background:#fff;color:#000;border:0}
+.extra-chip{background:#fff;color:#000}
+
+/* ---------- WEB: trilho lateral ---------- */
+@media (min-width:901px){
+  body::before{content:"";position:fixed;inset:0 auto 0 0;width:232px;background:#050505;border-right:1px solid var(--line);z-index:0}
+  .wrap{position:relative;z-index:1;max-width:none;margin:0 0 0 232px;padding:30px 38px 80px}
+  .topbar{position:fixed;left:0;top:0;width:232px;z-index:30;flex-direction:column;align-items:flex-start;gap:22px;padding:26px 20px;margin:0}
+  .topbar .acoes{gap:8px}
+  #novoBtn{background:#fff;color:#000;border-color:#fff;width:auto;height:42px;border-radius:999px;padding:0 18px;gap:8px}
+  #novoBtn::after{content:"Adicionar";font-weight:700;font-size:.88rem}
+  #novoBtn:hover{background:#e5e5e5}
+  #cats{position:fixed;left:16px;top:196px;width:200px;z-index:30;flex-direction:column;align-items:stretch;gap:4px;padding:0;background:transparent;border:0;border-radius:0}
+  #cats .seg-ind{display:none}
+  #cats .pill{display:flex;justify-content:flex-start;text-align:left;border-radius:10px;padding:11px 14px;font-size:.95rem}
+  #cats .pill:hover{background:#141414;color:#fff}
+  #cats .pill[aria-pressed="true"]{background:#fff;color:#000}
+  #cats .pill[aria-pressed="true"]:hover{background:#fff;color:#000}
+  #cats .pill-dot{left:auto;right:14px;bottom:50%;transform:translateY(50%) scale(0)}
+  #cats .pill[aria-pressed="true"] .pill-dot{transform:translateY(50%) scale(1)}
+  .hero{padding:26px 30px;margin-bottom:16px}
+  #tituloCat{font-size:2rem}
+  .toolbar{position:sticky;top:16px;z-index:20;padding:14px 16px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:18px}
+  dialog .sheet{border-radius:20px}
+  #voltarTopo{position:fixed;right:28px;bottom:28px;z-index:30;background:#fff;color:#000;border-color:#fff}
+}
+
+/* ---------- TABLET ---------- */
+@media (min-width:641px) and (max-width:900px){
+  .wrap{max-width:none;padding:20px 22px 72px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+}
+
+/* ---------- MOBILE: topo fino + dock inferior ---------- */
+@media (max-width:640px){
+  .wrap{padding:10px 8px calc(150px + env(safe-area-inset-bottom,0px))}
+  .marca{font-size:.95rem}
+  .marca img{width:28px;height:28px;border-radius:7px}
+  .topbar{margin:0 2px 6px}
+  .hero{background:transparent;border:0;padding:2px 4px 8px}
+  #tituloCat{font-size:1.35rem}
+  .grid{gap:8px}
+  .card{border-radius:12px}
+  .card:hover{transform:none}
+  /* dock: categorias + adicionar + voltar ao topo, uma peça só */
+  #cats{background:#0a0a0a;border-top:1px solid var(--line-2)}
+  #cats .pill[aria-pressed="true"]{color:#000}
+  .toolbar{background:#0a0a0a;border-top:1px solid var(--line-2)}
+  dialog .sheet{border-radius:20px 20px 0 0;border-bottom:0}
+}
