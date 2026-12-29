@@ -201,10 +201,6 @@ html[data-tema="paper"] .ambient-glow.is-on{opacity:.07}
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:74px;
 }
 html[data-status-texto="1"] .status-micro{display:inline}
-.seq-alert-dot{
-  width:6px;height:6px;border-radius:50%;background:#38bdf8;flex:none;
-  box-shadow:0 0 0 2px rgba(56,189,248,.22);
-}
 .lanc-cnt{color:var(--ink);font-weight:700}
 
 /* ---------- 10. Barra de presets salvos ---------- */
