@@ -122,7 +122,7 @@ dialog .sheet h2{font-family:var(--font-display);letter-spacing:-.01em}
   .ring-val b::after{content:"concluído";font-size:.8rem;font-weight:500;color:var(--ink-3);margin-left:6px}
   .ring-val small{font-size:.85rem;color:var(--ink-2)}
 
-  .toolbar{position:sticky;top:0;z-index:20;background:rgba(0,0,0,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);border-radius:0;padding:14px 2px;margin:0 0 6px;display:grid;grid-template-columns:minmax(220px,1fr) 190px 170px auto;column-gap:10px;row-gap:10px;align-items:center}
+  .toolbar{position:sticky;top:0;z-index:20;background:#000;border-bottom:1px solid var(--line);border-radius:0;padding:14px 2px;margin:0 0 6px;display:grid;grid-template-columns:minmax(220px,1fr) 190px 170px auto;column-gap:10px;row-gap:10px;align-items:center}
   .toolbar .tools>.busca-wrap{grid-column:1;grid-row:1}
   .toolbar .bar-top>.csel{grid-column:2;grid-row:1;width:100%}
   .toolbar .tools>.csel{grid-column:3;grid-row:1;width:100%}
