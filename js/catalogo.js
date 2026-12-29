@@ -538,7 +538,7 @@ function renderGrid(){
         ? customHtml
         : (dups
           ? renderCorpoDuplicadosSaude(dups)
-          : (itens.length ? `<div class="grid">${itens.map(card).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>'));
+          : (itens.length ? `${secId === 'sem-data' ? '<button type="button" class="btn" data-saude-atualizar-datas style="margin-bottom:12px">↻ Atualizar datas</button>' : ''}<div class="grid">${itens.map(card).join('')}</div>` : '<p class="saude-vazio">Nada aqui.</p>'));
       return `<div class="acc saude-acc${open ? ' is-open' : ''}" data-saude-sec="${secId}">
         <button class="acc-head" type="button" data-acc-toggle aria-expanded="${open}">
           <span class="acc-title">${esc(titulo)} <span class="acc-count">${itens.length}</span></span>
@@ -1064,13 +1064,22 @@ async function atualizarDatas(){
   const btn = document.getElementById('atualizarDatas');
   const alvos = ITEMS.filter(i => atual(i) === 'No aguardo' && !i.travado);
   if (!alvos.length) return toast('Nenhuma mídia "No aguardo" para atualizar (bloqueadas ficam de fora).');
-  ocupado = true; btn.disabled = true;
+  ocupado = true;
+  if (btn) btn.disabled = true;
   const mudancas = []; let semFonte = 0, n = 0;
   for (const i of alvos){
-    n++; document.getElementById('count').textContent = `Atualizando datas: ${n} de ${alvos.length}…`;
-    const ids = fontesAplicaveis(i).filter(id => FONTES[id].data);
-    if (!ids.length) { semFonte++; continue; }
-    const nova = (await buscarEmFontes(i, ids, 'data'))?.url || '';
+    n++;
+    const countEl = document.getElementById('count');
+    if (countEl) countEl.textContent = `Atualizando datas: ${n} de ${alvos.length}…`;
+    let nova = '';
+    if (typeof buscarDataItem === 'function') {
+      const res = await buscarDataItem(i);
+      nova = res?.data || '';
+    } else {
+      const ids = fontesAplicaveis(i).filter(id => FONTES[id].data);
+      if (!ids.length) { semFonte++; continue; }
+      nova = (await buscarEmFontes(i, ids, 'data'))?.url || '';
+    }
     const atualData = i.l || '';
     const menosPrecisa = nova.length < atualData.length && atualData.startsWith(nova);
     if (nova && nova !== atualData && !menosPrecisa){
@@ -1081,7 +1090,8 @@ async function atualizarDatas(){
   }
   gravarEdicoes(); recarregarItens();
   verificarLancamentos();
-  ocupado = false; btn.disabled = false; btn.textContent = 'Atualizar datas';
+  ocupado = false;
+  if (btn) { btn.disabled = false; btn.textContent = 'Atualizar datas'; }
   render();
   const quando = new Date().toLocaleString('pt-BR', {dateStyle:'short', timeStyle:'short'});
   const resumo = mudancas.length
@@ -1097,12 +1107,20 @@ async function atualizarDataItem(key){
   const i = ITEMS.find(x => x.key === key);
   if (!i) return;
   if (i.travado) return toast('Mídia bloqueada contra atualizações. Desative o cadeado para atualizar.');
-  const ids = fontesAplicaveis(i).filter(id => FONTES[id].data);
-  if (!ids.length) return toast('Nenhuma fonte de data configurada para esta categoria.');
+  const temFonteCfg = typeof buscarDataItem === 'function'
+    || fontesAplicaveis(i).some(id => FONTES[id].data);
+  if (!temFonteCfg) return toast('Nenhuma fonte de data configurada para esta categoria.');
   ocupado = true;
   toast(`Buscando data de ${i.t}…`);
   try {
-    const nova = (await buscarEmFontes(i, ids, 'data'))?.url || '';
+    let nova = '';
+    if (typeof buscarDataItem === 'function') {
+      const res = await buscarDataItem(i);
+      nova = res?.data || '';
+    } else {
+      const ids = fontesAplicaveis(i).filter(id => FONTES[id].data);
+      nova = (await buscarEmFontes(i, ids, 'data'))?.url || '';
+    }
     const atualData = i.l || '';
     const menosPrecisa = nova.length < atualData.length && atualData.startsWith(nova);
     if (!nova) {
@@ -1851,19 +1869,28 @@ function abrirDetalhesDlg(key){
 /* ---------- detalhe extra (audiovisual/leitura), tudo em pt-BR ---------- */
 const ICO_AUDIO = '<svg class="ico-idioma" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>';
 const ICO_LEGENDA = '<svg class="ico-idioma" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M6.5 15h4M13.5 15h4M6.5 11.5h2.5M12 11.5h5.5"/></svg>';
-const DET_EXTRA_KEY = 'trove-det-extra-v2';
+const DET_EXTRA_KEY = 'trove-det-extra-v3';
 const nomePais = c => { try { return new Intl.DisplayNames(['pt-BR'], {type:'region'}).of(c); } catch { return c; } };
 const nomeIdioma = c => { try { return new Intl.DisplayNames(['pt-BR'], {type:'language'}).of(c); } catch { return c; } };
 const GENEROS_MANGA_PT = {Action:'Ação',Adventure:'Aventura',Comedy:'Comédia',Drama:'Drama',Fantasy:'Fantasia',Horror:'Terror',Mystery:'Mistério',Romance:'Romance','Sci-Fi':'Ficção científica','Slice of Life':'Cotidiano',Sports:'Esporte',Supernatural:'Sobrenatural',Thriller:'Suspense',Psychological:'Psicológico',Historical:'Histórico','Martial Arts':'Artes marciais',Mecha:'Mecha',Music:'Música',School:'Escolar',Shounen:'Shounen',Shoujo:'Shoujo',Seinen:'Seinen',Josei:'Josei',Isekai:'Isekai',Reincarnation:'Reencarnação','Time Travel':'Viagem no tempo',Vampires:'Vampiros',Zombies:'Zumbis',Demons:'Demônios',Magic:'Magia',Monsters:'Monstros',Ninja:'Ninja',Samurai:'Samurai',Superhero:'Super-herói',Survival:'Sobrevivência',War:'Guerra',Crime:'Crime',Cooking:'Culinária',Medical:'Medicina',Philosophical:'Filosófico',Gore:'Gore',Mafia:'Máfia',Office:'Escritório',VideoGames:'Videogames','Virtual Reality':'Realidade virtual',Wuxia:'Wuxia',Xianxia:'Xianxia',Delinquents:'Delinquentes',Gyaru:'Gyaru',Harem:'Harém','Reverse Harem':'Harém reverso',Incest:'Incesto',Loli:'Loli',Shota:'Shota',Doujinshi:'Doujinshi',Oneshot:'One-shot','Long Strip':'Tira longa','Full Color':'Colorido','Web Comic':'Webcomic','Award Winning':'Premiado','Official Colored':'Colorido oficial',Fan:'Fã'};
 
 async function buscarExtraTMDB(i){
   if (typeof chaves === 'undefined' || !chaves.tmdb) return null;
-  const tipo = tipoOf(i) === 'Filme' ? 'movie' : 'tv';
   const ano = (i.l || '').slice(0, 4);
-  const busca = await getJSON(`https://api.themoviedb.org/3/search/${tipo}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(i.t)}${ano ? `&${tipo === 'movie' ? 'year' : 'first_air_date_year'}=${ano}` : ''}`);
-  const hit = busca.results?.[0] || (ano ? (await getJSON(`https://api.themoviedb.org/3/search/${tipo}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(i.t)}`)).results?.[0] : null);
+  const kinds = typeof tmdbTiposParaItem === 'function' ? tmdbTiposParaItem(tipoOf(i)) : [tipoOf(i) === 'Filme' ? 'movie' : 'tv'];
+  const doFetch = path => typeof tmdbFetch === 'function'
+    ? tmdbFetch(path)
+    : getJSON(`https://api.themoviedb.org/3${path}${path.includes('?') ? '&' : '?'}api_key=${encodeURIComponent(chaves.tmdb)}`);
+  let tipo = kinds[0], hit = null, hitData = '';
+  if (typeof tmdbBuscarMelhor === 'function') {
+    const res = await tmdbBuscarMelhor(i.t, kinds, ano);
+    if (res) { tipo = res.kind; hit = res.item; hitData = res.data || ''; }
+  } else {
+    const busca = await doFetch(`/search/${tipo}?language=pt-BR&query=${encodeURIComponent(i.t)}${ano ? `&${tipo === 'movie' ? 'year' : 'first_air_date_year'}=${ano}` : ''}`);
+    hit = busca.results?.[0] || (ano ? (await doFetch(`/search/${tipo}?language=pt-BR&query=${encodeURIComponent(i.t)}`)).results?.[0] : null);
+  }
   if (!hit) return null;
-  const d = await getJSON(`https://api.themoviedb.org/3/${tipo}/${hit.id}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&append_to_response=credits,watch/providers,release_dates,content_ratings`);
+  const d = await doFetch(`/${tipo}/${hit.id}?language=pt-BR&append_to_response=credits,watch/providers,release_dates,content_ratings`);
   const cert = tipo === 'movie'
     ? d.release_dates?.results?.find(r => r.iso_3166_1 === 'BR')?.release_dates?.find(r => r.certification)?.certification
     : d.content_ratings?.results?.find(r => r.iso_3166_1 === 'BR')?.rating;
@@ -1874,6 +1901,16 @@ async function buscarExtraTMDB(i){
   const direcao = tipo === 'movie'
     ? (d.credits?.crew || []).filter(c => c.job === 'Director').map(c => c.name)
     : (d.created_by || []).map(c => c.name);
+  const normD = v => typeof parseDataISO === 'function' ? parseDataISO(v) : String(v || '').slice(0, 10);
+  let lancamento = normD(tipo === 'movie' ? d.release_date : d.first_air_date);
+  if (tipo === 'movie' && lancamento.length < 10 && typeof tmdbExtrairDataReleaseDates === 'function') {
+    const rd = tmdbExtrairDataReleaseDates(d.release_dates);
+    if (rd && (typeof melhorDataISO === 'function' ? melhorDataISO(lancamento, rd) : rd)) {
+      lancamento = typeof melhorDataISO === 'function' ? melhorDataISO(lancamento, rd) : rd;
+    }
+  }
+  if (!lancamento && hitData) lancamento = hitData;
+  else if (hitData && typeof melhorDataISO === 'function') lancamento = melhorDataISO(lancamento, hitData);
   return {
     sinopse: d.overview || '',
     generos: (d.genres || []).map(g => g.name),
@@ -1887,7 +1924,45 @@ async function buscarExtraTMDB(i){
     estudio: (d.production_companies || [])[0]?.name || (d.networks || [])[0]?.name || '',
     onde, classificacao: cert || '',
     pais: (d.origin_country || d.production_countries?.map(c => c.iso_3166_1) || []).map(nomePais).join(', '),
-    idioma: d.original_language ? nomeIdioma(d.original_language) : ''
+    idioma: d.original_language ? nomeIdioma(d.original_language) : '',
+    lancamento: lancamento || ''
+  };
+}
+
+async function buscarExtraAnime(i){
+  const r = await fetch('https://graphql.anilist.co', {method:'POST',
+    headers:{'Content-Type':'application/json','Accept':'application/json'},
+    body: JSON.stringify({query:`query($s:String){Page(perPage:5){media(search:$s,type:ANIME){
+      title{romaji english native} popularity genres countryOfOrigin
+      startDate{year month day}
+      studios(isMain:true){nodes{name}}
+      characters(perPage:10,sort:ROLE){edges{node{name{full} image{large}}}}}}}`,
+      variables:{s:i.t}})});
+  if (!r.ok) throw new Error(`AniList HTTP ${r.status}`);
+  const lista = (await r.json()).data?.Page?.media || [];
+  if (!lista.length) return null;
+  const fmtSd = sd => {
+    if (!sd?.year) return '';
+    const p = n => String(n).padStart(2, '0');
+    if (!sd.month) return String(sd.year);
+    if (!sd.day) return `${sd.year}-${p(sd.month)}`;
+    return `${sd.year}-${p(sd.month)}-${p(sd.day)}`;
+  };
+  const ord = typeof pontuarMatchTitulo === 'function'
+    ? pontuarMatchTitulo(lista, i.t, m => [m.title?.english, m.title?.romaji, m.title?.native], m => fmtSd(m.startDate), m => m.popularity || 0, (i.l || '').slice(0, 4))
+    : lista;
+  const m = ord[0];
+  if (!m) return null;
+  return {
+    sinopse: '',
+    generos: (m.genres || []).map(g => GENEROS_ANILIST_PT[g]).filter(Boolean),
+    temporadas: [],
+    elenco: (m.characters?.edges || []).map(e => ({nome: e.node?.name?.full || '', personagem: '', foto: e.node?.image?.large || ''})).filter(c => c.nome),
+    direcao: [], rotuloDirecao: 'Direção',
+    estudio: m.studios?.nodes?.[0]?.name || '',
+    onde: [], classificacao: '',
+    pais: m.countryOfOrigin ? nomePais(m.countryOfOrigin) : '', idioma: '',
+    lancamento: typeof parseDataISO === 'function' ? parseDataISO(fmtSd(m.startDate)) : fmtSd(m.startDate)
   };
 }
 
@@ -1915,7 +1990,7 @@ const GENEROS_ANILIST_PT = {Action:'Ação',Adventure:'Aventura',Comedy:'Comédi
 async function buscarExtraAniList(i){
   const r = await fetch('https://graphql.anilist.co', {method:'POST',
     headers:{'Content-Type':'application/json','Accept':'application/json'},
-    body: JSON.stringify({query:`query($s:String){Media(search:$s,type:MANGA){genres countryOfOrigin
+    body: JSON.stringify({query:`query($s:String){Media(search:$s,type:MANGA){genres countryOfOrigin startDate{year month day}
       staff(perPage:10){edges{role node{name{full}}}}
       characters(perPage:10,sort:ROLE){edges{node{name{full} image{large}}}}}}`,
       variables:{s:i.t}})});
@@ -1925,6 +2000,8 @@ async function buscarExtraAniList(i){
   const staff = m.staff?.edges || [];
   const autores = staff.filter(e => /story|original/i.test(e.role || '')).map(e => e.node?.name?.full).filter(Boolean);
   const artistas = staff.filter(e => /art/i.test(e.role || '') && !/story/i.test(e.role || '')).map(e => e.node?.name?.full).filter(Boolean);
+  const sd = m.startDate;
+  const rawDt = sd?.year ? (sd.month ? (sd.day ? `${sd.year}-${String(sd.month).padStart(2, '0')}-${String(sd.day).padStart(2, '0')}` : `${sd.year}-${String(sd.month).padStart(2, '0')}`) : String(sd.year)) : '';
   return {
     sinopse: '',
     generos: (m.genres || []).map(g => GENEROS_ANILIST_PT[g]).filter(Boolean),
@@ -1933,7 +2010,8 @@ async function buscarExtraAniList(i){
     direcao: autores, rotuloDirecao: 'Autor',
     estudio: artistas.length ? `Arte: ${artistas.join(', ')}` : '',
     onde: [], classificacao: '',
-    pais: m.countryOfOrigin ? nomePais(m.countryOfOrigin) : '', idioma: ''
+    pais: m.countryOfOrigin ? nomePais(m.countryOfOrigin) : '', idioma: '',
+    lancamento: typeof parseDataISO === 'function' ? parseDataISO(rawDt) : rawDt
   };
 }
 
@@ -1952,7 +2030,8 @@ async function buscarExtraLeitura(i){
     elenco: extra.elenco,
     direcao: base.direcao?.length ? base.direcao : extra.direcao,
     estudio: base.estudio || extra.estudio,
-    pais: extra.pais, idioma: base.idioma
+    pais: extra.pais, idioma: base.idioma,
+    lancamento: extra.lancamento || ''
   };
 }
 
@@ -1977,7 +2056,8 @@ async function buscarExtraLivro(i){
     sinopse: v.description || '', generos: v.categories || [],
     temporadas: [], elenco: [], direcao: v.authors || [], rotuloDirecao: 'Autor',
     estudio: v.publisher || '', onde: [], classificacao: '',
-    pais: '', idioma: v.language ? nomeIdioma(v.language) : ''
+    pais: '', idioma: v.language ? nomeIdioma(v.language) : '',
+    lancamento: typeof parseDataISO === 'function' ? parseDataISO(v.publishedDate || '') : (v.publishedDate || '')
   };
 }
 
@@ -1987,7 +2067,7 @@ const PAIS_NUM_PT = {840:'Estados Unidos',392:'Japão',826:'Reino Unido',250:'Fr
 
 async function buscarExtraJogo(i){
   if (typeof chaves !== 'undefined' && chaves.igdbId && chaves.igdbTok && typeof igdbQuery === 'function') {
-    const campos = 'fields name,genres.name,platforms.name,involved_companies.developer,involved_companies.publisher,involved_companies.company.name,involved_companies.company.country,age_ratings.category,age_ratings.rating,age_ratings.organization.name,age_ratings.rating_category.rating,language_supports.language.name,language_supports.language_support_type.name;';
+    const campos = 'fields name,first_release_date,genres.name,platforms.name,involved_companies.developer,involved_companies.publisher,involved_companies.company.name,involved_companies.company.country,age_ratings.category,age_ratings.rating,age_ratings.organization.name,age_ratings.rating_category.rating,language_supports.language.name,language_supports.language_support_type.name;';
     let lista = null;
     if (i.g != null) lista = await igdbQuery(`${campos} where id = ${i.g};`);
     if (!lista?.length) lista = await igdbQuery(`search "${String(i.t || '').replace(/["\\]/g, '')}"; ${campos} limit 5;`);
@@ -2016,7 +2096,8 @@ async function buscarExtraJogo(i){
         rotuloOnde: 'Disponível em',
         classificacao: notaClass,
         pais: paisNum ? (PAIS_NUM_PT[paisNum] || '') : '',
-        idioma: '', idiomasJogo
+        idioma: '', idiomasJogo,
+        lancamento: d.first_release_date && typeof isoLocal === 'function' ? isoLocal(new Date(d.first_release_date * 1000)) : ''
       };
     }
   }
@@ -2033,7 +2114,8 @@ async function buscarExtraJogo(i){
       estudio: (d.publishers || []).length ? `Editora: ${d.publishers.map(x => x.name).join(', ')}` : '',
       onde: (d.platforms || []).map(x => ({nome: x.platform?.name, logo: ''})).filter(x => x.nome),
       rotuloOnde: 'Disponível em',
-      classificacao: '', pais: '', idioma: ''
+      classificacao: '', pais: '', idioma: '',
+      lancamento: typeof parseDataISO === 'function' ? parseDataISO(d.released || '') : (d.released || '')
     };
   }
   return null;
@@ -2104,11 +2186,42 @@ function persistirExtra(i, d){
   const generosExtra = d.generos || [];
   const devExtra = d.direcao || [];
   const estudioExtra = d.estudio ? d.estudio.replace(/^(Editora|Arte): /, '').split(', ').filter(Boolean) : [];
-  const atual = edicoes[i.key] || {};
-  if (JSON.stringify([atual.generosExtra, atual.devExtra, atual.estudioExtra]) === JSON.stringify([generosExtra, devExtra, estudioExtra])) return;
-  edicoes[i.key] = {...atual, generosExtra, devExtra, estudioExtra};
+  const atualEd = edicoes[i.key] || {};
+  const extraMudou = JSON.stringify([atualEd.generosExtra, atualEd.devExtra, atualEd.estudioExtra]) !== JSON.stringify([generosExtra, devExtra, estudioExtra]);
+  const novaData = d.lancamento
+    ? (typeof parseDataISO === 'function' ? parseDataISO(d.lancamento) : String(d.lancamento).trim())
+    : '';
+  const dataAtual = i.l || atualEd.l || '';
+  const devePreencherData = !!(novaData && !i.travado && !atualEd.travado && (!dataAtual || (novaData.length > dataAtual.length && novaData.startsWith(dataAtual))));
+  if (!extraMudou && !devePreencherData) return;
+  const patch = {...atualEd};
+  if (extraMudou) {
+    patch.generosExtra = generosExtra;
+    patch.devExtra = devExtra;
+    patch.estudioExtra = estudioExtra;
+  }
+  if (devePreencherData) patch.l = novaData;
+  edicoes[i.key] = patch;
   gravarEdicoes();
   recarregarItens();
+  if (devePreencherData) {
+    if (typeof verificarLancamentos === 'function') verificarLancamentos();
+    if (typeof render === 'function') render();
+    if (typeof modalKey !== 'undefined' && modalKey === i.key && typeof modalAberto === 'function' && modalAberto()) {
+      const badges = document.querySelector('#sheet .det-badges-row');
+      if (badges) {
+        let el = badges.querySelector('.det-lanc-sutil');
+        if (!el) {
+          el = document.createElement('span');
+          el.className = 'det-lanc-sutil';
+          const ref = badges.querySelector('.dlc-link-btn');
+          if (ref) badges.insertBefore(el, ref);
+          else badges.appendChild(el);
+        }
+        el.textContent = fmtData(novaData);
+      }
+    }
+  }
 }
 
 let estadoAntesExtra = null;
@@ -2173,11 +2286,15 @@ async function carregarDetalheExtra(i){
   }
   box.innerHTML = `<div class="det-skel" aria-hidden="true"><div class="skel-line w-40"></div><div class="skel-line w-90"></div><div class="skel-line w-85"></div><div class="skel-line w-60"></div></div>`;
   try {
-    const d = i.c === 'jogo' ? await buscarExtraJogo(i)
-      : i.c === 'audiovisual' ? await buscarExtraTMDB(i)
-      : ehMangaTipo(tipoOf(i)) ? await buscarExtraLeitura(i)
-      : await buscarExtraLivro(i);
-    if (d && (d.sinopse || d.generos?.length || d.elenco?.length || d.direcao?.length || d.onde?.length)) {
+    let d = null;
+    if (i.c === 'jogo') d = await buscarExtraJogo(i);
+    else if (i.c === 'audiovisual') {
+      d = await buscarExtraTMDB(i);
+      if (!d && tipoOf(i) === 'Anime') d = await buscarExtraAnime(i);
+    }
+    else if (ehMangaTipo(tipoOf(i))) d = await buscarExtraLeitura(i);
+    else d = await buscarExtraLivro(i);
+    if (d && (d.sinopse || d.generos?.length || d.elenco?.length || d.direcao?.length || d.onde?.length || d.lancamento)) {
       cache[chaveCache] = {t: Date.now(), d};
       try { localStorage.setItem(DET_EXTRA_KEY, JSON.stringify(cache)); } catch {}
     }
@@ -2408,6 +2525,7 @@ function preencherSheet(key){
     <div class="det-hero-menu" id="det-hero-menu" role="menu" hidden>
       <button class="det-hero-mi" type="button" role="menuitem" data-detalhes><span>ⓘ</span>Detalhes</button>
       <button class="det-hero-mi" type="button" role="menuitem" data-det-editar><span>✎</span>Editar mídia</button>
+      ${!i.travado ? '<button class="det-hero-mi" type="button" role="menuitem" data-det-atualizar-data><span>↻</span>Atualizar data</button>' : ''}
       <button class="det-hero-mi" type="button" role="menuitem" data-det-colecoes><span>▤</span>Adicionar a lista…</button>
       ${capa ? '<button class="det-hero-mi" type="button" role="menuitem" data-zoom-capa><span>⊕</span>Ampliar capa</button>' : ''}
       <div class="det-hero-msep" aria-hidden="true"></div>
@@ -2625,6 +2743,7 @@ function preencherSheet(key){
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
   sheet.querySelector('[data-detalhes]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirDetalhesDlg(key); });
   sheet.querySelector('[data-det-editar]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirForm(key); });
+  sheet.querySelector('[data-det-atualizar-data]')?.addEventListener('click', () => { setHeroMenuOpen(false); atualizarDataItem(key); });
   sheet.querySelector('[data-prog-mais]')?.addEventListener('click', () => {
     const atualIt = ITEMS.find(x => x.key === key);
     if (!atualIt || !atualIt.prog) return;
@@ -3170,6 +3289,10 @@ gridEl.addEventListener('click', e => {
       atualizarDuplicadosSaudeNoDOM();
       toast('Voltou para possíveis duplicados.');
     }
+    return;
+  }
+  if (e.target.closest('[data-saude-atualizar-datas]')) {
+    atualizarDatas();
     return;
   }
   if (st.sel) { const o2 = e.target.closest('[data-key]'); if (o2) alternarSel(o2.dataset.key); return; }

@@ -385,7 +385,25 @@ function melhorarUrlCapa(u){
 }
 const capaDe = i => melhorarUrlCapa(i.capa || (capas[i.key] && typeof capas[i.key] === 'object' ? capas[i.key].u : (typeof capas[i.key] === 'string' ? capas[i.key] : '')));
 const grupo = i => GRUPO_DE[atual(i)] || 'fila';
-const tipoOf = i => i.c === 'jogo' ? (i.tipo || 'Jogo') : i.tipo;
+const TIPO_NORM_MAP = {
+  filme: 'Filme',
+  serie: 'Série',
+  anime: 'Anime',
+  manga: 'Mangá',
+  manhwa: 'Manhwa',
+  webtoon: 'Webtoon',
+  livro: 'Livro',
+  hq: 'HQ',
+  jogo: 'Jogo',
+  dlc: 'DLC'
+};
+const tipoOf = i => {
+  if (!i) return undefined;
+  const raw = i.c === 'jogo' ? (i.tipo || 'Jogo') : i.tipo;
+  if (!raw || typeof raw !== 'string') return raw;
+  const k = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  return TIPO_NORM_MAP[k] || raw;
+};
 const ehDlc = i => !!(i && i.c === 'jogo' && tipoOf(i) === 'DLC');
 const ehEa = i => !!(i && i.c === 'jogo' && atual(i) === 'No aguardo' && i.ea);
 function progPadraoUn(i){
@@ -422,7 +440,9 @@ const fmtNota = n => n.toString().replace('.', ',');
 const fmtData = s => {
   if (!s) return '—';
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  const mm = /^(\d{4})-(\d{2})$/.exec(s);
+  return mm ? `${mm[2]}/${mm[1]}` : s;
 };
 const normBusca = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const ROMANO_SIGLA = {ii:'2', iii:'3', iv:'4', v:'5', vi:'6', vii:'7', viii:'8', ix:'9', x:'10'};

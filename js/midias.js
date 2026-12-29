@@ -20,6 +20,169 @@ async function getJSON(url, headers, signal){
 
 /* cada fonte recebe a mídia e um sinal de cancelamento; devolve a URL da capa ou '' */
 const isoLocal = d => { const p = n => String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+const MESES_EN_DATA = {jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06', jul:'07', aug:'08', sep:'09', oct:'10', nov:'11', dec:'12'};
+function parseDataISO(raw){
+  if (raw == null) return '';
+  const s = String(raw).trim();
+  if (!s || /^(?:n\/a|null|undefined)$/i.test(s)) return '';
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) {
+    const ano = Number(m[1]), mes = Number(m[2]), dia = Number(m[3]);
+    if (ano >= 1850 && mes >= 1 && mes <= 12 && dia >= 1 && dia <= 31) return `${m[1]}-${m[2]}-${m[3]}`;
+    return '';
+  }
+  m = /^(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})$/.exec(s);
+  if (m) {
+    const mes = MESES_EN_DATA[m[2].slice(0, 3).toLowerCase()];
+    const dia = Number(m[1]), ano = Number(m[3]);
+    if (mes && ano >= 1850 && dia >= 1 && dia <= 31) return `${m[3]}-${mes}-${String(dia).padStart(2, '0')}`;
+  }
+  m = /^([A-Za-z]{3,})\s+(\d{1,2}),?\s+(\d{4})$/.exec(s);
+  if (m) {
+    const mes = MESES_EN_DATA[m[1].slice(0, 3).toLowerCase()];
+    const dia = Number(m[2]), ano = Number(m[3]);
+    if (mes && ano >= 1850 && dia >= 1 && dia <= 31) return `${m[3]}-${mes}-${String(dia).padStart(2, '0')}`;
+  }
+  m = /^(\d{4})-(\d{2})$/.exec(s);
+  if (m) {
+    const ano = Number(m[1]), mes = Number(m[2]);
+    if (ano >= 1850 && mes >= 1 && mes <= 12) return `${m[1]}-${m[2]}`;
+    return '';
+  }
+  m = /^(\d{4})$/.exec(s);
+  if (m && Number(m[1]) >= 1850) return m[1];
+  return '';
+}
+function melhorDataISO(a, b){
+  const pa = parseDataISO(a), pb = parseDataISO(b);
+  if (!pa) return pb;
+  if (!pb) return pa;
+  return pb.length > pa.length ? pb : pa;
+}
+function pontuarMatchTitulo(lista, titulo, getTitulos, getData, getPop, anoHint = ''){
+  if (!Array.isArray(lista) || !lista.length) return [];
+  const q = normBusca(titulo);
+  const ano = /^\d{4}$/.test(String(anoHint || '')) ? String(anoHint) : '';
+  const pontuar = x => {
+    const titulos = (getTitulos ? getTitulos(x) : []).filter(Boolean);
+    let melhorT = -100;
+    for (const raw of titulos) {
+      const t = normBusca(raw);
+      if (!t) continue;
+      let scT = 0;
+      if (q && t === q) scT = 1000;
+      else if (q && t.startsWith(q + ' ')) scT = 360;
+      else if (q && t.startsWith(q)) scT = 240;
+      else if (q && t.includes(q)) scT = 120;
+      else if (q && q.includes(t) && t.length >= 3) scT = 60;
+      if (q) scT -= Math.min(80, Math.abs(t.length - q.length) * 2);
+      if (scT > melhorT) melhorT = scT;
+    }
+    let sc = melhorT === -100 ? 0 : melhorT;
+    const dt = getData ? parseDataISO(getData(x)) : '';
+    if (dt.length === 10) sc += 140;
+    else if (dt.length === 7) sc += 60;
+    else if (dt.length === 4) sc += 25;
+    if (ano && dt.slice(0, 4) === ano) sc += 180;
+    const pop = getPop ? (Number(getPop(x)) || 0) : 0;
+    sc += Math.min(70, Math.log10(pop + 1) * 24);
+    return sc;
+  };
+  return [...lista].sort((a, b) => pontuar(b) - pontuar(a));
+}
+async function tmdbFetch(pathWithQuery, signal){
+  const tok = String(chaves?.tmdb || '').trim();
+  if (!tok) throw new Error('Chave TMDB ausente');
+  const isV4 = /^eyJ/.test(tok);
+  const sep = pathWithQuery.includes('?') ? '&' : '?';
+  const url = `https://api.themoviedb.org/3${pathWithQuery}${isV4 ? '' : `${sep}api_key=${encodeURIComponent(tok)}`}`;
+  const headers = isV4 ? {Authorization: `Bearer ${tok}`, Accept: 'application/json'} : null;
+  return getJSON(url, headers, signal);
+}
+function tmdbTiposParaItem(tipo){
+  if (tipo === 'Filme') return ['movie'];
+  if (tipo === 'Série') return ['tv'];
+  return ['tv', 'movie'];
+}
+function tmdbExtrairDataReleaseDates(releaseDates){
+  const lista = releaseDates?.results;
+  if (!Array.isArray(lista) || !lista.length) return '';
+  const prio = [3, 4, 2, 1, 5, 6];
+  const escolher = rows => {
+    if (!Array.isArray(rows)) return '';
+    for (const tp of prio) {
+      for (const r of rows) {
+        if (r && r.type === tp) {
+          const d = parseDataISO(r.release_date);
+          if (d.length === 10) return d;
+        }
+      }
+    }
+    for (const r of rows) {
+      const d = parseDataISO(r?.release_date);
+      if (d) return d;
+    }
+    return '';
+  };
+  const br = lista.find(r => r && r.iso_3166_1 === 'BR');
+  const dBr = escolher(br?.release_dates);
+  if (dBr) return dBr;
+  for (const r of lista) {
+    const d = escolher(r?.release_dates);
+    if (d) return d;
+  }
+  return '';
+}
+async function tmdbDataFilmeDetalhes(id, signal){
+  if (!id) return '';
+  try {
+    const r = await tmdbFetch(`/movie/${id}/release_dates`, signal);
+    return tmdbExtrairDataReleaseDates(r);
+  } catch {
+    return '';
+  }
+}
+async function tmdbBuscarMelhor(titulo, kinds, anoHint = '', signal){
+  const listaKinds = Array.isArray(kinds) && kinds.length ? kinds : ['tv', 'movie'];
+  const coletar = async lang => {
+    const acc = [];
+    for (const kind of listaKinds) {
+      try {
+        const r = await tmdbFetch(`/search/${kind}?language=${lang}&query=${encodeURIComponent(titulo)}`, signal);
+        (r.results || []).forEach(x => { if (x) acc.push({kind, item: x}); });
+      } catch (err) {
+        if (err && err.name === 'AbortError') throw err;
+      }
+    }
+    return acc;
+  };
+  let candidatos = await coletar('pt-BR');
+  const temDataFull = arr => arr.some(c => parseDataISO(c.item.release_date || c.item.first_air_date).length === 10);
+  if (!candidatos.length || !temDataFull(candidatos)) {
+    const en = await coletar('en-US');
+    const vistos = new Set(candidatos.map(c => `${c.kind}:${c.item.id}`));
+    en.forEach(c => {
+      const k = `${c.kind}:${c.item.id}`;
+      if (!vistos.has(k)) { vistos.add(k); candidatos.push(c); }
+    });
+  }
+  if (!candidatos.length) return null;
+  const ord = pontuarMatchTitulo(
+    candidatos,
+    titulo,
+    c => [c.item.title, c.item.name, c.item.original_title, c.item.original_name],
+    c => c.item.release_date || c.item.first_air_date || '',
+    c => c.item.popularity || c.item.vote_count || 0,
+    anoHint
+  );
+  const melhor = ord[0];
+  let data = parseDataISO(melhor.item.release_date || melhor.item.first_air_date || '');
+  if (melhor.kind === 'movie' && data.length < 10) {
+    const det = await tmdbDataFilmeDetalhes(melhor.item.id, signal);
+    data = melhorDataISO(data, det);
+  }
+  return {kind: melhor.kind, item: melhor.item, data, todos: ord};
+}
 const IGDB_CAMPOS = 'fields name,cover.image_id,first_release_date,version_parent,parent_game,game_type,total_rating_count;';
 async function igdbQuery(body, s){
   const r = await fetch(proxyIgdb(), {method:'POST', signal: s,
@@ -79,10 +242,9 @@ function igdbMapearItem(x){
 const FONTES = {
   tmdb: {nome:'TMDB', tipos:['Filme','Série','Anime'], precisa:'chave TMDB', ok:() => !!chaves.tmdb,
     busca: async (i, s) => {
-      const tipo = tipoOf(i) === 'Filme' ? 'movie' : 'tv';
-      const r = await getJSON(`https://api.themoviedb.org/3/search/${tipo}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(i.t)}`, null, s);
-      const p = r.results?.[0]?.poster_path;
-      return p ? `https://image.tmdb.org/t/p/w780${p}` : '';
+      const res = await tmdbBuscarMelhor(i.t, tmdbTiposParaItem(tipoOf(i)), (i.l || '').slice(0, 4), s);
+      const hit = res?.item?.poster_path ? res.item : res?.todos?.find(c => c.item?.poster_path)?.item;
+      return hit?.poster_path ? `https://image.tmdb.org/t/p/w780${hit.poster_path}` : '';
     }},
   igdb: {nome:'IGDB (via proxy)', tipos:['Jogo','DLC'], precisa:'Client ID e token da IGDB', ok:() => !!(chaves.igdbId && chaves.igdbTok),
     busca: async (i, s) => {
@@ -97,8 +259,9 @@ const FONTES = {
     }},
   omdb: {nome:'OMDb', tipos:['Filme','Série','Anime'], precisa:'chave OMDb (gratuita)', ok:() => !!chaves.omdb,
     busca: async (i, s) => {
-      const tipo = tipoOf(i) === 'Filme' ? 'movie' : 'series';
-      const r = await getJSON(`https://www.omdbapi.com/?apikey=${encodeURIComponent(chaves.omdb)}&t=${encodeURIComponent(i.t)}&type=${tipo}`, null, s);
+      const tp = tipoOf(i);
+      const tParam = tp === 'Filme' ? '&type=movie' : (tp === 'Série' ? '&type=series' : '');
+      const r = await getJSON(`https://www.omdbapi.com/?apikey=${encodeURIComponent(chaves.omdb)}&t=${encodeURIComponent(i.t)}${tParam}`, null, s);
       return r.Poster && r.Poster !== 'N/A' ? melhorarUrlCapa(r.Poster) : '';
     }},
   jikan: {nome:'Jikan (MyAnimeList)', tipos:['Anime','Mangá','Manhwa','Webtoon'], precisa:null, ok:() => true,
@@ -136,17 +299,43 @@ const FONTES = {
     }}
 };
 FONTES.tmdb.data = async (i, s) => {
-  const tipo = tipoOf(i) === 'Filme' ? 'movie' : 'tv';
-  const r = await getJSON(`https://api.themoviedb.org/3/search/${tipo}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(i.t)}`, null, s);
-  const x = r.results?.[0];
-  return x?.release_date || x?.first_air_date || '';
+  const res = await tmdbBuscarMelhor(i.t, tmdbTiposParaItem(tipoOf(i)), (i.l || '').slice(0, 4), s);
+  return res?.data || '';
 };
 FONTES.omdb.data = async (i, s) => {
-  const tipo = tipoOf(i) === 'Filme' ? 'movie' : 'series';
-  const r = await getJSON(`https://www.omdbapi.com/?apikey=${encodeURIComponent(chaves.omdb)}&t=${encodeURIComponent(i.t)}&type=${tipo}`, null, s);
-  if (!r.Released || r.Released === 'N/A') return '';
-  const d = new Date(r.Released);
-  return isNaN(d) ? '' : isoLocal(d);
+  const key = encodeURIComponent(chaves.omdb);
+  const tp = tipoOf(i);
+  const tParam = tp === 'Filme' ? '&type=movie' : (tp === 'Série' ? '&type=series' : '');
+  const anoHint = (i.l || '').slice(0, 4);
+  if (i._imdbID) {
+    const rId = await getJSON(`https://www.omdbapi.com/?apikey=${key}&i=${encodeURIComponent(i._imdbID)}`, null, s);
+    const dId = parseDataISO(rId?.Released);
+    if (dId) return dId;
+    const yId = parseDataISO(String(rId?.Year || '').slice(0, 4));
+    if (yId) return yId;
+  }
+  const r = await getJSON(`https://www.omdbapi.com/?apikey=${key}&t=${encodeURIComponent(i.t)}${tParam}`, null, s);
+  let data = parseDataISO(r?.Released);
+  if (data.length === 10) return data;
+  if (r?.Response === 'False' || !data) {
+    const busca = await getJSON(`https://www.omdbapi.com/?apikey=${key}&s=${encodeURIComponent(i.t)}${tParam}`, null, s);
+    const ord = pontuarMatchTitulo(
+      busca?.Search || [],
+      i.t,
+      x => [x.Title],
+      x => String(x.Year || '').slice(0, 4),
+      () => 0,
+      anoHint
+    );
+    const best = ord[0];
+    if (best?.imdbID) {
+      const det = await getJSON(`https://www.omdbapi.com/?apikey=${key}&i=${encodeURIComponent(best.imdbID)}`, null, s);
+      data = melhorDataISO(data, det?.Released);
+      if (data.length === 10) return data;
+      data = melhorDataISO(data, String(det?.Year || '').slice(0, 4));
+    }
+  }
+  return melhorDataISO(data, String(r?.Year || '').slice(0, 4));
 };
 FONTES.igdb.data = async (i, s) => {
   if (i.g != null) {
@@ -160,32 +349,82 @@ FONTES.igdb.data = async (i, s) => {
 };
 FONTES.jikan.data = async (i, s) => {
   const tipo = ehMangaTipo(tipoOf(i)) ? 'manga' : 'anime';
-  const r = await getJSON(`https://api.jikan.moe/v4/${tipo}?q=${encodeURIComponent(i.t)}&limit=1`, null, s);
-  const x = r.data?.[0];
-  return (x?.aired?.from || x?.published?.from || '').slice(0, 10);
+  const r = await getJSON(`https://api.jikan.moe/v4/${tipo}?q=${encodeURIComponent(i.t)}&limit=6`, null, s);
+  const ord = pontuarMatchTitulo(
+    r.data || [],
+    i.t,
+    x => [x.title_english, x.title, ...(Array.isArray(x.title_synonyms) ? x.title_synonyms : [])],
+    x => x.aired?.from || x.published?.from || '',
+    x => x.members || 0,
+    (i.l || '').slice(0, 4)
+  );
+  const best = ord[0];
+  return parseDataISO(best?.aired?.from || best?.published?.from || '');
 };
 FONTES.anilist.data = async (i, s) => {
   const r = await fetch('https://graphql.anilist.co', {method:'POST', signal: s,
     headers:{'Content-Type':'application/json','Accept':'application/json'},
-    body: JSON.stringify({query:'query($s:String,$t:MediaType){Media(search:$s,type:$t){startDate{year month day}}}',
+    body: JSON.stringify({query:'query($s:String,$t:MediaType){Page(perPage:6){media(search:$s,type:$t){title{romaji english native} popularity startDate{year month day}}}}',
       variables:{s:i.t, t: ehMangaTipo(tipoOf(i)) ? 'MANGA' : 'ANIME'}})});
   if (!r.ok) throw new Error(`AniList HTTP ${r.status}`);
-  const sd = (await r.json()).data?.Media?.startDate;
-  if (!sd?.year) return '';
-  const p = n => String(n).padStart(2,'0');
-  if (!sd.month) return String(sd.year);
-  if (!sd.day) return `${sd.year}-${p(sd.month)}`;
-  return `${sd.year}-${p(sd.month)}-${p(sd.day)}`;
+  const lista = (await r.json()).data?.Page?.media || [];
+  const fmtSd = sd => {
+    if (!sd?.year) return '';
+    const p = n => String(n).padStart(2, '0');
+    if (!sd.month) return String(sd.year);
+    if (!sd.day) return `${sd.year}-${p(sd.month)}`;
+    return `${sd.year}-${p(sd.month)}-${p(sd.day)}`;
+  };
+  const ord = pontuarMatchTitulo(
+    lista,
+    i.t,
+    m => [m.title?.english, m.title?.romaji, m.title?.native],
+    m => fmtSd(m.startDate),
+    m => m.popularity || 0,
+    (i.l || '').slice(0, 4)
+  );
+  return ord[0] ? parseDataISO(fmtSd(ord[0].startDate)) : '';
 };
 FONTES.tmdb.sugerir = async (termo, tipo, s) => {
-  const kind = tipo === 'Filme' ? 'movie' : 'tv';
-  const r = await getJSON(`https://api.themoviedb.org/3/search/${kind}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(termo)}`, null, s);
-  return (r.results || []).slice(0, 6).map(x => ({t: x.title || x.name, capa: x.poster_path ? `https://image.tmdb.org/t/p/w780${x.poster_path}` : '', ano: (x.release_date || x.first_air_date || '').slice(0, 4), data: x.release_date || x.first_air_date || '', fonte: 'TMDB'}));
+  const kinds = tmdbTiposParaItem(tipo);
+  const buscarLang = async lang => {
+    const res = await Promise.allSettled(kinds.map(kind =>
+      tmdbFetch(`/search/${kind}?language=${lang}&query=${encodeURIComponent(termo)}`, s)
+        .then(r => (r.results || []).slice(0, 6).map(x => ({kind, x})))
+    ));
+    return res.flatMap(p => p.status === 'fulfilled' ? p.value : []);
+  };
+  let rows = await buscarLang('pt-BR');
+  if (!rows.length) rows = await buscarLang('en-US');
+  if (tipo === 'Anime') {
+    rows.sort((a, b) => {
+      const aAn = Array.isArray(a.x.genre_ids) && a.x.genre_ids.includes(16) ? 1 : 0;
+      const bAn = Array.isArray(b.x.genre_ids) && b.x.genre_ids.includes(16) ? 1 : 0;
+      return bAn - aAn;
+    });
+  }
+  return rows.slice(0, 8).map(({x}) => {
+    const data = parseDataISO(x.release_date || x.first_air_date || '');
+    return {
+      t: x.title || x.name,
+      capa: x.poster_path ? `https://image.tmdb.org/t/p/w780${x.poster_path}` : '',
+      ano: data.slice(0, 4),
+      data,
+      fonte: 'TMDB'
+    };
+  });
 };
 FONTES.omdb.sugerir = async (termo, tipo, s) => {
-  const kind = tipo === 'Filme' ? 'movie' : 'series';
-  const r = await getJSON(`https://www.omdbapi.com/?apikey=${encodeURIComponent(chaves.omdb)}&s=${encodeURIComponent(termo)}&type=${kind}`, null, s);
-  return (r.Search || []).slice(0, 6).map(x => ({t: x.Title, capa: x.Poster && x.Poster !== 'N/A' ? melhorarUrlCapa(x.Poster) : '', ano: x.Year || '', fonte: 'OMDb'}));
+  const tParam = tipo === 'Filme' ? '&type=movie' : (tipo === 'Série' ? '&type=series' : '');
+  const r = await getJSON(`https://www.omdbapi.com/?apikey=${encodeURIComponent(chaves.omdb)}&s=${encodeURIComponent(termo)}${tParam}`, null, s);
+  return (r.Search || []).slice(0, 6).map(x => ({
+    t: x.Title,
+    capa: x.Poster && x.Poster !== 'N/A' ? melhorarUrlCapa(x.Poster) : '',
+    ano: String(x.Year || '').slice(0, 4),
+    data: '',
+    imdbID: x.imdbID || '',
+    fonte: 'OMDb'
+  }));
 };
 FONTES.igdb.sugerir = async (termo, tipo, s) => {
   return (await igdbBuscarLista(termo, s)).slice(0, 12).map(igdbMapearItem);
@@ -193,7 +432,10 @@ FONTES.igdb.sugerir = async (termo, tipo, s) => {
 FONTES.jikan.sugerir = async (termo, tipo, s) => {
   const kind = ehMangaTipo(tipo) ? 'manga' : 'anime';
   const r = await getJSON(`https://api.jikan.moe/v4/${kind}?q=${encodeURIComponent(termo)}&limit=6`, null, s);
-  return (r.data || []).map(x => ({t: x.title_english || x.title, capa: (x.images && x.images.jpg && x.images.jpg.large_image_url) || '', ano: String(((x.aired && x.aired.from) || (x.published && x.published.from) || '')).slice(0, 4), data: String(((x.aired && x.aired.from) || (x.published && x.published.from) || '')).slice(0, 10), fonte: 'Jikan'}));
+  return (r.data || []).map(x => {
+    const data = parseDataISO((x.aired && x.aired.from) || (x.published && x.published.from) || '');
+    return {t: x.title_english || x.title, capa: (x.images && x.images.jpg && x.images.jpg.large_image_url) || '', ano: data.slice(0, 4), data, fonte: 'Jikan'};
+  });
 };
 FONTES.anilist.sugerir = async (termo, tipo, s) => {
   const r = await fetch('https://graphql.anilist.co', {method: 'POST', signal: s,
@@ -202,7 +444,12 @@ FONTES.anilist.sugerir = async (termo, tipo, s) => {
       variables: {s: termo, t: ehMangaTipo(tipo) ? 'MANGA' : 'ANIME'}})});
   if (!r.ok) throw new Error(`AniList HTTP ${r.status}`);
   const lista = (await r.json()).data?.Page?.media || [];
-  return lista.map(m => ({t: (m.title && (m.title.english || m.title.romaji)) || '', capa: (m.coverImage && (m.coverImage.extraLarge || m.coverImage.large)) || '', ano: m.startDate && m.startDate.year ? String(m.startDate.year) : '', data: m.startDate && m.startDate.month && m.startDate.day ? `${m.startDate.year}-${String(m.startDate.month).padStart(2, '0')}-${String(m.startDate.day).padStart(2, '0')}` : '', fonte: 'AniList'}));
+  return lista.map(m => {
+    const sd = m.startDate;
+    const raw = sd && sd.year ? (sd.month ? (sd.day ? `${sd.year}-${String(sd.month).padStart(2, '0')}-${String(sd.day).padStart(2, '0')}` : `${sd.year}-${String(sd.month).padStart(2, '0')}`) : String(sd.year)) : '';
+    const data = parseDataISO(raw);
+    return {t: (m.title && (m.title.english || m.title.romaji)) || '', capa: (m.coverImage && (m.coverImage.extraLarge || m.coverImage.large)) || '', ano: data.slice(0, 4), data, fonte: 'AniList'};
+  });
 };
 FONTES.openlibrary.sugerir = async (termo, tipo, s) => {
   const r = await getJSON(`https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&limit=6&fields=title,cover_i,first_publish_year`, null, s);
@@ -210,13 +457,119 @@ FONTES.openlibrary.sugerir = async (termo, tipo, s) => {
 };
 FONTES.googlebooks.sugerir = async (termo, tipo, s) => {
   const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(termo)}&maxResults=6`, null, s);
-  return (r.items || []).map(x => { const v = x.volumeInfo || {}, l = v.imageLinks || {}; const u = l.extraLarge || l.large || l.medium || l.thumbnail || l.smallThumbnail || ''; return {t: v.title || '', capa: u ? melhorarUrlCapa(u) : '', ano: (v.publishedDate || '').slice(0, 4), data: (v.publishedDate || '').length === 10 ? v.publishedDate : '', fonte: 'Google Books'}; });
+  return (r.items || []).map(x => { const v = x.volumeInfo || {}, l = v.imageLinks || {}; const u = l.extraLarge || l.large || l.medium || l.thumbnail || l.smallThumbnail || ''; const data = parseDataISO(v.publishedDate || ''); return {t: v.title || '', capa: u ? melhorarUrlCapa(u) : '', ano: data.slice(0, 4), data, fonte: 'Google Books'}; });
 };
 
 FONTES.googlebooks.data = async (i, s) => {
-  const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&maxResults=1`, null, s);
-  return r.items?.[0]?.volumeInfo?.publishedDate || '';
+  const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&maxResults=5`, null, s);
+  const ord = pontuarMatchTitulo(
+    r.items || [],
+    i.t,
+    x => [x.volumeInfo?.title, x.volumeInfo?.subtitle],
+    x => x.volumeInfo?.publishedDate || '',
+    x => x.volumeInfo?.ratingsCount || 0,
+    (i.l || '').slice(0, 4)
+  );
+  return parseDataISO(ord[0]?.volumeInfo?.publishedDate || '');
 };
+async function buscarDataTVMaze(titulo, anoHint = '', s){
+  const r = await getJSON(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(titulo)}`, null, s);
+  const ord = pontuarMatchTitulo(
+    Array.isArray(r) ? r : [],
+    titulo,
+    x => [x.show?.name],
+    x => x.show?.premiered || '',
+    x => x.show?.weight || 0,
+    anoHint
+  );
+  return parseDataISO(ord[0]?.show?.premiered || '');
+}
+async function buscarDataITunes(titulo, media, entity, anoHint = '', s){
+  const r = await getJSON(`https://itunes.apple.com/search?media=${encodeURIComponent(media)}&entity=${encodeURIComponent(entity)}&limit=6&term=${encodeURIComponent(titulo)}`, null, s);
+  const ord = pontuarMatchTitulo(
+    r?.results || [],
+    titulo,
+    x => [x.trackName, x.collectionName],
+    x => x.releaseDate || '',
+    () => 0,
+    anoHint
+  );
+  return parseDataISO(ord[0]?.releaseDate || '');
+}
+async function buscarDataFallbackLivre(i, s, jaTentados = new Set()){
+  const tp = tipoOf(i);
+  const anoHint = (i.l || '').slice(0, 4);
+  let melhor = '', fonte = '';
+  const aplicar = (d, f) => {
+    const nd = melhorDataISO(melhor, d);
+    if (nd && nd !== melhor) { melhor = nd; fonte = f; }
+  };
+  const tentar = async (fn, f) => {
+    if (melhor.length === 10) return;
+    try {
+      const d = await fn();
+      if (d) aplicar(d, f);
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw err;
+    }
+  };
+  if (tp === 'Filme') {
+    await tentar(() => buscarDataITunes(i.t, 'movie', 'movie', anoHint, s), 'iTunes');
+  } else if (tp === 'Série') {
+    await tentar(() => buscarDataTVMaze(i.t, anoHint, s), 'TVMaze');
+    await tentar(() => buscarDataITunes(i.t, 'tvShow', 'tvSeason', anoHint, s), 'iTunes');
+  } else if (tp === 'Anime') {
+    if (!jaTentados.has('jikan')) await tentar(() => FONTES.jikan.data(i, s), FONTES.jikan.nome);
+    if (!jaTentados.has('anilist')) await tentar(() => FONTES.anilist.data(i, s), FONTES.anilist.nome);
+    await tentar(() => buscarDataTVMaze(i.t, anoHint, s), 'TVMaze');
+    await tentar(() => buscarDataITunes(i.t, 'movie', 'movie', anoHint, s), 'iTunes');
+  } else if (i.c === 'audiovisual') {
+    await tentar(() => buscarDataITunes(i.t, 'movie', 'movie', anoHint, s), 'iTunes');
+    await tentar(() => buscarDataTVMaze(i.t, anoHint, s), 'TVMaze');
+  }
+  return melhor ? {data: melhor, fonte} : null;
+}
+async function buscarDataItem(i){
+  if (!i || !i.t) return null;
+  const ids = fontesAplicaveis(i).filter(id => FONTES[id].data);
+  if (i.c === 'audiovisual' && !tipoOf(i)) {
+    ['tmdb', 'omdb'].forEach(id => {
+      if (!ids.includes(id) && FONTES[id] && configFontes.on[id] !== false && FONTES[id].ok()) ids.push(id);
+    });
+  }
+  const tentados = new Set(ids);
+  let melhor = '', fonte = '';
+  for (const id of ids) {
+    if (melhor.length === 10) break;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+    try {
+      const d = await FONTES[id].data(i, ctrl.signal);
+      clearTimeout(timer);
+      const nd = melhorDataISO(melhor, d);
+      if (nd && nd !== melhor) { melhor = nd; fonte = FONTES[id].nome; }
+    } catch (err) {
+      clearTimeout(timer);
+      ultimoErroFonte = `${FONTES[id].nome}: ${err.name === 'AbortError' ? 'mais de 10 s' : err.message}`;
+    }
+  }
+  if (melhor.length < 10 && (i.c === 'audiovisual' || ['Filme', 'Série', 'Anime'].includes(tipoOf(i)))) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+    try {
+      const fb = await buscarDataFallbackLivre(i, ctrl.signal, tentados);
+      clearTimeout(timer);
+      if (fb) {
+        const nd = melhorDataISO(melhor, fb.data);
+        if (nd && nd !== melhor) { melhor = nd; fonte = fb.fonte; }
+      }
+    } catch (err) {
+      clearTimeout(timer);
+      ultimoErroFonte = `Fallback: ${err.name === 'AbortError' ? 'mais de 10 s' : err.message}`;
+    }
+  }
+  return melhor ? {data: melhor, fonte} : null;
+}
 async function mangadexBusca(termo, limite, s){
   const r = await getJSON(`https://api.mangadex.org/manga?title=${encodeURIComponent(termo)}&limit=${limite}&includes[]=cover_art`, null, s);
   return (r.data || []).map(m => {
@@ -522,11 +875,54 @@ async function sugerirMidias(termo, cat, tipo){
     };
     return tentar(false);
   }));
-  const vistos = new Set(), out = [];
-  porFonte.flat().forEach(r => {
-    const k = (r.t || '').toLowerCase();
-    if (!r.t || vistos.has(k)) return;
-    vistos.add(k); out.push(r);
+  const listas = [...porFonte];
+  if (cat === 'audiovisual' && ids.length === 0) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+    try {
+      if (tipoAtual === 'Filme') {
+        const r = await getJSON(`https://itunes.apple.com/search?media=movie&entity=movie&limit=6&term=${encodeURIComponent(termo)}`, null, ctrl.signal);
+        listas.push((r.results || []).map(x => {
+          const data = parseDataISO(x.releaseDate || '');
+          const capa = (x.artworkUrl100 || '').replace(/100x100bb/i, '600x600bb');
+          return {t: x.trackName || '', capa, ano: data.slice(0, 4), data, fonte: 'iTunes'};
+        }));
+      } else if (tipoAtual === 'Série') {
+        const r = await getJSON(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(termo)}`, null, ctrl.signal);
+        listas.push((Array.isArray(r) ? r : []).slice(0, 6).map(x => {
+          const sh = x.show || {};
+          const data = parseDataISO(sh.premiered || '');
+          const capa = (sh.image && (sh.image.original || sh.image.medium)) || '';
+          return {t: sh.name || '', capa, ano: data.slice(0, 4), data, fonte: 'TVMaze'};
+        }));
+      }
+    } catch (err) {
+      falhas.push(`Busca livre: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+    } finally { clearTimeout(timer); }
+  }
+  const mapa = new Map(), out = [];
+  listas.flat().forEach(r => {
+    if (!r || !r.t) return;
+    const baseK = normBusca(r.t) || r.t.toLowerCase();
+    const dNorm = parseDataISO(r.data);
+    const anoNorm = String(r.ano || dNorm.slice(0, 4) || '').slice(0, 4);
+    const bucket = mapa.get(baseK);
+    if (bucket) {
+      const prev = bucket.find(x => !x.ano || !anoNorm || String(x.ano).slice(0, 4) === anoNorm);
+      if (prev) {
+        if (!prev.capa && r.capa) prev.capa = r.capa;
+        if (!prev.ano && anoNorm) prev.ano = anoNorm;
+        const mData = melhorDataISO(prev.data, dNorm);
+        if (mData) prev.data = mData;
+        if (!prev.imdbID && r.imdbID) prev.imdbID = r.imdbID;
+        if (prev.g == null && r.g != null) prev.g = r.g;
+        return;
+      }
+    }
+    const entry = {...r, ano: anoNorm, data: dNorm};
+    if (bucket) bucket.push(entry);
+    else mapa.set(baseK, [entry]);
+    out.push(entry);
   });
   return {itens: out.slice(0, 16), falhas};
 }
@@ -555,6 +951,51 @@ async function buscarCapasPendentes(){
   notificar(`Busca de capas: ${cont.ok} encontrada(s), ${cont.nao} não achada(s), ${cont.semFonte} sem fonte ativa.`);
   ks.textContent = `Encontradas: ${cont.ok}. Não achadas em nenhuma fonte: ${cont.nao}. Sem fonte ativa para a categoria: ${cont.semFonte}.` +
     (ultimoErroFonte ? ` Último erro de fonte: ${ultimoErroFonte}.` : '');
+}
+
+async function buscarDatasFaltantes(){
+  if (ocupado) return;
+  const btn = document.getElementById('buscarDatasFaltantes'), ks = document.getElementById('kstatus');
+  const pend = ITEMS.filter(i => !i.l && !i.travado);
+  if (!pend.length) {
+    if (ks) ks.textContent = 'Nenhuma mídia sem data de lançamento.';
+    if (typeof toast === 'function') toast('Nenhuma mídia sem data de lançamento.');
+    return;
+  }
+  ocupado = true;
+  if (btn) btn.disabled = true;
+  ultimoErroFonte = '';
+  let ok = 0, nao = 0, feitos = 0;
+  try {
+    for (const i of pend) {
+      if (ks) ks.textContent = `Buscando data ${feitos + 1} de ${pend.length}: ${i.t}`;
+      const res = await buscarDataItem(i);
+      if (res && res.data) {
+        edicoes[i.key] = {...(edicoes[i.key] || {}), l: res.data};
+        ok++;
+      } else {
+        nao++;
+      }
+      feitos++;
+      if (feitos % 5 === 0) {
+        gravarEdicoes();
+        recarregarItens();
+        render();
+      }
+      if (feitos < pend.length) await new Promise(r => setTimeout(r, 150));
+    }
+    gravarEdicoes();
+    recarregarItens();
+    if (typeof verificarLancamentos === 'function') verificarLancamentos();
+    render();
+    const msg = `Busca de datas: ${ok} encontrada(s), ${nao} não achada(s).`;
+    if (typeof notificar === 'function') notificar(msg);
+    if (typeof toast === 'function') toast(msg);
+    if (ks) ks.textContent = msg + (ultimoErroFonte ? ` Último erro de fonte: ${ultimoErroFonte}.` : '');
+  } finally {
+    ocupado = false;
+    if (btn) btn.disabled = false;
+  }
 }
 
 /* ----- lista de fontes arrastável (to-do reorder FLIP + checkbox check) ----- */
@@ -712,6 +1153,7 @@ function iniciarChaves(){
     gravarJSON(CAPAS_KEY, capas);
     buscarCapasPendentes();
   });
+  document.getElementById('buscarDatasFaltantes')?.addEventListener('click', buscarDatasFaltantes);
   document.querySelector('[data-fechar-config]').addEventListener('click', () => fecharDialogo(document.getElementById('config')));
 }
 
@@ -970,7 +1412,34 @@ function montarCamposFormulario(root, i, opts = {}){
     const capaInp = document.getElementById('n-capa');
     if (r.capa && capaInp) capaInp.value = r.capa;
     if (r.g != null) document.getElementById('n-g').value = r.g;
-    if (r.data && /^\d{4}-\d{2}-\d{2}$/.test(r.data) && !document.getElementById('n-l').value) document.getElementById('n-l').value = r.data;
+    const lInp = document.getElementById('n-l');
+    const dNorm = parseDataISO(r.data);
+    if (lInp) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dNorm)) {
+        lInp.value = dNorm;
+        lInp.dataset.sugAuto = '1';
+      } else {
+        const valorAntes = lInp.value;
+        const podeSubstituir = !editando || !valorAntes || lInp.dataset.sugAuto === '1';
+        if (podeSubstituir) {
+          if (lInp.dataset.sugAuto === '1') lInp.value = '';
+          const valBase = lInp.value;
+          const catAtual = document.getElementById('n-c')?.value || 'audiovisual';
+          const tipoAtual = document.getElementById('n-tipo')?.value || '';
+          buscarDataItem({t: r.t, c: catAtual, tipo: tipoAtual, _imdbID: r.imdbID || '', l: r.ano || ''}).then(res => {
+            if (!res || !/^\d{4}-\d{2}-\d{2}$/.test(res.data)) return;
+            const tNow = document.getElementById('n-t');
+            const lNow = document.getElementById('n-l');
+            if (!tNow || !lNow || tNow.value.trim() !== r.t) return;
+            if (!lNow.value || lNow.value === valBase) {
+              lNow.value = res.data;
+              lNow.dataset.sugAuto = '1';
+              atualizarBotoesData();
+            }
+          }).catch(() => {});
+        }
+      }
+    }
     document.getElementById('n-sug').hidden = true;
     atualizarBotoesData();
     atualizarDuplicada();
@@ -1172,26 +1641,46 @@ function parseLinhaLote(linha){
 
 async function buscarCapasLote(keys){
   if (!Array.isArray(keys) || !keys.length) return;
-  const pends = keys.map(k => ITEMS.find(x => x.key === k)).filter(i => i && capas[i.key] === undefined && !i.capa && !i.travado);
+  const pends = keys.map(k => ITEMS.find(x => x.key === k)).filter(i => i && !i.travado && ((capas[i.key] === undefined && !i.capa) || !i.l));
   if (!pends.length) return;
-  let achadas = 0, feitas = 0;
+  let achadas = 0, datasAchadas = 0, feitas = 0;
   for (const it of pends) {
-    const ids = fontesAplicaveis(it);
-    if (ids.length) {
-      const achou = await buscarEmFontes(it, ids);
-      if (achou) { capas[it.key] = {u: achou.url, f: achou.fonte}; achadas++; }
-      else capas[it.key] = null;
+    if (capas[it.key] === undefined && !it.capa) {
+      const ids = fontesAplicaveis(it);
+      if (ids.length) {
+        const achou = await buscarEmFontes(it, ids);
+        if (achou) { capas[it.key] = {u: achou.url, f: achou.fonte}; achadas++; }
+        else capas[it.key] = null;
+      }
+    }
+    if (!it.l) {
+      try {
+        const resD = await buscarDataItem(it);
+        if (resD && resD.data) {
+          edicoes[it.key] = {...(edicoes[it.key] || {}), l: resD.data};
+          datasAchadas++;
+        }
+      } catch {}
     }
     feitas++;
     if (feitas % 4 === 0) {
       gravarJSON(CAPAS_KEY, capas);
+      if (datasAchadas) { gravarEdicoes(); recarregarItens(); }
       render();
     }
     if (feitas < pends.length) await new Promise(r => setTimeout(r, 150));
   }
   gravarJSON(CAPAS_KEY, capas);
+  if (datasAchadas) {
+    gravarEdicoes();
+    recarregarItens();
+    if (typeof verificarLancamentos === 'function') verificarLancamentos();
+  }
   render();
-  toast(achadas ? `${achadas} capa${achadas === 1 ? '' : 's'} encontrada${achadas === 1 ? '' : 's'} para os novos itens.` : 'Nenhuma capa encontrada automaticamente nas fontes ativas.');
+  const partes = [];
+  if (achadas) partes.push(`${achadas} capa${achadas === 1 ? '' : 's'}`);
+  if (datasAchadas) partes.push(`${datasAchadas} data${datasAchadas === 1 ? '' : 's'}`);
+  toast(partes.length ? `Encontrado(s) para os novos itens: ${partes.join(' e ')}.` : 'Nenhuma capa ou data encontrada automaticamente nas fontes ativas.');
 }
 
 function abrirFormLote(){
@@ -1448,6 +1937,37 @@ function atualizarCamposForm(i, key, rootEl){
   melhorarSelects(rootEl || document.getElementById('novo'));
 }
 
+async function preencherDataAuto(key){
+  if (!key) return;
+  const item = ITEMS.find(x => x.key === key);
+  if (!item || item.l || item.travado) return;
+  try {
+    const res = await buscarDataItem(item);
+    if (!res || !res.data) return;
+    const atualItem = ITEMS.find(x => x.key === key);
+    if (!atualItem || atualItem.l || atualItem.travado) return;
+    edicoes[key] = {...(edicoes[key] || {}), l: res.data};
+    gravarEdicoes();
+    recarregarItens();
+    if (typeof verificarLancamentos === 'function') verificarLancamentos();
+    render();
+    if (typeof modalKey !== 'undefined' && modalKey === key && typeof modalAberto === 'function' && modalAberto()) {
+      const badges = document.querySelector('#sheet .det-badges-row');
+      if (badges) {
+        let el = badges.querySelector('.det-lanc-sutil');
+        if (!el) {
+          el = document.createElement('span');
+          el.className = 'det-lanc-sutil';
+          const ref = badges.querySelector('.dlc-link-btn');
+          if (ref) badges.insertBefore(el, ref);
+          else badges.appendChild(el);
+        }
+        el.textContent = fmtData(res.data);
+      }
+    }
+  } catch {}
+}
+
 function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}){
   const erro = msg => {
     const el = document.getElementById('n-erro');
@@ -1563,11 +2083,12 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
   const prevTags = new Set(((prevIt?.tags) || []).map(x => x.toLowerCase()));
   const tagsParaRegistrar = key ? tags.filter(t => !prevTags.has(t.toLowerCase())) : tags;
   tagsParaRegistrar.forEach(registrarTagRecente);
-  let colAdicionada = null;
+  let colAdicionada = null, novaKeyCriada = null;
   if (key) {
     edicoes[key] = dados;
   } else {
     const nk = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    novaKeyCriada = nk;
     novos.push({key: nk, ...dados, adicionadoEm: Date.now()});
     gravarJSON(NOVOS_KEY, novos);
     if (colDestinoId) {
@@ -1589,6 +2110,7 @@ function salvarItem(key, colDestinoId = null, forcarDuplicada = false, opts = {}
   }
   if (typeof opts.onSaved === 'function') opts.onSaved();
   render();
+  if (novaKeyCriada && !l && !dados.travado) preencherDataAuto(novaKeyCriada);
   feedbackUI(n === 10 && prevIt?.n !== 10 ? 'nota10' : (GRUPO_DE[sVal] === 'concluido' && (!prevIt || GRUPO_DE[prevIt.s] !== 'concluido') ? 'concluir' : 'tap'));
   toast(key ? 'Mídia atualizada.' : (colAdicionada ? `“${t}” adicionado à sequência “${colAdicionada}”.` : `“${t}” adicionado.`));
   return true;
