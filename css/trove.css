@@ -248,3 +248,6 @@ h1,h2,.sheet h2,.det-title-row h2,.det-stage-info h2,.duelo-champ h3,.cover .ini
   .det-fatos{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
   .det-fato-largo{grid-column:auto;display:block}
 }
+
+.ico-idioma{width:15px;height:15px;vertical-align:-3px}
+.det-idioma-linha{display:flex;align-items:center;gap:10px;white-space:nowrap}

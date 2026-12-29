@@ -1709,6 +1709,8 @@ function abrirDetalhesDlg(key){
 
 
 /* ---------- detalhe extra (audiovisual/leitura), tudo em pt-BR ---------- */
+const ICO_AUDIO = '<svg class="ico-idioma" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.4 9.4 0 0 1 0 13"/></svg>';
+const ICO_LEGENDA = '<svg class="ico-idioma" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M6 15.5h4M13 15.5h5M6 11.5h2.5M11.5 11.5H18" stroke-linecap="round"/></svg>';
 const DET_EXTRA_KEY = 'trove-det-extra-v2';
 const nomePais = c => { try { return new Intl.DisplayNames(['pt-BR'], {type:'region'}).of(c); } catch { return c; } };
 const nomeIdioma = c => { try { return new Intl.DisplayNames(['pt-BR'], {type:'language'}).of(c); } catch { return c; } };
@@ -1919,7 +1921,7 @@ function htmlDetalheExtra(d){
     const semPtEn = !d.idiomasJogo.pt.audio && !d.idiomasJogo.pt.legenda && !d.idiomasJogo.en.audio && !d.idiomasJogo.en.legenda;
     const valor = semPtEn && d.idiomasJogo.outros.length
       ? esc(d.idiomasJogo.outros.join(', '))
-      : `<span class="det-idioma-linha">Português: áudio ${d.idiomasJogo.pt.audio ? '✓' : '✕'} · legenda ${d.idiomasJogo.pt.legenda ? '✓' : '✕'}</span><span class="det-idioma-linha">Inglês: áudio ${d.idiomasJogo.en.audio ? '✓' : '✕'} · legenda ${d.idiomasJogo.en.legenda ? '✓' : '✕'}</span>`;
+      : `<span class="det-idioma-linha">Português <span title="Áudio">${ICO_AUDIO} ${d.idiomasJogo.pt.audio ? '✓' : '✕'}</span> <span title="Legenda">${ICO_LEGENDA} ${d.idiomasJogo.pt.legenda ? '✓' : '✕'}</span></span><span class="det-idioma-linha">Inglês <span title="Áudio">${ICO_AUDIO} ${d.idiomasJogo.en.audio ? '✓' : '✕'}</span> <span title="Legenda">${ICO_LEGENDA} ${d.idiomasJogo.en.legenda ? '✓' : '✕'}</span></span>`;
     fatos.push(['Idiomas', valor, true, 'det-fato-largo']);
   }
   if (fatos.length) sec.push(`<div class="det-extra-sec"><div class="det-fatos">${fatos.map(([k, v, html, cls]) => `<div class="det-fato${cls ? ' ' + cls : ''}"><span>${esc(k)}</span><b>${html ? v : esc(v)}</b></div>`).join('')}</div></div>`);
