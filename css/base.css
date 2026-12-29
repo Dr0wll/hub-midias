@@ -3049,3 +3049,7 @@ dialog#novo .det-acts-sec{padding:10px 12px}
 .classind-14{background:#f26522}
 .classind-16{background:#ed1c24}
 .classind-18{background:#000}
+
+/* ClassInd: numero sempre legivel (branco nas cores escuras, preto no amarelo) */
+.det-fato .classind{color:#fff}
+.det-fato .classind-12{color:#1a1a1a}
