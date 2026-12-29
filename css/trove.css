@@ -242,3 +242,9 @@ h1,h2,.sheet h2,.det-title-row h2,.det-stage-info h2,.duelo-champ h3,.cover .ini
   .toolbar .bar-top-right{justify-content:space-between;align-items:center;padding-top:2px}
   .toolbar #tipoBar{border-top:1px solid var(--line);padding-top:12px;margin-top:2px}
 }
+
+/* idiomas junto dos outros fatos */
+@media (min-width:761px){
+  .det-fatos{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+  .det-fato-largo{grid-column:auto;display:block}
+}
