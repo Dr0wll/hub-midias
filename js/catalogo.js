@@ -493,8 +493,41 @@ function renderGrid(){
       emptyHtml = '<div class="empty glass"><b>Nada por aqui</b>Ajuste a busca ou troque os filtros.</div>';
     }
   }
-  el.innerHTML = L.length ? L.map(card).join('') : emptyHtml;
+  // Grade em lotes de 50: so os primeiros entram no DOM; ao chegar perto
+  // do fim (sentinela com margem), o proximo lote e anexado. Vale PC e celular.
+  const assinatura = [st.cat, st.grp, st.tipo, st.q, st.tag, st.onde, st.notaFiltro, st.ord, st.dir].join('|');
+  if (assinatura !== gradeAssinatura) { gradeAssinatura = assinatura; gradeMostrados = 0; }
+  gradeItens = L;
+  gradeMostrados = Math.min(Math.max(gradeMostrados, GRADE_LOTE), L.length);
+  el.innerHTML = L.length
+    ? L.slice(0, gradeMostrados).map(card).join('') + (gradeMostrados < L.length ? '<div class="grade-sentinela" aria-hidden="true"></div>' : '')
+    : emptyHtml;
   prepararFadeCapas(el);
+  observarSentinelaGrade(el);
+}
+
+const GRADE_LOTE = 50;
+let gradeItens = [];
+let gradeMostrados = 0;
+let gradeAssinatura = '';
+let gradeObs = null;
+function observarSentinelaGrade(el){
+  if (gradeObs) { gradeObs.disconnect(); gradeObs = null; }
+  const sent = el.querySelector?.('.grade-sentinela');
+  if (!sent || typeof IntersectionObserver === 'undefined') return;
+  gradeObs = new IntersectionObserver(entradas => {
+    if (!entradas.some(e => e.isIntersecting)) return;
+    const ini = gradeMostrados;
+    gradeMostrados = Math.min(gradeMostrados + GRADE_LOTE, gradeItens.length);
+    if (gradeMostrados === ini) { gradeObs.disconnect(); sent.remove(); return; }
+    const frag = document.createElement('div');
+    frag.innerHTML = gradeItens.slice(ini, gradeMostrados).map(card).join('');
+    const novos = [...frag.children];
+    novos.forEach(n => el.insertBefore(n, sent));
+    prepararFadeCapas(el);
+    if (gradeMostrados >= gradeItens.length) { gradeObs.disconnect(); gradeObs = null; sent.remove(); }
+  }, {rootMargin: '1200px 0px'});
+  gradeObs.observe(sent);
 }
 
 /* ---------- painéis ---------- */

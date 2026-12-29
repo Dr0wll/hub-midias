@@ -3009,3 +3009,5 @@ dialog#novo .det-acts-sec{padding:10px 12px}
 .cover .prog-card-bar{height:3px;border-radius:99px;background:rgba(255,255,255,.28);overflow:hidden}
 .cover .prog-card-bar i{display:block;height:100%;border-radius:inherit;background:#fff}
 @media (max-width:640px){.cover .prog-card{font-size:.66rem;padding:14px 7px 6px}}
+
+.grade-sentinela{grid-column:1/-1;height:1px}
