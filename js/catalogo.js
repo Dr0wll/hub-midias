@@ -1869,7 +1869,7 @@ function abrirDetalhesDlg(key){
 /* ---------- detalhe extra (audiovisual/leitura), tudo em pt-BR ---------- */
 const ICO_AUDIO = '<svg class="ico-idioma" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>';
 const ICO_LEGENDA = '<svg class="ico-idioma" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M6.5 15h4M13.5 15h4M6.5 11.5h2.5M12 11.5h5.5"/></svg>';
-const DET_EXTRA_KEY = 'trove-det-extra-v3';
+const DET_EXTRA_KEY = 'trove-det-extra-v4';
 const nomePais = c => { try { return new Intl.DisplayNames(['pt-BR'], {type:'region'}).of(c); } catch { return c; } };
 const nomeIdioma = c => { try { return new Intl.DisplayNames(['pt-BR'], {type:'language'}).of(c); } catch { return c; } };
 const GENEROS_MANGA_PT = {Action:'Ação',Adventure:'Aventura',Comedy:'Comédia',Drama:'Drama',Fantasy:'Fantasia',Horror:'Terror',Mystery:'Mistério',Romance:'Romance','Sci-Fi':'Ficção científica','Slice of Life':'Cotidiano',Sports:'Esporte',Supernatural:'Sobrenatural',Thriller:'Suspense',Psychological:'Psicológico',Historical:'Histórico','Martial Arts':'Artes marciais',Mecha:'Mecha',Music:'Música',School:'Escolar',Shounen:'Shounen',Shoujo:'Shoujo',Seinen:'Seinen',Josei:'Josei',Isekai:'Isekai',Reincarnation:'Reencarnação','Time Travel':'Viagem no tempo',Vampires:'Vampiros',Zombies:'Zumbis',Demons:'Demônios',Magic:'Magia',Monsters:'Monstros',Ninja:'Ninja',Samurai:'Samurai',Superhero:'Super-herói',Survival:'Sobrevivência',War:'Guerra',Crime:'Crime',Cooking:'Culinária',Medical:'Medicina',Philosophical:'Filosófico',Gore:'Gore',Mafia:'Máfia',Office:'Escritório',VideoGames:'Videogames','Virtual Reality':'Realidade virtual',Wuxia:'Wuxia',Xianxia:'Xianxia',Delinquents:'Delinquentes',Gyaru:'Gyaru',Harem:'Harém','Reverse Harem':'Harém reverso',Incest:'Incesto',Loli:'Loli',Shota:'Shota',Doujinshi:'Doujinshi',Oneshot:'One-shot','Long Strip':'Tira longa','Full Color':'Colorido','Web Comic':'Webcomic','Award Winning':'Premiado','Official Colored':'Colorido oficial',Fan:'Fã'};
@@ -2035,29 +2035,202 @@ async function buscarExtraLeitura(i){
   };
 }
 
-async function buscarExtraLivro(i){
-  let v = null;
-  try {
-    const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&langRestrict=pt&maxResults=3`);
-    v = (r.items || []).map(x => x.volumeInfo).find(v => (v.language || '').startsWith('pt')) || null;
-  } catch {}
-  if (!v) {
-    const ol = await getJSON(`https://openlibrary.org/search.json?title=${encodeURIComponent(i.t)}&limit=3&fields=title,author_name,publisher,language,subject`);
-    const doc = (ol.docs || [])[0];
-    if (!doc) return null;
-    return {
-      sinopse: '', generos: [], temporadas: [], elenco: [],
-      direcao: doc.author_name || [], rotuloDirecao: 'Autor',
-      estudio: (doc.publisher || [])[0] || '', onde: [], classificacao: '',
-      pais: '', idioma: (doc.language || []).includes('por') ? 'português' : ''
+const WIKIDATA_PAIS_PT = {
+  Q155:'Brasil', Q30:'Estados Unidos', Q145:'Reino Unido', Q142:'França', Q159:'Rússia',
+  Q17:'Japão', Q183:'Alemanha', Q29:'Espanha', Q38:'Itália', Q45:'Portugal',
+  Q414:'Argentina', Q36:'Polônia', Q739:'Colômbia', Q16:'Canadá', Q27:'Irlanda',
+  Q34:'Suécia', Q148:'China', Q884:'Coreia do Sul', Q96:'México', Q298:'Chile',
+  Q146:'Reino Unido', Q55:'Países Baixos', Q39:'Suíça', Q40:'Áustria', Q20:'Noruega',
+  Q35:'Dinamarca', Q33:'Finlândia', Q41:'Grécia', Q213:'Tchéquia', Q212:'Ucrânia',
+  Q408:'Austrália', Q668:'Índia'
+};
+const WIKIDATA_IDIOMA_PT = {
+  Q5146:'português', Q1860:'inglês', Q150:'francês', Q1321:'espanhol', Q188:'alemão',
+  Q7737:'russo', Q5287:'japonês', Q652:'italiano', Q7850:'chinês', Q9176:'coreano',
+  Q809:'polonês', Q9027:'sueco', Q7411:'holandês', Q9129:'grego', Q397:'latim',
+  Q9035:'dinamarquês', Q9043:'norueguês', Q13955:'árabe', Q9288:'hebraico'
+};
+async function buscarLivroWikipediaPT(titulo){
+  const q = String(titulo || '').trim();
+  if (!q) return null;
+  const buscarTermo = async termo => {
+    const r = await getJSON(`https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(termo)}&srlimit=5&format=json&origin=*`);
+    return Array.isArray(r?.query?.search) ? r.query.search : [];
+  };
+  let hits = await buscarTermo(`${q} livro`).catch(() => []);
+  if (!hits.length) hits = await buscarTermo(q).catch(() => []);
+  if (!hits.length) return null;
+  const rejeitar = /\((?:filme|s[eé]rie|novela televisiva|telenovela|banda|[aá]lbum|can[cç][aã]o|m[uú]sica|jogo|videojogo|podcast)\)/i;
+  const preferir = /\((?:livro|romance|novela|quadrinhos?|hq|banda desenhada|conto|obra|biografia)\)/i;
+  const qNorm = typeof normBusca === 'function' ? normBusca(q) : q.toLowerCase();
+  const validos = hits.filter(h => h && h.title && !rejeitar.test(h.title));
+  if (!validos.length) return null;
+  validos.sort((a, b) => {
+    const score = h => {
+      let sc = 0;
+      const baseTitle = h.title.replace(/\s*\([^)]*\)\s*$/, '');
+      const tn = typeof normBusca === 'function' ? normBusca(baseTitle) : baseTitle.toLowerCase();
+      if (tn === qNorm) sc += 1000;
+      else if (tn.startsWith(qNorm)) sc += 300;
+      else if (tn.includes(qNorm)) sc += 120;
+      if (preferir.test(h.title)) sc += 400;
+      if (/\b(?:livro|romance|autor|publicado|escritor|obra)\b/i.test(h.snippet || '')) sc += 160;
+      return sc;
     };
+    return score(b) - score(a);
+  });
+  const escolhido = validos[0];
+  const sum = await getJSON(`https://pt.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(escolhido.title.replace(/ /g, '_'))}`).catch(() => null);
+  if (!sum || sum.type === 'disambiguation') return null;
+  const sinopse = (sum.extract || '').trim();
+  const qid = sum.wikibase_item || '';
+  const out = {sinopse, tituloOriginal: '', lancamento: '', pais: '', idioma: ''};
+  if (qid) {
+    try {
+      const wd = await getJSON(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(qid)}&props=labels|claims&languages=pt|en&format=json&origin=*`);
+      const ent = wd?.entities?.[qid];
+      const claims = ent?.claims || {};
+      const p1476 = claims.P1476?.[0]?.mainsnak?.datavalue?.value;
+      if (p1476 && typeof p1476.text === 'string' && p1476.text.trim()) out.tituloOriginal = p1476.text.trim();
+      else if (ent?.labels?.en?.value) out.tituloOriginal = ent.labels.en.value.trim();
+      const p577 = claims.P577?.[0]?.mainsnak?.datavalue?.value?.time;
+      if (p577 && typeof p577 === 'string') {
+        const mt = /^\+?(\d{4})-(\d{2})-(\d{2})/.exec(p577);
+        if (mt) {
+          const raw = mt[2] === '00' ? mt[1] : (mt[3] === '00' ? `${mt[1]}-${mt[2]}` : `${mt[1]}-${mt[2]}-${mt[3]}`);
+          out.lancamento = typeof parseDataISO === 'function' ? parseDataISO(raw) : raw;
+        }
+      }
+      const p495Id = claims.P495?.[0]?.mainsnak?.datavalue?.value?.id;
+      if (p495Id && WIKIDATA_PAIS_PT[p495Id]) out.pais = WIKIDATA_PAIS_PT[p495Id];
+      const p407Id = claims.P407?.[0]?.mainsnak?.datavalue?.value?.id;
+      if (p407Id && WIKIDATA_IDIOMA_PT[p407Id]) out.idioma = WIKIDATA_IDIOMA_PT[p407Id];
+    } catch {}
   }
+  return out;
+}
+
+async function buscarExtraLivro(i){
+  const [abRes, gbRes, wikiRes] = await Promise.allSettled([
+    typeof appleBooksBuscar === 'function' ? appleBooksBuscar(i.t) : Promise.resolve([]),
+    typeof googleBooksBuscar === 'function' ? googleBooksBuscar(i.t, undefined, {anoHint: (i.l || '').slice(0, 4)}) : Promise.resolve([]),
+    buscarLivroWikipediaPT(i.t)
+  ]);
+  const abLista = abRes.status === 'fulfilled' ? (abRes.value || []) : [];
+  const gbLista = gbRes.status === 'fulfilled' ? (gbRes.value || []) : [];
+  const wiki = wikiRes.status === 'fulfilled' ? wikiRes.value : null;
+  const ab = abLista[0] || null;
+  const gb = gbLista[0] || null;
+  const gbPt = gbLista.find(x => (x.idioma || '').toLowerCase().startsWith('pt') && (x.sinopse || x.paginas || x.isbn)) || null;
+  const gbComSinopse = gbLista.find(x => x.sinopse) || null;
+  const isbnCandidato = (typeof extrairISBN === 'function' ? extrairISBN(i.t) : '') || gbPt?.isbn || gb?.isbn || gbLista.find(x => x.isbn)?.isbn || '';
+  let br = null;
+  if (isbnCandidato && typeof buscarBrasilApiISBN === 'function') {
+    try { br = await buscarBrasilApiISBN(isbnCandidato); } catch {}
+  }
+  let olData = null;
+  const faltaEssencial = !(br?.sinopse || gbPt?.sinopse || ab?.sinopse || wiki?.sinopse)
+    || !(br?.autores?.length || gb?.autores?.length || ab?.autor)
+    || !(br?.generos?.length || ab?.generos?.length || gb?.generos?.length);
+  if (faltaEssencial) {
+    try {
+      const termoOL = wiki?.tituloOriginal || i.t;
+      const ol = await getJSON(`https://openlibrary.org/search.json?q=${encodeURIComponent(termoOL)}&limit=5&fields=key,title,author_name,publisher,language,subject,cover_i,first_publish_year,edition_count`);
+      const docs = (ol.docs || []).filter(d => d && d.title);
+      const ord = typeof pontuarMatchTitulo === 'function'
+        ? pontuarMatchTitulo(docs, termoOL, x => [x.title], x => x.first_publish_year ? String(x.first_publish_year) : '', x => x.edition_count || 0, (i.l || '').slice(0, 4))
+        : docs;
+      const doc = ord[0];
+      if (doc) {
+        let sinopseOL = '';
+        if (doc.key) {
+          try {
+            const wk = await getJSON(`https://openlibrary.org${doc.key}.json`);
+            const rawDesc = typeof wk?.description === 'string' ? wk.description : (wk?.description?.value || '');
+            sinopseOL = typeof limparHtmlLivro === 'function' ? limparHtmlLivro(rawDesc) : rawDesc;
+          } catch {}
+        }
+        const genOL = typeof traduzirGenerosLivro === 'function'
+          ? traduzirGenerosLivro(Array.isArray(doc.subject) ? doc.subject.slice(0, 12) : [])
+          : [];
+        olData = {
+          sinopse: sinopseOL,
+          generos: genOL,
+          autores: Array.isArray(doc.author_name) ? doc.author_name.filter(Boolean) : [],
+          editora: Array.isArray(doc.publisher) ? (doc.publisher[0] || '') : '',
+          capa: doc.cover_i ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-L.jpg` : '',
+          data: doc.first_publish_year ? String(doc.first_publish_year) : '',
+          idioma: (doc.language || []).includes('por') ? 'português' : ''
+        };
+      }
+    } catch {}
+  }
+  const sinopse = br?.sinopse
+    || gbPt?.sinopse
+    || ab?.sinopse
+    || wiki?.sinopse
+    || gbComSinopse?.sinopse
+    || olData?.sinopse
+    || '';
+  const generosBrutos = [
+    ...(br?.generos || []),
+    ...(ab?.generos || []),
+    ...(gbPt?.generos || gb?.generos || []),
+    ...(olData?.generos || [])
+  ];
+  const generos = typeof traduzirGenerosLivro === 'function'
+    ? traduzirGenerosLivro(generosBrutos)
+    : [...new Set(generosBrutos)].slice(0, 6);
+  const autores = br?.autores?.length ? br.autores
+    : (gbPt?.autores?.length ? gbPt.autores
+      : (gb?.autores?.length ? gb.autores
+        : (ab?.autor ? [ab.autor]
+          : (olData?.autores || []))));
+  const editora = br?.editora || gbPt?.editora || gb?.editora || olData?.editora || '';
+  const paginas = br?.paginas || gbPt?.paginas || gb?.paginas || 0;
+  const isbn = br?.isbn || isbnCandidato || '';
+  const pais = wiki?.pais || '';
+  const idioma = wiki?.idioma
+    || (gbPt?.idioma ? nomeIdioma(gbPt.idioma) : '')
+    || (gb?.idioma ? nomeIdioma(gb.idioma) : '')
+    || (ab ? 'português' : '')
+    || olData?.idioma
+    || '';
+  const normD = v => typeof parseDataISO === 'function' ? parseDataISO(v) : String(v || '');
+  const datas = [wiki?.lancamento, gbPt?.data, gb?.data, ab?.data, br?.data, olData?.data].map(normD).filter(Boolean);
+  let lancamento = '';
+  for (const dt of datas) {
+    if (!lancamento) lancamento = dt;
+    else if (dt.length > lancamento.length && dt.startsWith(lancamento)) lancamento = dt;
+    else if (lancamento.length < 10 && dt.length === 10 && !wiki?.lancamento) lancamento = dt;
+  }
+  const capaCandidatos = [
+    ab?.capa ? {u: ab.capa, f: 'Apple Books (BR)'} : null,
+    br?.capa ? {u: br.capa, f: 'BrasilAPI (CBL)'} : null,
+    gbPt?.capa ? {u: gbPt.capa, f: 'Google Books'} : null,
+    gb?.capa ? {u: gb.capa, f: 'Google Books'} : null,
+    olData?.capa ? {u: olData.capa, f: 'Open Library'} : null
+  ].filter(Boolean);
+  const melhorCapa = capaCandidatos[0] || null;
+  if (!sinopse && !generos.length && !autores.length && !editora && !paginas && !isbn && !lancamento && !melhorCapa) return null;
   return {
-    sinopse: v.description || '', generos: v.categories || [],
-    temporadas: [], elenco: [], direcao: v.authors || [], rotuloDirecao: 'Autor',
-    estudio: v.publisher || '', onde: [], classificacao: '',
-    pais: '', idioma: v.language ? nomeIdioma(v.language) : '',
-    lancamento: typeof parseDataISO === 'function' ? parseDataISO(v.publishedDate || '') : (v.publishedDate || '')
+    sinopse,
+    generos,
+    temporadas: [],
+    elenco: [],
+    direcao: autores,
+    rotuloDirecao: 'Autor',
+    estudio: editora,
+    rotuloEstudio: 'Editora',
+    onde: [],
+    classificacao: '',
+    pais,
+    idioma,
+    paginas,
+    isbn,
+    lancamento,
+    capa: melhorCapa?.u || '',
+    capaFonte: melhorCapa?.f || ''
   };
 }
 
@@ -2135,7 +2308,9 @@ function htmlDetalheExtra(d, item){
   const fatos = [];
   if (d.generos?.length) fatos.push(['Gêneros', d.generos.map(g => `<button type="button" class="det-chip-link" data-filtro-extra="genero|${esc(g)}" title="Filtrar por ${esc(g)}">${esc(g)}</button>`).join(' '), true]);
   if (d.direcao?.length) fatos.push([d.rotuloDirecao || 'Direção', d.direcao.map(g => `<button type="button" class="det-chip-link" data-filtro-extra="dev|${esc(g)}" title="Filtrar por ${esc(g)}">${esc(g)}</button>`).join(' '), true]);
-  if (d.estudio) fatos.push(['Estúdio', d.estudio.replace(/^(Editora|Arte): /, '').split(', ').map(g => `<button type="button" class="det-chip-link" data-filtro-extra="estudio|${esc(g)}" title="Filtrar por ${esc(g)}">${esc(g)}</button>`).join(' '), true]);
+  if (d.estudio) fatos.push([d.rotuloEstudio || (/^Editora: /i.test(d.estudio) ? 'Editora' : 'Estúdio'), d.estudio.replace(/^(Editora|Arte): /, '').split(', ').map(g => `<button type="button" class="det-chip-link" data-filtro-extra="estudio|${esc(g)}" title="Filtrar por ${esc(g)}">${esc(g)}</button>`).join(' '), true]);
+  if (d.paginas > 0) fatos.push(['Páginas', `${d.paginas} páginas`]);
+  if (d.isbn) fatos.push(['ISBN', d.isbn]);
   if (d.classificacao) fatos.push(['Classificação', iconeClassInd(d.classificacao), true]);
   if (d.pais) fatos.push(['País', d.pais]);
   if (d.idioma) fatos.push([d.rotuloIdioma || 'Idioma original', d.idioma]);
@@ -2187,27 +2362,46 @@ function persistirExtra(i, d){
   const devExtra = d.direcao || [];
   const estudioExtra = d.estudio ? d.estudio.replace(/^(Editora|Arte): /, '').split(', ').filter(Boolean) : [];
   const atualEd = edicoes[i.key] || {};
+  const travado = !!(i.travado || atualEd.travado);
   const extraMudou = JSON.stringify([atualEd.generosExtra, atualEd.devExtra, atualEd.estudioExtra]) !== JSON.stringify([generosExtra, devExtra, estudioExtra]);
   const novaData = d.lancamento
     ? (typeof parseDataISO === 'function' ? parseDataISO(d.lancamento) : String(d.lancamento).trim())
     : '';
   const dataAtual = i.l || atualEd.l || '';
-  const devePreencherData = !!(novaData && !i.travado && !atualEd.travado && (!dataAtual || (novaData.length > dataAtual.length && novaData.startsWith(dataAtual))));
-  if (!extraMudou && !devePreencherData) return;
-  const patch = {...atualEd};
-  if (extraMudou) {
-    patch.generosExtra = generosExtra;
-    patch.devExtra = devExtra;
-    patch.estudioExtra = estudioExtra;
+  const devePreencherData = !!(novaData && !travado && (!dataAtual || (novaData.length > dataAtual.length && novaData.startsWith(dataAtual))));
+  const progAtualObj = atualEd.prog || i.prog;
+  const devePreencherPaginas = !!(
+    !travado
+    && tipoOf(i) === 'Livro'
+    && Number(d.paginas) > 0
+    && progAtualObj
+    && Number(progAtualObj.atual) > 0
+    && !Number(progAtualObj.total)
+  );
+  let capaPreenchida = false;
+  if (!travado && d.capa && typeof capas !== 'undefined' && !capaDe(i)) {
+    capas[i.key] = {u: d.capa, f: d.capaFonte || 'Apple Books (BR)'};
+    if (typeof gravarJSON === 'function' && typeof CAPAS_KEY !== 'undefined') gravarJSON(CAPAS_KEY, capas);
+    capaPreenchida = true;
   }
-  if (devePreencherData) patch.l = novaData;
-  edicoes[i.key] = patch;
-  gravarEdicoes();
-  recarregarItens();
-  if (devePreencherData) {
-    if (typeof verificarLancamentos === 'function') verificarLancamentos();
-    if (typeof render === 'function') render();
-    if (typeof modalKey !== 'undefined' && modalKey === i.key && typeof modalAberto === 'function' && modalAberto()) {
+  if (!extraMudou && !devePreencherData && !devePreencherPaginas && !capaPreenchida) return;
+  if (extraMudou || devePreencherData || devePreencherPaginas) {
+    const patch = {...atualEd};
+    if (extraMudou) {
+      patch.generosExtra = generosExtra;
+      patch.devExtra = devExtra;
+      patch.estudioExtra = estudioExtra;
+    }
+    if (devePreencherData) patch.l = novaData;
+    if (devePreencherPaginas) patch.prog = {...progAtualObj, total: Number(d.paginas)};
+    edicoes[i.key] = patch;
+    gravarEdicoes();
+    recarregarItens();
+  }
+  if (devePreencherData && typeof verificarLancamentos === 'function') verificarLancamentos();
+  if ((devePreencherData || capaPreenchida || devePreencherPaginas) && typeof render === 'function') render();
+  if (typeof modalKey !== 'undefined' && modalKey === i.key && typeof modalAberto === 'function' && modalAberto()) {
+    if (devePreencherData) {
       const badges = document.querySelector('#sheet .det-badges-row');
       if (badges) {
         let el = badges.querySelector('.det-lanc-sutil');
@@ -2219,6 +2413,13 @@ function persistirExtra(i, d){
           else badges.appendChild(el);
         }
         el.textContent = fmtData(novaData);
+      }
+    }
+    if (capaPreenchida) {
+      const cov = document.querySelector('#sheet .flip-front .cover');
+      if (cov && !cov.querySelector('img') && typeof capaHTML === 'function') {
+        cov.classList.add('has-img');
+        cov.insertAdjacentHTML('afterbegin', capaHTML(d.capa, true, i));
       }
     }
   }
@@ -2294,7 +2495,7 @@ async function carregarDetalheExtra(i){
     }
     else if (ehMangaTipo(tipoOf(i))) d = await buscarExtraLeitura(i);
     else d = await buscarExtraLivro(i);
-    if (d && (d.sinopse || d.generos?.length || d.elenco?.length || d.direcao?.length || d.onde?.length || d.lancamento)) {
+    if (d && (d.sinopse || d.generos?.length || d.elenco?.length || d.direcao?.length || d.onde?.length || d.lancamento || d.paginas || d.isbn)) {
       cache[chaveCache] = {t: Date.now(), d};
       try { localStorage.setItem(DET_EXTRA_KEY, JSON.stringify(cache)); } catch {}
     }

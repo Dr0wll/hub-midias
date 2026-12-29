@@ -381,6 +381,7 @@ function melhorarUrlCapa(u){
   else if (/uploads\.mangadex\.org/i.test(s)) s = s.replace(/\.256\.jpg$/i, '.512.jpg');
   else if (/(?:media|images)-amazon\.com/i.test(s)) s = s.replace(/_SX300(?=\.)/i, '_SX700');
   else if (/books\.google\.com/i.test(s)) s = s.replace(/^http:\/\//i, 'https://').replace(/&edge=curl/gi, '').replace(/([?&])zoom=5(&|$)/i, '$1zoom=1$2');
+  else if (/mzstatic\.com/i.test(s)) s = s.replace(/\/(\d+)x(\d+)bb\./i, (m, w, h) => (Number(w) < 600 || Number(h) < 600) ? '/600x600bb.' : m);
   return s;
 }
 const capaDe = i => melhorarUrlCapa(i.capa || (capas[i.key] && typeof capas[i.key] === 'object' ? capas[i.key].u : (typeof capas[i.key] === 'string' ? capas[i.key] : '')));

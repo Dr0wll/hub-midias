@@ -284,18 +284,25 @@ const FONTES = {
     busca: async (i, s) => {
       const t = encodeURIComponent(i.t);
       for (const q of [`title=${t}`, `q=${t}`]){
-        const r = await getJSON(`https://openlibrary.org/search.json?${q}&limit=5&fields=title,cover_i`, null, s);
-        const id = r.docs?.find(d => d.cover_i)?.cover_i;
-        if (id) return `https://covers.openlibrary.org/b/id/${id}-L.jpg`;
+        const r = await getJSON(`https://openlibrary.org/search.json?${q}&limit=6&fields=title,cover_i,first_publish_year,edition_count`, null, s);
+        const docs = (r.docs || []).filter(d => d && d.cover_i);
+        if (!docs.length) continue;
+        const ord = pontuarMatchTitulo(
+          docs,
+          i.t,
+          x => [x.title],
+          x => x.first_publish_year ? String(x.first_publish_year) : '',
+          x => x.edition_count || 0,
+          (i.l || '').slice(0, 4)
+        );
+        if (ord[0]?.cover_i) return `https://covers.openlibrary.org/b/id/${ord[0].cover_i}-L.jpg`;
       }
       return '';
     }},
   googlebooks: {nome:'Google Books', tipos:['Livro','HQ','Mangá','Manhwa','Webtoon'], precisa:null, ok:() => true,
     busca: async (i, s) => {
-      const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&maxResults=1`, null, s);
-      const l = r.items?.[0]?.volumeInfo?.imageLinks;
-      const u = l?.extraLarge || l?.large || l?.medium || l?.thumbnail || l?.smallThumbnail;
-      return u ? melhorarUrlCapa(u) : '';
+      const lista = await googleBooksBuscar(i.t, s, {anoHint: (i.l || '').slice(0, 4)});
+      return lista.find(x => x.capa)?.capa || '';
     }}
 };
 FONTES.tmdb.data = async (i, s) => {
@@ -452,25 +459,277 @@ FONTES.anilist.sugerir = async (termo, tipo, s) => {
   });
 };
 FONTES.openlibrary.sugerir = async (termo, tipo, s) => {
-  const r = await getJSON(`https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&limit=6&fields=title,cover_i,first_publish_year`, null, s);
-  return (r.docs || []).map(x => ({t: x.title, capa: x.cover_i ? `https://covers.openlibrary.org/b/id/${x.cover_i}-L.jpg` : '', ano: x.first_publish_year ? String(x.first_publish_year) : '', fonte: 'Open Library'}));
+  const r = await getJSON(`https://openlibrary.org/search.json?q=${encodeURIComponent(termo)}&limit=6&fields=title,cover_i,first_publish_year,author_name`, null, s);
+  const docs = (r.docs || []).filter(x => x && x.title);
+  const ord = pontuarMatchTitulo(docs, termo, x => [x.title], x => x.first_publish_year ? String(x.first_publish_year) : '', () => 0);
+  return ord.map(x => {
+    const data = parseDataISO(x.first_publish_year ? String(x.first_publish_year) : '');
+    return {t: x.title, capa: x.cover_i ? `https://covers.openlibrary.org/b/id/${x.cover_i}-L.jpg` : '', ano: data.slice(0, 4), data, fonte: 'Open Library'};
+  });
 };
-FONTES.googlebooks.sugerir = async (termo, tipo, s) => {
-  const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(termo)}&maxResults=6`, null, s);
-  return (r.items || []).map(x => { const v = x.volumeInfo || {}, l = v.imageLinks || {}; const u = l.extraLarge || l.large || l.medium || l.thumbnail || l.smallThumbnail || ''; const data = parseDataISO(v.publishedDate || ''); return {t: v.title || '', capa: u ? melhorarUrlCapa(u) : '', ano: data.slice(0, 4), data, fonte: 'Google Books'}; });
-};
-
-FONTES.googlebooks.data = async (i, s) => {
-  const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&maxResults=5`, null, s);
+FONTES.openlibrary.data = async (i, s) => {
+  const r = await getJSON(`https://openlibrary.org/search.json?q=${encodeURIComponent(i.t)}&limit=6&fields=title,first_publish_year,edition_count`, null, s);
   const ord = pontuarMatchTitulo(
-    r.items || [],
+    r.docs || [],
     i.t,
-    x => [x.volumeInfo?.title, x.volumeInfo?.subtitle],
-    x => x.volumeInfo?.publishedDate || '',
-    x => x.volumeInfo?.ratingsCount || 0,
+    x => [x.title],
+    x => x.first_publish_year ? String(x.first_publish_year) : '',
+    x => x.edition_count || 0,
     (i.l || '').slice(0, 4)
   );
-  return parseDataISO(ord[0]?.volumeInfo?.publishedDate || '');
+  return parseDataISO(ord[0]?.first_publish_year ? String(ord[0].first_publish_year) : '');
+};
+FONTES.googlebooks.sugerir = async (termo, tipo, s) => {
+  const lista = await googleBooksBuscar(termo, s);
+  return lista.slice(0, 6).map(x => ({t: x.t, capa: x.capa, ano: x.data.slice(0, 4), data: x.data, fonte: 'Google Books'}));
+};
+FONTES.googlebooks.data = async (i, s) => {
+  const lista = await googleBooksBuscar(i.t, s, {anoHint: (i.l || '').slice(0, 4)});
+  return lista[0]?.data || '';
+};
+function extrairISBN(raw){
+  if (raw == null) return '';
+  const limpo = String(raw).replace(/[\s-]+/g, '').toUpperCase();
+  if (/^(?:97[89]\d{10}|\d{9}[\dX])$/.test(limpo)) return limpo;
+  return '';
+}
+function limparHtmlLivro(html){
+  if (!html) return '';
+  const ent = {amp:'&', lt:'<', gt:'>', quot:'"', apos:"'", nbsp:' ', mdash:'—', ndash:'–', hellip:'…', lsquo:'‘', rsquo:'’', ldquo:'“', rdquo:'”'};
+  return String(html)
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|h[1-6])>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c > 0 && c < 1114112 ? String.fromCodePoint(c) : ''; })
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => { const c = parseInt(h, 16); return c > 0 && c < 1114112 ? String.fromCodePoint(c) : ''; })
+    .replace(/&([a-z]+);/gi, (m, k) => ent[k.toLowerCase()] ?? m)
+    .replace(/[ \t\f\v]+/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+function ehLixoLivro(titulo, consulta){
+  const re = /\b(resumo|summary|study guide|guia de estudo|an[aá]lise completa|fichamento|workbook|caderno de atividades)\b/i;
+  if (!titulo || re.test(String(consulta || ''))) return false;
+  return re.test(String(titulo));
+}
+const GENEROS_LIVRO_PT = {
+  'fiction': 'Ficção',
+  'fantasy': 'Fantasia',
+  'science fiction': 'Ficção científica',
+  'sci-fi': 'Ficção científica',
+  'mystery': 'Mistério',
+  'thriller': 'Suspense',
+  'thrillers': 'Suspense',
+  'suspense': 'Suspense',
+  'horror': 'Terror',
+  'romance': 'Romance',
+  'biography & autobiography': 'Biografia',
+  'biography': 'Biografia',
+  'history': 'História',
+  'philosophy': 'Filosofia',
+  'psychology': 'Psicologia',
+  'self-help': 'Autoajuda',
+  'business & economics': 'Negócios e economia',
+  'comics & graphic novels': 'HQs e quadrinhos',
+  'young adult fiction': 'Jovem adulto',
+  'young adult nonfiction': 'Jovem adulto',
+  'young adult': 'Jovem adulto',
+  'juvenile fiction': 'Infantojuvenil',
+  'juvenile nonfiction': 'Infantojuvenil',
+  'classics': 'Clássicos',
+  'poetry': 'Poesia',
+  'drama': 'Drama',
+  'crime': 'Policial',
+  'adventure': 'Aventura',
+  'dystopian': 'Distopia',
+  'nonfiction': 'Não ficção',
+  'religion': 'Religião',
+  'science': 'Ciência',
+  'technology & engineering': 'Tecnologia',
+  'computers': 'Computação',
+  'true crime': 'True crime',
+  'humor': 'Humor',
+  'literary criticism': 'Crítica literária',
+  'political science': 'Política',
+  'social science': 'Ciências sociais',
+  'art': 'Arte',
+  'music': 'Música',
+  'cooking': 'Culinária',
+  'travel': 'Viagem',
+  'health & fitness': 'Saúde',
+  'education': 'Educação',
+  'action & adventure': 'Ação e aventura',
+  'historical': 'Histórico',
+  'supernatural': 'Sobrenatural',
+  'magic': 'Magia',
+  'short stories': 'Contos',
+  'essays': 'Ensaios',
+  'memoir': 'Memórias',
+  'literary': 'Literatura',
+  'contemporary': 'Contemporâneo',
+  'dystopias': 'Distopia'
+};
+function traduzirGenerosLivro(lista){
+  if (!Array.isArray(lista) || !lista.length) return [];
+  const ignorar = new Set(['general', 'books', 'livros', 'ebooks', 'ebook', 'audiobooks', 'ficção / geral', 'geral']);
+  const out = [], vistos = new Set();
+  for (const raw of lista) {
+    if (!raw || typeof raw !== 'string') continue;
+    const partes = raw.split(/\s*[\/,]\s*/);
+    for (const p of partes) {
+      const limpo = p.trim();
+      if (!limpo) continue;
+      const k = limpo.toLowerCase();
+      if (ignorar.has(k)) continue;
+      const traduz = GENEROS_LIVRO_PT[k] || limpo;
+      const vk = normBusca(traduz) || traduz.toLowerCase();
+      if (!vk || vistos.has(vk)) continue;
+      vistos.add(vk);
+      out.push(traduz);
+      if (out.length >= 6) return out;
+    }
+  }
+  return out;
+}
+async function appleBooksBuscar(termo, s){
+  const q = String(termo || '').trim();
+  if (!q) return [];
+  const consultar = async (country, extra) => {
+    const r = await getJSON(`https://itunes.apple.com/search?media=ebook&entity=ebook&country=${country}${extra}&term=${encodeURIComponent(q)}`, null, s);
+    return Array.isArray(r?.results) ? r.results : [];
+  };
+  let rows = await consultar('br', '&lang=pt_br&limit=8');
+  if (!rows.length) rows = await consultar('us', '&limit=6');
+  if (!rows.length) return [];
+  const filtrados = rows.filter(x => !ehLixoLivro(x.trackName, q));
+  const base = filtrados.length ? filtrados : rows;
+  const ord = pontuarMatchTitulo(
+    base,
+    q,
+    x => [x.trackName],
+    x => x.releaseDate || '',
+    x => x.userRatingCount || 0
+  );
+  return ord.map(x => ({
+    t: x.trackName || '',
+    autor: x.artistName || '',
+    capa: x.artworkUrl100 ? melhorarUrlCapa(x.artworkUrl100) : '',
+    data: parseDataISO(x.releaseDate || ''),
+    sinopse: limparHtmlLivro(x.description || ''),
+    generos: traduzirGenerosLivro(Array.isArray(x.genres) ? x.genres : []),
+    fonte: 'Apple Books (BR)'
+  })).filter(x => x.t);
+}
+async function buscarBrasilApiISBN(isbn, s){
+  const limpo = extrairISBN(isbn);
+  if (!limpo) return null;
+  const r = await getJSON(`https://brasilapi.com.br/api/isbn/v1/${encodeURIComponent(limpo)}`, null, s);
+  if (!r || (!r.title && !r.synopsis)) return null;
+  return {
+    t: r.title || '',
+    autores: Array.isArray(r.authors) ? r.authors.filter(Boolean) : [],
+    editora: r.publisher || '',
+    sinopse: limparHtmlLivro(r.synopsis || ''),
+    paginas: Number(r.page_count) > 0 ? Number(r.page_count) : 0,
+    generos: traduzirGenerosLivro(Array.isArray(r.subjects) ? r.subjects : []),
+    capa: r.cover_url ? melhorarUrlCapa(r.cover_url) : '',
+    data: parseDataISO(r.year ? String(r.year) : ''),
+    isbn: r.isbn || limpo,
+    fonte: 'BrasilAPI (CBL)'
+  };
+}
+async function googleBooksBuscar(termo, s, opts = {}){
+  const q = String(termo || '').trim();
+  if (!q) return [];
+  const isbn = extrairISBN(q);
+  const mapear = items => (items || []).filter(x => x && x.volumeInfo && x.volumeInfo.title).map(x => {
+    const v = x.volumeInfo;
+    const l = v.imageLinks || {};
+    const rawCapa = l.extraLarge || l.large || l.medium || l.thumbnail || l.smallThumbnail || '';
+    const ids = Array.isArray(v.industryIdentifiers) ? v.industryIdentifiers : [];
+    const isbn13 = ids.find(id => id && id.type === 'ISBN_13')?.identifier || '';
+    const isbn10 = ids.find(id => id && id.type === 'ISBN_10')?.identifier || '';
+    return {
+      t: v.title || '',
+      subtitulo: v.subtitle || '',
+      autores: Array.isArray(v.authors) ? v.authors.filter(Boolean) : [],
+      editora: v.publisher || '',
+      sinopse: limparHtmlLivro(v.description || ''),
+      paginas: Number(v.pageCount) > 0 ? Number(v.pageCount) : 0,
+      generos: traduzirGenerosLivro(Array.isArray(v.categories) ? v.categories : []),
+      capa: rawCapa ? melhorarUrlCapa(rawCapa) : '',
+      data: parseDataISO(v.publishedDate || ''),
+      isbn: extrairISBN(isbn13 || isbn10),
+      idioma: v.language || '',
+      ratingsCount: Number(v.ratingsCount) || 0,
+      fonte: 'Google Books'
+    };
+  });
+  let lista = [];
+  if (isbn) {
+    const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbn)}&maxResults=4`, null, s);
+    lista = mapear(r.items);
+  } else {
+    const rPt = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&langRestrict=pt&printType=books&maxResults=8`, null, s);
+    const pt = mapear(rPt.items).filter(x => !ehLixoLivro(x.t, q));
+    const bomPt = pt.some(x => x.capa || x.sinopse);
+    lista = pt;
+    if (!pt.length || !bomPt) {
+      const rAll = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&printType=books&maxResults=8`, null, s);
+      const todos = mapear(rAll.items).filter(x => !ehLixoLivro(x.t, q));
+      const vistos = new Set(lista.map(x => `${normBusca(x.t)}|${x.isbn}|${x.idioma}`));
+      todos.forEach(x => {
+        const k = `${normBusca(x.t)}|${x.isbn}|${x.idioma}`;
+        if (!vistos.has(k)) { vistos.add(k); lista.push(x); }
+      });
+    }
+  }
+  if (!lista.length) return [];
+  const qNorm = normBusca(q);
+  const anoHint = /^\d{4}$/.test(String(opts.anoHint || '')) ? String(opts.anoHint) : '';
+  const pontuar = x => {
+    const t = normBusca(x.t);
+    let sc = 0;
+    if (!isbn && qNorm) {
+      if (t === qNorm) sc += 1000;
+      else if (t.startsWith(qNorm + ' ')) sc += 360;
+      else if (t.startsWith(qNorm)) sc += 240;
+      else if (t.includes(qNorm)) sc += 120;
+      else if (qNorm.includes(t) && t.length >= 3) sc += 60;
+      sc -= Math.min(80, Math.abs(t.length - qNorm.length) * 2);
+    }
+    if ((x.idioma || '').toLowerCase().startsWith('pt')) sc += 220;
+    if (x.capa) sc += 80;
+    if (x.sinopse) sc += 90;
+    if (x.paginas > 0) sc += 40;
+    if (x.isbn) sc += 35;
+    if (x.data.length === 10) sc += 40;
+    else if (x.data.length === 7) sc += 20;
+    else if (x.data.length === 4) sc += 10;
+    if (anoHint && x.data.slice(0, 4) === anoHint) sc += 120;
+    sc += Math.min(40, Math.log10((x.ratingsCount || 0) + 1) * 16);
+    return sc;
+  };
+  return [...lista].sort((a, b) => pontuar(b) - pontuar(a));
+}
+FONTES.applebooks = {
+  nome: 'Apple Books (BR)',
+  tipos: ['Livro', 'HQ'],
+  precisa: null,
+  ok: () => true,
+  busca: async (i, s) => {
+    const lista = await appleBooksBuscar(i.t, s);
+    return lista.find(x => x.capa)?.capa || '';
+  },
+  data: async (i, s) => {
+    const lista = await appleBooksBuscar(i.t, s);
+    return lista.find(x => x.data)?.data || '';
+  },
+  sugerir: async (termo, tipo, s) => {
+    const lista = await appleBooksBuscar(termo, s);
+    return lista.slice(0, 6).map(x => ({t: x.t, capa: x.capa, ano: x.data.slice(0, 4), data: x.data, fonte: x.fonte}));
+  }
 };
 async function buscarDataTVMaze(titulo, anoHint = '', s){
   const r = await getJSON(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(titulo)}`, null, s);
@@ -523,6 +782,10 @@ async function buscarDataFallbackLivre(i, s, jaTentados = new Set()){
     if (!jaTentados.has('anilist')) await tentar(() => FONTES.anilist.data(i, s), FONTES.anilist.nome);
     await tentar(() => buscarDataTVMaze(i.t, anoHint, s), 'TVMaze');
     await tentar(() => buscarDataITunes(i.t, 'movie', 'movie', anoHint, s), 'iTunes');
+  } else if (tp === 'Livro' || tp === 'HQ') {
+    if (!jaTentados.has('applebooks')) await tentar(() => FONTES.applebooks.data(i, s), FONTES.applebooks.nome);
+    if (!jaTentados.has('googlebooks')) await tentar(() => FONTES.googlebooks.data(i, s), FONTES.googlebooks.nome);
+    if (!jaTentados.has('openlibrary')) await tentar(() => FONTES.openlibrary.data(i, s), FONTES.openlibrary.nome);
   } else if (i.c === 'audiovisual') {
     await tentar(() => buscarDataITunes(i.t, 'movie', 'movie', anoHint, s), 'iTunes');
     await tentar(() => buscarDataTVMaze(i.t, anoHint, s), 'TVMaze');
@@ -553,7 +816,7 @@ async function buscarDataItem(i){
       ultimoErroFonte = `${FONTES[id].nome}: ${err.name === 'AbortError' ? 'mais de 10 s' : err.message}`;
     }
   }
-  if (melhor.length < 10 && (i.c === 'audiovisual' || ['Filme', 'Série', 'Anime'].includes(tipoOf(i)))) {
+  if (melhor.length < 10 && (i.c === 'audiovisual' || ['Filme', 'Série', 'Anime', 'Livro', 'HQ'].includes(tipoOf(i)))) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
     try {
@@ -828,12 +1091,17 @@ async function buscarFundoAuto(i){
   finally { _fundosEmVoo.delete(i.key); }
 }
 
-const FONTES_PADRAO = ['tmdb','omdb','igdb','jikan','anilist','mangadex','openlibrary','googlebooks'];
+const FONTES_PADRAO = ['tmdb','omdb','igdb','jikan','anilist','mangadex','applebooks','googlebooks','openlibrary'];
 
 let configFontes = lerJSON(FONTES_KEY, {});
 function normalizarFontes(){
   configFontes.on = configFontes.on || {};
   const salvas = (configFontes.ordem || []).filter(id => FONTES[id]);
+  if (salvas.length && FONTES.applebooks && !salvas.includes('applebooks')) {
+    const idxLivro = salvas.findIndex(id => id === 'openlibrary' || id === 'googlebooks');
+    if (idxLivro >= 0) salvas.splice(idxLivro, 0, 'applebooks');
+    else salvas.push('applebooks');
+  }
   configFontes.ordem = [...salvas, ...FONTES_PADRAO.filter(id => !salvas.includes(id))];
 }
 normalizarFontes();
@@ -876,6 +1144,19 @@ async function sugerirMidias(termo, cat, tipo){
     return tentar(false);
   }));
   const listas = [...porFonte];
+  const isbnSug = cat === 'livro' ? extrairISBN(termo) : '';
+  if (isbnSug) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
+    try {
+      const b = await buscarBrasilApiISBN(isbnSug, ctrl.signal);
+      if (b && b.t) {
+        listas.unshift([{t: b.t, capa: b.capa, ano: b.data.slice(0, 4), data: b.data, fonte: b.fonte}]);
+      }
+    } catch (err) {
+      falhas.push(`BrasilAPI: ${err.name === 'AbortError' ? 'demorou demais' : err.message}`);
+    } finally { clearTimeout(timer); }
+  }
   if (cat === 'audiovisual' && ids.length === 0) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_FONTE);
@@ -992,6 +1273,77 @@ async function buscarDatasFaltantes(){
     if (typeof notificar === 'function') notificar(msg);
     if (typeof toast === 'function') toast(msg);
     if (ks) ks.textContent = msg + (ultimoErroFonte ? ` Último erro de fonte: ${ultimoErroFonte}.` : '');
+  } finally {
+    ocupado = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function atualizarLivrosRetroativo(){
+  if (ocupado) return;
+  const btn = document.getElementById('atualizarLivros'), ks = document.getElementById('kstatus');
+  const pend = ITEMS.filter(i => i.c === 'livro' && !ehMangaTipo(tipoOf(i)) && !i.travado);
+  if (!pend.length) {
+    const msg = 'Nenhum livro desbloqueado para atualizar.';
+    if (ks) ks.textContent = msg;
+    if (typeof toast === 'function') toast(msg);
+    return;
+  }
+  if (typeof buscarExtraLivro !== 'function') {
+    if (typeof toast === 'function') toast('Busca de livros indisponível no momento.');
+    return;
+  }
+  ocupado = true;
+  if (btn) btn.disabled = true;
+  let atualizados = 0, capasMelh = 0, datasPreench = 0, feitos = 0;
+  let cache = {};
+  const cacheKey = typeof DET_EXTRA_KEY !== 'undefined' ? DET_EXTRA_KEY : 'trove-det-extra-v4';
+  try { cache = JSON.parse(localStorage.getItem(cacheKey) || '{}'); } catch {}
+  try {
+    for (const i of pend) {
+      if (ks) ks.textContent = `Atualizando livro ${feitos + 1} de ${pend.length}: ${i.t}`;
+      try {
+        const d = await buscarExtraLivro(i);
+        if (d) {
+          atualizados++;
+          const chaveCache = `${i.key}|${i.t}`;
+          cache[chaveCache] = {t: Date.now(), d};
+          const capaAntes = capas[i.key];
+          const lAntes = i.l || (edicoes[i.key] && edicoes[i.key].l) || '';
+          const ehCapaBr = d.capa && (d.capaFonte === 'Apple Books (BR)' || d.capaFonte === 'BrasilAPI (CBL)');
+          const ehCapaFraca = !capaAntes || (typeof capaAntes === 'object' && /Open Library|Google Books/i.test(capaAntes.f || ''));
+          if (ehCapaBr && !i.capa && ehCapaFraca) {
+            capas[i.key] = {u: d.capa, f: d.capaFonte};
+            capasMelh++;
+          } else if (!capaAntes && !i.capa && d.capa) {
+            capas[i.key] = {u: d.capa, f: d.capaFonte || 'Apple Books (BR)'};
+            capasMelh++;
+          }
+          if (typeof persistirExtra === 'function') persistirExtra(i, d);
+          const lDepois = (edicoes[i.key] && edicoes[i.key].l) || '';
+          if (lDepois && lDepois !== lAntes) datasPreench++;
+        }
+      } catch {}
+      feitos++;
+      if (feitos % 3 === 0) {
+        try { localStorage.setItem(cacheKey, JSON.stringify(cache)); } catch {}
+        gravarJSON(CAPAS_KEY, capas);
+        gravarEdicoes();
+        recarregarItens();
+        render();
+      }
+      if (feitos < pend.length) await new Promise(r => setTimeout(r, 200));
+    }
+    try { localStorage.setItem(cacheKey, JSON.stringify(cache)); } catch {}
+    gravarJSON(CAPAS_KEY, capas);
+    gravarEdicoes();
+    recarregarItens();
+    if (typeof verificarLancamentos === 'function') verificarLancamentos();
+    render();
+    const msg = `${atualizados} livro(s) atualizado(s), ${capasMelh} capa(s) melhorada(s), ${datasPreench} data(s) preenchida(s).`;
+    if (typeof notificar === 'function') notificar(msg);
+    if (typeof toast === 'function') toast(msg);
+    if (ks) ks.textContent = msg;
   } finally {
     ocupado = false;
     if (btn) btn.disabled = false;
@@ -1154,6 +1506,7 @@ function iniciarChaves(){
     buscarCapasPendentes();
   });
   document.getElementById('buscarDatasFaltantes')?.addEventListener('click', buscarDatasFaltantes);
+  document.getElementById('atualizarLivros')?.addEventListener('click', atualizarLivrosRetroativo);
   document.querySelector('[data-fechar-config]').addEventListener('click', () => fecharDialogo(document.getElementById('config')));
 }
 
