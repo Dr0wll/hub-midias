@@ -3018,3 +3018,25 @@ dialog#novo .det-acts-sec{padding:10px 12px}
 @media (max-width:640px){
   dialog#modal .sheet{height:78dvh;max-height:78dvh}
 }
+
+/* Detalhe extra (audiovisual/leitura): sinopse, fatos, temporadas,
+   elenco e onde assistir. Simples e neutro, como o resto. */
+.det-extra{display:grid;gap:14px;margin-top:14px}
+.det-extra-sec h4{margin:0 0 8px;font-size:.8rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
+.det-sinopse{margin:0;font-size:.92rem;line-height:1.55;color:var(--ink)}
+.det-fatos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.det-fato{background:rgba(255,255,255,.045);border-radius:12px;padding:9px 11px;display:grid;gap:2px}
+.det-fato span{font-size:.68rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+.det-fato b{font-size:.86rem;font-weight:600;color:var(--ink)}
+.det-temps{display:grid;gap:6px}
+.det-temp{display:flex;justify-content:space-between;gap:10px;background:rgba(255,255,255,.045);border-radius:12px;padding:9px 11px;font-size:.88rem}
+.det-temp span{color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.det-elenco{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.det-elenco::-webkit-scrollbar{display:none}
+.det-ator{flex:0 0 76px;display:grid;gap:3px;justify-items:center;text-align:center}
+.det-ator img,.det-ator-ph{width:64px;height:64px;border-radius:50%;object-fit:cover;background:rgba(255,255,255,.07)}
+.det-ator b{font-size:.74rem;font-weight:600;line-height:1.2;color:var(--ink)}
+.det-ator small{font-size:.68rem;line-height:1.2;color:var(--ink-3)}
+.det-onde{display:flex;flex-wrap:wrap;gap:8px}
+.det-prov{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.045);border-radius:999px;padding:5px 12px 5px 5px;font-size:.84rem;font-weight:600;color:var(--ink)}
+.det-prov img{width:26px;height:26px;border-radius:50%;object-fit:cover}

@@ -1706,6 +1706,118 @@ function abrirDetalhesDlg(key){
   box.scrollTop = 0;
 }
 
+
+/* ---------- detalhe extra (audiovisual/leitura), tudo em pt-BR ---------- */
+const DET_EXTRA_KEY = 'trove-det-extra-v1';
+const nomePais = c => { try { return new Intl.DisplayNames(['pt-BR'], {type:'region'}).of(c); } catch { return c; } };
+const nomeIdioma = c => { try { return new Intl.DisplayNames(['pt-BR'], {type:'language'}).of(c); } catch { return c; } };
+const GENEROS_MANGA_PT = {Action:'Ação',Adventure:'Aventura',Comedy:'Comédia',Drama:'Drama',Fantasy:'Fantasia',Horror:'Terror',Mystery:'Mistério',Romance:'Romance','Sci-Fi':'Ficção científica','Slice of Life':'Cotidiano',Sports:'Esporte',Supernatural:'Sobrenatural',Thriller:'Suspense',Psychological:'Psicológico',Historical:'Histórico','Martial Arts':'Artes marciais',Mecha:'Mecha',Music:'Música',School:'Escolar',Shounen:'Shounen',Shoujo:'Shoujo',Seinen:'Seinen',Josei:'Josei',Isekai:'Isekai',Reincarnation:'Reencarnação','Time Travel':'Viagem no tempo',Vampires:'Vampiros',Zombies:'Zumbis',Demons:'Demônios',Magic:'Magia',Monsters:'Monstros',Ninja:'Ninja',Samurai:'Samurai',Superhero:'Super-herói',Survival:'Sobrevivência',War:'Guerra',Crime:'Crime',Cooking:'Culinária',Medical:'Medicina',Philosophical:'Filosófico',Gore:'Gore',Mafia:'Máfia',Office:'Escritório',VideoGames:'Videogames','Virtual Reality':'Realidade virtual',Wuxia:'Wuxia',Xianxia:'Xianxia',Delinquents:'Delinquentes',Gyaru:'Gyaru',Harem:'Harém','Reverse Harem':'Harém reverso',Incest:'Incesto',Loli:'Loli',Shota:'Shota',Doujinshi:'Doujinshi',Oneshot:'One-shot','Long Strip':'Tira longa','Full Color':'Colorido','Web Comic':'Webcomic','Award Winning':'Premiado','Official Colored':'Colorido oficial',Fan:'Fã'};
+
+async function buscarExtraTMDB(i){
+  if (typeof chaves === 'undefined' || !chaves.tmdb) return null;
+  const tipo = tipoOf(i) === 'Filme' ? 'movie' : 'tv';
+  const ano = (i.l || '').slice(0, 4);
+  const busca = await getJSON(`https://api.themoviedb.org/3/search/${tipo}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(i.t)}${ano ? `&${tipo === 'movie' ? 'year' : 'first_air_date_year'}=${ano}` : ''}`);
+  const hit = busca.results?.[0] || (ano ? (await getJSON(`https://api.themoviedb.org/3/search/${tipo}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&query=${encodeURIComponent(i.t)}`)).results?.[0] : null);
+  if (!hit) return null;
+  const d = await getJSON(`https://api.themoviedb.org/3/${tipo}/${hit.id}?api_key=${encodeURIComponent(chaves.tmdb)}&language=pt-BR&append_to_response=credits,watch/providers,release_dates,content_ratings`);
+  const cert = tipo === 'movie'
+    ? d.release_dates?.results?.find(r => r.iso_3166_1 === 'BR')?.release_dates?.find(r => r.certification)?.certification
+    : d.content_ratings?.results?.find(r => r.iso_3166_1 === 'BR')?.rating;
+  const prov = d['watch/providers']?.results?.BR;
+  const onde = [...(prov?.flatrate || []), ...(prov?.free || []), ...(prov?.ads || [])]
+    .filter((v, idx, a) => a.findIndex(x => x.provider_id === v.provider_id) === idx)
+    .map(v => ({nome: v.provider_name, logo: v.logo_path ? `https://image.tmdb.org/t/p/w92${v.logo_path}` : ''}));
+  const direcao = tipo === 'movie'
+    ? (d.credits?.crew || []).filter(c => c.job === 'Director').map(c => c.name)
+    : (d.created_by || []).map(c => c.name);
+  return {
+    sinopse: d.overview || '',
+    generos: (d.genres || []).map(g => g.name),
+    temporadas: tipo === 'tv' ? (d.seasons || []).filter(t => t.episode_count).map(t => ({
+      nome: t.season_number === 0 ? 'Especiais' : `Temporada ${t.season_number}`,
+      eps: t.episode_count, ano: (t.air_date || '').slice(0, 4)})) : [],
+    elenco: (d.credits?.cast || []).slice(0, 10).map(c => ({
+      nome: c.name, personagem: c.character || '',
+      foto: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : ''})),
+    direcao, rotuloDirecao: tipo === 'movie' ? 'Direção' : 'Criação',
+    estudio: (d.production_companies || [])[0]?.name || (d.networks || [])[0]?.name || '',
+    onde, classificacao: cert || '',
+    pais: (d.origin_country || d.production_countries?.map(c => c.iso_3166_1) || []).map(nomePais).join(', '),
+    idioma: d.original_language ? nomeIdioma(d.original_language) : ''
+  };
+}
+
+async function buscarExtraMangaDex(i){
+  const r = await getJSON(`https://api.mangadex.org/manga?title=${encodeURIComponent(i.t)}&limit=5&includes[]=author&includes[]=artist&contentRating[]=safe&contentRating[]=suggestive&contentRating[]=erotica`);
+  const m = (r.data || [])[0];
+  if (!m) return null;
+  const at = m.attributes || {};
+  const rel = tipo => (m.relationships || []).filter(x => x.type === tipo).map(x => x.attributes?.name).filter(Boolean);
+  const classif = {safe:'Livre', suggestive:'Sugestivo', erotica:'Erótico', pornographic:'Adulto'}[at.contentRating] || '';
+  return {
+    sinopse: at.description?.['pt-br'] || '',
+    generos: (at.tags || []).map(t => GENEROS_MANGA_PT[t.attributes?.name?.en]).filter(Boolean).slice(0, 8),
+    temporadas: [], elenco: [],
+    direcao: rel('author'), rotuloDirecao: 'Autor',
+    estudio: rel('artist').length ? `Arte: ${rel('artist').join(', ')}` : '',
+    onde: [], classificacao: classif,
+    pais: '', idioma: at.originalLanguage ? nomeIdioma(at.originalLanguage) : ''
+  };
+}
+
+async function buscarExtraLivro(i){
+  const r = await getJSON(`https://www.googleapis.com/books/v1/volumes?q=intitle:${encodeURIComponent(i.t)}&langRestrict=pt&maxResults=3`);
+  const v = (r.items || []).map(x => x.volumeInfo).find(v => (v.language || '').startsWith('pt')) || null;
+  if (!v) return null;
+  return {
+    sinopse: v.description || '', generos: v.categories || [],
+    temporadas: [], elenco: [], direcao: v.authors || [], rotuloDirecao: 'Autor',
+    estudio: v.publisher || '', onde: [], classificacao: '',
+    pais: '', idioma: v.language ? nomeIdioma(v.language) : ''
+  };
+}
+
+function htmlDetalheExtra(d){
+  if (!d) return '';
+  const sec = [];
+  if (d.sinopse) sec.push(`<div class="det-extra-sec"><h4>Sinopse</h4><p class="det-sinopse">${esc(d.sinopse)}</p></div>`);
+  const fatos = [];
+  if (d.generos?.length) fatos.push(['Gêneros', d.generos.join(', ')]);
+  if (d.direcao?.length) fatos.push([d.rotuloDirecao || 'Direção', d.direcao.join(', ')]);
+  if (d.estudio) fatos.push(['Estúdio', d.estudio]);
+  if (d.classificacao) fatos.push(['Classificação', d.classificacao]);
+  if (d.pais) fatos.push(['País', d.pais]);
+  if (d.idioma) fatos.push(['Idioma original', d.idioma]);
+  if (fatos.length) sec.push(`<div class="det-extra-sec"><div class="det-fatos">${fatos.map(([k, v]) => `<div class="det-fato"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`);
+  if (d.temporadas?.length) sec.push(`<div class="det-extra-sec"><h4>Temporadas</h4><div class="det-temps">${d.temporadas.map(t => `<div class="det-temp"><b>${esc(t.nome)}</b><span>${t.eps} episódio${t.eps === 1 ? '' : 's'}${t.ano ? ` · ${esc(t.ano)}` : ''}</span></div>`).join('')}</div></div>`);
+  if (d.elenco?.length) sec.push(`<div class="det-extra-sec"><h4>Elenco</h4><div class="det-elenco">${d.elenco.map(c => `<div class="det-ator">${c.foto ? `<img src="${esc(c.foto)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="det-ator-ph"></span>'}<b>${esc(c.nome)}</b>${c.personagem ? `<small>${esc(c.personagem)}</small>` : ''}</div>`).join('')}</div></div>`);
+  if (d.onde?.length) sec.push(`<div class="det-extra-sec"><h4>Onde assistir</h4><div class="det-onde">${d.onde.map(o => `<span class="det-prov">${o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${esc(o.nome)}</span>`).join('')}</div></div>`);
+  return sec.length ? `<div class="det-extra">${sec.join('')}</div>` : '';
+}
+
+async function carregarDetalheExtra(i){
+  const box = document.getElementById('det-extra');
+  if (!box || i.c === 'jogo') return;
+  const chaveCache = `${i.key}|${i.t}`;
+  let cache = {};
+  try { cache = JSON.parse(localStorage.getItem(DET_EXTRA_KEY) || '{}'); } catch {}
+  const guardado = cache[chaveCache];
+  if (guardado && Date.now() - guardado.t < 30 * 24 * 3600 * 1000) {
+    box.innerHTML = htmlDetalheExtra(guardado.d);
+    return;
+  }
+  try {
+    const d = i.c === 'audiovisual' ? await buscarExtraTMDB(i)
+      : ehMangaTipo(tipoOf(i)) ? await buscarExtraMangaDex(i)
+      : await buscarExtraLivro(i);
+    cache[chaveCache] = {t: Date.now(), d};
+    try { localStorage.setItem(DET_EXTRA_KEY, JSON.stringify(cache)); } catch {}
+    const atual = document.getElementById('det-extra');
+    if (atual) atual.innerHTML = htmlDetalheExtra(d);
+  } catch {}
+}
+
 function preencherSheet(key){
   const i = ITEMS.find(x => x.key === key);
   const c = CATS[i.c];
@@ -1946,6 +2058,7 @@ function preencherSheet(key){
       <div class="det-below">
         <div id="det-capas" class="capa-picker" hidden></div>
         <div id="det-fundos" class="capa-picker fundo-picker" hidden></div>
+        <div id="det-extra"></div>
         ${splitHtml}
       </div>
     </div>`;
@@ -2036,6 +2149,7 @@ function preencherSheet(key){
     heroBox.addEventListener('pointercancel', endDragPos);
   }
   if (typeof buscarFundoAuto === 'function') buscarFundoAuto(i);
+  carregarDetalheExtra(i);
   const heroMenuBtn = sheet.querySelector('[data-hero-menu-btn]');
   const heroMenu = document.getElementById('det-hero-menu');
   const setHeroMenuOpen = on => {
