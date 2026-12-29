@@ -149,11 +149,12 @@ html[data-tema="paper"] .ambient-glow.is-on{opacity:.07}
 .sync-pop-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:9px;border-top:1px solid var(--edge)}
 
 /* ---------- 6. Botão Command Palette no topo ---------- */
-.cmd-btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+.topbar .btn.cmd-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:0;
+  width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;
   line-height:1;white-space:nowrap;flex:none;
 }
-.cmd-btn svg{flex:none;display:block}
+.topbar .btn.cmd-btn svg{flex:none;display:block;margin:0}
 .cmd-kbd{
   display:none;align-items:center;
   font-family:inherit;font-size:.74rem;font-weight:600;line-height:1;
@@ -518,9 +519,13 @@ dialog.img-lightbox{
 .lb-img{max-width:94vw;max-height:84dvh;object-fit:contain;transform-origin:center center;transition:transform .08s ease;user-select:none}
 
 /* ---------- 16. Ajustes responsivos ---------- */
+@media (max-width:760px){
+  .topbar .acoes:first-of-type{margin-left:auto}
+}
 @media (max-width:640px){
   .sheet-grabber{display:flex}
-  .cmd-btn{width:34px;height:34px;min-height:34px;padding:0;border-radius:10px}
+  .topbar{gap:6px}
+  .topbar .btn.cmd-btn{width:34px;height:34px;min-height:34px;padding:0;gap:0;border-radius:50%}
   dialog.cmd-dlg{width:100vw;margin:0 auto auto}
   .cmd-sheet{border-radius:0 0 20px 20px!important}
   .retro-head{flex-direction:column;align-items:flex-start}
@@ -533,7 +538,7 @@ dialog.img-lightbox{
   .cols-grid{grid-template-columns:1fr}
 }
 @media (min-width:761px){
-  .cmd-btn{height:40px;min-height:40px;padding:0 12px;border-radius:999px}
+  .topbar .btn.cmd-btn{width:auto;height:40px;min-height:40px;padding:0 12px;gap:5px;border-radius:999px}
   .cmd-kbd{display:inline-flex}
   body:has(#cats .pill:nth-of-type(4)) .toolbar{
     top:392px;max-height:calc(100dvh - 392px);
