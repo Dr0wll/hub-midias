@@ -2331,7 +2331,7 @@ function htmlDetalheExtra(d, item){
     const epsVistos = (it && it.epsVistos && typeof it.epsVistos === 'object') ? it.epsVistos : {};
     sec.push(`<div class="det-extra-sec"><h4>Temporadas</h4><div class="det-temps">${d.temporadas.map((t, idx) => {
       const tNum = String(t.numero || t.season_number || (idx + 1));
-      const totalEp = Math.max(0, Math.min(200, Number(t.eps) || 0));
+      const totalEp = Math.max(0, Math.min(3000, Number(t.eps) || 0));
       const mapaT = epsVistos[tNum] && typeof epsVistos[tNum] === 'object' ? epsVistos[tNum] : {};
       const vistosCnt = Object.keys(mapaT).filter(ep => mapaT[ep]).length;
       const temGrid = totalEp > 0 && it;
@@ -2353,6 +2353,8 @@ function htmlDetalheExtra(d, item){
   if (d.onde?.length) sec.push(`<div class="det-extra-sec"><h4>${esc(d.rotuloOnde || 'Onde assistir')}</h4><div class="det-onde">${d.onde.map(o => `<span class="det-prov">${o.logo ? `<img src="${esc(o.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${esc(o.nome)}</span>`).join('')}</div></div>`);
   return sec.length ? `<div class="det-extra">${sec.join('')}</div>` : '';
 }
+
+let dragEpSuprimir = false;
 
 function persistirExtra(i, d){
   if (!d || typeof edicoes === 'undefined') return;
@@ -2906,6 +2908,7 @@ function preencherSheet(key){
     if (typeof abrirLightbox === 'function' && capa) abrirLightbox(capa, i.t);
   });
   sheet.onclick = e => {
+    if (dragEpSuprimir) return;
     if (heroMenu && !heroMenu.hidden) {
       if (e.target.closest('[data-hero-menu-btn]')) return;
       if (e.target.closest('#det-hero-menu button') || !heroMenu.contains(e.target)) {
@@ -2939,6 +2942,83 @@ function preencherSheet(key){
       feedbackUI('tap');
     }
   };
+  /* Arrastar para marcar varios episodios de uma vez (mouse: clicar e arrastar; toque: segurar e arrastar) */
+  let dragEp = null;
+  const dragEpPrevia = () => {
+    if (!dragEp) return;
+    const lo = Math.min(dragEp.ini, dragEp.fim), hi = Math.max(dragEp.ini, dragEp.fim);
+    dragEp.chips.forEach((c, n) => {
+      const on = (n >= lo && n <= hi) ? dragEp.valor : dragEp.orig[n];
+      c.classList.toggle('is-on', on);
+      c.setAttribute('aria-pressed', String(on));
+    });
+  };
+  const dragEpFim = confirmar => {
+    const d = dragEp;
+    dragEp = null;
+    if (!d) return;
+    clearTimeout(d.timer);
+    if (!d.ativo) return;
+    dragEpSuprimir = true;
+    setTimeout(() => { dragEpSuprimir = false; }, 60);
+    if (!confirmar) {
+      d.chips.forEach((c, n) => { c.classList.toggle('is-on', d.orig[n]); c.setAttribute('aria-pressed', String(d.orig[n])); });
+      return;
+    }
+    const tNum = d.tNum;
+    const curEd = edicoes[key] || {};
+    const mapa = JSON.parse(JSON.stringify((curEd.epsVistos && typeof curEd.epsVistos === 'object') ? curEd.epsVistos : (ITEMS.find(x => x.key === key)?.epsVistos || {})));
+    if (!mapa[tNum] || typeof mapa[tNum] !== 'object') mapa[tNum] = {};
+    d.chips.forEach(c => {
+      const epN = c.dataset.epToggle.split(':')[1];
+      if (c.classList.contains('is-on')) mapa[tNum][epN] = 1; else delete mapa[tNum][epN];
+    });
+    if (!Object.keys(mapa[tNum]).length) delete mapa[tNum];
+    edicoes[key] = {...curEd, epsVistos: Object.keys(mapa).length ? mapa : null, ultimaInteracao: Date.now()};
+    gravarEdicoes();
+    recarregarItens();
+    const tempCard = d.grid.closest('.det-temp');
+    if (tempCard) {
+      const total = d.chips.length;
+      const feitos = d.chips.filter(c => c.classList.contains('is-on')).length;
+      const sp = tempCard.querySelector('.det-temp-head span');
+      if (sp) sp.textContent = `${feitos}/${total}`;
+      const bar = tempCard.querySelector('.det-temp-bar i');
+      if (bar) bar.style.width = `${total ? Math.round((feitos / total) * 100) : 0}%`;
+    }
+    feedbackUI('tap');
+  };
+  sheet.onpointerdown = e => {
+    const b = e.target.closest?.('.ep-chk');
+    if (!b || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const grid = b.parentElement;
+    const chips = [...grid.querySelectorAll('.ep-chk')];
+    const ini = chips.indexOf(b);
+    dragEp = {grid, chips, ini, fim: ini, valor: !b.classList.contains('is-on'), ativo: false,
+      touch: e.pointerType !== 'mouse', x: e.clientX, y: e.clientY, timer: null,
+      orig: chips.map(c => c.classList.contains('is-on')), tNum: b.dataset.epToggle.split(':')[0]};
+    if (dragEp.touch) {
+      const d = dragEp;
+      d.timer = setTimeout(() => { if (dragEp === d) { d.ativo = true; feedbackUI('tap'); dragEpPrevia(); } }, 280);
+    }
+  };
+  sheet.onpointermove = e => {
+    if (!dragEp) return;
+    if (dragEp.touch && !dragEp.ativo) {
+      if (Math.hypot(e.clientX - dragEp.x, e.clientY - dragEp.y) > 8) { clearTimeout(dragEp.timer); dragEp = null; }
+      return;
+    }
+    const alvo = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.ep-chk');
+    const n = alvo ? dragEp.chips.indexOf(alvo) : -1;
+    if (n < 0) return;
+    if (!dragEp.ativo && n !== dragEp.ini) dragEp.ativo = true;
+    if (dragEp.ativo && n !== dragEp.fim) { dragEp.fim = n; dragEpPrevia(); }
+    else if (dragEp.ativo) dragEpPrevia();
+  };
+  sheet.ontouchmove = e => { if (dragEp?.ativo && e.cancelable) e.preventDefault(); };
+  sheet.onpointerup = () => dragEpFim(true);
+  sheet.onpointercancel = () => dragEpFim(!!dragEp?.ativo && !dragEp.touch);
+  sheet.onpointerleave = null;
   document.querySelector('[data-fechar]').addEventListener('click', () => fecharDialogo(document.getElementById('modal')));
   sheet.querySelector('[data-detalhes]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirDetalhesDlg(key); });
   sheet.querySelector('[data-det-editar]')?.addEventListener('click', () => { setHeroMenuOpen(false); abrirForm(key); });
