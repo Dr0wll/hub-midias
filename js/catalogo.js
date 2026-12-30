@@ -2609,7 +2609,7 @@ function preencherSheet(key){
       const desbloq = temLista
         ? ach.achs.filter(a => a && a[5]).sort((a, b) => Number(b[6] || 0) - Number(a[6] || 0))
         : [];
-      const maxIcons = dlcsHtml ? 6 : 12;
+      const maxIcons = dlcsHtml ? 6 : 14;
       const previewImgs = [];
       if (typeof urlIconeSteam === 'function') {
         for (const a of desbloq) {

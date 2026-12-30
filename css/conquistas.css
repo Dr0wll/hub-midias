@@ -52,12 +52,15 @@
 .ach-det-box.is-100 .ach-det-bar i,.conq-dlg-hero.is-100 .ach-det-bar i{background:var(--plat)}
 
 .ach-det-icons{
-  appearance:none;border:0;background:none;padding:2px 0 0;margin:0;
-  display:flex;align-items:center;flex-wrap:wrap;gap:6px;cursor:pointer;text-align:left;
-  max-width:100%;
+  appearance:none;border:0;background:none;padding:4px 0 0;margin:0;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));
+  gap:8px;cursor:pointer;text-align:left;width:100%;max-width:100%;
 }
 .ach-det-icons .conq-row-ico,.ach-det-icons .conq-row-more{
-  width:38px;height:38px;min-width:38px;border-radius:8px;
+  width:100%;height:auto;min-width:0;aspect-ratio:1/1;border-radius:10px;
+}
+.ach-det-icons .conq-row-more{
+  padding:0 4px;font-size:.84rem;
 }
 .ach-det-load-hint{
   appearance:none;border:1px solid var(--edge);background:rgba(255,255,255,.03);
@@ -364,6 +367,9 @@ dialog#conqDlg .sheet{
   .conq-row-sub{gap:3px 6px;font-size:.78rem}
   .conq-prog-meta{font-size:.8rem}
   .conq-row-ico,.conq-row-more{width:38px;height:38px;min-width:38px;border-radius:5px;font-size:.63rem}
+  .ach-det-icons{grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}
+  .ach-det-icons .conq-row-ico,.ach-det-icons .conq-row-more{width:100%;height:auto;min-width:0;border-radius:8px}
+  .ach-det-icons .conq-row-more{font-size:.74rem}
   .conq-row-menu{top:7px;right:7px;width:26px;height:26px}
   dialog#conqDlg{width:100vw;max-width:100vw;margin:auto auto 0}
   dialog#conqDlg .sheet{
