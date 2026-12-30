@@ -255,12 +255,18 @@ html[data-tema="paper"] .det-sticky-bar{background:rgba(250,249,246,.92)}
 
 .det-ator img{object-position:center 20%!important}
 .det-elenco-wrap{position:relative;min-width:0;max-width:100%}
-.det-elenco-wrap::after,.det-elenco-wrap::before{
-  content:"";position:absolute;top:0;bottom:8px;width:28px;pointer-events:none;opacity:0;transition:opacity .2s ease;z-index:2;
+.det-elenco-wrap.has-more-r{
+  -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);
+  mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);
 }
-.det-elenco-wrap::after{right:0;background:linear-gradient(90deg,transparent,var(--surface))}
-.det-elenco-wrap::before{left:0;background:linear-gradient(270deg,transparent,var(--surface))}
-.det-elenco-wrap.has-more-r::after,.det-elenco-wrap.has-more-l::before{opacity:1}
+.det-elenco-wrap.has-more-l{
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);
+  mask-image:linear-gradient(90deg,transparent,#000 28px);
+}
+.det-elenco-wrap.has-more-l.has-more-r{
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 28px),transparent);
+}
 
 /* Checklist de episódios */
 .det-temp.is-checkable{display:grid;gap:8px}
@@ -490,6 +496,7 @@ dialog.img-lightbox{
   .topbar .acoes:nth-of-type(2){margin-left:auto}
 }
 @media (max-width:640px){
+  .det-elenco-wrap{margin-inline:-14px;width:auto;max-width:none}
   .sheet-grabber{display:flex}
   .topbar{gap:6px}
   .topbar .btn.cmd-btn{width:34px;height:34px;min-height:34px;padding:0;gap:0;border-radius:50%}
